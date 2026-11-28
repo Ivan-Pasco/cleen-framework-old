@@ -543,7 +543,7 @@ functions:
 	// Typed guard statements as a comma-separated handle list (ok_var names
 	// the flag, unique per guard in one handler):
 	//   boolean <ok_var> = false
-	//   if _auth_require_role("<role>") == 1: <ok_var> = true     (per role)
+	//   if _auth_require_role("<role>"): <ok_var> = true     (per role)
 	//   if <ok_var> == false: return unauthorized()
 	// For void WebSocket handlers (is_void) the failure branch closes the
 	// connection instead: _ws_close(_ws_client_id()); return.
@@ -556,7 +556,8 @@ functions:
 			string role = role_list[i].trim()
 			if role.length() > 0
 				integer role_check = _expr_call(ctx, "_auth_require_role", "[" + _expr_string_lit(ctx, role).toString() + "]")
-				integer cond = _expr_binop(ctx, "==", role_check, _expr_int_lit(ctx, 1, 0))
+				// The bridge returns boolean: the call itself is the condition.
+				integer cond = role_check
 				integer set_true = _stmt_assign(ctx, ok_var, _expr_bool_lit(ctx, 1))
 				integer role_if = _stmt_if(ctx, cond, _stmt_block(ctx, "[" + set_true.toString() + "]"), 0)
 				result = result + "," + role_if.toString()
@@ -843,7 +844,8 @@ functions:
 			else
 				integer cond = 0
 				if kind == "auth"
-					cond = _expr_binop(ctx, "==", _expr_call(ctx, "_auth_require_auth", "[]"), _expr_int_lit(ctx, 0, 0))
+					// The bridge returns boolean: compare it with `false`, not `0`.
+					cond = _expr_binop(ctx, "==", _expr_call(ctx, "_auth_require_auth", "[]"), _expr_bool_lit(ctx, 0))
 				else
 					integer check = _emit_expr_from_source(ctx, c, 0)
 					if check == 0

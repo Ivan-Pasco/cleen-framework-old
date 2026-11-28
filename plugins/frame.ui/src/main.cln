@@ -4526,10 +4526,10 @@ functions:
 	string emit_page_access_check(string auth, string roles)
 		string b = ""
 		if auth == "required"
-			b = b + "\tif _auth_require_auth() == 0\n"
+			b = b + "\tif not _auth_require_auth()\n"
 			b = b + "\t\treturn redirect(\"/login\")\n"
 		if auth == "guest"
-			b = b + "\tif _auth_require_auth() == 1\n"
+			b = b + "\tif _auth_require_auth()\n"
 			b = b + "\t\treturn redirect(\"/\")\n"
 		string role_checks = ""
 		list<string> role_list = roles.split(",")
@@ -4537,7 +4537,7 @@ functions:
 		while i < role_list.length()
 			string role = role_list[i].trim()
 			if role.length() > 0
-				role_checks = role_checks + "\tif _auth_require_role(\"" + role + "\") == 1\n"
+				role_checks = role_checks + "\tif _auth_require_role(\"" + role + "\")\n"
 				role_checks = role_checks + "\t\t__page_role_ok = true\n"
 			i = i + 1
 		if role_checks.length() > 0
@@ -4586,7 +4586,7 @@ functions:
 				role = mr.substring(0, comma).trim()
 				mr = mr.substring(comma + 1, mr.length())
 			if role.length() > 0
-				result = result + "\tif _auth_require_role(\"" + role + "\") == 1\n"
+				result = result + "\tif _auth_require_role(\"" + role + "\")\n"
 				result = result + "\t\t__routes_auth_ok = true\n"
 		result = result + "\tif not __routes_auth_ok\n"
 		result = result + "\t\treturn unauthorized()\n"
