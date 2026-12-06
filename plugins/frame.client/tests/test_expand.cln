@@ -173,6 +173,11 @@ functions:
 		// Lines starting with "on " are not fields
 		string rec = parse_form_field("on success: clear")
 		assert(rec == "")
+		// Shorter than "on ": still a field (and no position past the end).
+		assert(parse_form_field("o") != "")
+		// Escaped indentation: a trailing backslash is not a tab.
+		assert(line_indent("  \\tx") == 3)
+		assert(line_indent(" \\") == 1)
 
 	// `required` inside the default's text does not make the field required.
 	void test_parse_form_field_required_word_only()

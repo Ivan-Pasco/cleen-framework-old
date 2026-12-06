@@ -2399,19 +2399,19 @@ functions:
 		p = p + 1
 		while p < attrs.length()
 			p = json_skip_blank(attrs, p)
-			if attrs.substring(p, p + 1) != "\""
+			if not text_at(attrs, p, "\"")
 				return ""
 			integer ke = json_string_end(attrs, p)
 			if ke == -1
 				return ""
 			string k = json_decode(attrs.substring(p + 1, ke - 1))
 			p = json_skip_blank(attrs, ke)
-			if attrs.substring(p, p + 1) != ":"
+			if not text_at(attrs, p, ":")
 				return ""
 			p = json_skip_blank(attrs, p + 1)
 			integer ve = 0
 			string v = ""
-			if attrs.substring(p, p + 1) == "\""
+			if text_at(attrs, p, "\"")
 				ve = json_string_end(attrs, p)
 				if ve == -1
 					return ""
@@ -2424,7 +2424,7 @@ functions:
 			if k == key
 				return v
 			p = json_skip_blank(attrs, ve)
-			if attrs.substring(p, p + 1) != ","
+			if not text_at(attrs, p, ",")
 				return ""
 			p = p + 1
 		return ""
@@ -2470,7 +2470,7 @@ functions:
 					out = out + "\r"
 				else if e == "t"
 					out = out + "\t"
-				else if e == "u" and s.substring(p + 2, p + 6) == "0000"
+				else if e == "u" and text_at(s, p + 2, "0000")
 					out = out + "\0"
 					step = 6
 				else
@@ -2502,7 +2502,7 @@ functions:
 		integer p = i
 		while p < h.length() and is_blank(h.substring(p, p + 1))
 			p = p + 1
-		if h.substring(p, p + 2) == "//"
+		if text_at(h, p, "//")
 			return h.length()
 		return p
 
@@ -2519,7 +2519,7 @@ functions:
 		integer p = ne
 		while p < h.length() and is_blank(h.substring(p, p + 1))
 			p = p + 1
-		if h.substring(p, p + 1) != "="
+		if not text_at(h, p, "=")
 			return -1
 		p = p + 1
 		while p < h.length() and is_blank(h.substring(p, p + 1))
@@ -2529,7 +2529,7 @@ functions:
 	// End of the value starting at `i`: just past the closing quote of a
 	// string literal (-1 when it is not closed), else the next blank.
 	integer header_value_end(string h, integer i)
-		if h.substring(i, i + 1) == "\""
+		if text_at(h, i, "\"")
 			integer p = i + 1
 			while p < h.length()
 				string c = h.substring(p, p + 1)
@@ -3199,3 +3199,17 @@ functions:
 					diagnostics = diagnostics + "," + d
 			scan = blocks_json.indexOf("{", obj_end)
 		return "[" + diagnostics + "]"
+
+
+// ============================================================================
+// TEXT HELPERS
+// ============================================================================
+
+functions:
+	// True when `word` appears in `s` at character position `at`; false when
+	// `word` would run past either end of `s` (a position outside a text
+	// stops the program, so scanners test with this instead).
+	boolean text_at(string s, integer at, string word)
+		if at < 0 or at + word.length() > s.length()
+			return false
+		return s.substring(at, at + word.length()) == word
