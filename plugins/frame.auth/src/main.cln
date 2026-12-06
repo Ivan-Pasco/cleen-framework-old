@@ -23,6 +23,7 @@ external:
 	integer:32 _batch_ident(integer:32 ctx, string name)
 	integer:32 _batch_intLit(integer:32 ctx, integer:32 value_lo, integer:32 value_hi)
 	integer:32 _batch_call(integer:32 ctx, string callee, integer:32 args_array_handle)
+	integer:32 _batch_methodCall(integer:32 ctx, integer:32 receiver_handle, string method, integer:32 args_array_handle)
 	integer:32 _batch_binop(integer:32 ctx, string op, integer:32 lhs_handle, integer:32 rhs_handle)
 	// Statement builders (§3.14)
 	integer:32 _batch_stmtAssign(integer:32 ctx, string target, integer:32 expr_handle)
@@ -513,6 +514,17 @@ functions:
 			return 0
 		return _batch_call(ctx, callee, args)
 
+	// expr.asString() — the `any` that _json_get answers, as a string. The
+	// session/user JSON is text, so the host answers a string ("" for a
+	// missing path) and the conversion never fails.
+	integer as_string(integer ctx, integer expr)
+		if expr == 0
+			return 0
+		integer args = _batch_arrayNew(ctx)
+		if args == 0
+			return 0
+		return _batch_methodCall(ctx, expr, "asString", args)
+
 	// stmtReturn an ident
 	integer ret_ident(integer ctx, string name)
 		integer e = _batch_ident(ctx, name)
@@ -778,7 +790,7 @@ functions:
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
 		src = src + "string payload = _jwt_verify(token, __jwt_secret, __jwt_alg)\n"
 		src = src + "if payload == \"\"\n\treturn \"\"\n"
-		src = src + "string typ = json.get(json.textToData(payload), \"typ\")\n"
+		src = src + "string typ = json.get(json.textToData(payload), \"typ\").asString() onError \"\"\n"
 		src = src + "if typ == \"refresh\"\n\treturn \"\"\n"
 		src = src + "return payload\n"
 		return source_helper(ctx, "__auth_jwt_verify", "token:string", "string", src)
@@ -793,7 +805,7 @@ functions:
 		src = src + "string payload = _jwt_verify(refreshToken, __jwt_secret, __jwt_alg)\n"
 		src = src + "if payload == \"\"\n\treturn \"\"\n"
 		src = src + "any data = json.textToData(payload)\n"
-		src = src + "string typ = json.get(data, \"typ\")\n"
+		src = src + "string typ = json.get(data, \"typ\").asString() onError \"\"\n"
 		src = src + "if typ != \"refresh\"\n\treturn \"\"\n"
 		src = src + "string rotated = _jwt_refresh_and_rotate(refreshToken, __jwt_secret, __jwt_alg, __jwt_refresh_ttl * 60)\n"
 		src = src + "if rotated == \"\"\n\treturn \"\"\n"
@@ -958,8 +970,8 @@ functions:
 		if p2 != 0
 			return 0
 
-		// string role = _json_get(user, "claims.role")
-		integer jg_e = call2_ident_str(ctx, "_json_get", "user", "claims.role")
+		// string role = _json_get(user, "claims.role").asString()
+		integer jg_e = as_string(ctx, call2_ident_str(ctx, "_json_get", "user", "claims.role"))
 		if jg_e == 0
 			return 0
 		integer s3 = _batch_stmtVarDecl(ctx, "role", "string", jg_e)
@@ -971,9 +983,9 @@ functions:
 
 		// Sessions made by auth.setSession keep the role at the top level
 		// ({"role": ...}); sessions made by __auth_session_create keep it in claims.
-		// if role == "" { role = _json_get(user, "role") }
+		// if role == "" { role = _json_get(user, "role").asString() }
 		integer cond_r = eq_ident_str(ctx, "role", "")
-		integer top_role = _batch_stmtAssign(ctx, "role", call2_ident_str(ctx, "_json_get", "user", "role"))
+		integer top_role = _batch_stmtAssign(ctx, "role", as_string(ctx, call2_ident_str(ctx, "_json_get", "user", "role")))
 		integer if_r = if_no_else(ctx, cond_r, body1(ctx, top_role))
 		if if_r == 0 or _batch_arrayPush(ctx, body_arr, if_r) != 0
 			return 0
@@ -1028,8 +1040,8 @@ functions:
 		if p2 != 0
 			return 0
 
-		// string role = _json_get(session, "claims.role")
-		integer jg_e = call2_ident_str(ctx, "_json_get", "session", "claims.role")
+		// string role = _json_get(session, "claims.role").asString()
+		integer jg_e = as_string(ctx, call2_ident_str(ctx, "_json_get", "session", "claims.role"))
 		if jg_e == 0
 			return 0
 		integer s3 = _batch_stmtVarDecl(ctx, "role", "string", jg_e)
@@ -1041,9 +1053,9 @@ functions:
 
 		// Sessions made by auth.setSession keep the role at the top level
 		// ({"role": ...}); sessions made by __auth_session_create keep it in claims.
-		// if role == "" { role = _json_get(session, "role") }
+		// if role == "" { role = _json_get(session, "role").asString() }
 		integer cond_r = eq_ident_str(ctx, "role", "")
-		integer top_role = _batch_stmtAssign(ctx, "role", call2_ident_str(ctx, "_json_get", "session", "role"))
+		integer top_role = _batch_stmtAssign(ctx, "role", as_string(ctx, call2_ident_str(ctx, "_json_get", "session", "role")))
 		integer if_r = if_no_else(ctx, cond_r, body1(ctx, top_role))
 		if if_r == 0 or _batch_arrayPush(ctx, body_arr, if_r) != 0
 			return 0
@@ -1248,7 +1260,7 @@ functions:
 		if p2 != 0
 			return 0
 
-		// return _json_get(session, "claims." + __tenant_field)
+		// return _json_get(session, "claims." + __tenant_field).asString()
 		// (tenant: field = ... names the claim; default tenantId)
 		integer path_e = add_exprs(ctx, _batch_stringLit(ctx, "claims."), _batch_ident(ctx, "__tenant_field"))
 		integer jg_args = _batch_arrayNew(ctx)
@@ -1256,7 +1268,7 @@ functions:
 			return 0
 		if _batch_arrayPush(ctx, jg_args, _batch_ident(ctx, "session")) != 0 or _batch_arrayPush(ctx, jg_args, path_e) != 0
 			return 0
-		integer jg_e = _batch_call(ctx, "_json_get", jg_args)
+		integer jg_e = as_string(ctx, _batch_call(ctx, "_json_get", jg_args))
 		if jg_e == 0
 			return 0
 		integer ret_s = _batch_stmtReturn(ctx, jg_e)

@@ -33,10 +33,11 @@ endpoints:
 		boolean ok_signed = payload.length() > 0
 		boolean ok_typ = payload.contains("\"typ\":\"refresh\"")
 		boolean ok_claims = payload.contains("\"sub\":\"user1\"") and payload.contains("\"role\":\"editor\"")
-		boolean ok_jti = json.get(json.textToData(payload), "jti").toString().length() == 32
+		// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: claims are converted).
+		boolean ok_jti = (json.get(json.textToData(payload), "jti").asString() onError "").length() == 32
 
 		// Expires after refreshTtlMinutes (60), not ttlMinutes (5).
-		integer exp = json.get(json.textToData(payload), "exp")
+		integer exp = json.get(json.textToData(payload), "exp").asInteger() onError 0
 		boolean ok_ttl = exp <= time.now() + 60 * 60 and exp > time.now() + 59 * 60
 
 		// A refresh token is not an access token.

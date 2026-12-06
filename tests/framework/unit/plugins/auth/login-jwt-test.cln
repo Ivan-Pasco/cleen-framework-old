@@ -68,7 +68,8 @@ endpoints:
 		boolean ok_token = token.length() > 0 and payload.length() > 0
 		boolean ok_typ = payload.contains("\"typ\":\"access\"")
 		boolean ok_claims = payload.contains("\"claims\":\{\"sub\":\"42\",\"role\":\"user\"\}")
-		integer exp = json.get(json.textToData(payload), "exp")
+		// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: the claim is converted).
+		integer exp = json.get(json.textToData(payload), "exp").asInteger() onError 0
 		boolean ok_ttl = exp <= time.now() + 5 * 60 and exp > time.now() + 4 * 60
 		// No session: a JWT login does not set the session cookie.
 		boolean ok_no_session = not auth.isAuthenticated()
