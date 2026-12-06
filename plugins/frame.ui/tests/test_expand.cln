@@ -52,22 +52,29 @@ functions:
 		assert(src.contains("</!DOCTYPE") == false)
 
 	// {expr} is escaped (UI-P006), {!expr} is raw (UI-P007), \{ is a brace.
+	// Updated: convergence decision 02-types-functions-modules.md TYP-13
+	// (strict any: the value may be `any`, so it is shown through _ui_text).
 	void test_text_interpolation_escaped_and_raw()
-		assert(text_expr("Hi \{name\}!", false, false) == "\"Hi \" + _html_escape((name).toString()) + \"!\"")
-		assert(text_expr("\{!body\}", false, false) == "\"\" + body + \"\"")
-		assert(text_expr("\{x\}", true, false) == "\"\" + _html_escape(data.x) + \"\"")
+		assert(text_expr("Hi \{name\}!", false, false) == "\"Hi \" + _html_escape(_ui_text(name)) + \"!\"")
+		assert(text_expr("\{!body\}", false, false) == "\"\" + _ui_text(body) + \"\"")
+		assert(text_expr("\{x\}", true, false) == "\"\" + _html_escape(_ui_text(data.x)) + \"\"")
+		assert(text_expr("\{!x\}", true, false) == "\"\" + _ui_text(data.x) + \"\"")
+		string helper = ui_text_body()
+		assert(helper.startsWith("if v is none\n\treturn \"\"\n"))
+		assert(helper.contains("if v is string\n\treturn v\n"))
+		assert(helper.endsWith("return json.encode(v)\n"))
 		assert(text_expr("a \\\{b\\\}", false, false) == "\"a \\\{b\\\}\"")
 
 	// Attribute values: quotes are escaped, {expr} closes and reopens the literal.
 	void test_attribute_values()
-		assert(html_attributes("a href=\"\{url\}\"", false) == "href='\" + _html_escape((url).toString()) + \"'")
+		assert(html_attributes("a href=\"\{url\}\"", false) == "href='\" + _html_escape(_ui_text(url)) + \"'")
 		assert(html_attributes("p title=\"Don't\"", false) == "title='Don&#39;t'")
 		assert(html_attributes("p data-x='say \"hi\"'", false) == "data-x='say &quot;hi&quot;'")
 		assert(html_attributes("input disabled class=\"c\"", false) == "disabled class='c'")
 		// `{name}` is `name={name}` (frame-ui.ebnf interpolation_attribute);
 		// a braced value may hold spaces.
-		assert(html_attributes("p \{title\}", false) == "title='\" + _html_escape((title).toString()) + \"'")
-		assert(html_attributes("p data-n=\{a + b\} id=\"x\"", false) == "data-n='\" + _html_escape((a + b).toString()) + \"' id='x'")
+		assert(html_attributes("p \{title\}", false) == "title='\" + _html_escape(_ui_text(title)) + \"'")
+		assert(html_attributes("p data-n=\{a + b\} id=\"x\"", false) == "data-n='\" + _html_escape(_ui_text(a + b)) + \"' id='x'")
 		// Raw HTML in attribute position is marked for FRAME-UI-E003.
 		assert(template_error_code(html_attributes("option \{!sel\}", false)) == "E003")
 		assert(template_error_code(expand_html_block("\{\}", "<option value=\"1\" \{!sel\}>1</option>")) == "E003")
@@ -117,7 +124,16 @@ functions:
 	void test_page_companion_calls()
 		string body = page_render_body("", "html = html + \"x\"\n", "\{\"has_guard\":true,\"has_load\":true,\"module_name\":\"pages_index\"\}")
 		assert(body.contains("any guard_result = pages_index_guard(null)\n"))
+		// Updated: convergence decision 01-core-syntax.md 1.3 (an `any` is
+		// tested for absence with `isnt none`, not `!= null`).
+		assert(body.contains("if guard_result isnt none\n\treturn \"\"\n"))
 		assert(body.contains("any data = pages_index_load(null)\n"))
+		// The request-time render function returns a guard's answer as text.
+		string fn = page_render_fn("pages_admin", "/admin", "app/ui/web/pages/admin.html", false, true, "", "<p>x</p>")
+		assert(fn.contains("\tany __g = pages_admin_guard(__req)\n"))
+		assert(fn.contains("\t\tif __g is string\n\t\t\treturn __g\n"))
+		assert(fn.contains("\t\tif __g isnt none\n\t\t\treturn json.encode(__g)\n"))
+		assert(fn.contains("!= null") == false)
 		assert(body.endsWith("return html\n"))
 
 	// A styles block is a compile error that points to a plain CSS theme

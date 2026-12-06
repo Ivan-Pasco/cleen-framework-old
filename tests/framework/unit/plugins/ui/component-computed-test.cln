@@ -18,8 +18,12 @@ component: tag="ui-cart"
 		string name = "tea"
 	inputs:
 		discount: integer = 0
+	// Updated: convergence decision 02-types-functions-modules.md TYP-13
+	// (strict any: an untyped computed value is `any`, which `-` and
+	// toString() do not take; `total` is typed, `label` stays untyped and
+	// is only shown in the template).
 	computed:
-		total = price * qty
+		integer total = price * qty
 		integer net = total - discount
 		label = name + "!"
 	functions:

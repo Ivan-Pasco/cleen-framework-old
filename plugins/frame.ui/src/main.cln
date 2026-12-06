@@ -50,6 +50,12 @@ external:
 	integer:32 _ctx_clear_error(integer:32 ctx)
 	// ---- Expression builders (§3.14) ----
 	integer:32 _batch_stringLit(integer:32 ctx, string value)
+	integer:32 _batch_arrayNew(integer:32 ctx)
+	integer:32 _batch_arrayPush(integer:32 ctx, integer:32 array_handle, integer:32 item_handle)
+	integer:32 _batch_param(integer:32 ctx, string name, string type_name)
+	integer:32 _batch_func2(integer:32 ctx, string name, integer:32 params_array_handle, string return_type, integer:32 body_array_handle_or_0, integer:32 from_source_handle_or_0)
+	integer:32 _batch_spec(integer:32 ctx, integer:32 functions_array_handle)
+	integer:32 _emit_helpers_batch(integer:32 ctx, integer:32 spec_handle_or_lp, integer:32 flags)
 	// ---- Build-state keystore (lifecycle.md §2.5) ----
 	string _build_state_get(string key)
 	void _build_state_set(string key, string value)
@@ -138,8 +144,28 @@ functions:
 		integer hl_r_str = _type_string(ctx)
 		string hl_params = "[{\"name\":\"page\",\"type_handle\":" + hl_p_page.toString() + "}]"
 		ui_helper_function(ctx, "_ui_head_links", hl_params, hl_r_str, head_links_with_canvas(head_links_body(_build_state_get("frame.client.loaded") == "1"), _build_state_get("frame.canvas.loaded") == "1"), 1)
+		// _ui_text(v: any) -> string: the text a `{expr}` interpolation shows
+		// (UI-P006 / UI-P007). The value may be `any` (an untyped computed
+		// value, a field of a companion's `data`), so it is converted here:
+		// "" for none, a string as it is, a number or boolean as its
+		// toString(), anything else as its JSON text.
+		integer txt_params = _batch_arrayNew(ctx)
+		_batch_arrayPush(ctx, txt_params, _batch_param(ctx, "v", "any"))
+		integer txt_fns = _batch_arrayNew(ctx)
+		_batch_arrayPush(ctx, txt_fns, _batch_func2(ctx, "_ui_text", txt_params, "string", 0, _emit_stmt_from_source(ctx, ui_text_body(), 0)))
+		_emit_helpers_batch(ctx, _batch_spec(ctx, txt_fns), 0)
 		_ctx_clear_error(ctx)
 		return 0
+
+	// Body source of the _ui_text helper (see emit_ui_helpers_typed).
+	string ui_text_body()
+		string b = "if v is none\n\treturn \"\"\n"
+		b = b + "if v is string\n\treturn v\n"
+		b = b + "if v is integer\n\treturn v.toString()\n"
+		b = b + "if v is number\n\treturn v.toString()\n"
+		b = b + "if v is boolean\n\treturn v.toString()\n"
+		b = b + "return json.encode(v)\n"
+		return b
 
 	// Body source of the _ui_head_links helper (see emit_ui_helpers_typed).
 	// The client script is added once, right after the </script> of the
@@ -2101,7 +2127,7 @@ functions:
 			// <module>_load(any) / <module>_guard(any).
 			if companion_json.indexOf("\"has_guard\":true") != -1
 				b = b + "any guard_result = " + module_name + "_guard(null)\n"
-				b = b + "if guard_result != null\n"
+				b = b + "if guard_result isnt none\n"
 				b = b + "\treturn \"\"\n"
 			if companion_json.indexOf("\"has_load\":true") != -1
 				b = b + "any data = " + module_name + "_load(null)\n"
@@ -2844,12 +2870,12 @@ functions:
 		if inner.startsWith("!")
 			string raw = inner.substring(1, inner.length()).trim()
 			if has_data
-				return "data." + raw
-			return raw
+				return "_ui_text(data." + raw + ")"
+			return "_ui_text(" + raw + ")"
 		string expr = inner.trim()
 		if has_data
-			return "_html_escape(data." + expr + ")"
-		return "_html_escape((" + expr + ").toString())"
+			return "_html_escape(_ui_text(data." + expr + "))"
+		return "_html_escape(_ui_text(" + expr + "))"
 
 	// Text node → a quoted Clean string expression. `\{` and `\}` are literal
 	// braces, any other backslash is a literal backslash, and `{{ ... }}` is
@@ -4414,8 +4440,12 @@ functions:
 			body = body + emit_page_request(url)
 		if has_guard
 			body = body + "\tany __g = " + module_name + "_guard(__req)\n"
-			body = body + "\tif __g != null\n"
+			// A guard answers none to let the page render, else the
+			// response: a string as it is, any other value as its JSON text.
+			body = body + "\tif __g is string\n"
 			body = body + "\t\treturn __g\n"
+			body = body + "\tif __g isnt none\n"
+			body = body + "\t\treturn json.encode(__g)\n"
 		if has_load
 			body = body + "\tany __rd = " + module_name + "_load(__req)\n"
 			body = body + "\tstring __d = json.encode(__rd)\n"
