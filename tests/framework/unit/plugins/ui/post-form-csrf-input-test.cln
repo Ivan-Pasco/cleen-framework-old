@@ -4,8 +4,9 @@
 // Regression: the hidden input's value came from csrf_generate(), a helper
 // only frame.auth emits, so a page with a POST form failed to build with
 // "csrf_generate not found" unless frame.auth was loaded. The input now
-// carries the current session's CSRF token; outside a session (here, at
-// startup) it is empty.
+// carries the CSRF token the host gives the page. Since clean-server 1.9.131
+// (clean-server-old #35, decision AUT-32) a page without a session gets a
+// cookie token too, so the input is never empty (cleen-framework-old #85).
 
 plugins:
 	frame.ui
@@ -16,8 +17,11 @@ page SignupPage:
 start:
 	SignupPage page = SignupPage()
 	string out = page.render()
-	string expected = "<form method='post' action='/signup'><input name='email'><input type='hidden' name='_csrf' value=''></form>"
-	if out == expected
+	string before = "<form method='post' action='/signup'><input name='email'><input type='hidden' name='_csrf' value='"
+	string after = "'></form>"
+	boolean shape = out.startsWith(before) and out.endsWith(after)
+	boolean has_token = out.length() > before.length() + after.length()
+	if shape and has_token
 		printl("PASS: ui-post-form-csrf-input")
 	else
 		printl("FAIL: ui-post-form-csrf-input " + out)
