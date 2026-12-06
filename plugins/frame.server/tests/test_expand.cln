@@ -34,6 +34,16 @@ functions:
 		assert(sanitize_route_id("/user-settings") != sanitize_route_id("/user/settings"))
 		assert(sanitize_route_id("/a_b") != sanitize_route_id("/a/b"))
 		assert(sanitize_route_id("/café") == "!")
+		// A line that is only the route indentation, and a method word at the
+		// end of the text, are not route headers (a position past the end of
+		// a text stops the program, so the scanner checks the length).
+		assert(next_route_pos("\t\n\tGET \"/a\":\n", "\t") == 3)
+		assert(next_route_pos("\t\n\tPOST", "\t") == -1)
+		assert(route_method_at("GET", 0) == "")
+		assert(route_method_at("x GET \"", 2) == "GET")
+		assert(text_at("ab", 1, "b"))
+		assert(text_at("ab", 1, "bc") == false)
+		assert(text_at("ab", -1, "a") == false)
 
 	void test_modifier_parsing()
 		string mods = "[admin, editor] cache(\"5m\") middleware(RateLimit, Auth)"
@@ -135,6 +145,17 @@ functions:
 		assert(middleware_handle_param("Request handle(Request req)") == "req")
 		assert(middleware_handle_param("Request  handle ( Request r )") == "r")
 		assert(middleware_handle_param("string handle(Request req)") == "")
+		// The generated wrapper tests the request body and session claims
+		// with is / isnt none (strict any) instead of == null.
+		string wrapper = middleware_wrapper_source("__mw_RateLimit_handle", "\t\t\treturn req\n", "req")
+		assert(wrapper.contains("if __mw_body is none\n\t__mw_body = __mw_raw\n"))
+		assert(wrapper.contains("\tif __mw_uid is string\n\t\t__mw_auth.userId = __mw_uid\n"))
+		assert(wrapper.contains("\telse if __mw_rv isnt none\n\t\t__mw_role = json.encode(__mw_rv)\n"))
+		assert(wrapper.contains("null\n") == false and wrapper.contains("== null") == false)
+		assert(wrapper.contains(".toString()") == false)
+		// dev-capture reads the snapshot JSON text as strings.
+		assert(dc_body_handler().contains("string request_log = _json_get(snapshot, \"request_log\").asString()\n"))
+		assert(dc_body_countJsonArrayEntries().contains("_json_get(arr, idx + \".status\").asString()\n"))
 		assert(middleware_read_names(body, "req", "params") == "id")
 		assert(middleware_read_names(body, "req", "query") == "page")
 		assert(middleware_read_names("myreq.params.x", "req", "params") == "")

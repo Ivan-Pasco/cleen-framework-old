@@ -16,8 +16,10 @@ middleware Inspect
 	functions:
 		Request handle(Request req)
 			RequestAuth who = req.auth
-			if req.method != "GET" or req.path != "/test" or req.query.page != "" or who.loggedIn or who.userId != "" or req.response != ""
-				printl("FAIL: server-middleware-declaration (unexpected Request: method=" + req.method + " path=" + req.path + " page=" + req.query.page.toString() + " loggedIn=" + who.loggedIn.toString() + ")")
+			// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: req.query.page is converted before comparing).
+			string page = req.query.page.asString() onError "?"
+			if req.method != "GET" or req.path != "/test" or page != "" or who.loggedIn or who.userId != "" or req.response != ""
+				printl("FAIL: server-middleware-declaration (unexpected Request: method=" + req.method + " path=" + req.path + " page=" + page + " loggedIn=" + who.loggedIn.toString() + ")")
 			else
 				printl("[mw] Inspect saw GET /test")
 			return req

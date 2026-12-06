@@ -1153,6 +1153,48 @@ functions:
 			return where + "handle() has no body"
 		return ""
 
+	// Body of the middleware function Name(): builds the Request the
+	// handle function receives from the current request, calls it and
+	// answers its response ("" passes the request on).
+	string middleware_wrapper_source(string handle_name, string handle_code, string pname)
+		string src = "Request __mw_req = Request()\n"
+		src = src + "__mw_req.method = _req_method()\n"
+		src = src + "__mw_req.path = _req_path()\n"
+		src = src + "__mw_req.ip = _req_ip()\n"
+		src = src + "string __mw_raw = _req_body()\n"
+		src = src + "any __mw_body = json.tryTextToData(__mw_raw)\n"
+		src = src + "if __mw_body is none\n\t__mw_body = __mw_raw\n"
+		src = src + "__mw_req.body = __mw_body\n"
+		src = src + "__mw_req.headers = json.textToData(_req_headers())\n"
+		src = src + "__mw_req.params = " + middleware_lookup_object(middleware_read_names(handle_code, pname, "params"), "_req_param") + "\n"
+		src = src + "__mw_req.query = " + middleware_lookup_object(middleware_read_names(handle_code, pname, "query"), "_req_query") + "\n"
+		src = src + "RequestAuth __mw_auth = RequestAuth()\n"
+		src = src + "__mw_auth.loggedIn = false\n"
+		src = src + "__mw_auth.userId = \"\"\n"
+		src = src + "__mw_auth.role = \"\"\n"
+		src = src + "__mw_auth.roles = \"[]\"\n"
+		src = src + "string __mw_session = _auth_get_session()\n"
+		src = src + "if __mw_session.length() > 0 and __mw_session != \"null\"\n"
+		src = src + "\tany __mw_who = json.textToData(__mw_session)\n"
+		src = src + "\t__mw_auth.loggedIn = true\n"
+		// A claim reads as text: a string as it is, any other value as its
+		// JSON text, "" when absent.
+		src = src + "\tany __mw_uid = json.get(__mw_who, \"user_id\")\n"
+		src = src + "\tif __mw_uid is string\n\t\t__mw_auth.userId = __mw_uid\n"
+		src = src + "\telse if __mw_uid isnt none\n\t\t__mw_auth.userId = json.encode(__mw_uid)\n"
+		src = src + "\tstring __mw_role = \"\"\n"
+		src = src + "\tany __mw_rv = json.get(__mw_who, \"role\")\n"
+		src = src + "\tif __mw_rv is string\n\t\t__mw_role = __mw_rv\n"
+		src = src + "\telse if __mw_rv isnt none\n\t\t__mw_role = json.encode(__mw_rv)\n"
+		src = src + "\t__mw_auth.role = __mw_role\n"
+		src = src + "\t__mw_auth.roles = \"[\\\"\" + __mw_role + \"\\\"]\"\n"
+		src = src + "__mw_req.auth = __mw_auth\n"
+		src = src + "__mw_req.response = \"\"\n"
+		src = src + "Request __mw_out = " + handle_name + "(__mw_req)\n"
+		src = src + "string __mw_response = __mw_out.response\n"
+		src = src + "return __mw_response\n"
+		return src
+
 	// The names <param>.<field>.<name> reads in code (field "params" or
 	// "query"), as a comma-separated list without duplicates.
 	string middleware_read_names(string code, string param, string field)
@@ -1207,35 +1249,7 @@ functions:
 		// Name(): plugin-authored; the only names spliced in are the
 		// middleware name and the params / query names the body reads, all
 		// checked identifiers.
-		string src = "Request __mw_req = Request()\n"
-		src = src + "__mw_req.method = _req_method()\n"
-		src = src + "__mw_req.path = _req_path()\n"
-		src = src + "__mw_req.ip = _req_ip()\n"
-		src = src + "string __mw_raw = _req_body()\n"
-		src = src + "any __mw_body = json.tryTextToData(__mw_raw)\n"
-		src = src + "if __mw_body == null\n\t__mw_body = __mw_raw\n"
-		src = src + "__mw_req.body = __mw_body\n"
-		src = src + "__mw_req.headers = json.textToData(_req_headers())\n"
-		src = src + "__mw_req.params = " + middleware_lookup_object(middleware_read_names(handle_code, pname, "params"), "_req_param") + "\n"
-		src = src + "__mw_req.query = " + middleware_lookup_object(middleware_read_names(handle_code, pname, "query"), "_req_query") + "\n"
-		src = src + "RequestAuth __mw_auth = RequestAuth()\n"
-		src = src + "__mw_auth.loggedIn = false\n"
-		src = src + "__mw_auth.userId = \"\"\n"
-		src = src + "__mw_auth.role = \"\"\n"
-		src = src + "__mw_auth.roles = \"[]\"\n"
-		src = src + "string __mw_session = _auth_get_session()\n"
-		src = src + "if __mw_session.length() > 0 and __mw_session != \"null\"\n"
-		src = src + "\tany __mw_who = json.textToData(__mw_session)\n"
-		src = src + "\t__mw_auth.loggedIn = true\n"
-		src = src + "\t__mw_auth.userId = json.get(__mw_who, \"user_id\").toString()\n"
-		src = src + "\tstring __mw_role = json.get(__mw_who, \"role\").toString()\n"
-		src = src + "\t__mw_auth.role = __mw_role\n"
-		src = src + "\t__mw_auth.roles = \"[\\\"\" + __mw_role + \"\\\"]\"\n"
-		src = src + "__mw_req.auth = __mw_auth\n"
-		src = src + "__mw_req.response = \"\"\n"
-		src = src + "Request __mw_out = " + handle_name + "(__mw_req)\n"
-		src = src + "string __mw_response = __mw_out.response\n"
-		src = src + "return __mw_response\n"
+		string src = middleware_wrapper_source(handle_name, handle_code, pname)
 		integer wrapper_body = _emit_stmt_from_source(ctx, src, 0)
 		if wrapper_body == 0
 			_emit_error(ctx, 2, "FRAME-SERVER-E022", "failed to build middleware " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
@@ -1705,8 +1719,7 @@ functions:
 			string ln = text.substring(pos, e)
 			if ln.startsWith(indent)
 				string rest = ln.substring(indent.length(), ln.length())
-				string first = rest.substring(0, 1)
-				if first != " " and first != "\t" and route_method_at(rest, 0).length() > 0
+				if not rest.startsWith(" ") and not rest.startsWith("\t") and route_method_at(rest, 0).length() > 0
 					return pos + indent.length()
 			pos = e + 1
 		return -1
@@ -1716,9 +1729,16 @@ functions:
 		list<string> methods = route_methods()
 		iterate i in 0 to methods.length() - 1
 			string m = methods[i]
-			if text.substring(pos, pos + m.length() + 2) == m + " \""
+			if text_at(text, pos, m + " \"")
 				return m
 		return ""
+
+	// True when `word` appears in `s` at character position `at`; false when
+	// `word` would run past either end of `s`.
+	boolean text_at(string s, integer at, string word)
+		if at < 0 or at + word.length() > s.length()
+			return false
+		return s.substring(at, at + word.length()) == word
 
 	// The text of the current route's body: everything up to the next route
 	// header.
@@ -2117,7 +2137,7 @@ functions:
 		s = s + "integer i = 0\n"
 		s = s + "while i < 200\n"
 		s = s + "\tstring idx = i.toString()\n"
-		s = s + "\tstring probe = _json_get(arr, idx + \".status\")\n"
+		s = s + "\tstring probe = _json_get(arr, idx + \".status\").asString()\n"
 		s = s + "\tif probe.length() == 0\n"
 		s = s + "\t\treturn i\n"
 		s = s + "\telse\n"
@@ -2138,7 +2158,7 @@ functions:
 		s = s + "integer i = count - 1\n"
 		s = s + "while i >= 0\n"
 		s = s + "\tstring idx = i.toString()\n"
-		s = s + "\tstring status_str = _json_get(request_log, idx + \".status\")\n"
+		s = s + "\tstring status_str = _json_get(request_log, idx + \".status\").asString()\n"
 		s = s + "\tinteger status = status_str.toInteger() onError 0\n"
 		s = s + "\tif status >= 500\n"
 		s = s + "\t\treturn status\n"
@@ -2188,8 +2208,8 @@ functions:
 		s = s + "if snapshot.length() == 0\n"
 		s = s + "\treturn http.respond(404, \"text/plain\", \"\")\n"
 		s = s + "string hint = req.query(\"wrong_output_hint\")\n"
-		s = s + "string request_log = _json_get(snapshot, \"request_log\")\n"
-		s = s + "string logs = _json_get(snapshot, \"last_log_lines\")\n"
+		s = s + "string request_log = _json_get(snapshot, \"request_log\").asString()\n"
+		s = s + "string logs = _json_get(snapshot, \"last_log_lines\").asString()\n"
 		s = s + "string entry = \"app/server/main.cln\"\n"
 		s = s + "string pc = __dc_computePassCriteria(request_log, logs, hint, entry)\n"
 		s = s + "string body = snapshot\n"
