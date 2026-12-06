@@ -44,6 +44,10 @@ if [ ! -x "$CLEAN_SERVER" ]; then echo "SKIP: clean-server binary not found at $
 if [ ! -x "$CLN" ]; then echo "SKIP: cln compiler not found at $CLN"; exit 0; fi
 
 # ── Test app: compound `endpoints server:` form ─────────────────────────
+# Updated: convergence decision 04-libraries.md (cleen-framework-old #56) —
+# every line at the route indentation of an endpoints block is a route
+# header; the `port: 3000` line it used to carry was never applied (the
+# compound form only expands routes) and is now a compile error.
 cat > "$WORK_DIR/main.cln" <<'EOF'
 plugins:
 	frame.server
@@ -52,8 +56,6 @@ start:
 	printl("[boot] dev-capture-endpoint-server-test ready")
 
 endpoints server:
-	port: 3000
-
 	GET "/ok":
 		return http.respond(200, "text/plain", "ok")
 	GET "/fail":
