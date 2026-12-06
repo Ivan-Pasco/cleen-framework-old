@@ -79,11 +79,11 @@ functions = [
 
   # HTTP Server - Lifecycle (server-only; binds a socket)
   { name = "_http_listen", params = ["i32"], returns = "i32", description = "Start HTTP server on specified port", hosts = ["server"] },
-  { name = "_http_listen_on", params = ["string", "i32"], returns = "i32", description = "Configure HTTP server to bind host (ptr+len) and port; supersedes _http_listen when the `server: host:` field is declared", expand_strings = true, hosts = ["server"] },
+  { name = "_http_listen_on", params = ["string", "integer"], returns = "i32", description = "Configure HTTP server to bind host (ptr+len) and port; supersedes _http_listen when the `server: host:` field is declared", expand_strings = true, hosts = ["server"] },
 
   # HTTP Server - Server-config bridges (server-only; populate runtime config before _http_listen)
-  { name = "_cors_configure", params = ["string", "string", "string", "i32", "boolean"], returns = "i32", description = "Configure CORS: origins, methods, headers (comma-separated; '' = Any), max_age_secs, allow_credentials", expand_strings = true, hosts = ["server"] },
-  { name = "_rate_limit_configure", params = ["i32", "i32", "string"], returns = "i32", description = "Configure fixed-window rate limiting: per_window, window_secs, strategy ('ip' or 'user')", expand_strings = true, hosts = ["server"] },
+  { name = "_cors_configure", params = ["string", "string", "string", "integer", "boolean"], returns = "i32", description = "Configure CORS: origins, methods, headers (comma-separated; '' = Any), max_age_secs, allow_credentials", expand_strings = true, hosts = ["server"] },
+  { name = "_rate_limit_configure", params = ["integer", "integer", "string"], returns = "i32", description = "Configure fixed-window rate limiting: per_window, window_secs, strategy ('ip' or 'user')", expand_strings = true, hosts = ["server"] },
   { name = "_http_set_global_error_handler", params = ["string"], returns = "i32", description = "Register the WASM export name invoked when a route handler errors; server forwards error message in X-Clean-Error request header", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 0 },
 
   # HTTP Server - Route Registration (server-only; populates the router)
@@ -94,7 +94,7 @@ functions = [
   # (onConnect, onMessage, onClose); the field names one argument, so it marks
   # onConnect — the handler that runs with the upgrade request in scope.
   { name = "_http_route", params = ["string", "string", "string"], returns = "i32", description = "Register route: method, path, handler function name", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
-  { name = "_http_redirect_route", params = ["string", "string", "string", "i32"], returns = "i32", description = "Register static redirect: method, from-path, to-path, status (301/302/…). No WASM handler needed.", expand_strings = true, hosts = ["server"] },
+  { name = "_http_redirect_route", params = ["string", "string", "string", "integer"], returns = "i32", description = "Register static redirect: method, from-path, to-path, status (301/302/…). No WASM handler needed.", expand_strings = true, hosts = ["server"] },
   { name = "_http_route_protected", params = ["string", "string", "string", "string"], returns = "i32", description = "Register protected route: method, path, handler name, required role", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
   # §FEXT-4: SSE route registration — sets Content-Type: text/event-stream and keeps connection open
   { name = "_http_sse_route", params = ["string", "string", "string"], returns = "i32", description = "Register SSE (STREAM) route: method, path, handler function name", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
@@ -115,7 +115,7 @@ functions = [
   { name = "_sse_emit", params = ["string"], returns = "i32", description = "Send data: event to SSE client on current connection", expand_strings = true, hosts = ["server"] },
   { name = "_sse_emit_event", params = ["string", "string"], returns = "i32", description = "Send named event+data to SSE client: event name, data string", expand_strings = true, hosts = ["server"] },
   { name = "_sse_close", params = [], returns = "i32", description = "Close the SSE stream; client receives final empty event", hosts = ["server"] },
-  { name = "_sse_retry", params = ["i32"], returns = "i32", description = "Set client reconnect interval in milliseconds", hosts = ["server"] },
+  { name = "_sse_retry", params = ["integer"], returns = "i32", description = "Set client reconnect interval in milliseconds", hosts = ["server"] },
   { name = "_sse_is_connected", params = [], returns = "i32", description = "Returns 1 if SSE client is still connected, 0 if disconnected", hosts = ["server"] },
 
   # HTTP Server - Static Files (server-only; mounts a filesystem directory)
@@ -123,7 +123,7 @@ functions = [
 
   # Request Context - Path Parameters (server-only; needs an active HTTP request)
   { name = "_req_param", params = ["string"], returns = "string", description = "Get path parameter by name (e.g., :id)", expand_strings = true, hosts = ["server"] },
-  { name = "_req_param_int", params = ["string"], returns = "i32", description = "Get path parameter as integer by name", expand_strings = true, hosts = ["server"] },
+  { name = "_req_param_int", params = ["string"], returns = "integer", description = "Get path parameter as integer by name", expand_strings = true, hosts = ["server"] },
 
   # Request Context - Query Parameters (server-only)
   { name = "_req_query", params = ["string"], returns = "string", description = "Get query parameter by name", expand_strings = true, hosts = ["server"] },
@@ -174,7 +174,7 @@ functions = [
   { name = "_auth_has_any_role", params = ["string"], returns = "boolean", description = "Check if user has any of the roles (JSON array) (1=yes, 0=no)", expand_strings = true, hosts = ["server"] },
 
   # Cache Headers (server-only; modifies response headers)
-  { name = "_http_set_cache", params = ["i32"], returns = "boolean", description = "Set Cache-Control max-age header", hosts = ["server"] },
+  { name = "_http_set_cache", params = ["integer"], returns = "boolean", description = "Set Cache-Control max-age header", hosts = ["server"] },
   { name = "_http_no_cache", params = [], returns = "boolean", description = "Set no-cache headers", hosts = ["server"] },
 
   # Async — Sleep (server-only; cooperative scheduling lives on the server runtime).

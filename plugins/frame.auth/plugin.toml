@@ -108,7 +108,7 @@ functions = [
   # Auth - Session Management (server-only)
   { name = "_auth_set_session", params = ["string"], returns = "boolean", description = "Create session from JSON with user_id, role, claims; sets session cookie on response (1=success, 0=fail)", expand_strings = true, hosts = ["server"] },
   { name = "_auth_clear_session", params = [], returns = "boolean", description = "Destroy current user session and clear session cookie (1=success, 0=no session)", hosts = ["server"] },
-  { name = "_auth_user_id", params = [], returns = "i32", description = "Get current authenticated user ID; returns 0 if not authenticated", hosts = ["server"] },
+  { name = "_auth_user_id", params = [], returns = "integer", description = "Get current authenticated user ID; returns 0 if not authenticated", hosts = ["server"] },
   { name = "_auth_user_role", params = [], returns = "ptr", description = "Get current authenticated user role; returns empty string if unauthenticated", hosts = ["server"] },
   # Shared with frame.server; backs auth.isAuthenticated() (session or bearer token).
   { name = "_auth_require_auth", params = [], returns = "boolean", description = "Check if authenticated (1=yes, 0=no)", hosts = ["server"] },

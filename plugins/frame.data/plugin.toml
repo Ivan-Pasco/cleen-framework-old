@@ -125,7 +125,7 @@ functions = [
   { name = "_db_migration_diff", params = ["string", "string"], returns = "string", description = "Compare declared model fields against the live database table schema; returns ALTER TABLE SQL or empty string when in sync", expand_strings = true, hosts = ["server"] },
 
   # Execute all pending registered migrations in version order.
-  { name = "_db_run_migrations", params = [], returns = "i32", description = "Run all pending registered migrations in version order; returns count of migrations applied", hosts = ["server"] },
+  { name = "_db_run_migrations", params = [], returns = "integer", description = "Run all pending registered migrations in version order; returns count of migrations applied", hosts = ["server"] },
 
   # Roll back a specific named migration by executing its down function.
   { name = "_db_rollback_migration", params = ["string"], returns = "i32", description = "Rollback a specific migration by name; returns 0 on success, -1 on error", expand_strings = true, hosts = ["server"] },
