@@ -1161,6 +1161,13 @@
           return self._asyncTask(slot)(env);
         },
 
+        // A background / later task whose call failed with no onError
+        // (HOST_BRIDGE.md § Async): never silent.
+        _async_task_failed(namePtr, nameLen, messagePtr, messageLen) {
+          console.error("[ERROR] background task '" + self.readString(namePtr, nameLen) +
+            "' failed: " + self.readString(messagePtr, messageLen));
+        },
+
         // ================================================================
         // TEST INFRASTRUCTURE
         // ================================================================

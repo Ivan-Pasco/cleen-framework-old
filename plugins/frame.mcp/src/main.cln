@@ -38,6 +38,7 @@ external:
 	integer _emit_expr_from_source(integer ctx, string source, integer origin_offset)
 	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
 	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
+	integer _emit_statement_after_start(integer ctx, integer stmt_handle)
 	integer _ctx_had_error(integer ctx)
 	integer _ctx_set_error_context(integer ctx, string code, string message)
 	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
@@ -1123,7 +1124,9 @@ functions:
 		integer stmt = _emit_stmt_from_source(ctx, src, 0)
 		if stmt == 0
 			return plugin_error(ctx, "FRAME-MCP-E050", "frame.mcp: transport loop failed to parse")
-		_emit_statement_into_start(ctx, stmt)
+		// The transport loop runs after the user's start: body (registrations
+		// emitted with _emit_statement_into_start run before it).
+		_emit_statement_after_start(ctx, stmt)
 		if _ctx_had_error(ctx) != 0
 			return plugin_error(ctx, "FRAME-MCP-E050", "frame.mcp: transport loop emission failed")
 		return 0

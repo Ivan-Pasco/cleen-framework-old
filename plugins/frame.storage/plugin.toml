@@ -47,16 +47,20 @@ get_keywords = "get_keywords"
 # in is a bug — tag every entry hosts=["server"] so the compiler raises
 # BRIDGE-HOST-MISMATCH instead of a runtime LinkError.
 #
+# fails_by_status: each function reports a failure through its result (a
+# status code, "" or false) and never raises an error, so the compiler
+# rejects `onError` after a call to it (it could never run).
+#
 # Wire format for binary payloads (params/returns of type "ptr"):
 #   [4-byte LE length][UTF-8 or raw bytes] — same layout as _req_body_bytes
 #   and _crypto_sha256_bytes so bytes flow through verbatim without a
 #   UTF-8 detour. See foundation/spec/platform/HOST_BRIDGE.md §Binary I/O.
 [bridge]
 functions = [
-  { name = "_fs_write_bytes", params = ["string", "ptr"], returns = "i32",     expand_strings = true, hosts = ["server"], description = "Write raw bytes atomically to path under the host storage root. Returns 0 on success, 1=permission, 2=disk full, 3=invalid path, 4=parent not dir, 5=I/O." },
-  { name = "_fs_read_bytes",  params = ["string"],        returns = "ptr",     expand_strings = true, hosts = ["server"], description = "Read raw bytes from path under storage root. Returns length-prefixed ptr; empty buffer when file is missing." },
-  { name = "_fs_exists",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], description = "True if the file exists under storage root and is a regular file." },
-  { name = "_fs_delete",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], description = "Delete a file under storage root. Returns true on success, false when the file did not exist or removal failed." },
+  { name = "_fs_write_bytes", params = ["string", "ptr"], returns = "i32",     expand_strings = true, hosts = ["server"], fails_by_status = true, description = "Write raw bytes atomically to path under the host storage root. Returns 0 on success, 1=permission, 2=disk full, 3=invalid path, 4=parent not dir, 5=I/O." },
+  { name = "_fs_read_bytes",  params = ["string"],        returns = "ptr",     expand_strings = true, hosts = ["server"], fails_by_status = true, description = "Read raw bytes from path under storage root. Returns length-prefixed ptr; empty buffer when file is missing." },
+  { name = "_fs_exists",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], fails_by_status = true, description = "True if the file exists under storage root and is a regular file." },
+  { name = "_fs_delete",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], fails_by_status = true, description = "Delete a file under storage root. Returns true on success, false when the file did not exist or removal failed." },
 ]
 
 [language]

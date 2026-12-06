@@ -195,6 +195,18 @@ async function main() {
 		eq(multi.requests[0].headers['Content-Type'], undefined, 'multipart content type left to the browser');
 	});
 
+	await test('later: parameters and locals stay in scope, a while loop waits each time, each response is its own', async () => {
+		const { doc, requests } = await boot('<div id="out"></div>', compile('client_later'), {
+			'/api/a': { status: 200, body: 'A' },
+			'/api/b': { status: 200, body: 'B' },
+			'/api/x': { status: 200, body: 'X' },
+		});
+		await wait(50);
+		eq(requests.length, 6, 'requests (two loads, three iterations, two requests each)');
+		const entries = text(doc, '#out').split(';').filter((e) => e !== '').sort().join(',');
+		eq(entries, 'a-A+X,a-A+X,b-B+X', 'log');
+	});
+
 	console.log('\n' + passed + ' passed, ' + failures.length + ' failed');
 	fs.rmSync(WORK, { recursive: true, force: true });
 	process.exit(failures.length ? 1 : 0);

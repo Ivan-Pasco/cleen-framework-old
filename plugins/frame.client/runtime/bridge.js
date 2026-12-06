@@ -19,6 +19,14 @@
 
 	let pendingHeaders = {};
 	let pendingTimeout = 0;
+	// The token of the request being started: a module compiled with
+	// `later r = api.*(...)` exports `__later_token()`, under which the
+	// compiler stored the variables the `later` keeps in scope. The response
+	// handler receives it as its one argument.
+	function laterToken() {
+		const fn = rt.getInstance().exports.__later_token;
+		return typeof fn === 'function' ? fn() : 0;
+	}
 	let storedAuth = null;
 
 	let currentResponse = null;
@@ -28,7 +36,7 @@
 	// Run the handler export once. A failure inside it is reported here and
 	// never reaches the caller's promise chain (where it would be taken for
 	// a failed request and run the handler a second time).
-	function callExport(handlerName, context) {
+	function callExport(handlerName, context, token) {
 		const fn = rt.getInstance().exports[handlerName];
 		if (!fn) {
 			console.error(
@@ -38,29 +46,29 @@
 			return;
 		}
 		try {
-			fn();
+			fn(token || 0);
 		} catch (err) {
 			console.error('[frame.client] ' + context + ' handler "' + handlerName + '" failed: ' + (err && err.message ? err.message : String(err)));
 		}
 	}
 
-	function dispatchResponse(resp, body, handlerName) {
+	function dispatchResponse(resp, body, handlerName, token) {
 		const headers = {};
 		resp.headers.forEach((v, k) => { headers[k] = v; });
 		currentResponse = { status: resp.status, ok: resp.ok };
 		currentResponseBody = body;
 		currentResponseHeaders = headers;
-		callExport(handlerName, 'api');
+		callExport(handlerName, 'api', token);
 		currentResponse = null;
 		currentResponseBody = null;
 		currentResponseHeaders = null;
 	}
 
-	function dispatchError(err, handlerName) {
+	function dispatchError(err, handlerName, token) {
 		currentResponse = { status: 0, ok: false };
 		currentResponseBody = JSON.stringify({ error: err.message || String(err) });
 		currentResponseHeaders = {};
-		callExport(handlerName, 'api');
+		callExport(handlerName, 'api', token);
 		currentResponse = null;
 		currentResponseBody = null;
 		currentResponseHeaders = null;
@@ -107,10 +115,11 @@
 	// exception from the handler itself.
 	function doFetch(url, method, body, handlerName) {
 		const options = buildOptions(method, body);
+		const token = laterToken();
 		fetch(url, options)
 			.then((resp) => resp.text().then((text) => ({ resp, text })))
-			.then(({ resp, text }) => dispatchResponse(resp, text, handlerName),
-				(err) => dispatchError(err, handlerName));
+			.then(({ resp, text }) => dispatchResponse(resp, text, handlerName, token),
+				(err) => dispatchError(err, handlerName, token));
 		return 0;
 	}
 
@@ -186,7 +195,7 @@
 			const handlerName = rt.readString(handlerPtr, handlerLen);
 			const form = document.querySelector(rt.readString(formPtr, formLen));
 			if (!form) {
-				dispatchError(new Error('Form not found'), handlerName);
+				dispatchError(new Error('Form not found'), handlerName, laterToken());
 				return -1;
 			}
 			// Fields go as JSON; a field repeated in the form (checkbox
