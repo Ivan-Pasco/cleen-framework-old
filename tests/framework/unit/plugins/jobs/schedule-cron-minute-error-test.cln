@@ -1,0 +1,15 @@
+// Test: frame.jobs — a schedule's cron expression is checked at compile
+// time with the rules the server applies: minute 60 is outside 0-59.
+// Grammar: frame-jobs.ebnf §3 scheduled_job, cron_expression
+// Semantic: gap JOB-17 (check the whole expression at compile time),
+// decision 04-libraries Group 1, cleen-framework-old #93
+// test-expect-compile-error: FRAME-JOBS-E002
+// test-expect-compile-error: schedule nightly: "60 * * * *" — minute `60` is outside 0-59
+
+plugins:
+	frame.jobs
+	frame.server
+
+jobs:
+	schedule nightly "60 * * * *":
+		print("nightly")

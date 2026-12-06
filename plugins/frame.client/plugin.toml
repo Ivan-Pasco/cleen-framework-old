@@ -85,6 +85,10 @@ functions = [
   # entry http_encode_url; same declaration as frame.server's).
   { name = "http_encode_url", params = ["string"], returns = "string", description = "Percent-encode a string for safe use in a URL", expand_strings = true, hosts = ["all"] },
 
+  # Query parameter of the page URL, for {query.X} placeholders in load:/form:
+  # URLs. Implemented by frame.ui's loader.js; same declaration as frame.ui's.
+  { name = "_ui_location_query", params = ["string"], returns = "string", description = "Get URL query parameter value", expand_strings = true, hosts = ["browser", "server"] },
+
   # ========== API: HTTP Requests ==========
   { name = "_api_get", params = ["string", "string"], returns = "integer", description = "GET request: url, response handler name (exported function)", expand_strings = true, hosts = ["browser"] },
   { name = "_api_post", params = ["string", "string", "string"], returns = "integer", description = "POST request: url, body, response handler name", expand_strings = true, hosts = ["browser"] },
@@ -217,7 +221,9 @@ constraints = [
   "Check result.ok before reading result.json() — always handle the error case to avoid silent failures",
   "Use form: in a .client.cln companion file for page-level form submission — it generates field state, submitting flag, formError, formSuccess, and a submit() handler",
   "Use send: in a .client.cln companion file for single-action mutations — it generates <name>Pending, <name>Success, <name>Error and a void <name>() function; use with: to include body fields; use {varName} in the URL for path parameters",
-  "send: URL placeholders use {varName} (resolves module-level variables) — NOT {query.X} which is only for load:",
+  "load:, form: and send: URLs share one placeholder rule: {varName} is a variable in scope, {query.X} the query parameter X of the page URL; both are percent-encoded",
+  "load:, form: and send: are top-level blocks (one load: and one form: per file) — never inside a component body (FRAME-CLIENT-E203)",
+  "live.open / feed.open / feed.on handler names must name zero-parameter functions of the program (checked at compile time, FRAME-CLIENT-E204/E205)",
 ]
 
 [[ai.patterns]]

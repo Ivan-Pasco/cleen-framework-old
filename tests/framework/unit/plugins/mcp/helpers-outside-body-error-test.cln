@@ -1,0 +1,18 @@
+// Test: frame.mcp — mcpJson / mcpText / mcpError exist only inside tool,
+// resource and prompt bodies.
+// Semantic: frame-mcp-semantics.md MCP-X004; cleen-framework-old #42 (the
+// helpers compiled in start:)
+// test-expect-compile-error: Function 'mcpText' not found
+
+plugins:
+	frame.mcp
+
+mcp "s":
+	transport: stdio
+	tool "a":
+		description: "d"
+		return mcpText("one")
+
+start:
+	string s = mcpText("x")
+	print(s)

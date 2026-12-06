@@ -1,0 +1,15 @@
+// Test: frame.jobs — a schedule's cron expression is checked at compile
+// time with the rules the server applies: a weekday name in the month field is an error.
+// Grammar: frame-jobs.ebnf §3 scheduled_job, cron_expression
+// Semantic: gap JOB-17 (check the whole expression at compile time),
+// decision 04-libraries Group 1, cleen-framework-old #93
+// test-expect-compile-error: FRAME-JOBS-E002
+// test-expect-compile-error: schedule nightly: "0 0 * mon *" — month `mon` is not a number or a month name (jan-dec)
+
+plugins:
+	frame.jobs
+	frame.server
+
+jobs:
+	schedule nightly "0 0 * mon *":
+		print("nightly")

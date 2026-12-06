@@ -1,0 +1,41 @@
+// Test: frame.auth — an app may define its own functions with the names
+// frame.auth used for its generated helpers (hasRole, session_create,
+// can, ...); the auth.* surface keeps working next to them.
+// Grammar: frame-auth.ebnf auth_ns_call
+// Semantic: gap AUT-45, cleen-framework-old #34
+// Server-shaped: runner drives /test to enter request context.
+
+plugins:
+	frame.server
+	frame.auth
+
+auth:
+	session:
+		cookie = "test.sid"
+		timeoutMinutes = 5
+	roles:
+		admin: ["users.create"]
+
+endpoints:
+	GET "/test":
+		auth.setSession("{\"user_id\":1,\"role\":\"admin\"}")
+		boolean ok_app = hasRole("x") == "app:x" and session_create(3) == 6 and getCurrentUser() == "app-user"
+		boolean ok_auth = auth.hasRole("admin") and auth.can(auth.getCurrentUser(), "users.create") and auth.isAuthenticated()
+		if ok_app and ok_auth
+			printl("PASS: auth-helper-names-app-function")
+		else
+			printl("FAIL: auth-helper-names-app-function")
+		return json({ok: true})
+
+start:
+	printl("[boot] auth-helper-names-app-function server ready")
+
+functions:
+	string hasRole(string r)
+		return "app:" + r
+
+	integer session_create(integer n)
+		return n * 2
+
+	string getCurrentUser()
+		return "app-user"

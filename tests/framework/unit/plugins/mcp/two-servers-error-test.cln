@@ -1,0 +1,23 @@
+// Test: frame.mcp — a second mcp: block in one build is a compile error.
+// Grammar: frame-mcp.ebnf mcp_block
+// Semantic: frame-mcp-semantics.md MCP-B001; gap MCP-08, MCP-09;
+// cleen-framework-old #38 (the second block compiled and was silently dead)
+// and #39 (two files in app/mcp/ — one server's tools were lost). The same
+// check covers both: a build serves one MCP server.
+// test-expect-compile-error: FRAME-MCP-E004
+// test-expect-compile-error: mcp "second" is a second MCP server in this build — mcp "first" was declared first
+
+plugins:
+	frame.mcp
+
+mcp "first":
+	transport: stdio
+	tool "a":
+		description: "First server's tool"
+		return mcpText("a")
+
+mcp "second":
+	transport: stdio
+	tool "b":
+		description: "Second server's tool"
+		return mcpText("b")

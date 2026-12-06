@@ -335,6 +335,74 @@ functions:
 			return validate_routes(body)
 		if block_name == "middleware"
 			return validate_middleware(attrs_model_name(attributes), body)
+		if block_name == "server"
+			return validate_server(body)
+		return ""
+
+	// The server: block (frame-server.ebnf §1 server_config): every field
+	// and sub-block option must be one the plugin knows — an unknown one
+	// used to be accepted and ignored (gaps SRV-45, SRV-52) — integer
+	// fields must be whole numbers (a duration such as `24h` used to trap
+	// the plugin, gap SRV-25), and rateLimit: takes exactly one window
+	// (gap SRV-44). handle: bodies are handler code and are not checked here.
+	string validate_server(string body)
+		string indent = route_indent(body)
+		list<string> lines = body.split("\n")
+		string section = ""
+		integer rate_windows = 0
+		iterate li in 0 to lines.length() - 1
+			string line = lines[li]
+			string trimmed = line.trim()
+			if trimmed.length() == 0 or trimmed.startsWith("//")
+				continue
+			boolean top = line.startsWith(indent + trimmed.substring(0, 1))
+			integer colon = trimmed.indexOf(":")
+			string name = trimmed
+			string value = ""
+			if colon != -1
+				name = trimmed.substring(0, colon).trim()
+				value = trimmed.substring(colon + 1, trimmed.length()).trim()
+			if top
+				section = ""
+				if colon == -1 or not is_identifier(name)
+					return "server: `" + trimmed + "` is not a field — write name: value"
+				if name == "mail" or name == "cors" or name == "rateLimit" or name == "handle"
+					if value.length() > 0
+						return "server: " + name + ": takes its options on the lines below it, indented"
+					section = name
+				else if name == "port"
+					if not all_digits(value) or value.length() == 0
+						return "server: port: `" + value + "` must be a whole number, e.g. port: 3000"
+				else if name != "host" and name != "static" and name != "middleware"
+					return "server: unknown field `" + name + ":` — server: takes port:, host:, static:, mail:, cors:, rateLimit:, middleware: and handle:"
+				continue
+			if section == "handle" or section == ""
+				continue
+			if colon == -1 or not is_identifier(name)
+				return "server: " + section + ": `" + trimmed + "` is not an option — write name: value"
+			if section == "cors"
+				if name == "maxAge"
+					if not all_digits(value) or value.length() == 0
+						return "server: cors: maxAge: `" + value + "` must be whole seconds, e.g. maxAge: 86400 (durations such as 24h are not supported)"
+				else if name == "allowCredentials"
+					if value != "true" and value != "false"
+						return "server: cors: allowCredentials: must be true or false, got `" + value + "`"
+				else if name != "allowedOrigins" and name != "allowedMethods" and name != "allowedHeaders"
+					return "server: cors: unknown option `" + name + ":` — cors: takes allowedOrigins:, allowedMethods:, allowedHeaders:, maxAge: and allowCredentials:"
+			if section == "rateLimit"
+				if name != "perSecond" and name != "perMinute" and name != "perHour"
+					return "server: rateLimit: unknown option `" + name + ":` — rateLimit: takes one of perSecond:, perMinute: or perHour:"
+				if not all_digits(value) or value.length() == 0
+					return "server: rateLimit: " + name + ": `" + value + "` must be a whole number of requests"
+				rate_windows = rate_windows + 1
+				if rate_windows > 1
+					return "server: rateLimit: takes one of perSecond:, perMinute: or perHour: — `" + name + ":` is a second limit"
+			if section == "mail"
+				if name == "port"
+					if not all_digits(value) or value.length() == 0
+						return "server: mail: port: `" + value + "` must be a whole number, e.g. port: 587"
+				else if name != "host" and name != "secure" and name != "username" and name != "password" and name != "from"
+					return "server: mail: unknown option `" + name + ":` — mail: takes host:, port:, secure:, username:, password: and from:"
 		return ""
 
 // ============================================================================
@@ -585,20 +653,24 @@ functions:
 		return signed_in_if.toString() + "," + deny.toString()
 
 	// The cache() modifier as one statement handle (frame-server.ebnf §3.2).
-	// validate_endpoints has already rejected unknown values.
+	// validate_endpoints has already rejected unknown values. What is
+	// written is what is sent (gap SRV-26): "no-store" → `no-store`,
+	// "no-cache" → `no-cache`, "public"/"private" as is, and a lifetime
+	// (seconds, or "5m"/"2h"/"1d") → `max-age=<seconds>`.
 	integer build_cache_stmt(integer ctx, string cache_arg)
+		string header_value = ""
 		if cache_arg.startsWith("\"")
 			string val = cache_arg.substring(1, cache_arg.length() - 1)
-			if val == "no-store" or val == "no-cache"
-				return _stmt_call(ctx, "_http_no_cache", "[]")
-			if val == "public" or val == "private"
-				integer hdr_name = _expr_string_lit(ctx, "Cache-Control")
-				integer hdr_val = _expr_string_lit(ctx, val)
-				return _stmt_call(ctx, "_http_set_header", "[" + hdr_name.toString() + "," + hdr_val.toString() + "]")
-			// Duration string: "5m" / "2h" / "1d"
-			integer secs = duration_to_seconds(val)
-			return _stmt_call(ctx, "_http_set_cache", "[" + _expr_int_lit(ctx, secs, 0).toString() + "]")
-		return _stmt_call(ctx, "_http_set_cache", "[" + _expr_int_lit(ctx, cache_arg.toInteger(), 0).toString() + "]")
+			if val == "no-store" or val == "no-cache" or val == "public" or val == "private"
+				header_value = val
+			else
+				// Duration string: "5m" / "2h" / "1d"
+				header_value = "max-age=" + duration_to_seconds(val).toString()
+		else
+			header_value = "max-age=" + cache_arg.toInteger().toString()
+		integer hdr_name = _expr_string_lit(ctx, "Cache-Control")
+		integer hdr_val = _expr_string_lit(ctx, header_value)
+		return _stmt_call(ctx, "_http_set_header", "[" + hdr_name.toString() + "," + hdr_val.toString() + "]")
 
 	// A middleware list (the middleware() modifier, frame-server.ebnf §3.3;
 	// the middleware: sub-block, §3.4; server: middleware:, §1): each listed
@@ -2247,6 +2319,11 @@ functions:
 			integer colon_pos = header_line.lastIndexOf(":")
 			string route_modifiers = header_line.substring(0, colon_pos).trim()
 			remaining = remaining.substring(header_start_pos + colon_pos + 1, remaining.length())
+			// `*` is not a path pattern: wildcard endpoint paths are not
+			// specified (gap SRV-51 / SRV-F11), and the server matched the
+			// `*` literally, so the route never answered (#60).
+			if path.indexOf("*") >= 0
+				return "endpoints: route " + method + " \"" + path + "\": `*` wildcards are not supported in endpoint paths — declare each path, or match one segment with :name"
 			string sub_err = check_route_sub_blocks(method, path, route_region(remaining, indent), route_modifiers)
 			if sub_err.length() > 0
 				return sub_err

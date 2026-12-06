@@ -16,7 +16,7 @@ plugins:
 server:
 	port: 3400
 
-// tenant_getId() comes from frame.auth, which emits it with its auth: block.
+// auth.tenant.getId() comes from frame.auth, which emits it with its auth: block.
 auth:
 	session:
 		cookie = "test.sid"

@@ -2,7 +2,8 @@
 // ABI: Plugin Contracts v3 — typed AST emission
 //   (foundation/spec/framework/contracts/typed-emission.md)
 //
-// Blocks handled (frame-ui.ebnf): component, page, html, styles.
+// Blocks handled (frame-ui.ebnf): component, page, html; a `styles` block
+// is reported as removed (FRAME-UI-E020).
 // Exports (plugin.toml [exports]): expand_block_typed, process_html_typed,
 // assemble_typed, lint_project, validate_block,
 // get_keywords, plus the three [lifecycle] slots.
@@ -40,6 +41,7 @@ external:
 	integer:32 _type_class_ref(integer:32 ctx, string name)
 	integer:32 _type_string(integer:32 ctx)
 	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _type_integer(integer:32 ctx)
 	integer:32 _expr_call(integer:32 ctx, string callee, string args_json)
 	// ---- Diagnostics (§5) ----
 	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
@@ -126,9 +128,8 @@ functions:
 		string sv_params = "[{\"name\":\"options\",\"type_handle\":" + sv_p_options.toString() + "},{\"name\":\"value\",\"type_handle\":" + sv_p_value.toString() + "}]"
 		ui_helper_function(ctx, "_ui_select_value", sv_params, sv_r, select_value_body(), 1)
 		// _ui_head_links(page: string) -> string
-		// UI-S009 theme auto-link: when the project declares a `styles` block,
-		// adds <link rel="stylesheet" href="/theme.css"> before the page's
-		// </head>. When the build includes frame.client, a page that loads the
+		// No stylesheet is linked automatically (decision 4.5): the layout
+		// links its CSS itself. When the build includes frame.client, a page that loads the
 		// browser runtime (/loader.js, which clean-server adds to pages with
 		// hydration islands) also gets frame.client's /frame-client.js right
 		// after it. With frame.canvas in the build, a page with a <canvas
@@ -136,21 +137,16 @@ functions:
 		integer hl_p_page = _type_string(ctx)
 		integer hl_r_str = _type_string(ctx)
 		string hl_params = "[{\"name\":\"page\",\"type_handle\":" + hl_p_page.toString() + "}]"
-		ui_helper_function(ctx, "_ui_head_links", hl_params, hl_r_str, head_links_with_canvas(head_links_body(_build_state_get("frame.ui.has_styles") == "1", _build_state_get("frame.client.loaded") == "1"), _build_state_get("frame.canvas.loaded") == "1"), 1)
+		ui_helper_function(ctx, "_ui_head_links", hl_params, hl_r_str, head_links_with_canvas(head_links_body(_build_state_get("frame.client.loaded") == "1"), _build_state_get("frame.canvas.loaded") == "1"), 1)
 		_ctx_clear_error(ctx)
 		return 0
 
 	// Body source of the _ui_head_links helper (see emit_ui_helpers_typed).
-	// The theme link is added once, before the first </head>, and only when
-	// the page does not already link /theme.css itself. The client script is
-	// added once, right after the </script> of the /loader.js tag (defer, as
-	// that tag is, so it runs after the runtime has started).
-	string head_links_body(boolean has_styles, boolean has_client)
+	// The client script is added once, right after the </script> of the
+	// /loader.js tag (defer, as that tag is, so it runs after the runtime has
+	// started).
+	string head_links_body(boolean has_client)
 		string b = "string out = page\n"
-		if has_styles
-			b = b + "integer head_end = out.indexOf(\"</head>\")\n"
-			b = b + "if head_end != -1 and out.indexOf(\"href=\\\"/theme.css\\\"\") == -1 and out.indexOf(\"href='/theme.css'\") == -1\n"
-			b = b + "\tout = out.substring(0, head_end) + \"<link rel=\\\"stylesheet\\\" href=\\\"/theme.css\\\">\" + out.substring(head_end, out.length())\n"
 		if has_client
 			b = b + "integer loader_at = out.indexOf(\"/loader.js\")\n"
 			b = b + "if loader_at != -1 and out.indexOf(\"/frame-client.js\") == -1\n"
@@ -329,8 +325,7 @@ functions:
 				return plugin_error(ctx, "FRAME-UI-E018", html_header_error())
 			return expand_html_block_stub(ctx, attrs_json, body)
 
-		// styles Name: block — frame-ui.ebnf §4 styles_block. Produces no
-		// Clean code; its CSS is added to the frame.ui stylesheet artifact.
+		// styles Name: block — removed (decision 4.5): FRAME-UI-E020.
 		if block_name == "styles"
 			return expand_styles_typed(ctx, attrs_json, body)
 
@@ -525,118 +520,22 @@ functions:
 		return body
 
 // ============================================================================
-// STYLES BLOCK — frame-ui.ebnf §4 (styles_block)
+// STYLES BLOCK — removed (convergence decision 04-libraries 4.5, gap UI-53)
 // ============================================================================
-// `styles <Name>:` scopes design-token variables and global CSS rules to a
-// named stylesheet:
-//   variables:  css_variable_declaration = css_token_name ":" string_literal
-//               → `--<token>: <value>;` declared on :root
-//   global:     css_rule_line = string_literal | identifier | expression
-//               → raw CSS rules, emitted verbatim (string literals unquoted)
-// The resulting CSS is appended to build_state["frame.ui.theme.css"], the
-// source of frame.ui's `theme.css` static-asset artifact (plugin.toml
-// [[artifacts]]), which the server publishes at /theme.css.
+// The theme is a plain CSS file (public/css/theme.css with CSS custom
+// properties) that the layout links itself with <link>. There is no Clean
+// theme block and frame.ui links no stylesheet on its own. A `styles` block
+// still reaches the plugin so it can say where the CSS goes instead
+// (FRAME-UI-E020, reported by validate_block at the block's line).
 
 functions:
+	// FRAME-UI-E020: the message for a `styles` block.
+	string styles_removed_error()
+		return "styles blocks are removed. Put the theme in a plain CSS file, public/css/theme.css (custom properties such as `:root \{ --color-primary: #2563eb; \}` and global rules), and link it in the layout's <head> with <link rel=\"stylesheet\" href=\"/public/css/theme.css\"> (decision 4.5)."
+
 	integer expand_styles_typed(integer ctx, string attrs_json, string body)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_STYLES", "expand_styles")
-		string sheet_name = extract_json_field(attrs_json, "model_name")
-		if sheet_name == ""
-			return plugin_error(ctx, "FRAME-UI-E020", "styles block requires a stylesheet name, e.g. `styles Theme:`")
-		string css = styles_block_to_css(sheet_name, body)
-		if css.startsWith("!")
-			return plugin_error(ctx, "FRAME-UI-E021", css.substring(1, css.length()))
-		string existing = _build_state_get("frame.ui.theme.css")
-		_build_state_set("frame.ui.theme.css", existing + css)
-		// UI-S009: a styles block turns on the /theme.css auto-link.
-		_build_state_set("frame.ui.has_styles", "1")
-		_ctx_clear_error(ctx)
-		return 0
-
-	// Translate a styles block body into CSS. Returns the CSS text, or a
-	// message prefixed with "!" when the body does not match styles_section.
-	string styles_block_to_css(string sheet_name, string body)
-		string vars_css = ""
-		string global_css = ""
-		string section = ""
-		integer section_indent = -1
-		integer global_base = -1
-		integer pos = 0
-		integer body_len = body.length()
-		while pos < body_len
-			integer nl = body.indexOf("\n", pos)
-			if nl == -1
-				nl = body_len
-			string raw = body.substring(pos, nl)
-			string line = raw.trim()
-			pos = nl + 1
-			if line.length() > 0 and line.startsWith("//") == false
-				integer indent = count_leading_ws(raw)
-				if section_indent == -1 or indent <= section_indent
-					if line == "variables:"
-						section = "variables"
-					else if line == "global:"
-						section = "global"
-					else
-						return "!styles " + sheet_name + ": unknown section `" + line + "` (expected `variables:` or `global:`)"
-					section_indent = indent
-				else if section == "variables"
-					integer colon = line.indexOf(":")
-					if colon <= 0
-						return "!styles " + sheet_name + ": expected `token-name: \"value\"` in variables:, got `" + line + "`"
-					string token = line.substring(0, colon).trim()
-					string value = line.substring(colon + 1, line.length()).trim()
-					if is_css_token_name(token) == false
-						return "!styles " + sheet_name + ": `" + token + "` is not a valid CSS token name (lowercase letters, digits and '-')"
-					if is_quoted_literal(value) == false
-						return "!styles " + sheet_name + ": value of `" + token + "` must be a string literal"
-					string decoded = decode_json_string(value.substring(1, value.length() - 1))
-					vars_css = vars_css + "\t--" + token + ": " + decoded + ";\n"
-				else
-					if global_base == -1
-						global_base = indent
-					integer cut = global_base
-					if indent < cut
-						cut = indent
-					string rule = raw.substring(cut, raw.length()).trimEnd()
-					if is_quoted_literal(line)
-						rule = decode_json_string(line.substring(1, line.length() - 1))
-					global_css = global_css + rule + "\n"
-		string css = "/* styles " + sheet_name + " */\n"
-		if vars_css != ""
-			css = css + ":root {\n" + vars_css + "}\n"
-		return css + global_css
-
-	// Number of leading tab/space characters.
-	integer count_leading_ws(string s)
-		integer i = 0
-		boolean scanning = true
-		while scanning and i < s.length()
-			string ch = s.substring(i, i + 1)
-			if ch == "\t" or ch == " "
-				i = i + 1
-			else
-				scanning = false
-		return i
-
-	// css_token_name = ( LOWER_ALPHA | "-" ) , { ALPHANUMERIC | "-" }
-	boolean is_css_token_name(string name)
-		if name.length() == 0
-			return false
-		string lower = "abcdefghijklmnopqrstuvwxyz"
-		string allowed = lower + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
-		string first = name.substring(0, 1)
-		if first != "-" and lower.indexOf(first) == -1
-			return false
-		integer i = 1
-		while i < name.length()
-			if allowed.indexOf(name.substring(i, i + 1)) == -1
-				return false
-			i = i + 1
-		return true
-
-	boolean is_quoted_literal(string s)
-		return s.length() >= 2 and s.startsWith("\"") and s.endsWith("\"")
+		return plugin_error(ctx, "FRAME-UI-E020", styles_removed_error())
 
 // ============================================================================
 // TOP-LEVEL PROCESSORS
@@ -692,15 +591,6 @@ functions:
 		_ctx_set_error_context(ctx, "PLUGIN_UI_ASSEMBLE", "assemble")
 		boolean has_server = ctx_json.indexOf("\"has_frame_server\":true") != -1
 		list<string> source_files = parse_source_files(ctx_json)
-
-		// UI-S009: assemble sees every project file before any block is
-		// expanded, so it records whether a `styles` block exists for the
-		// _ui_head_links helper (module_helpers) to read.
-		integer __ssi = 0
-		while __ssi < source_files.length()
-			if source_declares_styles(source_files[__ssi])
-				_build_state_set("frame.ui.has_styles", "1")
-			__ssi = __ssi + 1
 
 		// UI-S008: the component tag registry (/config/tags.cln `tags:`),
 		// recorded before any template is expanded.
@@ -958,9 +848,20 @@ functions:
 		string class_name = extract_json_field(attributes, "name")
 		if class_name == ""
 			class_name = extract_json_field(attributes, "model_name")
+		if block_name == "styles"
+			return "FRAME-UI-E020: " + styles_removed_error()
 		if block_name == "component"
-			if class_name == "" and extract_json_field(attributes, "tag") == ""
+			string tag = extract_json_field(attributes, "tag")
+			if class_name == "" and tag == ""
 				return "component: a class name (`component Name:`) or tag=\"...\" is required"
+			// Decision 4.6 (gap UI-21): the tag comes from a name of two or
+			// more words (ClockTicker → clock-ticker); a one-word name has no
+			// hyphen to give, and there is no hidden prefix.
+			if tag == "" and derived_component_tag(class_name) == "" and tag_registered_for_class(class_name) == false
+				return "FRAME-UI-E022: component " + class_name + ": a one-word component name gives no custom element tag (a tag needs a hyphen); use two words or set a tag: `component Profile" + class_name + ":` renders <profile-" + class_name.toLowerCase() + ">, or write `component " + class_name + ": tag=\"app-" + class_name.toLowerCase() + "\"` (decision 4.6)."
+			// Decision 4.5 (gaps UI-52, UI-53): frame.ui links no stylesheet.
+			if extract_json_field(attributes, "css") != ""
+				return "FRAME-UI-E023: component: css=\"...\" is not supported; frame.ui links no stylesheet by itself. Link the component's CSS file in the page or layout <head>, e.g. <link rel=\"stylesheet\" href=\"" + extract_json_field(attributes, "css") + "\"> (decision 4.5)."
 			string client = extract_json_field(attributes, "client")
 			string modes = ",off,on,visible,idle,only,"
 			if client != "" and modes.indexOf("," + client + ",") == -1
@@ -979,6 +880,20 @@ functions:
 				return "page: a class name (`page Name:`) is required"
 			return ""
 		return ""
+
+	// The custom element tag a component name gives (decision 4.6, gap
+	// UI-21): its PascalCase words in kebab case (ClockTicker →
+	// clock-ticker), or "" for a one-word name (no hyphen, so no tag).
+	string derived_component_tag(string class_name)
+		string kebab = camel_to_kebab(class_name)
+		if kebab.indexOf("-") == -1
+			return ""
+		return kebab
+
+	// True when the tags: registry (UI-S008) maps some tag to this class.
+	boolean tag_registered_for_class(string class_name)
+		string registry = _build_state_get("frame.ui:tags")
+		return registry.indexOf(":\"" + class_name + "\"") != -1
 
 	// The inline attributes on a component: header line (frame-ui.ebnf
 	// component_tag_attr: `component: tag="site-header" client="off"`), as
@@ -1675,7 +1590,7 @@ functions:
 							integer sp = head.lastIndexOf(" ")
 							if sp != -1
 								head = head.substring(sp + 1, head.length()).trim()
-							if head != "onMount"
+							if head != "onMount" and head != "onUnmount"
 								names = names + head + "\n"
 		return names
 
@@ -1683,7 +1598,8 @@ functions:
 	// dispatches an event to `instance.exports[handlerName]()`: a top-level
 	// function with no parameters. For each parameterless events: handler of
 	// a hydrated component, emit `void <handler>()` that calls the handler on
-	// the component's module-scope instance (`instance_<tag>`). Functions a
+	// the component's current instance (`instance_<tag>`, which the runtime
+	// sets to the instance of the element the event came from). Functions a
 	// block emits are kept by dead-code removal like user functions.
 	//
 	// The export is found by its bare name, so a handler name must be unique
@@ -1744,6 +1660,11 @@ functions:
 			name = tag_to_class_name(tag)
 		if name == ""
 			name = "Component"
+		// Decision 4.6 (gap UI-21): without tag= the tag is derived from a
+		// name of two or more words (ClockTicker → clock-ticker); a one-word
+		// name is FRAME-UI-E022 (validate_block).
+		if tag == ""
+			tag = derived_component_tag(name)
 
 		// build_state: the components registry (client_init) and the
 		// components.json manifest.
@@ -1775,6 +1696,14 @@ functions:
 		string html_content = decode_json_string(extract_json_field_escaped(parsed, "html"))
 		string after_html = decode_json_string(extract_json_field_escaped(parsed, "after"))
 		string fallback_html = decode_json_string(extract_json_field_escaped(parsed, "fallback"))
+		// `fallback:` holds an `html:` template (frame-ui.ebnf
+		// fallback_section); data-fallback stores only its markup.
+		if fallback_html.startsWith("html:")
+			integer fb_nl = fallback_html.indexOf("\n")
+			if fb_nl == -1
+				fallback_html = ""
+			else
+				fallback_html = strip_block_indent(fallback_html.substring(fb_nl + 1, fallback_html.length())).trim()
 		// Sections that become methods (events:, functions:).
 		string section_text = remove_state_dot(before_html + "\n" + after_html)
 		// computed: fields become methods; their reads in the template and
@@ -1880,7 +1809,7 @@ functions:
 			return template_error(ctx, template_error_code(computed_json))
 		if computed_json != ""
 			methods_json = methods_json + "," + computed_json
-		// client_init calls onMount() on every hydrated component
+		// the runtime calls onMount() (n_mounted) on every hydrated element
 		// (lifecycle.md §3.3); declaring it is optional.
 		if tag != "" and client != "off" and methods_json.indexOf("\"name\":\"onMount\"") == -1
 			integer onmount_bh = _emit_stmt_from_source(ctx, "return\n", 0)
@@ -1895,12 +1824,20 @@ functions:
 		class_spec = class_spec + "}"
 
 		// -------- Emit module-scope state: block BEFORE the class (per plan §4) --------
-		// Only when the component participates in hydration (tag set and client != off).
+		// Only when the component participates in hydration (tag set and
+		// client != off). Every hydrated element has its own instance (gap
+		// UI-13): `__ui_islands_<tag>` holds them in mount order and
+		// `instance_<tag>` is the one the browser runtime selected for the
+		// element it is working on (see island_exports).
 		if tag != "" and client != "off"
 			string instance_var = "instance_" + tag.replace("-", "_")
+			string holder = islands_class(name)
+			ui_component_class(ctx, "{\"name\":\"" + spec_esc_json(holder) + "\",\"parent\":null,\"fields\":[{\"name\":\"items\",\"type\":\"list<" + spec_esc_json(name) + ">\",\"visibility\":\"public\",\"default\":\"[]\"}],\"methods\":[]}")
 			integer type_h = _type_class_ref(ctx, name)
 			integer default_h = _expr_call(ctx, name, "[]")
-			string sf_json = "[" + spec_state_field(instance_var, type_h, default_h) + "]"
+			integer holder_type_h = _type_class_ref(ctx, holder)
+			integer holder_default_h = _expr_call(ctx, holder, "[]")
+			string sf_json = "[" + spec_state_field(instance_var, type_h, default_h) + "," + spec_state_field(islands_var(tag), holder_type_h, holder_default_h) + "]"
 			_emit_state_block(ctx, sf_json)
 
 		// -------- Emit the class via _emit_class_full --------
@@ -1926,16 +1863,57 @@ functions:
 		// cl-bind in a hydrated component (UI-B005): the browser runtime calls
 		// <tag>_bind(field, value) on each edit; it updates the component
 		// state and patches the island with the new render.
+		// It returns the new render, which the runtime patches into the
+		// element the edit came from (each element has its own instance).
 		if has_bind and tag != "" and client != "off"
 			integer bx_p_field = _type_string(ctx)
 			integer bx_p_value = _type_string(ctx)
-			integer bx_r = _type_boolean(ctx)
+			integer bx_r = _type_string(ctx)
 			string bx_params = "[{\"name\":\"field\",\"type_handle\":" + bx_p_field.toString() + "},{\"name\":\"value\",\"type_handle\":" + bx_p_value.toString() + "}]"
 			string instance_name = "instance_" + tag.replace("-", "_")
 			string bx_body = instance_name + ".setBound(field, value)\n"
-			bx_body = bx_body + "integer __patched = _ui_patch(\"[data-island='" + tag + "']\", " + instance_name + ".render())\n"
-			bx_body = bx_body + "return __patched == 0\n"
+			bx_body = bx_body + "return " + instance_name + ".render()\n"
 			ui_helper_function(ctx, component_bind_export(tag), bx_params, bx_r, bx_body, 3)
+		// -------- Per-element hydration exports (gap UI-13, UI-06, UI-25) --------
+		if tag != "" and client != "off"
+			island_exports(ctx, tag, name, methods_json.indexOf("\"name\":\"onUnmount\"") != -1)
+		return 0
+
+	// The class holding the hydrated instances of component `name`.
+	string islands_class(string name)
+		return "__UiIslands" + name
+
+	// The module-scope variable holding them for `tag`.
+	string islands_var(string tag)
+		return "__ui_islands_" + tag.replace("-", "_")
+
+	// Exports the browser runtime (loader.js) calls to hydrate each element
+	// of a hydrated component with its own instance (`n` is the tag without
+	// hyphens, `my-card` → `mycard`):
+	//   string n_mount()        new instance for one element; returns its render
+	//   void n_select(index)    make instance `index` (mount order) current
+	//   void n_mounted()        onMount() of the current instance
+	//   void n_unmount()        onUnmount() of the current instance, when the
+	//                           component declares it (element removed)
+	// Event handler exports and n_bind act on the current instance; the
+	// runtime selects the element's instance before calling them.
+	integer island_exports(integer ctx, string tag, string name, boolean has_unmount)
+		string n = tag.replace("-", "")
+		string instance_var = "instance_" + tag.replace("-", "_")
+		string list_ref = islands_var(tag) + ".items"
+		integer m_r = _type_string(ctx)
+		string m_body = name + " __island = " + name + "()\n"
+		m_body = m_body + list_ref + ".add(__island)\n"
+		m_body = m_body + instance_var + " = __island\n"
+		m_body = m_body + "return __island.render()\n"
+		ui_helper_function(ctx, n + "_mount", "[]", m_r, m_body, 3)
+		integer s_p = _type_integer(ctx)
+		string s_params = "[{\"name\":\"index\",\"type_handle\":" + s_p.toString() + "}]"
+		string s_body = "if index >= 0 and index < " + list_ref + ".length()\n\t" + instance_var + " = " + list_ref + ".get(index)\n"
+		ui_helper_function(ctx, n + "_select", s_params, 0, s_body, 3)
+		ui_helper_function(ctx, n + "_mounted", "[]", 0, instance_var + ".onMount()\n", 3)
+		if has_unmount
+			ui_helper_function(ctx, n + "_unmount", "[]", 0, instance_var + ".onUnmount()\n", 3)
 		return 0
 
 	// Export name the host looks up for a custom tag: the tag with its
@@ -2908,7 +2886,7 @@ functions:
 						result = result + escape_text(remaining.substring(0, dbrace_end + 2), preserve)
 						remaining = remaining.substring(dbrace_end + 2, remaining.length())
 				else
-					integer brace_end = remaining.indexOf("}", 1)
+					integer brace_end = matching_brace(remaining, 0)
 					if brace_end == -1
 						result = result + escape_text(remaining, preserve)
 						remaining = ""
@@ -2927,7 +2905,7 @@ functions:
 			integer brace_start = remaining.indexOf("{")
 			integer brace_end = -1
 			if brace_start != -1
-				brace_end = remaining.indexOf("}", brace_start + 1)
+				brace_end = matching_brace(remaining, brace_start)
 			if brace_start == -1 or brace_end == -1
 				result = result + escape_attr_text(remaining)
 				remaining = ""
@@ -3080,6 +3058,12 @@ functions:
 			string shown = render_element(tag_content, inner, target, page_mode, registry_json, has_data, "", preserve)
 			string hidden = render_element(tag_content, inner, target, page_mode, registry_json, has_data, "hidden", preserve)
 			return "if " + directive_condition(show_attr, has_data) + "\n" + indent_lines(shown) + "else\n" + indent_lines(hidden)
+		// An unknown cl-validate rule is FRAME-UI-E005 wherever the element
+		// is written: pages, components and html: blocks (UI-B012).
+		if page_mode == false and has_attr(open_tag, "cl-validate")
+			string rule = extract_attr_value(open_tag, "cl-validate").trim()
+			if rule != "required" and rule != "email"
+				return template_error_marker("E005") + "\n"
 		if page_mode
 			string slot_attr = extract_attr_value(open_tag, "cl-slot")
 			if slot_attr != ""
@@ -3161,12 +3145,13 @@ functions:
 				attrs = join_attrs(attrs, "value='\" + _html_escape((" + bind_field + ").toString()) + \"'")
 			else if bind_kind == "select"
 				attrs = join_attrs(attrs, "data-cl-value='\" + _html_escape((" + bind_field + ").toString()) + \"'")
-		if page_mode
-			if tag_name == "iframe" and has_attr("<" + tag_content + ">", "cl-preview")
-				attrs = join_attrs(attrs, "data-cl-preview='true'")
-			string stream_url = extract_attr_value("<" + tag_content + ">", "cl-stream")
-			if stream_url != ""
-				attrs = join_attrs(attrs, "data-cl-stream='" + attr_value_fragment(stream_url) + "'")
+		// cl-preview / cl-stream markers for the browser runtime, in pages,
+		// components and html: blocks alike (gap UI-29).
+		if tag_name == "iframe" and has_attr("<" + tag_content + ">", "cl-preview")
+			attrs = join_attrs(attrs, "data-cl-preview='true'")
+		string stream_url = extract_attr_value("<" + tag_content + ">", "cl-stream")
+		if stream_url != ""
+			attrs = join_attrs(attrs, "data-cl-stream='" + attr_value_fragment(stream_url) + "'")
 		if variant == "hidden"
 			attrs = hide_attrs(attrs)
 		// <style scoped> in a component template (UI-B017): every element of
@@ -3226,12 +3211,21 @@ functions:
 
 	// Index of the `}` closing the `{` at `open_pos`, counting nested
 	// braces; -1 when it is not closed.
+	// A brace inside a string literal of the expression counts only as the
+	// literal's own interpolation (balanced); an escaped character there
+	// (`\"`, `\{`, `\}`) is skipped, so `{t("k", "\{\"n\": \"A\"\}")}`
+	// ends at its last brace (issue cleen-framework-old #54).
 	integer matching_brace(string s, integer open_pos)
 		integer depth = 0
+		boolean in_string = false
 		integer i = open_pos
 		while i < s.length()
 			string ch = s.substring(i, i + 1)
-			if ch == "{"
+			if in_string and ch == "\\"
+				i = i + 1
+			else if ch == "\""
+				in_string = in_string == false
+			else if ch == "{"
 				depth = depth + 1
 			else if ch == "}"
 				depth = depth - 1
@@ -3361,6 +3355,10 @@ functions:
 		string result = ""
 		if client != "off"
 			result = result + append_stmt(target, "\"<div data-island='" + tag_name + "' data-client='" + client + "'>\"")
+		// client="only": no server render; the browser renders the element
+		// when it hydrates it (gap UI-06).
+		if client == "only"
+			return result + append_stmt(target, "\"</div>\"")
 		// Own scope per embedded component.
 		result = result + "if true\n"
 		result = result + "\t" + class_name + " _comp = " + class_name + "()\n"
@@ -3388,9 +3386,11 @@ functions:
 	// literal: `name='value'` pairs separated by spaces. In page mode the
 	// directives are dropped and event attributes become data-on-* markers;
 	// in both modes the structural directives (cl-if, cl-else, cl-iterate,
-	// cl-show) are dropped.
+	// cl-show) and cl-preview / cl-stream (render_element adds their
+	// data-cl-* markers) are dropped.
 	string html_attributes(string tag_content, boolean page_mode)
-		string structural = ",cl-if,cl-else,cl-iterate,cl-show,"
+		// cl-preview / cl-stream become data-cl-* markers in every mode.
+		string structural = ",cl-if,cl-else,cl-iterate,cl-show,cl-preview,cl-stream,"
 		string directives = ",cl-if,cl-else,cl-iterate,cl-bind,cl-client,cl-show,cl-validate,cl-slot,cl-preview,cl-stream,cl-transition,cl-boundary,error-message,"
 		string dropped = structural
 		if page_mode
@@ -4083,39 +4083,17 @@ functions:
 // ============================================================================
 
 functions:
-	// Build the Clean source for the client_init lifecycle slot: per-component
-	// _ui_update_element + instance.onMount() calls. Returns "" when no
-	// components need hydration (no statements to emit).
+	// Build the Clean source for the client_init lifecycle slot. Components
+	// are no longer hydrated here: one module-level instance per tag rendered
+	// into the first matching element only, and every mode ran at start. The
+	// browser runtime now hydrates each element itself, with its own
+	// instance and at the time its client mode says (on: at start, visible:
+	// when it scrolls into view, idle: when the browser is idle, only: at
+	// start with no server render), through the exports island_exports
+	// emits (gaps UI-06, UI-13, UI-25). The slot stays declared: it is what
+	// makes the compiler build frontend.wasm. Returns "" (no statements).
 	string emit_ui_client_init_source(string context_json)
-		// build_state is a nested object, which extract_json_field cannot
-		// return whole (it stops at the first comma). The key is unique in the
-		// context JSON and its value is a plain string, so read it directly.
-		string components_csv = extract_json_field(context_json, "frame.ui:components")
-		if components_csv == ""
-			return ""
-		string statements = ""
-		string remaining = components_csv
-		while remaining.length() > 0
-			integer sc = remaining.indexOf(";")
-			string record = ""
-			if sc == -1
-				record = remaining
-				remaining = ""
-			else
-				record = remaining.substring(0, sc)
-				remaining = remaining.substring(sc + 1, remaining.length())
-			integer c1 = record.indexOf(",")
-			if c1 != -1
-				string rec_tag = record.substring(0, c1)
-				string rec_rest = record.substring(c1 + 1, record.length())
-				integer c2 = rec_rest.indexOf(",")
-				if c2 != -1
-					string rec_hyd = rec_rest.substring(c2 + 1, rec_rest.length())
-					if rec_hyd != "off"
-						string instance_var = "instance_" + rec_tag.replace("-", "_")
-						statements = statements + "_ui_update_element(\"[data-island='" + rec_tag + "']\", " + instance_var + ".render())\n"
-						statements = statements + instance_var + ".onMount()\n"
-		return statements
+		return ""
 
 // ============================================================================
 // SCREEN COLLECTION + HYDRATION MANIFEST
@@ -4174,17 +4152,6 @@ functions:
 // ============================================================================
 
 functions:
-	// True when an assemble source-file entry ({"path":..,"content":..}, content
-	// JSON-escaped) is a .cln file with a top-level `styles <Name>:` block
-	// (frame-ui.ebnf styles_block) — a line that starts with `styles `.
-	boolean source_declares_styles(string file_obj)
-		string path = extract_json_field(file_obj, "path")
-		if path.endsWith(".cln") == false
-			return false
-		if file_obj.indexOf("\"content\":\"styles ") != -1
-			return true
-		return file_obj.indexOf("\\nstyles ") != -1
-
 	list<string> parse_source_files(string input_json)
 		list<string> result = []
 		integer sf_start = input_json.indexOf("\"source_files\"")

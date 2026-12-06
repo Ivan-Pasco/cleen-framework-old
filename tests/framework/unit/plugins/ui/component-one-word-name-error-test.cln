@@ -1,0 +1,16 @@
+// Test: frame.ui — a one-word component name without `tag` is a compile
+// error (convergence decision 04-libraries 4.6, gap UI-21; issue
+// cleen-framework-old #78). A custom element tag needs a hyphen, so `Card`
+// gives no tag; there is no hidden prefix.
+// test-expect-compile-error: component Card
+// test-expect-compile-error: use two words or set a tag
+
+plugins:
+	frame.ui
+
+component Card:
+	html:
+		<div class="card">card</div>
+
+start:
+	printl("unreachable")

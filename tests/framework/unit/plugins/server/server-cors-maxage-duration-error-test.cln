@@ -1,0 +1,17 @@
+// Test: frame.server — `cors: maxAge:` takes whole seconds; a duration is a
+// compile error, not a plugin trap.
+// Grammar: frame-server.ebnf §1 cors_option `"maxAge" : integer_literal`
+// Semantic: gap SRV-25 (durations not ported), cleen-framework-old #62
+// (`maxAge: 24h` trapped the plugin with PLUGIN009)
+// test-expect-compile-error: server: cors: maxAge: `24h` must be whole seconds
+
+plugins:
+	frame.server
+
+server:
+	cors:
+		maxAge: 24h
+
+endpoints:
+	GET "/x" :
+		return json({ ok: true })

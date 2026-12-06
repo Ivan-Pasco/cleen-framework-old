@@ -1,0 +1,18 @@
+// Test: frame.mcp — a tool body that can end without returning is a
+// compile error that names the tool and the statement it falls through.
+// Semantic: frame-mcp-semantics.md MCP-T003; cleen-framework-old #43 (it
+// was FUNC004 on the generated `__mcp_tool_a` at `:0:0`)
+// test-expect-compile-error: tool "a" can reach the end of its body without returning
+// test-expect-compile-error: the path after `if params.x == 1` falls through
+
+plugins:
+	frame.mcp
+
+mcp "s":
+	transport: stdio
+	tool "a":
+		description: "d"
+		params:
+			integer x
+		if params.x == 1
+			return mcpText("one")

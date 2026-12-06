@@ -1,0 +1,17 @@
+// Test: frame.server — cache("no-cache") sends exactly `Cache-Control: no-cache`.
+// Grammar: frame-server.ebnf §3.2 cache_modifier
+// Semantic: gap SRV-26 (what is written is what is sent),
+// cleen-framework-old #64 (both values used to send
+// `no-cache, no-store, must-revalidate`)
+// test-expect-response-header: Cache-Control: no-cache
+
+plugins:
+	frame.server
+
+server:
+	port: 3400
+
+endpoints:
+	GET "/test" cache("no-cache") :
+		printl("PASS: server-cache-no-cache-header")
+		return json({ ok: true })

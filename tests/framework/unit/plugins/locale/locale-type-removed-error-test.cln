@@ -1,0 +1,14 @@
+// Test: frame.locale declares no `Locale` type: a locale tag is a string.
+// The old manifest declared `Locale`, yet `Locale tag = "fr"` failed with
+// SEM001 (the tag is a string); the name is now unknown like any other.
+// Semantic: gap LOC-21 (drop the type; a tag is a string), decision
+// 04-libraries Group 1, cleen-framework-old #52
+// test-expect-compile-error: SEM009
+// test-expect-compile-error: Undefined type 'Locale'
+
+plugins:
+	frame.locale
+
+start:
+	Locale tag = "fr"
+	print(tag)

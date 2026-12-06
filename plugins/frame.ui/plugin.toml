@@ -31,9 +31,11 @@ emission_ops_hash = "60d06836a7068ee66a330e8c26ca59bc47cc44991b4f31d56e95e06c707
 [lifecycle]
 # Plugin Contracts v3 — typed-emission.md §7. Every declared slot is a typed
 # variant: module_helpers emits the SSR helpers (render, renderWith) and the
-# runtime helpers the emitted page/component code calls; client_init wires
-# hydration for components with client != off. theme.css and components.json
-# are staged in build_state while blocks expand (see [[artifacts]] below).
+# runtime helpers the emitted page/component code calls; client_init is the
+# slot that makes the compiler build frontend.wasm (the browser runtime
+# hydrates each component element itself through the <n>_mount / _select /
+# _mounted / _unmount exports). components.json is staged in build_state
+# while blocks expand (see [[artifacts]] below).
 module_helpers_are_roots = true
 module_helpers = "emit_ui_helpers_typed"
 client_init = "emit_ui_client_init_typed"
@@ -54,22 +56,6 @@ output_relative = "{output_dir}/frontend.wasm"
 required_when   = "has_build_state.frame.ui:hydrated"
 public          = true
 content_type    = "application/wasm"
-
-# Plugin Contracts v2 — foundation/spec/plugins/contracts/artifacts.md §4.2.
-# Theme CSS as a static asset. Bytes come from build_state under
-# `frame.ui.theme.css` (populated by the plugin during expand) per
-# compiler/src/plugin_artifacts.rs::emit_static_asset_from_build_state.
-# Emitted when frame.ui has stylesheet content — the CSS of the project's
-# `styles <Name>:` blocks (frame-ui.ebnf §4), written under that key during
-# expand. Apps without a styles block get no theme file.
-[[artifacts]]
-name            = "theme.css"
-purpose         = "static_asset"
-emit            = "emit_ui_artifacts"
-output_relative = "{output_dir}/theme.css"
-required_when   = "has_build_state.frame.ui.theme.css"
-public          = true
-content_type    = "text/css"
 
 # Plugin Contracts v2 — foundation/spec/plugins/contracts/artifacts.md §4.3.
 # Component manifest. Compiler reads bytes from build_state under
@@ -142,8 +128,8 @@ expand = "expand_block_typed"
 version = 3
 attributes = ["var"]
 
-# styles <Name>: — frame-ui.ebnf §4 styles_block. Emits no Clean code; the
-# block's CSS feeds build_state["frame.ui.theme.css"] (theme.css artifact).
+# styles <Name>: — removed (decision 4.5): validate reports FRAME-UI-E020 at
+# the block, pointing to public/css/theme.css linked with <link>.
 [blocks.styles]
 expand = "expand_block_typed"
 version = 3
@@ -531,13 +517,16 @@ functions = [
   { name = "ui.intersectUnobserve", signature = "ui.intersectUnobserve(id)", description = "Stop intersection observation by ID", maps_to = "_ui_intersect_unobserve", params = ["integer"], returns = "void" },
 
   # --- Toast / notification system ---
-  { name = "toast.show", signature = "toast.show(text, variant, durationMs, position) -> integer", description = "Show toast notification; returns toast ID", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer" },
+  # toast.show(text, variant) with an optional duration (ms, 0 = stays) and
+  # position; the shortcuts take only the text, 4 s at bottom-right (gap
+  # UI-64). The runtime rejects an unknown variant or position.
+  { name = "toast.show", signature = "toast.show(text, variant, durationMs = 4000, position = \"bottom-right\") -> integer", description = "Show a toast: variant success|error|warning|info, duration in ms (0 = stays until dismissed), position top-right|top-center|top-left|bottom-right|bottom-center|bottom-left; returns the toast ID", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer", param_defaults = ["", "", "4000", "\"bottom-right\""] },
   { name = "toast.dismiss", signature = "toast.dismiss(id)", description = "Dismiss a toast by ID", maps_to = "_ui_toast_dismiss", params = ["integer"], returns = "void" },
   { name = "toast.dismissAll", signature = "toast.dismissAll()", description = "Dismiss all visible toasts", maps_to = "_ui_toast_dismiss_all", params = [], returns = "void" },
-  { name = "toast.success", signature = "toast.success(text, variant, durationMs, position) -> integer", description = "Show success toast (pass variant='success')", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer" },
-  { name = "toast.error", signature = "toast.error(text, variant, durationMs, position) -> integer", description = "Show error toast (pass variant='error')", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer" },
-  { name = "toast.warning", signature = "toast.warning(text, variant, durationMs, position) -> integer", description = "Show warning toast (pass variant='warning')", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer" },
-  { name = "toast.info", signature = "toast.info(text, variant, durationMs, position) -> integer", description = "Show info toast (pass variant='info')", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer" },
+  { name = "toast.success", signature = "toast.success(text) -> integer", description = "Show a success toast for 4 s at bottom-right; returns the toast ID", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer", param_defaults = ["", "\"success\"", "4000", "\"bottom-right\""] },
+  { name = "toast.error", signature = "toast.error(text) -> integer", description = "Show an error toast for 4 s at bottom-right; returns the toast ID", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer", param_defaults = ["", "\"error\"", "4000", "\"bottom-right\""] },
+  { name = "toast.warning", signature = "toast.warning(text) -> integer", description = "Show a warning toast for 4 s at bottom-right; returns the toast ID", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer", param_defaults = ["", "\"warning\"", "4000", "\"bottom-right\""] },
+  { name = "toast.info", signature = "toast.info(text) -> integer", description = "Show an info toast for 4 s at bottom-right; returns the toast ID", maps_to = "_ui_toast", params = ["string", "string", "integer", "string"], returns = "integer", param_defaults = ["", "\"info\"", "4000", "\"bottom-right\""] },
 
   # --- §14: Client-Side Navigation ---
   { name = "ui.navigate", signature = "ui.navigate(path)", description = "Soft-navigate to path without a full page reload", maps_to = "_ui_navigate", params = ["string"], returns = "void" },
@@ -603,7 +592,8 @@ constraints = [
   "Event handlers must be exported Clean functions — never inline JS",
   "All CSS authoring lives in public/css/*.css — never write <style> tags or style=\"...\" attributes in pages or component html: blocks",
   "All theme values (colors, spacing, radii, shadows, font sizes) live in public/css/theme.css as CSS custom properties on :root — never declare them in .cln files, never hard-code them in other .css files; consume them via var(--color-name), var(--spacing-md), etc.",
-  "Per-component CSS goes in public/css/components/<tag>.css — auto-linked by frame.ui the first time a component with that tag renders, deduplicated across instances",
+  "Per-component CSS goes in public/css/components/<tag>.css and is linked with <link rel=\"stylesheet\"> in the page or layout <head>, like the theme — frame.ui links no stylesheet by itself; css=\"...\" on a component and styles blocks are compile errors",
+  "A component's tag comes from tag=\"...\" or from a name of two or more words (component ClockTicker: → <clock-ticker>); a one-word name without tag is a compile error",
   "Runtime style changes must use ui.setStyle / ui.setCssVar / ui.applyCssVars from a component event handler — never inject <style> elements or swap stylesheets at runtime",
 ]
 

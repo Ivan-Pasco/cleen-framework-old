@@ -1,0 +1,15 @@
+// Test: frame.data — `always:` inside a data block is a frame.data
+// compile error that names the member.
+// Grammar: frame-data.ebnf §2 data_block
+// Semantic: gap DAT-11, cleen-framework-old #90
+// test-expect-compile-error: data Item: `always:` is not allowed in a data block
+
+plugins:
+	frame.data
+
+data Item:
+	fields:
+		integer id primary generated
+		string name required
+	always:
+		name != ""

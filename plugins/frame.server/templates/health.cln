@@ -5,5 +5,5 @@ plugins:
 	frame.server
 
 endpoints:
-	GET /health:
+	GET "/health":
 		return json({ "status": "ok", "timestamp": _time_now() })

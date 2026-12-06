@@ -139,10 +139,302 @@ functions:
 // adds <script src='/frame-client.js'> (this plugin's [[artifacts]] entry)
 // after /loader.js on the pages that load the browser runtime.
 
+//
+// It also checks what no single block expansion can see (assemble is the only
+// slot that reads every source file; frame.ui scans sources the same way):
+//   FRAME-CLIENT-E200  a second load: block in one file
+//   FRAME-CLIENT-E201  a second form: block in one file
+//   FRAME-CLIENT-E202  two send: blocks with the same name in one file
+//   FRAME-CLIENT-E203  load:/form:/send: inside a component body (frame.ui
+//                      expands components and does not hand these blocks on)
+//   FRAME-CLIENT-E204  a live.open/feed.open/feed.on handler name that names
+//                      no function of the program
+//   FRAME-CLIENT-E205  such a handler declared with parameters (the runtime
+//                      calls it with none)
+// Each message starts with "<file>:<line>:" of the construct.
+
 functions:
 	integer:32 assemble_typed(integer:32 ctx, string ctx_json)
 		_build_state_set("frame.client.loaded", "1")
+		return check_sources(ctx, ctx_json)
+
+// ============================================================================
+// ASSEMBLE-TIME SOURCE CHECKS
+// ============================================================================
+// The input is the AssembleInput JSON: {"source_files":[{"path":"...",
+// "content":"..."}, ...], ...}. File contents stay JSON-escaped; every
+// escaped backslash is first replaced by a marker so that each remaining
+// `\n` is a line break and each remaining `\"` an escaped quote.
+
+functions:
+	string bs_marker()
+		return "%%FC-BS%%"
+
+	// Index of the quote that ends the JSON string starting at `start`.
+	integer json_string_end(string json, integer begin)
+		integer scan_at = begin
+		while scan_at < json.length()
+			integer q = json.indexOf("\"", scan_at)
+			if q == -1
+				return json.length()
+			if q > begin and json.substring(q - 1, q) == "\\"
+				scan_at = q + 1
+			else
+				return q
+		return json.length()
+
+	// One entry per .cln source file: "<path>\n<escaped content>".
+	list<string> assemble_cln_files(string ctx_json)
+		list<string> files = []
+		string json = ctx_json.replace("\\\\", bs_marker())
+		string path_key = "{\"path\":\""
+		string content_key = "\"content\":\""
+		integer pos = json.indexOf(path_key)
+		while pos != -1
+			integer pstart = pos + path_key.length()
+			integer pend = json_string_end(json, pstart)
+			string path = json.substring(pstart, pend)
+			integer cpos = json.indexOf(content_key, pend)
+			if cpos == -1
+				return files
+			integer cstart = cpos + content_key.length()
+			integer cend = json_string_end(json, cstart)
+			if path.endsWith(".cln")
+				files.add(path + "\n" + json.substring(cstart, cend))
+			pos = json.indexOf(path_key, cend)
+		return files
+
+	// Indentation width of an escaped source line (a tab counts as one).
+	integer line_indent(string raw)
+		integer n = 0
+		integer i = 0
+		while i < raw.length()
+			if raw.substring(i, i + 1) == " "
+				n = n + 1
+				i = i + 1
+			else if raw.substring(i, i + 2) == "\\t"
+				n = n + 1
+				i = i + 2
+			else
+				return n
+		return n
+
+	// The text of an escaped source line, unescaped and trimmed.
+	string line_text(string raw)
+		string l = raw
+		if l.endsWith("\\r")
+			l = l.substring(0, l.length() - 2)
+		return l.replace("\\\"", "\"").replace("\\t", " ").replace(bs_marker(), "\\").trim()
+
+	// The block keyword a line opens ("load", "form", "send"), "" for none.
+	string client_block_of(string t)
+		if t.startsWith("load:")
+			return "load"
+		if t.startsWith("form:")
+			return "form"
+		if t.startsWith("send:")
+			return "send"
+		return ""
+
+	// The action name of a `send: <name> <method> "<url>"` line.
+	string send_name_of(string t)
+		string rest = t.substring(5, t.length()).trim()
+		integer sp = rest.indexOf(" ")
+		if sp == -1
+			return rest
+		return rest.substring(0, sp)
+
+	// "name" for a function declaration line `<type> name()` (no
+	// parameters), "name(" for one with parameters, "" for anything else.
+	string declared_function_of(string t)
+		integer open = t.indexOf("(")
+		if open <= 0 or t.endsWith(")") == false
+			return ""
+		string head = t.substring(0, open).trim()
+		if head.indexOf("=") != -1 or head.indexOf("\"") != -1 or head.indexOf(".") != -1
+			return ""
+		integer sp = head.lastIndexOf(" ")
+		if sp == -1
+			return ""
+		string name = head.substring(sp + 1, head.length())
+		if is_identifier(name) == false
+			return ""
+		string params = t.substring(open + 1, t.length() - 1).trim()
+		if params.length() == 0
+			return name
+		return name + "("
+
+	void report_at(integer ctx, string code, string path, integer line, string message)
+		_emit_error(ctx, 2, code, path + ":" + line.toString() + ": " + message, "{\"source\":\"plugin\",\"line\":" + line.toString() + "}")
+
+	integer check_sources(integer ctx, string ctx_json)
+		list<string> files = assemble_cln_files(ctx_json)
+		// Pass 1: every function the program declares, plus the functions
+		// form: (submit) and send: (<name>) generate. "|a|b|" lists.
+		string no_params = "|"
+		string with_params = "|"
+		integer fi = 0
+		while fi < files.length()
+			string entry_f = files[fi]
+			integer nl = entry_f.indexOf("\n")
+			list<string> lines = entry_f.substring(nl + 1, entry_f.length()).split("\\n")
+			integer li = 0
+			while li < lines.length()
+				string t = line_text(lines[li])
+				if t.startsWith("//") == false
+					string decl = declared_function_of(t)
+					if decl.endsWith("(")
+						with_params = with_params + decl.substring(0, decl.length() - 1) + "|"
+					else if decl.length() > 0
+						no_params = no_params + decl + "|"
+					string kw = client_block_of(t)
+					if kw == "form"
+						no_params = no_params + "submit|"
+					if kw == "send"
+						no_params = no_params + send_name_of(t) + "|"
+				li = li + 1
+			fi = fi + 1
+
+		// Pass 2: per-file block checks and handler names.
+		integer errors = 0
+		fi = 0
+		while fi < files.length()
+			string entry_f = files[fi]
+			integer nl = entry_f.indexOf("\n")
+			string path = entry_f.substring(0, nl)
+			list<string> lines = entry_f.substring(nl + 1, entry_f.length()).split("\\n")
+			errors = errors + check_file_blocks(ctx, path, lines)
+			errors = errors + check_file_handlers(ctx, path, lines, no_params, with_params)
+			fi = fi + 1
+		if errors > 0
+			return 1
 		return 0
+
+	integer check_file_blocks(integer ctx, string path, list<string> lines)
+		integer errors = 0
+		integer loads = 0
+		integer forms = 0
+		string sends = "|"
+		string component = ""
+		integer member_indent = -1
+		integer li = 0
+		while li < lines.length()
+			string raw = lines[li]
+			string t = line_text(raw)
+			if t.length() > 0 and t.startsWith("//") == false
+				integer ind = line_indent(raw)
+				string kw = client_block_of(t)
+				if ind == 0
+					component = ""
+					if t.startsWith("component ") and t.endsWith(":")
+						component = t.substring(10, t.length() - 1).trim()
+						member_indent = -1
+					else if kw == "load"
+						loads = loads + 1
+						if loads > 1
+							report_at(ctx, "FRAME-CLIENT-E200", path, li + 1, "second load: block in this file; put every declaration in the first load: block (one load: per file)")
+							errors = errors + 1
+					else if kw == "form"
+						forms = forms + 1
+						if forms > 1
+							report_at(ctx, "FRAME-CLIENT-E201", path, li + 1, "second form: block in this file; a file has one form: (its submit, submitting, formError and formSuccess are shared names) - put the second form in its own .client.cln file")
+							errors = errors + 1
+					else if kw == "send"
+						string sname = send_name_of(t)
+						if sends.indexOf("|" + sname + "|") != -1
+							report_at(ctx, "FRAME-CLIENT-E202", path, li + 1, "second send: block named '" + sname + "' in this file; give each send: its own name")
+							errors = errors + 1
+						else
+							sends = sends + sname + "|"
+				else if component != ""
+					if member_indent == -1
+						member_indent = ind
+					if ind == member_indent and kw != ""
+						report_at(ctx, "FRAME-CLIENT-E203", path, li + 1, kw + ": inside component " + component + " is not supported; write it at the top level of the page or of its .client.cln file")
+						errors = errors + 1
+			li = li + 1
+		return errors
+
+	// The arguments of the call whose "(" is at `open` in `t`, as written.
+	list<string> call_args(string t, integer open)
+		list<string> args = []
+		integer depth = 0
+		boolean in_str = false
+		boolean esc = false
+		integer arg_start = open + 1
+		integer i = open + 1
+		while i < t.length()
+			string c = t.substring(i, i + 1)
+			if esc
+				esc = false
+			else if in_str
+				if c == "\\"
+					esc = true
+				else if c == "\""
+					in_str = false
+			else if c == "\""
+				in_str = true
+			else if c == "(" or c == "[" or c == "{"
+				depth = depth + 1
+			else if c == ")" or c == "]" or c == "}"
+				if depth == 0
+					args.add(t.substring(arg_start, i))
+					return args
+				depth = depth - 1
+			else if c == "," and depth == 0
+				args.add(t.substring(arg_start, i))
+				arg_start = i + 1
+			i = i + 1
+		return args
+
+	// True when argument `index` of `fn_name` is a handler name.
+	boolean is_handler_arg(string fn_name, integer index)
+		if fn_name == "live.open"
+			return index >= 1 and index <= 3
+		if fn_name == "feed.open"
+			return index >= 1 and index <= 2
+		if fn_name == "feed.on"
+			return index == 2
+		return false
+
+	integer check_handler_calls(integer ctx, string path, integer line, string t, string fn_name, string no_params, string with_params)
+		integer errors = 0
+		string needle = fn_name + "("
+		integer hit = t.indexOf(needle)
+		while hit != -1
+			boolean own_call = true
+			if hit > 0
+				string before = t.substring(hit - 1, hit)
+				if is_identifier(before) or "0123456789.".indexOf(before) != -1
+					own_call = false
+			if own_call
+				list<string> args = call_args(t, hit + fn_name.length())
+				integer ai = 0
+				while ai < args.length()
+					string a = args[ai].trim()
+					if is_handler_arg(fn_name, ai) and a.length() >= 2 and a.startsWith("\"") and a.endsWith("\"")
+						string name = a.substring(1, a.length() - 1)
+						if name.indexOf("\"") == -1 and no_params.indexOf("|" + name + "|") == -1
+							if name.length() > 0 and with_params.indexOf("|" + name + "|") != -1
+								report_at(ctx, "FRAME-CLIENT-E205", path, line, fn_name + " handler \"" + name + "\" takes parameters; the runtime calls a handler with none (declare void " + name + "())")
+							else
+								report_at(ctx, "FRAME-CLIENT-E204", path, line, fn_name + " handler \"" + name + "\" is not a function of this program (declare void " + name + "())")
+							errors = errors + 1
+					ai = ai + 1
+			hit = t.indexOf(needle, hit + needle.length())
+		return errors
+
+	integer check_file_handlers(integer ctx, string path, list<string> lines, string no_params, string with_params)
+		integer errors = 0
+		integer li = 0
+		while li < lines.length()
+			string t = line_text(lines[li])
+			if t.startsWith("//") == false and (t.indexOf("live.open(") != -1 or t.indexOf("feed.") != -1)
+				errors = errors + check_handler_calls(ctx, path, li + 1, t, "live.open", no_params, with_params)
+				errors = errors + check_handler_calls(ctx, path, li + 1, t, "feed.open", no_params, with_params)
+				errors = errors + check_handler_calls(ctx, path, li + 1, t, "feed.on", no_params, with_params)
+			li = li + 1
+		return errors
 
 // ============================================================================
 // KEYWORD DISCOVERY EXPORT
@@ -429,45 +721,12 @@ functions:
 					rem = rem.substring(close + 1, rem.length())
 		return result
 
-	// Compile a URL template with {query.X} placeholders to segments descriptor.
-	// Returns segments as "static:TEXT|query:FIELD|static:TEXT|...".
-	// If there are no {query.*} placeholders, returns "static:URL".
+	// load: and form: URLs follow the same placeholder rule as send: URLs
+	// (one rule for every request URL): `{name}` is a variable in scope and
+	// `{query.X}` is the query parameter X of the page URL. Both become
+	// "var:" segments; build_url_expr tells them apart.
 	string compile_url_segments(string url)
-		string open_brace = "{"
-		string needle = open_brace + "query."
-		if url.indexOf(needle) == -1
-			return "static:" + url
-
-		string result = ""
-		string rem = url
-		integer safety = 0
-		while rem.length() > 0 and safety < 50
-			safety = safety + 1
-			integer open = rem.indexOf(needle)
-			if open == -1
-				if result.length() > 0
-					result = result + "|"
-				result = result + "static:" + rem
-				rem = ""
-			else
-				if open > 0
-					if result.length() > 0
-						result = result + "|"
-					result = result + "static:" + rem.substring(0, open)
-				integer needle_len = needle.length()
-				integer close = rem.indexOf("}", open)
-				if close == -1
-					if result.length() > 0
-						result = result + "|"
-					result = result + "static:" + rem.substring(open, rem.length())
-					rem = ""
-				else
-					string field = rem.substring(open + needle_len, close)
-					if result.length() > 0
-						result = result + "|"
-					result = result + "query:" + field
-					rem = rem.substring(close + 1, rem.length())
-		return result
+		return compile_send_url_segments(url)
 
 // ============================================================================
 // TYPED EMIT HELPERS
@@ -476,7 +735,8 @@ functions:
 functions:
 	// Build a typed URL expression handle from a compile_url_segments/
 	// compile_send_url_segments descriptor. Each segment is either
-	// "static:TEXT", "query:FIELD", or "var:VARNAME". Segments are joined
+	// "static:TEXT", "var:query.PARAM" (page URL query parameter) or
+	// "var:VARNAME". Segments are joined
 	// with op_code 0 ("+"). Returns 0 on bridge failure.
 	integer build_url_expr(integer ctx, string segments_desc)
 		// Walk pipe-separated segments and fold into a binary-concat tree.
@@ -499,11 +759,15 @@ functions:
 				seg_expr = _expr_string_lit(ctx, text)
 			// A placeholder value is percent-encoded (http_encode_url) so a
 			// `/`, `?`, `#` or `..` in it stays inside its path segment.
-			if seg.startsWith("query:")
-				string field = seg.substring(6, seg.length())
-				integer query_ident = _expr_ident(ctx, "query")
-				seg_expr = url_encoded(ctx, _expr_field(ctx, query_ident, field))
-			if seg.startsWith("var:")
+			// `{query.X}` reads the query parameter X of the page URL in the
+			// browser (frame.ui's _ui_location_query, "" when absent).
+			if seg.startsWith("var:query.")
+				string param = seg.substring(10, seg.length())
+				if param.length() > 0
+					integer param_lit = _expr_string_lit(ctx, param)
+					if param_lit != 0
+						seg_expr = url_encoded(ctx, _expr_call(ctx, "_ui_location_query", json_array1(param_lit)))
+			else if seg.startsWith("var:")
 				string var_name = seg.substring(4, seg.length())
 				if is_identifier(var_name)
 					seg_expr = url_encoded(ctx, _expr_ident(ctx, var_name))

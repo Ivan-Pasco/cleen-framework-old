@@ -77,9 +77,23 @@ One document-level listener per event type dispatches to `instance.exports[name]
 
 Modifiers: `.prevent`, `.stop` (no ancestor handlers run), `.once`, `.passive` (no `preventDefault`), `.enter` / `.escape` / `.space` (key filter), `.left` / `.right` (mouse button filter). `focus`, `blur`, `mouseenter`, `mouseleave`, `pointerenter`, `pointerleave` and `scroll` do not bubble: only the element's own handler runs.
 
+### Component islands (hydration)
+
+A hydrated component is rendered inside `<div data-island='tag' data-client='mode'>`. Each such element gets its own component instance: the runtime calls the export `<n>_mount()` (`n` = the tag without hyphens), which creates the instance and returns its render, and patches it into the element. The element keeps the instance's index (mount order); before the module runs code for an element (an event handler inside it, a `cl-bind` edit, a timer or callback registered while it was active, `onMount()` / `onUnmount()`) the runtime makes that instance current with `<n>_select(index)`.
+
+| `data-client` | Hydrated |
+|---|---|
+| `on` | at start |
+| `visible` | when the element first intersects the viewport (an event inside it hydrates it first) |
+| `idle` | when the browser is idle (`requestIdleCallback`; an event inside it hydrates it first) |
+| `only` | at start; the server renders an empty element and the client render fills it |
+| `off` | never |
+
+After the element holds the client render, `<n>_mounted()` runs the instance's `onMount()`. When the element leaves the document, `<n>_unmount()` runs its `onUnmount()` (exported only when the component declares it). Islands added later (navigation, DOM updates) are hydrated by their mode. Tests: `node scripts/test_loader_runtime.mjs`.
+
 ### Two-way binding (`cl-bind`, UI-B005)
 
-frame.ui renders a bound control with `data-cl-bind='field'` and the field's current value (`value`, `checked`, textarea text, or `data-cl-value` plus a `selected` option for a select). Inside a hydrated component island (`data-island='tag'`) an edit calls the export `<tag without hyphens>_bind(field, value)`: text controls on every `input` event, checkboxes (`"true"` / `"false"`), radios (their value, once checked) and selects on `change`. The export sets the component's field and patches the island with the new render; the other bound controls in the island are then set to the rendered values. Outside an island `cl-bind` does nothing (the component is not hydrated).
+frame.ui renders a bound control with `data-cl-bind='field'` and the field's current value (`value`, `checked`, textarea text, or `data-cl-value` plus a `selected` option for a select). Inside a hydrated component island (`data-island='tag'`) an edit calls the export `<tag without hyphens>_bind(field, value)` on that element's own instance: text controls on every `input` event, checkboxes (`"true"` / `"false"`), radios (their value, once checked) and selects on `change`. The export sets the component's field and returns the new render, which the runtime patches into that island; the other bound controls in the island are then set to the rendered values. Outside an island `cl-bind` does nothing (the component is not hydrated).
 
 Tests: `node scripts/test_event_dispatch.mjs` (compiles `scripts/fixtures/*.cln` with `$CLEEN_CLN` or `~/.cleen/bin/cln`).
 

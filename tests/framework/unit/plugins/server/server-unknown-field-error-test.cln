@@ -1,0 +1,15 @@
+// Test: frame.server — an unknown server: field is a compile error.
+// Grammar: frame-server.ebnf §1 server_config_field
+// Semantic: gap SRV-52 (body limit is host config, not ported),
+// cleen-framework-old #63 (`bodyMaxBytes:` was accepted and ignored)
+// test-expect-compile-error: server: unknown field `bodyMaxBytes:`
+
+plugins:
+	frame.server
+
+server:
+	bodyMaxBytes: 1000
+
+endpoints:
+	GET "/x" :
+		return json({ ok: true })

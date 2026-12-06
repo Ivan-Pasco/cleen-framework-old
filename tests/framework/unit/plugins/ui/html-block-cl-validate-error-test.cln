@@ -1,0 +1,18 @@
+// Test: frame.ui — an unknown cl-validate rule inside a function's html:
+// block is FRAME-UI-E005, as it is in pages (frame-ui-semantics UI-B012;
+// issue cleen-framework-old #86).
+// Regression: outside a page the rule was not checked and compiled.
+// test-expect-compile-error: FRAME-UI-E005
+// test-expect-compile-error: unknown cl-validate rule
+
+plugins:
+	frame.ui
+
+start:
+	print(f())
+
+functions:
+	string f()
+		string name = "x"
+		html:
+			<input name="n" cl-bind="name" cl-validate="min">

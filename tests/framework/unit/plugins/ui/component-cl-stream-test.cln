@@ -1,0 +1,25 @@
+// Test: frame.ui — cl-stream and cl-preview inside a component's html:
+// template get the browser runtime's markers, as they do in pages (gap
+// UI-29; issue cleen-framework-old #80).
+// Regression: in a component the attributes stayed as written
+// (cl-stream='/api/feed/u1'), so the loader never connected.
+
+plugins:
+	frame.ui
+
+component FeedBox: tag="feed-box"
+	inputs:
+		string userId = "u1"
+	html:
+		<div><div cl-stream="/api/feed/{userId}">Loading...</div><iframe id="pf" cl-preview srcdoc="x"></iframe></div>
+
+start:
+	FeedBox box = FeedBox()
+	string out = box.render()
+	boolean ok_stream = out.contains("data-cl-stream='/api/feed/u1'")
+	boolean ok_preview = out.contains("data-cl-preview='true'")
+	boolean ok_raw = out.contains(" cl-stream=") == false and out.contains(" cl-preview") == false
+	if ok_stream and ok_preview and ok_raw
+		printl("PASS: ui-component-cl-stream")
+	else
+		printl("FAIL: ui-component-cl-stream " + out)

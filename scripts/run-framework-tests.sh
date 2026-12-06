@@ -323,8 +323,19 @@ run_test() {
         local test_url="http://127.0.0.1:$test_port/test"
         [ -n "$query" ] && test_url="$test_url?$query"
         # FEED (server-sent events) is a GET whose response may stay open.
-        curl -sS --max-time 5 -o /dev/null ${header_args[@]+"${header_args[@]}"} "$test_url" 2>/dev/null || true
+        #   // test-expect-response-header: Cache-Control: no-cache   (repeatable)
+        # the response must carry that exact header line (name and value,
+        # case-insensitive); a missing one is reported as a FAIL: line.
+        local response_headers="/tmp/test_headers_$$_${test_port}.txt"
+        curl -sS --max-time 5 -o /dev/null -D "$response_headers" ${header_args[@]+"${header_args[@]}"} "$test_url" 2>/dev/null || true
         wait_for_log "$server_log" "$server_pid" 'PASS:|FAIL:'
+        local expected_header
+        while IFS= read -r expected_header; do
+            if ! tr -d '\r' < "$response_headers" 2>/dev/null | grep -qixF "$expected_header"; then
+                echo "FAIL: response header \`$expected_header\` missing (got: $(tr -d '\r' < "$response_headers" 2>/dev/null | grep -i "^${expected_header%%:*}:" | tr '\n' ' '))" >> "$server_log"
+            fi
+        done < <(sed -n 's|^// test-expect-response-header: ||p' "$source_file")
+        rm -f "$response_headers"
     elif [ -n "$source_file" ] && [ -f "$source_file" ] && \
          grep -qE 'LIVE[[:space:]]+"/test"' "$source_file"; then
         # WebSocket endpoint: open the connection with an upgrade handshake so

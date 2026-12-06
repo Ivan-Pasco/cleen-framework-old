@@ -24,6 +24,10 @@ external:
 	integer:32 _expr_string_lit(integer:32 ctx, string value)
 	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
 	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
+	// Build state (lifecycle.md §2.5): one string map shared by every block
+	// expansion of a build — how a second locale: block is noticed.
+	string _build_state_get(string key)
+	void _build_state_set(string key, string value)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT: emit_module_helpers_typed
@@ -33,8 +37,8 @@ external:
 //
 // frame.locale has no helper functions to emit at module scope. The t() and
 // tc() functions are bridge aliases resolved from plugin.toml [aliases]; they
-// do not require any module-scope generated code. The Locale type is a plain
-// string typedef that the compiler handles inline.
+// do not require any module-scope generated code. A locale tag is a plain
+// string; the plugin declares no type for it (gap LOC-21).
 //
 // This slot satisfies the v3 atomic-migration requirement (every lifecycle slot
 // must export a typed variant when expansion_version = "3.0.0").
@@ -96,6 +100,15 @@ functions:
 		string detection = "header"
 		string i18n_path = "app/i18n"
 
+		// One locale: block per application: the block configures the
+		// server's locales, so a second one (in this file or another file of
+		// the build) would silently replace the first (gap LOC-02).
+		if _build_state_get("frame.locale:block") != ""
+			return locale_error(ctx, "FRAME-LOCALE-E014", "a second locale: block — an application has one locale: block; merge its settings into the first")
+		_build_state_set("frame.locale:block", "1")
+
+		// Every line is `name = value` with a known name (frame-locale.ebnf
+		// §1 locale_field); anything else is an error, never ignored.
 		string lines = body
 		integer line_start = 0
 
@@ -104,30 +117,33 @@ functions:
 			if line_end == -1
 				line_end = lines.length()
 
-			string line = lines.substring(line_start, line_end)
-			string trimmed = line.trim()
-
-			if trimmed.startsWith("default")
-				string val = extract_field_value(trimmed, "default")
-				if val.length() > 0
-					default_locale = val
-
-			if trimmed.startsWith("fallback")
-				string val = extract_field_value(trimmed, "fallback")
-				if val.length() > 0
-					fallback_locale = val
-
-			if trimmed.startsWith("detection")
-				string val = extract_field_value(trimmed, "detection")
-				if val.length() > 0
-					detection = val
-
-			if trimmed.startsWith("path")
-				string val = extract_field_value(trimmed, "path")
-				if val.length() > 0
-					i18n_path = val
-
+			string trimmed = lines.substring(line_start, line_end).trim()
 			line_start = line_end + 1
+			if trimmed.length() == 0 or trimmed.startsWith("//")
+				continue
+
+			integer eq_pos = trimmed.indexOf("=")
+			if eq_pos == -1
+				integer colon_pos = trimmed.indexOf(":")
+				if colon_pos > 0
+					string ckey = trimmed.substring(0, colon_pos).trim()
+					string cval = trimmed.substring(colon_pos + 1, trimmed.length()).trim()
+					return locale_error(ctx, "FRAME-LOCALE-E013", "locale: `" + trimmed + "` — a locale setting is written `" + ckey + " = " + cval + "` (frame-locale.ebnf §1)")
+				return locale_error(ctx, "FRAME-LOCALE-E013", "locale: `" + trimmed + "` — a locale setting is written `name = \"value\"` (frame-locale.ebnf §1)")
+			string key = trimmed.substring(0, eq_pos).trim()
+			string val = extract_field_value(trimmed, key)
+			if key == "default"
+				default_locale = val
+			else if key == "fallback"
+				fallback_locale = val
+			else if key == "detection"
+				detection = val
+			else if key == "path"
+				i18n_path = val
+			else
+				return locale_error(ctx, "FRAME-LOCALE-E013", "locale: `" + key + "` is not a locale setting; use default, fallback, detection or path (frame-locale.ebnf §1)")
+			if val.length() == 0
+				return locale_error(ctx, "FRAME-LOCALE-E013", "locale: `" + key + "` needs a value, for example `" + key + " = \"" + locale_field_example(key) + "\"`")
 
 		if detection != "header" and detection != "cookie" and detection != "query" and detection != "manual"
 			_emit_error(ctx, 2, "FRAME-LOCALE-E012", "locale: detection = \"" + detection + "\" is not a detection strategy; use \"header\", \"cookie\", \"query\" or \"manual\" (frame-locale.ebnf §1)", "{\"source\":\"plugin\"}")
@@ -168,6 +184,19 @@ functions:
 			return 1
 
 		return 0
+
+	// Emit a frame.locale diagnostic (severity 2 = error); returns the failure code.
+	integer locale_error(integer ctx, string code, string message)
+		_emit_error(ctx, 2, code, message, "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+		return 1
+
+	// An example value for a locale: setting, for error messages.
+	string locale_field_example(string key)
+		if key == "detection"
+			return "header"
+		if key == "path"
+			return "app/i18n"
+		return "en"
 
 	// Extract the value from a field line of the form:
 	//   key = "value"   → value (without quotes)

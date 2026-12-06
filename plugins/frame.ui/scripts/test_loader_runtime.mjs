@@ -2,7 +2,8 @@
  * test_loader_runtime.mjs — browser runtime (runtime/loader.js) behaviour:
  * the shared heap, the length-prefixed string bridges, HMAC, list pushes,
  * ui.onEvent delegation, callback error handling, iframe messages, the
- * startup error boundary, client-side navigation and companion scripts.
+ * startup error boundary, client-side navigation, companion scripts,
+ * per-element component hydration (client modes, onUnmount) and toasts.
  *
  * The real loader.js runs in a minimal DOM (lib/dom_shim.mjs) against real
  * compiled WASM (fixtures/loader_*.cln, browser target); the env import
@@ -114,6 +115,7 @@ async function boot(bodyHtml, wasmBytes, opts = {}) {
 		Event,
 		CustomEvent,
 		URL,
+		...(opts.globals || {}),
 	};
 	vm.createContext(sandbox);
 	vm.runInContext(fs.readFileSync(LOADER, 'utf8'), sandbox, { filename: 'loader.js' });
@@ -166,6 +168,8 @@ async function main() {
 	const startErrorWasm = compile('loader_start_error');
 	const bindWasm = compileProject('loader_bind');
 	const asyncWasm = compile('loader_async');
+	const islandsWasm = compileProject('loader_islands');
+	const toastWasm = compile('loader_toast');
 
 	console.log('loader runtime:');
 
@@ -248,6 +252,78 @@ async function main() {
 		loose.dispatchEvent(new Event('input', { bubbles: true }));
 		eq(out(), 'bob/true/2/blue', 'control outside the island');
 		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));
+	});
+
+	await test('hydration: one instance per element; on / visible / idle / only modes; onUnmount on removal', async () => {
+		// The server render of fixtures/loader_islands' page: each
+		// <click-counter> in its island wrapper; client="only" has no
+		// server render.
+		const ssr = (mode) => "<div data-island='click-counter' data-client='" + mode + "'><button class='b' onclick='bump'>0</button></div>";
+		const observed = [];
+		class FakeIntersectionObserver {
+			constructor(cb) { this.cb = cb; this.els = []; observed.push(this); }
+			observe(el) { this.els.push(el); }
+			disconnect() { this.els = []; }
+			fire() { this.cb(this.els.map((target) => ({ target, isIntersecting: true }))); }
+		}
+		const idle = [];
+		const body = '<section id="a">' + ssr('on') + '</section>' + ssr('on') + ssr('visible') + ssr('idle') +
+			"<div data-island='click-counter' data-client='only'></div>" + ssr('off') + '<p id="log"></p>';
+		const { doc, logs } = await boot(body, islandsWasm, {
+			globals: { IntersectionObserver: FakeIntersectionObserver, requestIdleCallback: (fn) => idle.push(fn) },
+		});
+		const islands = doc.querySelectorAll('[data-island]');
+		const log = () => doc.querySelector('#log').textContent;
+		const button = (i) => islands[i].querySelector('button');
+		const click = (i) => button(i).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		await wait(5);
+		// on + only hydrate at start: three elements, three instances, three
+		// onMount() calls, three timers each ticking its own instance.
+		eq(islands[0].__clIndex, 0, 'first on island mounted');
+		eq(islands[1].__clIndex, 1, 'second on island mounted');
+		eq(islands[4].__clIndex, 2, 'only island mounted');
+		eq(button(4) ? button(4).textContent : null, '0', 'only: rendered by the client');
+		eq(islands[2].__clIndex, undefined, 'visible: waits for the viewport');
+		eq(islands[3].__clIndex, undefined, 'idle: waits for idle time');
+		eq(islands[5].__clIndex, undefined, 'off: never hydrated');
+		eq(log(), 't1;t1;t1;', 'each timer ticks its own instance');
+		// Clicks reach the clicked element's own instance (onMount added 5).
+		click(0); click(0); click(1);
+		eq(log(), 't1;t1;t1;b6;b7;b6;', 'separate state per element');
+		// visible: hydrates when it intersects.
+		eq(observed.length, 1, 'one IntersectionObserver for the visible island');
+		observed[0].fire();
+		await wait(5);
+		eq(islands[2].__clIndex, 3, 'visible island mounted on intersection');
+		// idle: hydrates from requestIdleCallback.
+		eq(idle.length, 1, 'idle island scheduled');
+		idle[0]();
+		await wait(5);
+		eq(islands[3].__clIndex, 4, 'idle island mounted when idle');
+		click(3);
+		eq(log(), 't1;t1;t1;b6;b7;b6;t1;t1;b6;', 'visible / idle islands run their own instances');
+		// Removing an element calls onUnmount() on its instance only.
+		islands[0].parentNode.removeChild(islands[0]);
+		await wait(5);
+		eq(log(), 't1;t1;t1;b6;b7;b6;t1;t1;b6;u7;', 'onUnmount on removal');
+		click(1);
+		eq(log(), 't1;t1;t1;b6;b7;b6;t1;t1;b6;u7;b7;', 'other elements keep their state');
+		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));
+	});
+
+	await test('toast shortcuts: toast.success(text); unknown variant or position is an error', async () => {
+		const { doc, logs } = await boot('<button id="ok" onclick="saved">s</button><button id="bad" onclick="badVariant">v</button><button id="pos" onclick="badPosition">p</button>', toastWasm);
+		doc.querySelector('#ok').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		const toast = doc.querySelector('.toast');
+		eq(toast ? toast.className : null, 'toast toast--success', 'success toast');
+		eq(toast.querySelector('span').textContent, 'Saved', 'toast text');
+		eq(doc.querySelector('#toast-container').className, 'bottom-right', 'default position');
+		doc.querySelector('#bad').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		doc.querySelector('#pos').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		eq(doc.querySelectorAll('.toast').length, 1, 'no toast for bad arguments');
+		eq(logs.error.length, 2, 'two errors: ' + logs.error.join(' | '));
+		if (!/unknown variant "loud"/.test(logs.error[0])) throw new Error('variant error: ' + logs.error[0]);
+		if (!/unknown position "middle"/.test(logs.error[1])) throw new Error('position error: ' + logs.error[1]);
 	});
 
 	await test('list.push_f64 never writes past the list capacity', async () => {

@@ -1,0 +1,12 @@
+// Test: frame.server — `*` in an endpoint path is a compile error.
+// Grammar: frame-server.ebnf §2 route_path
+// Semantic: gap SRV-51 / SRV-F11, cleen-framework-old #60 (`GET "/files/*"`
+// compiled but never matched any request)
+// test-expect-compile-error: route GET "/files/*": `*` wildcards are not supported in endpoint paths
+
+plugins:
+	frame.server
+
+endpoints:
+	GET "/files/*" :
+		return json({a: 1})

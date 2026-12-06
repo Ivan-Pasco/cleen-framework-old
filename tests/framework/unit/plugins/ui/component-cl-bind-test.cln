@@ -9,6 +9,11 @@
 //   - Browser edit: the runtime calls the island's <tag>_bind(field, value)
 //     export, which sets the field (converted to its type) on the hydrated
 //     instance; the next render shows it.
+//     Updated: convergence decision 04-libraries, Group 1 (gap UI-13): each
+//     hydrated element has its own instance, so the export returns that
+//     instance's new render and the runtime patches it into the element the
+//     edit came from (before: it patched the first island of the tag and
+//     returned whether that worked).
 //   - cl-client="on" renders as data-client='on'; cl-client="off" adds
 //     nothing.
 // Regression: both directives were parsed and dropped.
@@ -35,7 +40,10 @@ start:
 	string form = "<form><input type='text' data-cl-bind='name' value='ann'><input type='checkbox' data-cl-bind='agree' checked><input type='radio' name='s' value='1' data-cl-bind='size'><input type='radio' name='s' value='2' data-cl-bind='size' checked><textarea data-cl-bind='bio'>a&lt;b</textarea><select data-cl-bind='color' data-cl-value='blue'><option value='red'>R</option><option value='blue' selected>B</option></select><p>ann/2</p></form>"
 	string want = "<main><section data-client='on'><button data-on-click='noop'>n</button></section><p>s</p><div data-island='ui-profile' data-client='on'>" + form + "</div></main>"
 	boolean ok_render = out == want
-	boolean ok_bind = uiprofile_bind("name", "bob") and uiprofile_bind("size", "1") and uiprofile_bind("agree", "false")
+	string bound_name = uiprofile_bind("name", "bob")
+	string bound_size = uiprofile_bind("size", "1")
+	string bound_agree = uiprofile_bind("agree", "false")
+	boolean ok_bind = bound_name.contains("value='bob'") and bound_size.contains("<p>bob/1</p>") and bound_agree.contains("data-cl-bind='agree'>")
 	string after = instance_ui_profile.render()
 	boolean ok_after = after.contains("value='bob'") and after.contains("<p>bob/1</p>") and after.contains("data-cl-bind='agree'>") and after.contains("value='1' data-cl-bind='size' checked")
 	if ok_render and ok_bind and ok_after

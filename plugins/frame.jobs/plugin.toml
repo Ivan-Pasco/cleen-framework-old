@@ -88,7 +88,7 @@ keywords = [
   { name = "jobs", description = "Job handler block", context = "top-level" },
   { name = "schedule", description = "Cron-style recurring job", context = "jobs" },
   { name = "retry", description = "Retry configuration", context = "jobs" },
-  { name = "maxAttempts", description = "Maximum retry attempts", context = "retry" },
+  { name = "maxAttempts", description = "Total attempts, 1 to 100 (default 1: no retry: block means one attempt)", context = "retry" },
   { name = "backoff", description = "Retry backoff strategy: fixed|exponential", context = "retry" },
   { name = "delay", description = "Base retry delay in seconds (default 1)", context = "retry" },
   { name = "timeout", description = "Job timeout in seconds (default 0 = unlimited)", context = "jobs" },
@@ -162,7 +162,7 @@ example = "patterns/scheduled-cleanup.cln"
 [[ai.patterns]]
 name = "retry-policy"
 use_when = "a job handler calls a flaky external service (payment provider, third-party API, SMTP relay) and transient failures should be retried with backoff rather than dropped"
-anti_pattern = "catching the error and returning silently — the job is marked succeeded and the work is lost. Instead call job.retryAfter(seconds) to reschedule with backoff, or job.fail(reason) to send it to the dead-letter queue after retries are exhausted. Read job.attempt() to decide which."
+anti_pattern = "catching the error and returning silently — the job is marked succeeded and the work is lost. Declare retry: (maxAttempts 1 to 100; without it a job runs once) and let the attempt fail — an unhandled error or error(...) — so the job retries with the configured backoff; call job.fail(reason) for a failure no retry can fix."
 example = "patterns/retry-policy.cln"
 
 [build]

@@ -1,0 +1,17 @@
+// Fixture for client-runtime.test.mjs — load: URL placeholders:
+// {query.X} is the query parameter X of the page URL, {name} a variable in
+// scope; both are percent-encoded.
+
+plugins:
+	frame.ui
+	frame.client
+
+state:
+	string sort = "new/old"
+
+load:
+	users from "/api/users?cat={query.cat}&missing={query.none}&sort={sort}" at "data"
+
+functions:
+	void show()
+		integer s = ui.updateElement("#out", "users=" + users.toString() + " err=" + loadError)

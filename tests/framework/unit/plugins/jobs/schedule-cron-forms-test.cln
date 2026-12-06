@@ -1,0 +1,32 @@
+// Test: frame.jobs — every cron form the server accepts compiles: `*`,
+// numbers, names in any case (month jan-dec, weekday sun-sat), ranges,
+// steps over `*`, a range or a start (`*/15`, `8-18/2`, `5/10`), comma lists,
+// and weekday 7 for Sunday.
+// Grammar: frame-jobs.ebnf §3 scheduled_job, cron_expression
+// Semantic: gap JOB-17 (compile-time check accepts exactly the server's
+// forms), cleen-framework-old #93
+
+plugins:
+	frame.jobs
+	frame.server
+
+server:
+	port: 3400
+
+start:
+	printl("[boot] jobs-schedule-cron-forms server ready")
+
+jobs:
+	schedule weekdays "0 8 * * mon-fri":
+		print("weekdays")
+	schedule quarterHours "*/15 8-18/2 1,15 JAN-Jun,dec 0":
+		print("quarter")
+	schedule sundays "5/10 0 * * 7":
+		print("sundays")
+	schedule weekend "0 12 1-31 * SAT,sun":
+		print("weekend")
+
+endpoints:
+	GET "/test":
+		printl("PASS: jobs-schedule-cron-forms")
+		return json({ok: true})

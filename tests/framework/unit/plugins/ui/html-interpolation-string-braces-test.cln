@@ -1,0 +1,28 @@
+// Test: frame.ui — a `{expr}` interpolation ends at its own closing brace:
+// braces and escaped quotes inside a string literal of the expression do
+// not end it (frame-ui.ebnf interpolation; issue cleen-framework-old #54,
+// reported for frame.locale's `{t("key", "\{\"name\": \"Ana\"\}")}`).
+// Regression: the interpolation ended at the first `}`, inside the string,
+// and the generated fragment failed with SYN001.
+
+plugins:
+	frame.ui
+
+start:
+	string out = render("Ana")
+	string want = "<p>hi={&quot;name&quot;: &quot;Ana&quot;}</p><b>brace</b>"
+	if out == want
+		printl("PASS: ui-html-interpolation-string-braces")
+	else
+		printl("FAIL: ui-html-interpolation-string-braces")
+		printl("  Expected: " + want)
+		printl("  Actual:   " + out)
+
+functions:
+	string pair(string key, string json)
+		return key + "=" + json
+
+	string render(string name)
+		string closer = "}"
+		html:
+			<p>{pair("hi", "\{\"name\": \"" + name + "\"\}")}</p><b cl-if={closer == "\}"}>brace</b>

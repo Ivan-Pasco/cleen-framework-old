@@ -1,0 +1,15 @@
+// Test: frame.server — an unknown option inside cors: is a compile error.
+// Grammar: frame-server.ebnf §1 cors_option
+// Semantic: cleen-framework-old #63 (unknown server: fields were ignored)
+// test-expect-compile-error: server: cors: unknown option `allowOrigins:`
+
+plugins:
+	frame.server
+
+server:
+	cors:
+		allowOrigins: ["https://example.com"]
+
+endpoints:
+	GET "/x" :
+		return json({ ok: true })

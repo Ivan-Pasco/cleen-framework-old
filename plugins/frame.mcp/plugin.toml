@@ -65,6 +65,14 @@ functions = [
   { name = "_mcp_http_require_key", params = ["string"],       returns = "i32", description = "Require Authorization: Bearer <key> on every MCP HTTP request (apiKey:). The host answers 401 Unauthorized to requests without the matching key; they never reach _mcp_http_accept. Returns 1 on success, 0 for an empty key.", expand_strings = true, hosts = ["server"] },
   { name = "_mcp_sse_send",     params = ["string", "string"], returns = "i32", description = "Send a raw SSE event to the connected client identified by clientId.", expand_strings = true, hosts = ["server"] },
   { name = "_mcp_log",          params = ["string", "string"], returns = "i32", description = "Write [frame.mcp] level: message to stderr only (never pollutes the stdio transport). level is debug, info, warn, or error.", expand_strings = true, hosts = ["server"] },
+  # HTTP transport mounted on the app's server (a build that also serves
+  # frame.server endpoints): the plugin registers POST /mcp as a route and
+  # answers it from the request. Same declarations as frame.server's.
+  { name = "_http_route",       params = ["string", "string", "string"], returns = "i32", description = "Register route: method, path, handler function name", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
+  { name = "_req_body",         params = [],                   returns = "string", description = "Get request body as string", hosts = ["server"] },
+  { name = "_req_header",       params = ["string"],           returns = "string", description = "Get request header by name", expand_strings = true, hosts = ["server"] },
+  { name = "_http_respond",     params = ["i32", "string", "string"], returns = "ptr", description = "Send response: status, content-type, body", expand_strings = true, hosts = ["server"] },
+  { name = "_http_set_header",  params = ["string", "string"], returns = "void", description = "Set response header: name, value", expand_strings = true, hosts = ["server"] },
 ]
 
 # mcp.log is the one bridge application code calls (mcp.md §13.1); the
@@ -141,7 +149,9 @@ block_folder_rules = [
 [ai]
 description = "MCP server plugin. Declare AI-callable tools, URI-addressable resources, and prompt templates inside a single mcp: block per file. The plugin generates all JSON-RPC boilerplate, handles the initialize handshake, validates and deserializes params, and dispatches calls. Read inputs as params.name (tools) and args.name (prompts). Return mcpJson() for structured data, mcpText() for plain strings, mcpError() for failures; prompts return the prompt text string. Combine with frame.data for database-backed tools."
 constraints = [
-  "Each file in app/mcp/ may contain exactly one mcp: block — two mcp: blocks in the same file is a compile error",
+  "A build serves one MCP server: each file in app/mcp/ holds one mcp: block, and a second mcp: block in the build (same file or another app/mcp/ file) is a compile error",
+  "mcpJson(), mcpText() and mcpError() exist only inside tool, resource and prompt bodies — anywhere else they are not defined",
+  "With transport: http: in an app that also has frame.server endpoints, the MCP endpoint is POST /mcp on the app's own address; port: and host: then do not apply (compile error). Only port: and host: may appear under transport: http:",
   "Tool params without a default value are required — the AI must supply them; params with a default are optional",
   "Read tool inputs as params.name and prompt inputs as args.name — bare names are not defined",
   "Resource bodies must not use the params: block — use a tool if you need parameterized data access",

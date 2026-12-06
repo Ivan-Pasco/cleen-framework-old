@@ -1,0 +1,19 @@
+// Fixture for test_loader_runtime.mjs — toast shortcuts (gap UI-64):
+// toast.success takes only the text (4 s, bottom-right); an unknown variant
+// or position is an error raised by the runtime.
+
+plugins:
+	frame.ui
+
+start:
+	integer s = 0
+
+functions:
+	void saved()
+		integer id = toast.success("Saved")
+
+	void badVariant()
+		integer id = toast.show("Loud", "loud")
+
+	void badPosition()
+		integer id = toast.show("Here", "info", 1000, "middle")

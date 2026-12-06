@@ -11,9 +11,8 @@ registration-form/
 │   ├── server/api/register.cln             # POST /api/register
 │   └── ui/web/
 │       ├── components/RegistrationForm.cln # <registration-form>
-│       ├── pages/index.html                # /
-│       └── styles/theme.cln                # styles Theme: design tokens
-└── public/css/theme.css
+│       └── pages/index.html                # / (links public/css/theme.css)
+└── public/css/theme.css                    # theme: CSS custom properties + rules
 ```
 
 ## Build and Run

@@ -1,0 +1,15 @@
+// Test: frame.server — cache(n) sends exactly `Cache-Control: max-age=n`.
+// Grammar: frame-server.ebnf §3.2 cache_modifier
+// Semantic: gap SRV-26 (what is written is what is sent; no `public,` added)
+// test-expect-response-header: Cache-Control: max-age=300
+
+plugins:
+	frame.server
+
+server:
+	port: 3400
+
+endpoints:
+	GET "/test" cache(300) :
+		printl("PASS: server-cache-max-age-header")
+		return json({ ok: true })

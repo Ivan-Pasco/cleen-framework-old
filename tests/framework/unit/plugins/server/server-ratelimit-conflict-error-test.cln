@@ -1,0 +1,19 @@
+// Test: frame.server — rateLimit: takes exactly one of perSecond:,
+// perMinute:, perHour:; two together are a compile error.
+// Grammar: frame-server.ebnf §1 rate_limit_field
+// Semantic: gap SRV-44, cleen-framework-old #63
+// test-expect-compile-error: server: rateLimit: takes one of perSecond:, perMinute: or perHour:
+
+plugins:
+	frame.server
+
+server:
+	host: "127.0.0.1"
+	port: 3000
+	rateLimit:
+		perMinute: 60
+		perHour: 10
+
+endpoints:
+	GET "/x" :
+		return json({ ok: true })

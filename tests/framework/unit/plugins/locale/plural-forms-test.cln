@@ -11,9 +11,12 @@ server:
 start:
 	printl("[boot] locale-plural-forms server ready")
 
+// Fixed: was `default: "en"` / `fallback: "en"`, which the plugin silently
+// ignored; frame-locale.ebnf §1 locale_field requires `name = "value"`, and
+// another form is now a compile error (cleen-framework-old #53).
 locale:
-	default: "en"
-	fallback: "en"
+	default = "en"
+	fallback = "en"
 
 endpoints:
 	GET "/test":

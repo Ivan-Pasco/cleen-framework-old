@@ -99,10 +99,11 @@ functions:
 		assert(seg == "static:/api/users")
 
 	void test_compile_url_segments_interpolated()
-		// {query.cat} becomes a query segment
+		// {query.cat} becomes a page-URL query segment
+		// Updated: cleen-framework-old #48 (segment form var:query.PARAM)
 		string seg = compile_url_segments("/api/posts/\{query.cat\}")
 		assert(seg.contains("static:/api/posts/"))
-		assert(seg.contains("query:cat"))
+		assert(seg.contains("var:query.cat"))
 		assert(seg.contains("|"))
 
 	void test_compile_url_segments_no_query_prefix()

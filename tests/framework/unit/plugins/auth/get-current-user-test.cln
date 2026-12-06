@@ -1,0 +1,25 @@
+// Test: frame.auth — auth.getCurrentUser() returns the current session as
+// JSON text ("" when nobody is signed in) and works without an auth: block.
+// Grammar: frame-auth.ebnf auth_ns_call
+// Semantic: cleen-framework-old #35 (it failed in codegen with "Function
+// 'auth.getCurrentUser' not found in function map")
+// Server-shaped: runner drives /test to enter request context.
+
+plugins:
+	frame.server
+	frame.auth
+
+endpoints:
+	GET "/test":
+		boolean ok_anon = auth.getCurrentUser() == ""
+		auth.setSession("{\"user_id\":7,\"role\":\"editor\"}")
+		string user = auth.getCurrentUser()
+		boolean ok_user = user.contains("editor")
+		if ok_anon and ok_user
+			printl("PASS: auth-get-current-user")
+		else
+			printl("FAIL: auth-get-current-user anon={ok_anon} user={user}")
+		return json({ok: true})
+
+start:
+	printl("[boot] auth-get-current-user server ready")

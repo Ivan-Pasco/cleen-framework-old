@@ -1,0 +1,46 @@
+// Pattern: retry-policy
+// Use when: a job calls a flaky external service (payment provider, third-party
+//   API, SMTP relay) and a transient failure should be retried with backoff
+//   instead of being dropped.
+// Anti-pattern: DON'T catch the failure and return normally — the job is
+//   marked succeeded and the work is lost. Let the attempt fail (an unhandled
+//   error, or error(...)) so the job retries with the backoff of its retry:
+//   block; call job.fail(reason) for a failure no retry can fix.
+//
+// Without a retry: block a job runs once: a failed attempt is final
+// (maxAttempts defaults to 1; it may be 1 to 100). With
+// `backoff: exponential` and `delay: 10` the waits between attempts are
+// 10, 20, 40 and 80 seconds.
+
+plugins:
+	frame.server
+	frame.jobs
+
+jobs:
+	ChargeOrder:
+		retry:
+			maxAttempts: 5
+			backoff: exponential
+			delay: 10
+		timeout: 30
+		string args = job.args()
+		string orderId = json.get(args, "orderId")
+		if orderId.length() == 0
+			// Bad input never becomes good: fail now, no retries.
+			job.fail("ChargeOrder needs an orderId")
+		else
+			// http.postJson raises on a network error or a non-2xx answer.
+			// The error is not caught here, so this attempt fails and the
+			// job runs again after the backoff wait; after attempt 5 it is
+			// failed for good.
+			string receipt = http.postJson("https://payments.example.com/charges", args)
+			printl("ChargeOrder " + orderId + " charged on attempt " + job.attempt().toString())
+			job.succeed(receipt)
+
+endpoints:
+	POST "/orders/charge":
+		string orderId = req.body_field("orderId")
+		if orderId.length() == 0
+			return badRequest("orderId is required")
+		string jobId = queue.enqueue("ChargeOrder", json.dataToText({orderId: orderId}))
+		return json({status: "queued", jobId: jobId})

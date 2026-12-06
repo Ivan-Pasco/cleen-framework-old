@@ -2,7 +2,7 @@
 // Use when: one database instance serves multiple isolated customer organisations
 // Anti-pattern: DON'T scope by hand with a tenant id taken from the request.
 //   Give every tenant-owned model a `tenantId` field. frame.data then fills
-//   it from the session on insert (tenant_getId(), frame.auth) and adds
+//   it from the session on insert (auth.tenant.getId(), frame.auth) and adds
 //   `tenantId = <session tenant>` to every query, update and delete of that
 //   model (DAT-I001). Without a session the tenant is empty, so other
 //   tenants' rows stay invisible (DAT-C004).

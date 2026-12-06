@@ -1,0 +1,14 @@
+// Test: frame.data — an optional key (`integer? id`) is a frame.data
+// compile error that names the field, not an SEM001 at :0:0 from the
+// generated save.
+// Grammar: frame-data.ebnf §2.2 field_declaration
+// Semantic: gap DAT-03, cleen-framework-old #92
+// test-expect-compile-error: data Event: the key `id` cannot be optional
+
+plugins:
+	frame.data
+
+data Event:
+	fields:
+		integer? id primary generated
+		string title required

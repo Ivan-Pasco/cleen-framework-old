@@ -1,0 +1,16 @@
+// Test: frame.mcp — any unknown line under `transport: http:` is rejected,
+// not only path:.
+// Grammar: frame-mcp.ebnf transport_field (http settings: port, host)
+// Semantic: cleen-framework-old #41
+// test-expect-compile-error: unknown setting 'bogus: 1' under transport: http:
+
+plugins:
+	frame.mcp
+
+mcp "s":
+	transport: http:
+		host: "127.0.0.1"
+		bogus: 1
+	tool "a":
+		description: "d"
+		return mcpText("one")

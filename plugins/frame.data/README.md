@@ -80,7 +80,7 @@ nesting). Versioned schema changes go in `migrate "001_name":` blocks with
 ## Tenant isolation
 
 A model with a `tenantId` (or `tenant_id`) field is tenant-scoped: inserts
-take the session tenant (`tenant_getId()`, frame.auth) when the field is
+take the session tenant (`auth.tenant.getId()`, frame.auth) when the field is
 empty, and every query, update and delete is limited to that tenant.
 
 ## Building and testing

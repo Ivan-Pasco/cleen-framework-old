@@ -1,0 +1,18 @@
+// Test: frame.mcp — an unknown line under `transport: http:` is a compile
+// error naming the setting.
+// Grammar: frame-mcp.ebnf transport_field (http settings: port, host)
+// Semantic: gap MCP-02 (path: is not ported); cleen-framework-old #41
+// (path: and other lines were silently ignored)
+// test-expect-compile-error: unknown setting 'path: "/x"' under transport: http:
+// test-expect-compile-error: the settings are port: and host:
+
+plugins:
+	frame.mcp
+
+mcp "s":
+	transport: http:
+		port: 4229
+		path: "/x"
+	tool "a":
+		description: "d"
+		return mcpText("one")

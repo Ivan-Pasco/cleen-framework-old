@@ -74,9 +74,6 @@ keywords = [
   { name = "detection", description = "How a request picks its locale: header (Accept-Language, default) | cookie (cl_locale) | query (?locale=) | manual (only locale.set)", context = "locale" },
   { name = "path", description = "Folder of the translation files; every <tag>.json in it is loaded", context = "locale" },
 ]
-types = [
-  { name = "Locale", description = "BCP 47 locale identifier string" },
-]
 functions = [
   { name = "t", signature = "t(key, params) -> string", description = "Translate a key. params is a JSON object for interpolation." },
   { name = "tc", signature = "tc(key, count, params) -> string", description = "Translate with plural form selection." },

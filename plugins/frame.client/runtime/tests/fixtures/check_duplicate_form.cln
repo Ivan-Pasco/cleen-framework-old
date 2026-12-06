@@ -1,0 +1,12 @@
+// Fixture for tests/framework/unit/plugins/client/duplicate-form-test.cln: two form: blocks (#51).
+// Built through that test's package: manifest so the assemble checks run.
+
+plugins:
+	frame.ui
+	frame.client
+
+form: post "/api/a"
+	title required
+
+form: post "/api/b"
+	name

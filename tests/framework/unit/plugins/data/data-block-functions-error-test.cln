@@ -1,0 +1,18 @@
+// Test: frame.data — `functions:` inside a data block is a frame.data
+// compile error that names the member.
+// Grammar: frame-data.ebnf §2 data_block (table, fields:, indexes:,
+// relations:, queries: only)
+// Semantic: gap DAT-11, cleen-framework-old #90 (internal PLUGIN013 /
+// SYN001 messages about generated code)
+// test-expect-compile-error: data Item: `functions:` is not allowed in a data block
+
+plugins:
+	frame.data
+
+data Item:
+	fields:
+		integer id primary generated
+		string name required
+	functions:
+		string label()
+			return name

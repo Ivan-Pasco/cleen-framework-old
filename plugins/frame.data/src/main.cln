@@ -1932,14 +1932,14 @@ functions:
 			return ""
 		string tref = safe_field_name(tf)
 		if field_type_of(field_names, field_types, tf) == "integer"
-			// Without a session tenant (tenant_getId() is "") the field
+			// Without a session tenant (auth.tenant.getId() is "") the field
 			// stays unset; the conversion raises on "".
 			string src = indent + "if " + tref + " == 0\n"
-			src = src + indent + "\tstring __tenant_id = tenant_getId()\n"
+			src = src + indent + "\tstring __tenant_id = __auth_tenant_getId()\n"
 			src = src + indent + "\tif __tenant_id != \"\"\n"
 			src = src + indent + "\t\t" + tref + " = __tenant_id.toInteger()\n"
 			return src
-		return indent + "if " + tref + " == \"\"\n" + indent + "\t" + tref + " = tenant_getId()\n"
+		return indent + "if " + tref + " == \"\"\n" + indent + "\t" + tref + " = __auth_tenant_getId()\n"
 
 	// "$1, $2, ..., $n".
 	string placeholders_sql(integer n)
@@ -2315,11 +2315,11 @@ functions:
 				// integer tenant field (what an unscoped save stores), so
 				// rows of other tenants stay invisible. The conversion
 				// raises on "".
-				tp_src = "string __tenant_id = tenant_getId()\n"
+				tp_src = "string __tenant_id = __auth_tenant_getId()\n"
 				tp_src = tp_src + "if __tenant_id == \"\"\n\treturn \"0\"\n"
 				tp_src = tp_src + "return json.dataToText(__tenant_id.toInteger())\n"
 			else
-				tp_src = "return json.dataToText(tenant_getId())\n"
+				tp_src = "return json.dataToText(__auth_tenant_getId())\n"
 			cond_src = cond_src + "string __t = " + clean_str(tcol + " = ?") + "\n"
 			cond_src = cond_src + "if __w.length() == 0\n\treturn __t\n"
 			cond_src = cond_src + "return __t + \" AND (\" + __w + \")\"\n"
@@ -4031,15 +4031,94 @@ functions:
 	// These are intra-block checks — no cross-class visibility required.
 	// The six F1a diagnostics (E025..E028, W030, I002) live at cln lint time
 	// per spec v2.1.2, not here.
+	// Leading spaces/tabs of a line (a tab counts as one column, like a space;
+	// only lines of the same block are compared).
+	integer data_line_indent(string line)
+		integer i = 0
+		while i < line.length()
+			string ch = line.substring(i, i + 1)
+			if ch != " " and ch != "\t"
+				return i
+			i = i + 1
+		return i
+
+	// The first member line of a data block that is not one of table,
+	// fields:, indexes:, relations:, queries: (frame-data.ebnf §2), named
+	// for the error; "" when every member is allowed. A data block holds
+	// no methods, invariants or constructor (gap DAT-11, #90): these used to
+	// leak into the generated code and fail there with PLUGIN013 / SYN001.
+	string data_member_problem(string model_name, string body)
+		list<string> lines = body.split("\n")
+		integer base = -1
+		integer i = 0
+		while i < lines.length()
+			string t = lines[i].trim()
+			if t.length() > 0 and not t.startsWith("//")
+				integer ind = data_line_indent(lines[i])
+				if base == -1 or ind < base
+					base = ind
+			i = i + 1
+		i = 0
+		while i < lines.length()
+			string t = lines[i].trim()
+			if t.length() > 0 and not t.startsWith("//") and data_line_indent(lines[i]) == base
+				string prefix = "data " + model_name + ": "
+				if t == "functions:" or t.startsWith("functions:")
+					return prefix + "`functions:` is not allowed in a data block; write derived values as functions outside the block that take the model (gap DAT-11)"
+				if t == "always:" or t.startsWith("always:") or t.startsWith("always ")
+					return prefix + "`always:` is not allowed in a data block; a data model has no invariants, check the values before Database.save (gap DAT-11)"
+				if t.startsWith("constructor")
+					return prefix + "`constructor` is not allowed in a data block; create the model with `" + model_name + "()` and set its fields (gap DAT-11)"
+				if is_v2_sub_block_form(body) and not is_v2_sub_block_header(t)
+					return prefix + "`" + t + "` is not allowed in a data block; a data block holds `table`, `fields:`, `indexes:`, `relations:` and `queries:` (gap DAT-11)"
+			i = i + 1
+		return ""
+
+	// An optional key (`integer? id`) is rejected by name (gap DAT-03, #92):
+	// the generated save/delete compare the key with 0 or "", which does not
+	// type-check for a `T?` field. The key is `integer id` (0 until saved).
+	string optional_key_problem(string model_name, string fields_body)
+		list<string> lines = fields_body.split("\n")
+		string pk = ""
+		string pk_type = ""
+		string id_type = ""
+		integer i = 0
+		while i < lines.length()
+			string t = lines[i].trim().replace("\t", " ")
+			if t.length() > 0 and not t.startsWith("//")
+				integer sp = t.indexOf(" ")
+				if sp != -1
+					string ftype = t.substring(0, sp)
+					string fname = v2_field_line_name(t)
+					if fname == "id"
+						id_type = ftype
+					if pk.length() == 0 and (" " + t + " ").contains(" primary ")
+						pk = fname
+						pk_type = ftype
+			i = i + 1
+		if pk.length() == 0
+			pk = "id"
+			pk_type = id_type
+		if pk_type.endsWith("?")
+			string base_type = pk_type.substring(0, pk_type.length() - 1)
+			return "data " + model_name + ": the key `" + pk + "` cannot be optional (`" + pk_type + " " + pk + "`); write `" + base_type + " " + pk + "` — an unsaved model has 0 or \"\" there (gap DAT-03)"
+		return ""
+
 	string validate_data_model(string model_name, string body)
 		if model_name.length() == 0
 			return "data: model name is required"
 		if body.trim().length() == 0
 			return "data " + model_name + ": at least one field is required"
+		string member_err = data_member_problem(model_name, body)
+		if member_err.length() > 0
+			return member_err
 		if is_v2_sub_block_form(body)
 			string fields_body = extract_v2_sub_block(body, "fields")
 			if fields_body.trim().length() == 0
 				return "data " + model_name + ": `fields:` sub-block is required under v2 (spec DAT-M015)"
+			string key_err = optional_key_problem(model_name, fields_body)
+			if key_err.length() > 0
+				return key_err
 			string field_names_csv = extract_v2_field_names(fields_body)
 			if field_names_csv.length() == 0
 				return "data " + model_name + ": `fields:` sub-block must declare at least one field (spec DAT-M015)"

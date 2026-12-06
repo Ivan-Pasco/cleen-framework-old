@@ -1,0 +1,37 @@
+// Test: frame.ui — a two-word component name without `tag` registers the
+// tag derived from its name (convergence decision 04-libraries 4.6, gap
+// UI-21; issue cleen-framework-old #78).
+//
+// `component ClockTicker:` gives the tag <clock-ticker>: a page that writes
+// the tag renders the component, and the request-time render export
+// clockticker_render(attrs) that clean-server calls for the tag in an
+// .html page exists and applies the attributes.
+// Regression: a component without `tag` was a class only — no render
+// export, no components.json entry — and its tag passed through unrendered.
+
+plugins:
+	frame.ui
+
+component ClockTicker: client="on"
+	inputs:
+		string label = "Time"
+	state:
+		integer seconds = 0
+	html:
+		<span class="clock">{label}: {seconds} s</span>
+
+page ClockPage:
+	<div><clock-ticker label="Now"></clock-ticker></div>
+
+start:
+	ClockPage page = ClockPage()
+	string out = page.render()
+	string want = "<div><span class='clock'>Now: 0 s</span></div>"
+	string req = clockticker_render("\{\"label\":\"Up\"\}")
+	string want_req = "<span class='clock'>Up: 0 s</span>"
+	if out == want and req == want_req
+		printl("PASS: ui-component-derived-tag")
+	else
+		printl("FAIL: ui-component-derived-tag")
+		printl("  Expected: " + want + " | " + want_req)
+		printl("  Actual:   " + out + " | " + req)

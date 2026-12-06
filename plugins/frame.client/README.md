@@ -83,7 +83,7 @@ send: deleteTask delete "/api/tasks/{taskId}"
 - `form:` declares one string variable per field, `submitting`, `formError` and `formSuccess`, and a `void submit()` that checks the `required` fields, sends the fields as a JSON body and, once the response arrives, clears `submitting` before setting `formSuccess` / `formError`, clearing the fields (`clear`) and calling the `emit` callback.
 - `send:` declares `<name>Pending`, `<name>Success` and `<name>Error` and a `void <name>()` that sends the request (the `with:` variables as a JSON body) and clears `<name>Pending` before its callbacks run.
 
-`{name}` (send:) and `{query.name}` (load:) placeholders in a URL are percent-encoded; body values are JSON-encoded.
+In load:, form: and send: URLs, `{name}` (a variable in scope) and `{query.name}` (a query parameter of the page URL) placeholders are percent-encoded; body values are JSON-encoded.
 
 ## Live Functions (WebSocket)
 

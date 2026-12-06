@@ -120,12 +120,13 @@ functions:
 		assert(body.contains("any data = pages_index_load(null)\n"))
 		assert(body.endsWith("return html\n"))
 
-	// styles <Name>: → CSS custom properties on :root plus global rules.
+	// A styles block is a compile error that points to a plain CSS theme
+	// file linked in the layout.
+	// Updated: convergence decision 04-libraries 4.5 (theme is a plain CSS file)
 	void test_styles_block_css()
-		string css = styles_block_to_css("Theme", "variables:\n\tcolor-primary: \"#123\"\nglobal:\n\t\"body \{ margin: 0; \}\"\n")
-		assert(css.contains(":root \{\n\t--color-primary: #123;\n\}\n"))
-		assert(css.contains("body \{ margin: 0; \}\n"))
-		assert(styles_block_to_css("Theme", "colors:\n").startsWith("!"))
+		string msg = styles_removed_error()
+		assert(msg.contains("public/css/theme.css"))
+		assert(msg.contains("<link rel=\"stylesheet\""))
 
 	// File path → URL / module / template path (UI-R001..R003).
 	void test_assemble_paths()
@@ -145,7 +146,9 @@ functions:
 		assert(validate_block("page", "\{\}", "") == "page: a class name (`page Name:`) is required")
 		assert(validate_block("page", "\{\"model_name\":\"Home\"\}", "") == "")
 		assert(validate_block("component", "\{\"tag\":\"x-y\"\}", "html:\n\t<p>x</p>") == "")
-		assert(validate_block("component", "\{\"model_name\":\"X\",\"client\":\"sometimes\"\}", "html:") == "component: client must be one of off, on, visible, idle, only")
+		// Updated: convergence decision 04-libraries 4.6 (one-word name needs a tag)
+		assert(validate_block("component", "\{\"model_name\":\"XyWidget\",\"client\":\"sometimes\"\}", "html:") == "component: client must be one of off, on, visible, idle, only")
+		assert(validate_block("component", "\{\"model_name\":\"Widget\"\}", "html:").startsWith("FRAME-UI-E022"))
 
 	// `component: tag="x" client="on"` — the header-line attributes are read
 	// from the block text (frame-ui.ebnf component_tag_attr): an unindented
@@ -259,13 +262,15 @@ functions:
 		assert(page_access_error("<page roles=\"a\\\"b\" />", true).contains("each role must be a name"))
 		assert(page_access_error("<p>no page tag</p>", false) == "")
 
-	// _ui_head_links: the theme link with a styles block (UI-S009); with
-	// frame.client in the build, /frame-client.js right after /loader.js.
+	// _ui_head_links: no theme link is added (the theme is a plain CSS file
+	// the layout links itself); with frame.client in the build,
+	// /frame-client.js right after /loader.js.
+	// Updated: convergence decision 04-libraries 4.5 (no theme auto-link)
 	void test_head_links()
-		assert(head_links_body(false, false) == "string out = page\nreturn out\n")
-		string themed = head_links_body(true, false)
-		assert(themed.contains("/theme.css") and themed.contains("frame-client") == false)
-		string client = head_links_body(false, true)
+		assert(head_links_body(false) == "string out = page\nreturn out\n")
+		assert(head_links_body(false).contains("/theme.css") == false)
+		string client = head_links_body(true)
+		assert(client.contains("/theme.css") == false)
 		assert(client.contains("integer loader_at = out.indexOf(\"/loader.js\")\n"))
 		assert(client.contains("out.indexOf(\"/frame-client.js\") == -1"))
 		assert(client.contains("<script src=\\\"/frame-client.js\\\" defer></script>"))

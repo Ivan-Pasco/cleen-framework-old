@@ -1,0 +1,23 @@
+// Test: frame.mcp — with frame.server endpoints in the build the MCP endpoint
+// is POST /mcp on the app's own address, so port: / host: under
+// transport: http: do not apply and are a compile error (they would be
+// silently ignored otherwise).
+// Semantic: cleen-framework-old #37 (MCP-I001: the MCP endpoint and the
+// app's routes are served together)
+// test-expect-compile-error: FRAME-MCP-E005
+// test-expect-compile-error: port: and host: under transport: http: do not apply in a build that serves frame.server endpoints
+
+plugins:
+	frame.mcp
+	frame.server
+
+endpoints:
+	GET "/hello":
+		return "hi"
+
+mcp "co":
+	transport: http:
+		port: 4228
+	tool "a":
+		description: "d"
+		return mcpText("A")

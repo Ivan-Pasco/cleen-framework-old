@@ -84,6 +84,9 @@
 	const scopeMarks = [];
 	let currentEvent = null;
 	let currentEventTarget = null;
+	// The hydrated component element (data-island) whose instance the module
+	// is working with; see "Component islands" below.
+	let activeIsland = null;
 	const componentRegistry = new Map();
 	const slotStore = new Map();
 	// The state store (_ui_set_state / _ui_get_state, ui.setState /
@@ -762,7 +765,7 @@
 						currentEvent = e;
 						currentEventTarget = target;
 						try {
-							invokeExport(handlerName, 'Event');
+							invokeExportIn(islandOf(target), handlerName, 'Event');
 						} finally {
 							currentEvent = null;
 							currentEventTarget = null;
@@ -900,6 +903,10 @@
 	}
 
 	function invokeDeclarativeHandler(name, el, e) {
+		// An event inside an island still waiting for its mode (visible /
+		// idle) hydrates it first, so the handler runs on its own instance.
+		const pending = typeof el.closest === 'function' ? el.closest('[data-island]') : null;
+		if (pending && pending.__clPending === true) hydrateIsland(pending);
 		const fn = resolveHandler(name, el);
 		if (!fn) {
 			console.error(
@@ -920,7 +927,7 @@
 		currentEvent = e;
 		currentEventTarget = el;
 		try {
-			fn();
+			runInIsland(islandOf(el), fn);
 		} catch (err) {
 			const boundary = findBoundary(el);
 			if (boundary) {
@@ -1031,9 +1038,17 @@
 			if (!el.checked) return;
 			value = el.getAttribute('value') || '';
 		} else value = el.value;
-		const name = island.getAttribute('data-island').replace(/-/g, '') + '_bind';
-		if (invokeExport(name, 'cl-bind', writeString(el.getAttribute('data-cl-bind')), writeString(value))) {
+		const name = islandExportName(island, 'bind');
+		const fn = instance.exports[name];
+		if (!fn || island.__clIndex === undefined) return;
+		try {
+			// The export updates this element's instance and returns its new
+			// render, patched into this element only.
+			const html = runInIsland(island, () => readLPString(fn(writeString(el.getAttribute('data-cl-bind')), writeString(value))));
+			patchIsland(island, html);
 			syncBoundControls(island, el);
+		} catch (err) {
+			console.error('[frame.ui] cl-bind handler "' + name + '" failed: ' + (err && err.message ? err.message : String(err)));
 		}
 		checkMemoryGrowth();
 	}
@@ -1041,6 +1056,183 @@
 	function initBindings() {
 		document.addEventListener('input', onBoundEdit);
 		document.addEventListener('change', onBoundEdit);
+	}
+
+	// --- Component islands (gaps UI-06, UI-13, UI-25) ---
+	// A hydrated component is server-rendered inside
+	// <div data-island='tag' data-client='mode'>. Every such element gets
+	// its own component instance from the module export <n>_mount() (n is
+	// the tag without hyphens), which returns the instance's render; the
+	// element remembers its instance's index (mount order) in __clIndex.
+	// Before the module runs code for an element (an event handler, a
+	// cl-bind edit, a timer or callback registered while that element was
+	// active, onMount / onUnmount) the runtime makes that element's instance
+	// current with <n>_select(index).
+	// Modes: on — at start; visible — when the element first intersects the
+	// viewport; idle — when the browser is idle; only — at start, with no
+	// server render (the client render fills the element); off — never.
+	// onMount() runs after the element holds the client render; onUnmount()
+	// (export <n>_unmount, when declared) runs when the element leaves the
+	// document.
+
+	function islandExportName(el, suffix) {
+		return (el.getAttribute('data-island') || '').replace(/-/g, '') + '_' + suffix;
+	}
+
+	// The hydrated island enclosing el (el included), or null.
+	function islandOf(el) {
+		let cursor = el;
+		while (cursor && cursor.nodeType === 1) {
+			if (cursor.__clIndex !== undefined && cursor.hasAttribute('data-island')) return cursor;
+			cursor = cursor.parentElement;
+		}
+		return null;
+	}
+
+	function selectIsland(el) {
+		if (!el || el.__clIndex === undefined || !instance) return;
+		const select = instance.exports[islandExportName(el, 'select')];
+		if (typeof select === 'function') select(el.__clIndex);
+	}
+
+	// Run fn with island's instance current; the previously active island
+	// is restored afterwards. Without an island fn runs as is.
+	function runInIsland(island, fn) {
+		if (!island) return fn();
+		const prev = activeIsland;
+		activeIsland = island;
+		selectIsland(island);
+		try {
+			return fn();
+		} finally {
+			activeIsland = prev;
+			if (prev) selectIsland(prev);
+		}
+	}
+
+	function invokeExportIn(island, name, context, ...args) {
+		return runInIsland(island, () => invokeExport(name, context, ...args));
+	}
+
+	// Bring el's content to html: an empty element (client="only", or a
+	// server render that was not kept) takes it as is; otherwise it is
+	// patched, so focus and edited controls survive.
+	function patchIsland(el, html) {
+		if (!el.firstChild) {
+			el.innerHTML = html;
+		} else {
+			const tmp = document.createElement('div');
+			tmp.innerHTML = html;
+			patchNode(el, tmp);
+		}
+		normalizeEventAttributes(el);
+	}
+
+	const islandMountCounts = new Map();
+
+	function hydrateIsland(el) {
+		if (!instance || el.__clIndex !== undefined || el.__clPending === false) return;
+		const mount = instance.exports[islandExportName(el, 'mount')];
+		if (typeof mount !== 'function') return;
+		const key = el.getAttribute('data-island');
+		const index = islandMountCounts.has(key) ? islandMountCounts.get(key) + 1 : 0;
+		el.__clPending = false;
+		try {
+			const html = readLPString(mount());
+			islandMountCounts.set(key, index);
+			el.__clIndex = index;
+			patchIsland(el, html);
+			initStreamElements(el);
+			initPreviewIframes(el);
+			initErrorBoundaries(el);
+			const mounted = instance.exports[islandExportName(el, 'mounted')];
+			if (typeof mounted === 'function') runInIsland(el, () => mounted());
+		} catch (err) {
+			const message = err && err.message ? err.message : String(err);
+			const boundary = findBoundary(el);
+			if (boundary) renderBoundaryFallback(boundary, message);
+			else console.error('[frame.ui] hydrating <' + key + '> failed: ' + message);
+		}
+		checkMemoryGrowth();
+	}
+
+	function unmountIsland(el) {
+		if (el.__clIndex === undefined || el.__clUnmounted) return;
+		el.__clUnmounted = true;
+		if (el.__clObserver) el.__clObserver.disconnect();
+		const unmount = instance && instance.exports[islandExportName(el, 'unmount')];
+		if (typeof unmount !== 'function') return;
+		try {
+			runInIsland(el, () => unmount());
+		} catch (err) {
+			console.error('[frame.ui] onUnmount of <' + el.getAttribute('data-island') + '> failed: ' + (err && err.message ? err.message : String(err)));
+		}
+	}
+
+	// Schedule hydration of one island by its client mode.
+	function scheduleIsland(el) {
+		if (el.__clIndex !== undefined || el.__clPending !== undefined) return;
+		const mode = (el.getAttribute('data-client') || 'on').trim();
+		if (mode === 'off') return;
+		el.__clPending = true;
+		if (mode === 'visible' && typeof IntersectionObserver === 'function') {
+			const observer = new IntersectionObserver((entries) => {
+				if (!entries.some((entry) => entry.isIntersecting)) return;
+				observer.disconnect();
+				el.__clObserver = null;
+				if (el.__clPending) hydrateIsland(el);
+			});
+			el.__clObserver = observer;
+			observer.observe(el);
+		} else if (mode === 'idle') {
+			const run = () => { if (el.__clPending) hydrateIsland(el); };
+			if (typeof requestIdleCallback === 'function') requestIdleCallback(run);
+			else setTimeout(run, 1);
+		} else {
+			hydrateIsland(el);
+		}
+	}
+
+	function islandsIn(node) {
+		const found = [];
+		if (!node || node.nodeType !== 1) return found;
+		if (node.hasAttribute('data-island')) found.push(node);
+		if (node.querySelectorAll) node.querySelectorAll('[data-island]').forEach((el) => found.push(el));
+		return found;
+	}
+
+	function initIslands(root) {
+		const scope = root || document;
+		if (scope.nodeType === 1) islandsIn(scope).forEach(scheduleIsland);
+		else scope.querySelectorAll('[data-island]').forEach(scheduleIsland);
+	}
+
+	function isInDocument(el) {
+		if (typeof el.isConnected === 'boolean') return el.isConnected;
+		return document.documentElement ? document.documentElement.contains(el) : document.contains(el);
+	}
+
+	// Islands added later (navigation, ui.setInnerHtml, ...) hydrate by
+	// their mode; removed ones get onUnmount().
+	function watchIslands() {
+		if (typeof MutationObserver === 'undefined') return;
+		const observer = new MutationObserver((records) => {
+			for (const record of records) {
+				record.removedNodes.forEach((node) => {
+					islandsIn(node).forEach((el) => {
+						if (!isInDocument(el)) {
+							if (el.__clIndex !== undefined) unmountIsland(el);
+							else if (el.__clPending) {
+								el.__clPending = false;
+								if (el.__clObserver) el.__clObserver.disconnect();
+							}
+						}
+					});
+				});
+				record.addedNodes.forEach((node) => islandsIn(node).forEach(scheduleIsland));
+			}
+		});
+		observer.observe(document.documentElement || document, { childList: true, subtree: true });
 	}
 
 	// --- §FEXT-5: Incremental DOM Patching Helper ---
@@ -1895,11 +2087,12 @@
 
 			_ui_set_timeout: (handlerPtr, handlerLen, delayMs) => {
 				const handlerName = readString(handlerPtr, handlerLen);
+				const island = activeIsland;
 				setTimeout(() => {
 					currentEvent = null;
 					currentEventTarget = null;
-					invokeExport(handlerName, 'setTimeout');
-				}, delayMs);
+					invokeExportIn(island, handlerName, 'setTimeout');
+				}, Number(delayMs));
 				return 0;
 			},
 
@@ -2599,7 +2792,7 @@
 							currentEvent = e;
 							currentEventTarget = e.target;
 							try {
-								invokeExport(reg.handlerName, 'shortcut');
+								invokeExportIn(reg.island, reg.handlerName, 'shortcut');
 							} finally {
 								currentEvent = null;
 								currentEventTarget = null;
@@ -2612,7 +2805,7 @@
 				window.__cleanShortcuts.set(id, {
 					resolvedKey,
 					needsCtrl, needsMeta, needsMod, needsShift, needsAlt,
-					handlerName, scope
+					handlerName, scope, island: activeIsland
 				});
 
 				return id;
@@ -2786,20 +2979,22 @@
 				const text = readString(textPtr, textLen);
 				const successName = readString(successPtr, successLen);
 				const errorName = readString(errorPtr, errorLen);
+				const island = activeIsland;
 				navigator.clipboard.writeText(text).then(() => {
-					if (successName) invokeExport(successName, 'clipboard write');
+					if (successName) invokeExportIn(island, successName, 'clipboard write');
 				}, (e) => {
-					if (errorName) invokeExport(errorName, 'clipboard write', writeString((e && e.message) || 'clipboard write failed'));
+					if (errorName) invokeExportIn(island, errorName, 'clipboard write', writeString((e && e.message) || 'clipboard write failed'));
 				});
 			},
 
 			_ui_clipboard_read_cb: (successPtr, successLen, errorPtr, errorLen) => {
 				const successName = readString(successPtr, successLen);
 				const errorName = readString(errorPtr, errorLen);
+				const island = activeIsland;
 				navigator.clipboard.readText().then((text) => {
-					if (successName) invokeExport(successName, 'clipboard read', writeString(text));
+					if (successName) invokeExportIn(island, successName, 'clipboard read', writeString(text));
 				}, (e) => {
-					if (errorName) invokeExport(errorName, 'clipboard read', writeString((e && e.message) || 'clipboard read failed'));
+					if (errorName) invokeExportIn(island, errorName, 'clipboard read', writeString((e && e.message) || 'clipboard read failed'));
 				});
 			},
 
@@ -2829,9 +3024,10 @@
 				if (body && upperMethod !== 'GET' && upperMethod !== 'HEAD') {
 					init.body = body;
 				}
+				const island = activeIsland;
 				const invoke = (status, responseBody) => {
 					if (!handlerName) return;
-					invokeExport(handlerName, '_ui_fetch_cb', status | 0, writeString(responseBody == null ? '' : String(responseBody)));
+					invokeExportIn(island, handlerName, '_ui_fetch_cb', status | 0, writeString(responseBody == null ? '' : String(responseBody)));
 				};
 				// The handler runs exactly once: a failure inside it is reported
 				// by invokeExport, never routed to the fetch-failure branch.
@@ -2858,9 +3054,10 @@
 				}
 				if (!window.__cleanResizeObservers) window.__cleanResizeObservers = new Map();
 				const id = (window.__cleanResizeObserverIdCounter = (window.__cleanResizeObserverIdCounter || 0) + 1);
+				const island = activeIsland;
 				const observer = new ResizeObserver((entries) => {
 					for (const entry of entries) {
-						invokeExport(handlerName, 'resize observer', writeString(JSON.stringify({
+						invokeExportIn(island, handlerName, 'resize observer', writeString(JSON.stringify({
 							width: entry.contentRect.width,
 							height: entry.contentRect.height,
 							selector
@@ -2891,9 +3088,10 @@
 				}
 				if (!window.__cleanIntersectObservers) window.__cleanIntersectObservers = new Map();
 				const id = (window.__cleanIntersectObserverIdCounter = (window.__cleanIntersectObserverIdCounter || 0) + 1);
+				const island = activeIsland;
 				const observer = new IntersectionObserver((entries) => {
 					for (const entry of entries) {
-						invokeExport(handlerName, 'intersection observer', writeString(JSON.stringify({
+						invokeExportIn(island, handlerName, 'intersection observer', writeString(JSON.stringify({
 							selector,
 							ratio: entry.intersectionRatio,
 							isVisible: entry.isIntersecting
@@ -2916,10 +3114,21 @@
 
 			// ========== Toast / Notification System ==========
 
+			// toast.show(text, variant, durationMs, position) and the
+			// toast.success / error / warning / info shortcuts (gap UI-64).
+			// An unknown variant or position is an error, not a silently
+			// unstyled toast.
 			_ui_toast: (textPtr, textLen, variantPtr, variantLen, duration, positionPtr, positionLen) => {
 				const text = readString(textPtr, textLen);
-				const variant = readString(variantPtr, variantLen) || 'info';
+				const variant = readString(variantPtr, variantLen);
 				const position = readString(positionPtr, positionLen) || 'bottom-right';
+				if (!TOAST_VARIANTS.includes(variant)) {
+					throw new Error('toast: unknown variant "' + variant + '"; use one of ' + TOAST_VARIANTS.join(', '));
+				}
+				if (!TOAST_POSITIONS.includes(position)) {
+					throw new Error('toast: unknown position "' + position + '"; use one of ' + TOAST_POSITIONS.join(', '));
+				}
+				duration = Number(duration);
 
 				if (!window.__cleanToastStyleInjected) {
 					window.__cleanToastStyleInjected = true;
@@ -2942,7 +3151,7 @@
 				const id = (window.__cleanToastIdCounter = (window.__cleanToastIdCounter || 0) + 1);
 
 				const toast = document.createElement('div');
-				toast.className = 'toast' + (variant ? ' toast--' + variant : '');
+				toast.className = 'toast toast--' + variant;
 				toast.setAttribute('data-toast-id', String(id));
 
 				const label = document.createElement('span');
@@ -3447,6 +3656,7 @@
 
 		window.scrollTo(0, 0);
 
+		initIslands(main);
 		initStreamElements(main);
 		initPreviewIframes(main);
 		initNavigation();
@@ -3577,6 +3787,9 @@
 		});
 	}
 
+	const TOAST_VARIANTS = ['success', 'error', 'warning', 'info'];
+	const TOAST_POSITIONS = ['top-right', 'top-center', 'top-left', 'bottom-right', 'bottom-center', 'bottom-left'];
+
 	function dismissToast(id) {
 		if (!window.__cleanToasts) return;
 		const toast = window.__cleanToasts.get(id);
@@ -3670,6 +3883,11 @@
 		}
 
 		checkMemoryGrowth();
+
+		// Component islands: each element with its own instance, hydrated
+		// by its client mode; later insertions and removals are watched.
+		initIslands(document);
+		watchIslands();
 
 		// §FEXT-4: cl-stream — open EventSource connections for elements with data-cl-stream.
 		initStreamElements(document);

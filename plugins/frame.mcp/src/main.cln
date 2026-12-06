@@ -2,13 +2,15 @@
 // Version: 2.0.1
 // ABI: Plugin Contracts v3 — typed AST emission (typed-emission.md)
 //
-// Expands one `mcp "name":` block into:
-//   - response helpers callable from handler bodies: mcpJson(value),
-//     mcpText(message), mcpError(message, code = "")
-//   - one handler function per tool / resource / prompt
+// Expands one `mcp "name":` block (one per build) into:
+//   - the response helper __mcp_reply behind mcpJson(value),
+//     mcpText(message), mcpError(message, code = "") in handler bodies
+//   - one handler function per tool / resource / prompt, with an input
+//     class per params:/args: section
 //   - the JSON-RPC 2.0 dispatcher __mcp_handle(message) -> response
 //     ("" for notifications, which get no response)
-//   - the transport loop (stdio or HTTP) in the program start slot
+//   - the transport loop (stdio or HTTP) in the program start slot, or,
+//     for HTTP next to frame.server endpoints, the route POST /mcp
 //
 // Generated helpers and dispatchers are composed as Clean source and passed
 // through _emit_stmt_from_source + _batch_func2 (typed-emission.md §3.11,
@@ -42,16 +44,50 @@ external:
 	integer:32 _ctx_had_error(integer:32 ctx)
 	integer:32 _ctx_set_error_context(integer:32 ctx, string code, string message)
 	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
+	integer:32 _emit_class_full(integer:32 ctx, integer:32 class_spec_handle_or_lp, integer:32 flags)
+	integer:32 _batch_stringLit(integer:32 ctx, string value)
+	// Build state shared by every block of one compilation (one MCP server
+	// per build, HTTP transport mounting — see expand_mcp_typed).
+	string _build_state_get(string key)
+	void _build_state_set(string key, string value)
 
 // ============================================================================
 // V3 LIFECYCLE SLOTS
 // ============================================================================
-// typed-emission.md §7. frame.mcp emits everything from expand_block_typed;
-// the module and server slots have nothing to contribute.
+// typed-emission.md §7. frame.mcp emits the server from expand_block_typed.
+// The module_helpers slot runs after every block of the build is expanded,
+// so it is where an HTTP server learns whether the build also serves
+// frame.server endpoints (build state `frame.server:routes`):
+//   - no endpoints: the server has its own listener (port:, host:), and the
+//     accept loop the block appended to start: runs (__mcp_http_standalone
+//     answers true);
+//   - endpoints: the MCP endpoint is mounted as the route POST /mcp on the
+//     app's own address and the accept loop is skipped, so start: returns
+//     and the app's routes are served too (MCP-I001,
+//     cleen-framework-old #37).
 
 functions:
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
-		return 0
+		if ctx_json.indexOf("\"client_mode\":true") >= 0
+			return 0
+		string http = build_state_value(ctx_json, "frame.mcp:http")
+		if http == ""
+			return 0
+		if _build_state_get("frame.mcp:http-mounted") != ""
+			return 0
+		_build_state_set("frame.mcp:http-mounted", "1")
+		boolean mounted = ctx_json.indexOf("\"frame.server:routes\":") >= 0
+		string answer = "return true\n"
+		if mounted
+			answer = "return false\n"
+		if emit_src_function(ctx, "__mcp_http_standalone", p0(ctx), "boolean", answer) != 0
+			return 1
+		if not mounted
+			return 0
+		string server = http.substring(http.indexOf(";") + 1, http.length())
+		if http.indexOf(",port,") >= 0 or http.indexOf(",host,") >= 0
+			return plugin_error(ctx, "FRAME-MCP-E005", "mcp \"" + server + "\": port: and host: under transport: http: do not apply in a build that serves frame.server endpoints — the MCP endpoint is mounted as POST /mcp on the app's own address (server: port:); remove port: and host:")
+		return emit_http_route(ctx, http.indexOf(",key,") >= 0)
 
 	integer:32 emit_server_init_typed(integer:32 ctx, string ctx_json)
 		return 0
@@ -73,6 +109,48 @@ functions:
 
 	string get_keywords()
 		return "[\"mcp\", \"tool\", \"resource\", \"prompt\", \"params\", \"args\", \"transport\", \"apiKey\", \"mimeType\", \"version\", \"description\", \"port\", \"host\", \"mcpJson\", \"mcpText\", \"mcpError\"]"
+
+functions:
+	// Value of a build-state key in a lifecycle slot's ctx_json; "" when
+	// absent. frame.mcp's own values never contain quotes.
+	string build_state_value(string ctx_json, string key)
+		string marker = "\"" + key + "\":\""
+		integer at = ctx_json.indexOf(marker)
+		if at < 0
+			return ""
+		integer value_at = at + marker.length()
+		integer stop = ctx_json.indexOf("\"", value_at)
+		if stop < 0
+			return ""
+		return ctx_json.substring(value_at, stop)
+
+	// Handler of POST /mcp on the app's server, emitted with the block of an
+	// HTTP server (helpers emitted from the module_helpers slot are dropped
+	// when nothing calls them, and a route names its handler only as text).
+	// With apiKey: it answers 401 to a request without
+	// `Authorization: Bearer <key>`.
+	integer emit_http_route_handler(integer ctx, boolean with_key)
+		string src = "string __mcp_in = _req_body()\n"
+		if with_key
+			src = src + "if not __mcp_authorized(_req_header(\"authorization\"), __mcp_api_key())\n"
+			src = src + "\t_http_set_header(\"WWW-Authenticate\", \"Bearer\")\n"
+			src = src + "\treturn _http_respond(401, \"application/json\", __mcp_unauthorized())\n"
+		src = src + "return _http_respond(200, \"application/json\", __mcp_handle(__mcp_in))\n"
+		return emit_src_function(ctx, "__mcp_http_route", p0(ctx), "string", src)
+
+	// Registration of POST /mcp, prepended to start:. With apiKey: an empty
+	// key leaves the route unregistered (fail closed, MCP-30).
+	integer emit_http_route(integer ctx, boolean with_key)
+		string reg = "_http_route(\"POST\", \"/mcp\", \"__mcp_http_route\")\n"
+		if with_key
+			reg = "if __mcp_api_key() == \"\"\n\t_mcp_log(\"error\", \"apiKey: is empty (is the environment variable set?) — the MCP endpoint POST /mcp is not served\")\nelse\n" + indent_lines(reg)
+		integer stmt = _emit_stmt_from_source(ctx, reg, 0)
+		if stmt == 0
+			return plugin_error(ctx, "FRAME-MCP-E050", "frame.mcp: POST /mcp route registration failed to parse")
+		_emit_statement_into_start(ctx, stmt)
+		if _ctx_had_error(ctx) != 0
+			return plugin_error(ctx, "FRAME-MCP-E050", "frame.mcp: POST /mcp route registration failed")
+		return 0
 
 // ============================================================================
 // SOURCE COMPOSITION HELPERS
@@ -569,23 +647,45 @@ functions:
 // ============================================================================
 // HANDLER BODY REWRITE
 // ============================================================================
-// `params.x` (tools, MCP-T002) and `args.x` (prompts, MCP-P004) become the
-// generated locals `__param_x` / `__arg_x`. Rewriting applies to code and to
-// {expr} interpolations inside string literals; plain string text is left
-// alone. In prompt bodies `{{ expr }}` (MCP-P003) becomes the core `{expr}`
-// interpolation.
+// Handler bodies are passed through nearly verbatim, so the compiler can
+// place every diagnostic on the user's own line (cleen-framework-old #43):
+// `params.x` / `args.x` read fields of a generated input object named
+// `params` / `args` (see binding_source), not renamed locals.
 //
-// `mcpJson(value)` becomes `mcpJson(json.encode(value))` so the value is
-// serialized where its static type is known; json.encode through an `any`
-// parameter loses class layouts (models would serialize wrongly).
+// Two rewrites remain, both outside string literals:
+//   - the response helpers become calls of the one generated dispatcher
+//     __mcp_reply, which keeps the helper name as its first argument:
+//       mcpJson(value)        -> __mcp_reply("mcpJson", json.encode(value))
+//       mcpText(message)      -> __mcp_reply("mcpText", message)
+//       mcpError(message, ..) -> __mcp_reply("mcpError", message, ..)
+//     No global function is named mcpJson / mcpText / mcpError, so the
+//     helpers exist only inside tool, resource and prompt bodies
+//     (MCP-X004, cleen-framework-old #42). mcpJson encodes its value where
+//     the static type is known; json.encode through an `any` parameter loses
+//     class layouts (models would serialize wrongly).
+//   - in prompt bodies `{{ expr }}` (MCP-P003) becomes the core `{expr}`
+//     interpolation.
 
 functions:
 	boolean ident_char(string ch)
 		return (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9") or ch == "_"
 
-	string rewrite_body(string src, string accessor, string local_prefix, boolean prompt_templates)
+	// The response helper called at `at` (mcpJson, mcpText, mcpError), or "".
+	string helper_at(string src, integer at)
+		if at > 0
+			string prev = src.substring(at - 1, at)
+			if ident_char(prev) or prev == "."
+				return ""
+		if src.substring(at, at + 8) == "mcpJson("
+			return "mcpJson"
+		if src.substring(at, at + 8) == "mcpText("
+			return "mcpText"
+		if src.substring(at, at + 9) == "mcpError("
+			return "mcpError"
+		return ""
+
+	string rewrite_body(string src, boolean prompt_templates)
 		string out = ""
-		string pat = accessor + "."
 		boolean in_str = false
 		integer depth = 0
 		integer parens = 0
@@ -594,8 +694,9 @@ functions:
 		integer n = src.length()
 		while i < n
 			string ch = src.substring(i, i + 1)
-			boolean code = not in_str or depth > 0
-			boolean at_word = i == 0 or not ident_char(src.substring(i - 1, i))
+			string helper = ""
+			if not in_str
+				helper = helper_at(src, i)
 			if in_str and depth == 0 and ch == "\\" and i + 1 < n
 				out = out + src.substring(i, i + 2)
 				i = i + 2
@@ -605,8 +706,7 @@ functions:
 					out = out + ch
 					i = i + 1
 				else
-					string inner = src.substring(i + 2, close).trim()
-					out = out + "{" + rewrite_body(inner, accessor, local_prefix, false) + "}"
+					out = out + "{" + src.substring(i + 2, close).trim() + "}"
 					i = close + 2
 			else if ch == "\""
 				if depth == 0
@@ -621,14 +721,15 @@ functions:
 				depth = depth - 1
 				out = out + ch
 				i = i + 1
-			else if code and src.substring(i, i + pat.length()) == pat and at_word
-				out = out + local_prefix
-				i = i + pat.length()
-			else if not in_str and src.substring(i, i + 8) == "mcpJson(" and at_word
-				out = out + "mcpJson(json.encode("
+			else if helper == "mcpJson"
+				out = out + "__mcp_reply(\"mcpJson\", json.encode("
 				wraps = wraps + parens.toString() + ","
 				parens = parens + 1
 				i = i + 8
+			else if helper != ""
+				out = out + "__mcp_reply(\"" + helper + "\", "
+				parens = parens + 1
+				i = i + helper.length() + 1
 			else if not in_str and ch == "("
 				parens = parens + 1
 				out = out + ch
@@ -741,30 +842,23 @@ functions:
 
 functions:
 	integer emit_runtime_helpers(integer ctx)
-		// mcpJson(value) — value serialized to compact JSON, carried as the
-		// text of an MCP text content block (mcp.md §10). Handler bodies are
-		// rewritten to pass json.encode(value) (see rewrite_body).
-		string src = tpl("return '{~type~:~text~,~text~:' + json.encode(encoded) + '}'\n")
-		if emit_src_function(ctx, "mcpJson", p1(ctx, "encoded", "string"), "string", src) != 0
-			return 1
-
-		src = tpl("return '{~type~:~text~,~text~:' + json.encode(message) + '}'\n")
-		if emit_src_function(ctx, "mcpText", p1(ctx, "message", "string"), "string", src) != 0
-			return 1
-
-		// mcpError(message, code = "") — isError tool result. A code is
-		// carried in _meta.errorCode (mcp.md §10).
-		src = tpl("string __result = '{~isError~:true,~content~:[{~type~:~text~,~text~:' + json.encode(message) + '}]'\nif code != ''\n\t__result = __result + ',~_meta~:{~errorCode~:' + json.encode(code) + '}'\nreturn __result + '}'\n")
+		// __mcp_reply(helper, value, code = "") — the response helpers of
+		// handler bodies (see rewrite_body). mcpJson / mcpText give an MCP
+		// text content block whose text is the value (mcpJson's value is
+		// already JSON text); mcpError gives an isError tool result, with a
+		// code carried in _meta.errorCode (mcp.md §10).
+		string src = tpl("if helper == 'mcpError'\n\tstring __result = '{~isError~:true,~content~:[{~type~:~text~,~text~:' + json.encode(value) + '}]'\n\tif code != ''\n\t\t__result = __result + ',~_meta~:{~errorCode~:' + json.encode(code) + '}'\n\treturn __result + '}'\nreturn '{~type~:~text~,~text~:' + json.encode(value) + '}'\n")
 		integer body_h = _emit_stmt_from_source(ctx, src, 0)
 		integer str_t1 = _type_string(ctx)
 		integer str_t2 = _type_string(ctx)
 		integer str_t3 = _type_string(ctx)
+		integer str_t4 = _type_string(ctx)
 		integer def_h = _emit_expr_from_source(ctx, "\"\"", 0)
 		if body_h == 0 or def_h == 0
-			return plugin_error(ctx, "FRAME-MCP-E002", "frame.mcp: mcpError helper failed to build")
-		string params_json = "[{\"name\":\"message\",\"type_handle\":" + str_t1.toString() + "},{\"name\":\"code\",\"type_handle\":" + str_t2.toString() + ",\"default_expr_handle\":" + def_h.toString() + "}]"
-		if _emit_function(ctx, "mcpError", params_json, str_t3, body_h, 2) != 0
-			return plugin_error(ctx, "FRAME-MCP-E002", "frame.mcp: mcpError helper failed to emit")
+			return plugin_error(ctx, "FRAME-MCP-E002", "frame.mcp: response helper failed to build")
+		string params_json = "[{\"name\":\"helper\",\"type_handle\":" + str_t1.toString() + "},{\"name\":\"value\",\"type_handle\":" + str_t2.toString() + "},{\"name\":\"code\",\"type_handle\":" + str_t3.toString() + ",\"default_expr_handle\":" + def_h.toString() + "}]"
+		if _emit_function(ctx, "__mcp_reply", params_json, str_t4, body_h, 2) != 0
+			return plugin_error(ctx, "FRAME-MCP-E002", "frame.mcp: response helper failed to emit")
 
 		src = tpl("return result.startsWith('{~isError~:true')\n")
 		if emit_src_function(ctx, "__mcp_is_error", p1(ctx, "result", "string"), "boolean", src) != 0
@@ -778,7 +872,7 @@ functions:
 		if emit_src_function(ctx, "__mcp_err", p3(ctx, "id", "string", "code", "integer", "message", "string"), "string", src) != 0
 			return 1
 
-		// Message text of an mcpError() result.
+		// Message text of an mcpError result.
 		src = tpl("string __text = json.get(result, 'content.0.text')\nreturn __text\n")
 		if emit_src_function(ctx, "__mcp_error_text", p1(ctx, "result", "string"), "string", src) != 0
 			return 1
@@ -813,20 +907,48 @@ functions:
 // ============================================================================
 
 functions:
-	// Statements that bind each declaration to `<prefix><name>`. Values are
-	// read from `__data` (decoded arguments object). Optional declarations
-	// keep their default expression when the key is absent.
-	string binding_source(string decls, string prefix)
-		string src = ""
+	// Field type of a declaration in the generated input class: the scalar
+	// types keep their type, everything else (lists, models, any) is `any`.
+	string input_field_type(string typ)
+		if typ == "string" or typ == "integer" or typ == "number" or typ == "boolean"
+			return typ
+		return "any"
+
+	// The input class of one tool (params) or prompt (args): one public
+	// field per declaration, so the handler reads `params.x` / `args.x`
+	// exactly as written.
+	integer emit_input_class(integer ctx, string class_name, string decls)
+		string fields = ""
+		integer pos = 0
+		while pos < decls.length()
+			string d = line_at(decls, pos)
+			if d != ""
+				if fields != ""
+					fields = fields + ","
+				fields = fields + "{\"name\":" + jstr(decl_field(d, 0)) + ",\"type\":" + jstr(input_field_type(decl_field(d, 1))) + ",\"visibility\":\"public\"}"
+			pos = next_line(decls, pos)
+		string spec = "{\"name\":" + jstr(class_name) + ",\"parent\":null,\"fields\":[" + fields + "],\"methods\":[]}"
+		_emit_class_full(ctx, _batch_stringLit(ctx, spec), 1)
+		if _ctx_had_error(ctx) != 0
+			return 1
+		return 0
+
+	// Statements that create the input object `var` (params / args) and set
+	// one field per declaration. Values are read from `__data` (decoded
+	// arguments object). Optional declarations keep their default
+	// expression when the key is absent.
+	string binding_source(string decls, string var, string class_name)
+		if decls == ""
+			return ""
+		string src = class_name + " " + var + " = " + class_name + "()\n"
 		integer pos = 0
 		while pos < decls.length()
 			string d = line_at(decls, pos)
 			if d != ""
 				string name = decl_field(d, 0)
 				string typ = decl_field(d, 1)
-				string local = prefix + name
+				string field = var + "." + name
 				string raw = "__raw_" + name
-				string ltype = typ
 				string conv = raw
 				if typ == "integer"
 					conv = raw + ".toInteger()"
@@ -834,44 +956,47 @@ functions:
 					conv = raw + ".toNumber()"
 				else if typ == "boolean"
 					conv = raw + " == \"true\""
-				else if typ != "string"
-					ltype = "any"
-				if ltype == "any"
+				if input_field_type(typ) == "any"
 					string init = "json.get(__data, " + clit(name) + ")"
 					if decl_field(d, 2) == "1"
-						src = src + "any " + local + " = " + decl_field(d, 3) + "\n"
+						src = src + field + " = " + decl_field(d, 3) + "\n"
 						src = src + "if __mcp_value_json(__data, " + clit(name) + ") != \"null\"\n"
-						src = src + "\t" + local + " = " + init + "\n"
+						src = src + "\t" + field + " = " + init + "\n"
 					else
-						src = src + "any " + local + " = " + init + "\n"
+						src = src + field + " = " + init + "\n"
 				else if decl_field(d, 2) == "1"
-					src = src + ltype + " " + local + " = " + decl_field(d, 3) + "\n"
+					src = src + field + " = " + decl_field(d, 3) + "\n"
 					src = src + "if __mcp_value_json(__data, " + clit(name) + ") != \"null\"\n"
 					src = src + "\tstring " + raw + " = json.get(__data, " + clit(name) + ")\n"
-					src = src + "\t" + local + " = " + conv + "\n"
+					src = src + "\t" + field + " = " + conv + "\n"
 				else
 					src = src + "string " + raw + " = json.get(__data, " + clit(name) + ")\n"
-					src = src + ltype + " " + local + " = " + conv + "\n"
+					src = src + field + " = " + conv + "\n"
 			pos = next_line(decls, pos)
 		return src
 
+	// fn_name is __mcp_<kind>_<id>; the input class is McpInput_<kind>_<id>.
 	integer emit_handler(integer ctx, string fn_name, string kind, string block, string label)
 		string handler = block_handler(block)
 		if handler == ""
 			return plugin_error(ctx, "FRAME-MCP-E011", kind + " " + label + " has no handler body — it must return a response")
 		string decls = block_decls(block)
+		string class_name = "McpInput_" + fn_name.substring(6, fn_name.length())
+		if decls != ""
+			if emit_input_class(ctx, class_name, decls) != 0
+				return plugin_error(ctx, "FRAME-MCP-E010", "frame.mcp: input class failed for " + kind + " " + label)
 		string src = ""
 		integer params = 0
 		if kind == "tool"
-			src = "any __data = json.textToData(__args_json)\n" + binding_source(decls, "__param_")
-			src = src + rewrite_body(handler, "params", "__param_", false)
+			src = "any __data = json.textToData(__args_json)\n" + binding_source(decls, "params", class_name)
+			src = src + rewrite_body(handler, false)
 			params = p1(ctx, "__args_json", "string")
 		else if kind == "prompt"
-			src = "any __data = json.textToData(__args_json)\n" + binding_source(decls, "__arg_")
-			src = src + rewrite_body(handler, "args", "__arg_", true)
+			src = "any __data = json.textToData(__args_json)\n" + binding_source(decls, "args", class_name)
+			src = src + rewrite_body(handler, true)
 			params = p1(ctx, "__args_json", "string")
 		else
-			src = rewrite_body(handler, "\0", "", false)
+			src = rewrite_body(handler, false)
 			params = p0(ctx)
 		integer body_h = _emit_stmt_from_source(ctx, src, 0)
 		if body_h == 0
@@ -900,7 +1025,7 @@ functions:
 		// "Internal error: <message>"; the server keeps serving (MCP-I005,
 		// gap MCP-07, cleen-framework-old #36).
 		body = body + "string __result = " + fn_name + "(arguments) onError:\n"
-		body = body + "\treturn __mcp_ok(id, mcpError(\"Internal error: \" + error))\n"
+		body = body + "\treturn __mcp_ok(id, __mcp_reply(\"mcpError\", \"Internal error: \" + error))\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_ok(id, __result)\n"
 		body = body + tpl("return __mcp_ok(id, '{~content~:[' + __result + ']}')\n")
 		return "if name == " + clit(name) + "\n" + indent1(body)
@@ -945,6 +1070,29 @@ functions:
 			return plugin_error(ctx, "FRAME-MCP-E003", problem)
 
 		string server_name = extract_server_name(attributes)
+		// MCP-B001 / MCP-08: a build serves one MCP server. A second mcp:
+		// block — in the same file or in another file of app/mcp/ — would
+		// reuse the generated __mcp_* names and silently replace the first
+		// server (cleen-framework-old #38, #39). The blocks expanded so far
+		// are recorded in the build state; the same block expanded again
+		// (same name and body) is not a second server.
+		string server_id = server_name + "#" + body.length().toString()
+		string earlier = _build_state_get("frame.mcp:server")
+		if earlier != "" and earlier != server_id
+			string earlier_name = earlier.substring(0, earlier.lastIndexOf("#"))
+			return plugin_error(ctx, "FRAME-MCP-E004", "mcp \"" + server_name + "\" is a second MCP server in this build — mcp \"" + earlier_name + "\" was declared first. A build serves one MCP server: put every tool, resource and prompt of the server in one mcp: block, in one file of app/mcp/ (MCP-B001)")
+		_build_state_set("frame.mcp:server", server_id)
+		if transport_kind(body) == "http"
+			// Read by emit_module_helpers_typed: the settings that matter
+			// when the server is mounted on frame.server, then the name.
+			string http = ","
+			if http_attr(body, "port") != ""
+				http = http + "port,"
+			if http_attr(body, "host") != ""
+				http = http + "host,"
+			if has_config(body, "apiKey")
+				http = http + "key,"
+			_build_state_set("frame.mcp:http", http + ";" + server_name)
 		string server_version = config_value(body, "version")
 		if server_version == ""
 			server_version = "1.0.0"
@@ -1023,6 +1171,9 @@ functions:
 
 		if has_config(body, "apiKey")
 			if emit_api_key_functions(ctx, config_expr(body, "apiKey")) != 0
+				return 1
+		if transport_kind(body) == "http"
+			if emit_http_route_handler(ctx, has_config(body, "apiKey")) != 0
 				return 1
 		if emit_transport_loop(ctx, body) != 0
 			return 1
@@ -1111,6 +1262,9 @@ functions:
 			else
 				serve = serve + "\t_mcp_http_respond(__mcp_handle(__mcp_in))\n"
 				src = serve
+			// Skipped when the server is mounted as POST /mcp on the app's
+			// frame.server (see emit_module_helpers_typed).
+			src = "if __mcp_http_standalone()\n" + indent_lines(src)
 		else
 			src = "boolean __mcp_running = true\n"
 			src = src + "while __mcp_running\n"
@@ -1146,6 +1300,9 @@ functions:
 		string transport = transport_kind(body)
 		if transport.startsWith("invalid:")
 			return "mcp: transport must be stdio or http: (got " + transport.substring(8, transport.length()) + ")"
+		string setting_problem = transport_setting_problem(body, transport)
+		if setting_problem != ""
+			return setting_problem
 		if transport == "http"
 			string port = http_attr(body, "port")
 			if port != ""
@@ -1198,6 +1355,134 @@ functions:
 				return "mcp: duplicate name \"" + name + "\" — tool, resource and prompt names must be unique within one mcp: block (MCP-X001)"
 			names = names + name + "\0"
 		return ""
+
+	// "" when every line nested under `transport:` is a known setting:
+	// `port:` and `host:` under `transport: http:`, nothing under stdio
+	// (cleen-framework-old #41).
+	string transport_setting_problem(string body, string transport)
+		string cfg = config_section(body)
+		integer pos = 0
+		boolean in_transport = false
+		while pos < cfg.length()
+			string line = line_at(cfg, pos)
+			pos = next_line(cfg, pos)
+			integer n = tabs(line)
+			string t = line.trim()
+			if n == 1 and not is_blank_or_comment(line)
+				in_transport = t.startsWith("transport:")
+			else if in_transport and n >= 2 and not is_blank_or_comment(line)
+				if transport != "http"
+					return "mcp: transport: stdio takes no settings — '" + t + "' is not valid here; port: and host: belong under transport: http:"
+				integer colon = t.indexOf(":")
+				string key = t
+				if colon > 0
+					key = t.substring(0, colon).trim()
+				if key != "port" and key != "host"
+					string hint = ""
+					if key == "path"
+						hint = " — the endpoint path is not configurable: POST /mcp (or POST / on the server's own port:)"
+					return "mcp: unknown setting '" + t + "' under transport: http: — the settings are port: and host:" + hint
+		return ""
+
+	// Lines nested under the statement line ending at `at` (the following
+	// lines indented one tab or more), dedented by one tab.
+	string nested_lines(string src, integer at)
+		string out = ""
+		integer pos = at
+		boolean going = true
+		while going and pos < src.length()
+			string line = line_at(src, pos)
+			if line.trim() != "" and tabs(line) == 0
+				going = false
+			else
+				if line.trim() != ""
+					out = out + line.substring(1, line.length()) + "\n"
+				pos = next_line(src, pos)
+		return out
+
+	integer skip_nested(string src, integer at)
+		integer pos = at
+		while pos < src.length() and (line_at(src, pos).trim() == "" or tabs(line_at(src, pos)) > 0)
+			pos = next_line(src, pos)
+		return pos
+
+	// Text without its string literals (so `=` inside a string is not taken
+	// for an assignment).
+	string without_strings(string t)
+		string out = ""
+		boolean in_str = false
+		integer i = 0
+		while i < t.length()
+			string ch = t.substring(i, i + 1)
+			if in_str and ch == "\\"
+				i = i + 2
+			else
+				if ch == "\""
+					in_str = not in_str
+				else if not in_str
+					out = out + ch
+				i = i + 1
+		return out
+
+	// How a handler body (statements at column 0) can end, for the
+	// missing-return check (MCP-T003, cleen-framework-old #43):
+	//   "yes"     every path returns or raises with error(...)
+	//   "no:<l>"  a path reaches the end; <l> is the last statement line
+	//   "unknown" a construct this check does not follow (`while true`, a
+	//             final expression) — the compiler decides.
+	// A statement with an `onError:` handler continues after itself when it
+	// succeeds, so its handler (nested lines) never ends the body.
+	string body_flow(string src)
+		boolean uncertain = false
+		boolean last_is_expression = false
+		string last_line = ""
+		integer pos = 0
+		while pos < src.length()
+			string line = line_at(src, pos)
+			string t = line.trim()
+			pos = next_line(src, pos)
+			if not is_blank_or_comment(line) and tabs(line) == 0
+				string nested = nested_lines(src, pos)
+				pos = skip_nested(src, pos)
+				last_line = t
+				last_is_expression = false
+				if t == "return" or t.startsWith("return ") or t.startsWith("error(")
+					return "yes"
+				if t.startsWith("if ")
+					string first = body_flow(nested)
+					boolean all_return = first == "yes"
+					boolean any_unknown = first == "unknown"
+					boolean has_else = false
+					boolean chain = true
+					while chain and pos < src.length()
+						string next = line_at(src, pos)
+						string nt = next.trim()
+						if is_blank_or_comment(next)
+							pos = next_line(src, pos)
+						else if tabs(next) == 0 and (nt.startsWith("else if ") or nt == "else")
+							pos = next_line(src, pos)
+							string branch = body_flow(nested_lines(src, pos))
+							pos = skip_nested(src, pos)
+							if branch != "yes"
+								all_return = false
+							if branch == "unknown"
+								any_unknown = true
+							if nt == "else"
+								has_else = true
+								chain = false
+						else
+							chain = false
+					if has_else and all_return
+						return "yes"
+					if has_else and any_unknown
+						uncertain = true
+				else if t == "while true"
+					uncertain = true
+				else if not (t.startsWith("while ") or t.startsWith("for ") or t.startsWith("iterate "))
+					last_is_expression = without_strings(t).indexOf(" = ") < 0
+		if uncertain or last_is_expression
+			return "unknown"
+		return "no:" + last_line
 
 	string validate_primitive(string kind, string name, string block, string transport)
 		string label = kind + " \"" + name + "\""
@@ -1272,6 +1557,16 @@ functions:
 		// MCP-X003: stdout belongs to the JSON-RPC stream under stdio.
 		if transport == "stdio" and (handler.indexOf("print(") >= 0 or handler.indexOf("printl(") >= 0 or handler.indexOf("println(") >= 0)
 			return label + " must not print to stdout under transport: stdio (MCP-X003) — use mcp.log(level, message)"
+
+		// MCP-T003: a handler must answer on every path. The compiler would
+		// report this as FUNC004 on the generated function, without a place
+		// in the source (cleen-framework-old #43).
+		string flow = body_flow(handler)
+		if flow.startsWith("no:")
+			string answer = "return mcpJson(...), mcpText(...) or mcpError(...)"
+			if kind == "prompt"
+				answer = "return the prompt text or mcpError(...)"
+			return label + " can reach the end of its body without returning — the path after `" + flow.substring(3, flow.length()) + "` falls through; end every path with " + answer + " (MCP-T003)"
 
 		// MCP-T003 / MCP-P002: shape of every return statement.
 		integer hp = 0

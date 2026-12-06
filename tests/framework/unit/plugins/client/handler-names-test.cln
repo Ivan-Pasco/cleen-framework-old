@@ -1,0 +1,16 @@
+// Test: frame.client — handler names passed to live.open, feed.open and
+// feed.on are checked at compile time (cleen-framework-old #50), like the
+// emit names of send: and form:. Each unknown name is reported with its line.
+//
+// The source is the fixture plugins/frame.client/runtime/tests/fixtures/check_handler_names.cln;
+// this file is a package: manifest for it, because the checks run in the
+// plugin assemble hook, which the compiler calls for package builds only.
+// test-expect-compile-error: FRAME-CLIENT-E204
+// test-expect-compile-error: check_handler_names.cln:14: live.open handler "onMesage"
+// test-expect-compile-error: check_handler_names.cln:15: feed.open handler "onEror"
+// test-expect-compile-error: check_handler_names.cln:16: feed.on handler "onDone"
+// test-expect-compile-error: FRAME-CLIENT-E205
+// test-expect-compile-error: check_handler_names.cln:17: live.open handler "withParam"
+
+package:
+	entry: "../../../../../plugins/frame.client/runtime/tests/fixtures/check_handler_names.cln"

@@ -1,0 +1,16 @@
+// Test: frame.server — `security:` (CSP) is not available; it is a compile
+// error instead of being accepted and ignored.
+// Grammar: frame-server.ebnf §1 server_config_field
+// Semantic: gap SRV-45, cleen-framework-old #63
+// test-expect-compile-error: server: unknown field `security:`
+
+plugins:
+	frame.server
+
+server:
+	security:
+		csp: ["default-src self"]
+
+endpoints:
+	GET "/x" :
+		return json({ ok: true })

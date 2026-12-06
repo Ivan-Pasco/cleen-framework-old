@@ -1,0 +1,43 @@
+// Test: frame.jobs — a job without retry: runs once. A failed attempt is
+// final: the job is `failed` at once, never waiting for a retry.
+// Grammar: frame-jobs.ebnf §2.1 retry_config (omitting retry: means no retries)
+// Semantic: gap JOB-03 (default maxAttempts is 1), decision 04-libraries
+// Group 1, cleen-framework-old #45
+//
+// Once fails on attempt 1 and schedules Verify 2 s later. With the old
+// default of 3 attempts Once is still `pending` (waiting for attempt 2)
+// or runs again; with the default of 1 it is `failed`.
+
+plugins:
+	frame.jobs
+	frame.server
+
+server:
+	port: 3400
+
+start:
+	printl("[boot] jobs-retry-default-attempts server ready")
+
+jobs:
+	Once:
+		integer attempt = job.attempt()
+		if attempt > 1
+			printl("FAIL: jobs-retry-default-attempts — Once ran attempt " + attempt.toString() + " without a retry: block")
+		else
+			integer at = time.now() + 2
+			queue.enqueueAt("Verify", job.id(), at.toNumber())
+			error("planned failure on attempt 1")
+
+	Verify:
+		string status = queue.status(job.args())
+		if status.contains("failed")
+			printl("PASS: jobs-retry-default-attempts")
+		else
+			printl("FAIL: jobs-retry-default-attempts — Once is " + status + " after its only attempt failed, expected failed")
+
+endpoints:
+	GET "/test":
+		string jid = queue.enqueue("Once", "{}")
+		if jid.length() == 0
+			printl("FAIL: jobs-retry-default-attempts — queue.enqueue returned no id")
+		return json({ok: true, jobId: jid})

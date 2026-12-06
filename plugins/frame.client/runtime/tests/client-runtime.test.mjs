@@ -59,8 +59,12 @@ class ShimFormData {
 	forEach(fn) { for (const [k, v] of this.entries) fn(v, k); }
 }
 
-async function boot(bodyHtml, wasmBytes, responses) {
+async function boot(bodyHtml, wasmBytes, responses, search) {
 	const win = createWindow(bodyHtml);
+	if (search) {
+		win.location.search = search;
+		win.location.href = 'http://localhost/' + search;
+	}
 	const doc = win.document;
 	const script = doc.createElement('script');
 	script.setAttribute('data-wasm', 'frontend.wasm');
@@ -92,6 +96,7 @@ async function boot(bodyHtml, wasmBytes, responses) {
 		Event,
 		CustomEvent,
 		URL,
+		URLSearchParams,
 	};
 	vm.createContext(sandbox);
 	vm.runInContext(fs.readFileSync(LOADER, 'utf8'), sandbox, { filename: 'loader.js' });
@@ -175,6 +180,16 @@ async function main() {
 		exports.show();
 		eq(text(doc, '#out'), 'loading=false err=Failed to load stats user=Ann', '#out');
 		eq(text(doc, '#out2'), 'stats failed', 'on error handler');
+	});
+
+	await test('load: {query.X} reads the page URL query, {name} a variable; both percent-encoded', async () => {
+		const url = '/api/users?cat=x%2Fy%20z&missing=&sort=new%2Fold';
+		const { doc, requests, exports, errors } = await boot('<div id="out"></div>', compile('client_load_query'), {
+			[url]: { status: 200, body: '{"data":"ann"}' },
+		}, '?cat=x%2Fy+z');
+		eq(requests.map((r) => r.url).join(','), url, 'request url ' + errors.join(' / '));
+		exports.show();
+		eq(text(doc, '#out'), 'users=ann err=', '#out');
 	});
 
 	await test('api.submit: repeated fields become an array; a file is sent as form data', async () => {

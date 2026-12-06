@@ -1,0 +1,47 @@
+// Test: frame.mcp — an HTTP MCP server next to frame.server endpoints.
+// Spec: foundation/docs/libraries/mcp.md (HTTP transport),
+//       foundation/spec/framework/frame-mcp-semantics.md (MCP-I001).
+// Fixed: cleen-framework-old #37 — the accept loop used to run inside
+//        start: and never return, so the app's endpoints were never served.
+//
+// With frame.server endpoints in the build, the MCP endpoint is mounted as
+// the route POST /mcp on the app's own address and start: returns. The
+// runner requests GET "/test" once the app is listening — before the fix the
+// app never started listening, so the request failed and no verdict was
+// printed. The handler checks that the accept loop was skipped and that the
+// dispatcher behind POST /mcp answers. (A POST round trip over the socket
+// cannot be made from here: clean-server refuses HTTP client requests to
+// private addresses, its own included.)
+
+plugins:
+	frame.mcp
+	frame.server
+
+mcp "side-by-side":
+	version: "1.0.0"
+	description: "MCP tools served next to the app's routes"
+	transport: http:
+
+	tool "echo":
+		description: "Echo a message back"
+		params:
+			string message
+		return mcpText(params.message)
+
+endpoints:
+	GET "/test":
+		integer failures = 0
+		if __mcp_http_standalone()
+			printl("FAIL: the MCP server is mounted on the app's server, not given its own accept loop")
+			failures = failures + 1
+		string call = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"message\":\"hi\"}}}")
+		if json.get(call, "result.content.0.text") != "hi"
+			printl("FAIL: tools/call answers inside a request (got: " + call + ")")
+			failures = failures + 1
+		string listed = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\"}")
+		if json.get(listed, "result.tools.0.name") != "echo"
+			printl("FAIL: tools/list answers inside a request (got: " + listed + ")")
+			failures = failures + 1
+		if failures == 0
+			printl("PASS: mcp-http-with-endpoints")
+		return "done"

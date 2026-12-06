@@ -1,0 +1,25 @@
+// Test: frame.auth — roles declared both in `auth: roles:` and in a
+// top-level `roles:` block are a frame.auth compile error.
+// Grammar: frame-auth.ebnf roles_section, roles_block
+// Semantic: gap AUT class A (roles in one place, never both),
+// cleen-framework-old #33 (both gave an internal SCOPE002 on
+// `__roles_config` at <plugin:frame.auth>:0:0)
+// test-expect-compile-error: FRAME-AUTH-E003
+// test-expect-compile-error: roles are declared twice
+
+plugins:
+	frame.server
+	frame.auth
+
+auth:
+	session:
+		cookie = "sid"
+	roles:
+		editor: ["post.read"]
+
+roles:
+	admin: ["*"]
+
+endpoints:
+	GET "/x":
+		return json({ok: true})

@@ -43,6 +43,11 @@ external:
 	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 	// Pass-through bridge for user-authored handler bodies (typed-emission.md §3.11)
 	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	// Build state (lifecycle.md §2.5): one string map shared by every block
+	// expansion of a build — how a job name declared twice is noticed, in
+	// one jobs: block or across blocks and files.
+	string _build_state_get(string key)
+	void _build_state_set(string key, string value)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT — emit_module_helpers_typed (Plugin Contracts v3)
@@ -193,8 +198,11 @@ functions:
 				if cron_close == -1 or not rest_sched.substring(cron_close + 1, rest_sched.length()).trim().startsWith(":")
 					return jobs_error(ctx, "FRAME-JOBS-E002", "schedule " + sched_name + ": the cron expression must be a quoted string followed by `:` — `schedule " + sched_name + " \"0 8 * * *\":` (frame-jobs.ebnf §3)")
 				cron_expr = rest_sched.substring(1, cron_close)
-				if cron_field_count(cron_expr) != 5
-					return jobs_error(ctx, "FRAME-JOBS-E002", "schedule " + sched_name + ": \"" + cron_expr + "\" is not a 5-field cron expression (min hour dom mon dow)")
+				string cron_bad = cron_problem(cron_expr)
+				if cron_bad != ""
+					return jobs_error(ctx, "FRAME-JOBS-E002", "schedule " + sched_name + ": \"" + cron_expr + "\" — " + cron_bad)
+				if claim_job_name(ctx, sched_name) != 0
+					return 1
 
 				string handler_body = collect_handler_body(remaining)
 				remaining = skip_handler_body(remaining)
@@ -228,11 +236,16 @@ functions:
 			if is_job_config_key(head_name)
 				return jobs_error(ctx, "FRAME-JOBS-E004", "`" + trimmed + "` configures a job: indent it under a `<jobName>:` entry (frame-jobs.ebnf §2)")
 			string job_name = head_name
+			if claim_job_name(ctx, job_name) != 0
+				return 1
 
 			string job_section = collect_handler_body(remaining)
 			remaining = skip_handler_body(remaining)
 
-			integer max_attempts = 3
+			// No retry: block means one attempt (gap JOB-03, decision
+			// 04-libraries Group 1): a failed attempt is final unless the
+			// job asks for retries.
+			integer max_attempts = 1
 			string backoff = "fixed"
 			integer delay_secs = 1
 			integer timeout_secs = 0
@@ -268,8 +281,8 @@ functions:
 					if sec_line.indexOf(sec_trimmed) > retry_indent
 						if sec_trimmed.startsWith("maxAttempts:")
 							string val = sec_trimmed.substring(12, sec_trimmed.length()).trim()
-							if not is_digits(val) or val.toInteger() < 1
-								return jobs_error(ctx, "FRAME-JOBS-E007", job_name + ": retry maxAttempts must be a positive integer, got `" + val + "`")
+							if not is_digits(val) or val.length() > 3 or val.toInteger() < 1 or val.toInteger() > 100
+								return jobs_error(ctx, "FRAME-JOBS-E007", job_name + ": retry maxAttempts must be 1 to 100, got `" + val + "`")
 							max_attempts = val.toInteger()
 						else if sec_trimmed.startsWith("backoff:")
 							backoff = sec_trimmed.substring(8, sec_trimmed.length()).trim()
@@ -526,20 +539,167 @@ functions:
 			i = i + 1
 		return true
 
-	// Number of whitespace-separated fields of a cron expression.
-	integer cron_field_count(string expr)
-		integer count = 0
-		boolean in_field = false
+	// Record a job or schedule name for this build; a name already recorded
+	// is a compile error (gap JOB-F7): the second handler would silently
+	// replace the first. Returns the failure code.
+	integer claim_job_name(integer ctx, string name)
+		string key = "frame.jobs:name:" + name
+		if _build_state_get(key) != ""
+			return jobs_error(ctx, "FRAME-JOBS-E008", "job `" + name + "` is declared twice — job and schedule names are unique across every jobs: block of the application")
+		_build_state_set(key, "1")
+		return 0
+
+	// ------------------------------------------------------------------
+	// Cron expressions (gap JOB-17): checked at compile time with exactly
+	// the rules clean-server applies when it registers a schedule
+	// (clean-server src/jobs.rs, CronField::parse), so an expression the
+	// server would refuse never compiles.
+	//   fields:  minute 0-59, hour 0-23, day-of-month 1-31,
+	//            month 1-12 or jan-dec, day-of-week 0-7 (0 and 7 = Sunday)
+	//            or sun-sat; names in any case, only in their own field
+	//   forms:   `*`, a value, a range `a-b`, a step `*/n`, `a-b/n` or
+	//            `a/n` (n >= 1), and comma lists of these; a range must not
+	//            run backwards
+	// ------------------------------------------------------------------
+
+	// The first problem of a cron expression, or "" when it is valid.
+	string cron_problem(string expr)
+		list<string> parts = []
+		string current = ""
 		integer i = 0
 		while i < expr.length()
 			string ch = expr.substring(i, i + 1)
 			if ch == " " or ch == "\t"
-				in_field = false
-			else if not in_field
-				in_field = true
-				count = count + 1
+				if current.length() > 0
+					parts.add(current)
+					current = ""
+			else
+				current = current + ch
 			i = i + 1
-		return count
+		if current.length() > 0
+			parts.add(current)
+		if parts.length() != 5
+			return "a cron expression has 5 fields (minute hour day-of-month month day-of-week), this one has " + parts.length().toString()
+		integer kind = 0
+		while kind < 5
+			string problem = cron_field_problem(parts.get(kind), kind)
+			if problem != ""
+				return problem
+			kind = kind + 1
+		return ""
+
+	// The problem of one field (kind 0-4 = minute .. day-of-week), or "".
+	string cron_field_problem(string text, integer kind)
+		string fname = cron_field_name(kind)
+		string rem = text
+		boolean more = true
+		while more
+			string part = rem
+			integer comma = rem.indexOf(",")
+			if comma == -1
+				more = false
+			else
+				part = rem.substring(0, comma)
+				rem = rem.substring(comma + 1, rem.length())
+			if part.length() == 0
+				return fname + " `" + text + "` has an empty list item"
+			string base = part
+			integer slash = part.indexOf("/")
+			if slash != -1
+				base = part.substring(0, slash)
+				string step = part.substring(slash + 1, part.length())
+				if not is_digits(step) or step.length() > 4 or step.toInteger() < 1
+					return fname + " step `" + step + "` must be a whole number of at least 1"
+			if base != "*"
+				integer dash = base.indexOf("-")
+				if dash == -1
+					string vp = cron_value_problem(base, kind)
+					if vp != ""
+						return vp
+				else
+					string first = base.substring(0, dash)
+					string last = base.substring(dash + 1, base.length())
+					string fp = cron_value_problem(first, kind)
+					if fp != ""
+						return fp
+					string lp = cron_value_problem(last, kind)
+					if lp != ""
+						return lp
+					if cron_value(first, kind) > cron_value(last, kind)
+						return fname + " range `" + base + "` runs backwards"
+		return ""
+
+	// The problem of one value (a number, or a name in the month and
+	// day-of-week fields), or "".
+	string cron_value_problem(string text, integer kind)
+		string fname = cron_field_name(kind)
+		if cron_name_value(text, kind) != -1
+			return ""
+		if not is_digits(text)
+			if kind == 3
+				return fname + " `" + text + "` is not a number or a month name (jan-dec)"
+			if kind == 4
+				return fname + " `" + text + "` is not a number or a weekday name (sun-sat)"
+			return fname + " `" + text + "` is not a number"
+		integer lo = cron_field_min(kind)
+		integer hi = cron_field_max(kind)
+		if text.length() > 4 or text.toInteger() < lo or text.toInteger() > hi
+			return fname + " `" + text + "` is outside " + lo.toString() + "-" + hi.toString()
+		return ""
+
+	// The number a valid value stands for.
+	integer cron_value(string text, integer kind)
+		integer named = cron_name_value(text, kind)
+		if named != -1
+			return named
+		return text.toInteger()
+
+	// The number a month (jan = 1) or weekday (sun = 0) name stands for in
+	// its own field, any case; -1 when it is not a name of that field.
+	integer cron_name_value(string text, integer kind)
+		string lower = text.toLowerCase()
+		list<string> names = []
+		integer first = 0
+		if kind == 3
+			names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+			first = 1
+		else if kind == 4
+			names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+		else
+			return -1
+		integer i = 0
+		while i < names.length()
+			if names.get(i) == lower
+				return i + first
+			i = i + 1
+		return -1
+
+	string cron_field_name(integer kind)
+		if kind == 0
+			return "minute"
+		if kind == 1
+			return "hour"
+		if kind == 2
+			return "day-of-month"
+		if kind == 3
+			return "month"
+		return "day-of-week"
+
+	integer cron_field_min(integer kind)
+		if kind == 2 or kind == 3
+			return 1
+		return 0
+
+	integer cron_field_max(integer kind)
+		if kind == 0
+			return 59
+		if kind == 1
+			return 23
+		if kind == 2
+			return 31
+		if kind == 3
+			return 12
+		return 7
 
 	// Returns true if the string looks like a valid Clean Language identifier.
 	boolean is_valid_identifier(string s)

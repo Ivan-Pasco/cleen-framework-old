@@ -8,9 +8,10 @@ UI components plugin for Clean Language. Provides DSL blocks for building reacti
 
 Defines a reusable UI component with props, state, and render method.
 
-**Attributes:**
-- `name` (required) - Component class name (PascalCase)
-- `client` (optional, default: "off") - Hydration mode:
+**Header:** `component Name:` or `component: tag="my-tag"` (or both).
+- The tag is `tag="..."`, or comes from a name of two or more words (`component ClockTicker:` → `<clock-ticker>`). A one-word name without `tag` is a compile error (FRAME-UI-E022): use two words or set a tag.
+- `css="..."` is a compile error (FRAME-UI-E023): link component CSS with `<link rel="stylesheet">` in the page or layout.
+- `client` (optional, default: "off") - Hydration mode (each element gets its own instance):
   - `off` - No client-side JavaScript
   - `on` - Hydrate immediately
   - `visible` - Hydrate when visible
@@ -22,7 +23,7 @@ Defines a reusable UI component with props, state, and render method.
 import:
     frame.ui
 
-component: name="Counter" client="on"
+component ClickCounter: client="on"
     inputs:
         integer initialValue = 0
 
@@ -94,6 +95,7 @@ Components generate a class with:
 - State with getter/setter methods
 - `render()` - Returns HTML string
 - `renderSSR()` - Returns HTML with hydration attributes
+- For a hydrated component, the exports the browser runtime uses: `<n>_render(attrs)`, `<n>_mount()`, `<n>_select(index)`, `<n>_mounted()`, `<n>_unmount()` (when `onUnmount()` is declared) and `<n>_bind(field, value)` (with `cl-bind`), where `n` is the tag without hyphens
 
 ## Building
 

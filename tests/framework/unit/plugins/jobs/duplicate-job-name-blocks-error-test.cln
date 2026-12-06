@@ -1,0 +1,19 @@
+// Test: frame.jobs — a job name declared in two jobs: blocks of one build
+// is a compile error; a schedule shares the job names.
+// Grammar: frame-jobs.ebnf §2 job_handler, §3 scheduled_job
+// Semantic: gap JOB-F7 (a duplicate name is a build error),
+// cleen-framework-old #46
+// test-expect-compile-error: FRAME-JOBS-E008
+// test-expect-compile-error: job `cleanup` is declared twice
+
+plugins:
+	frame.jobs
+	frame.server
+
+jobs:
+	cleanup:
+		print("a")
+
+jobs:
+	schedule cleanup "0 3 * * *":
+		print("b")

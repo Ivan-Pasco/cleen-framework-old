@@ -1,0 +1,26 @@
+// Test: frame.ui — a component's fallback: markup (frame-ui.ebnf
+// fallback_section) is stored in data-fallback as the HTML only (issue
+// cleen-framework-old #79).
+// Regression: the stored text started with the literal `html:` line.
+
+plugins:
+	frame.ui
+
+component UserWidget: tag="user-widget"
+	inputs:
+		string userId = "u1"
+	html:
+		<p>{userId}</p>
+	fallback:
+		html:
+			<div class="cl-error">Try again</div>
+
+start:
+	UserWidget w = UserWidget()
+	string out = w.render()
+	boolean ok_html = out.contains("data-fallback='<div class=\"cl-error\">Try again</div>'") or out.contains("data-fallback='<div class=&quot;cl-error&quot;>Try again</div>'")
+	boolean ok_prefix = out.contains("html:") == false
+	if ok_html and ok_prefix
+		printl("PASS: ui-component-fallback")
+	else
+		printl("FAIL: ui-component-fallback " + out)

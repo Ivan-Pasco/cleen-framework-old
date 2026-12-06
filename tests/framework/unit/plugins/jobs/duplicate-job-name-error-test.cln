@@ -1,0 +1,17 @@
+// Test: frame.jobs — two jobs with the same name in one jobs: block are a
+// compile error (the second would silently replace the first).
+// Grammar: frame-jobs.ebnf §2 job_handler
+// Semantic: gap JOB-F7 (a duplicate name is a build error),
+// cleen-framework-old #46
+// test-expect-compile-error: FRAME-JOBS-E008
+// test-expect-compile-error: job `report` is declared twice
+
+plugins:
+	frame.jobs
+	frame.server
+
+jobs:
+	report:
+		print("x")
+	report:
+		print("y")

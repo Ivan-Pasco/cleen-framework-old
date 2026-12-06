@@ -1,0 +1,17 @@
+// Test: frame.jobs — retry: maxAttempts is 1 to 100; a larger value is a
+// compile error.
+// Grammar: frame-jobs.ebnf §2.1 retry_config
+// Semantic: gap JOB-03 (maxAttempts range 1–100), decision 04-libraries
+// Group 1, cleen-framework-old #45
+// test-expect-compile-error: FRAME-JOBS-E007
+// test-expect-compile-error: Bulk: retry maxAttempts must be 1 to 100, got `500`
+
+plugins:
+	frame.jobs
+	frame.server
+
+jobs:
+	Bulk:
+		retry:
+			maxAttempts: 500
+		job.succeed("{}")

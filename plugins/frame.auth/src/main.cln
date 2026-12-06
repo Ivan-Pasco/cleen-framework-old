@@ -80,7 +80,7 @@ functions:
 		if block_name == "login"
 			return expand_login_typed(ctx, attrs_json, body)
 		if block_name == "roles"
-			return expand_roles_typed(ctx, body)
+			return expand_roles_typed(ctx, body, "a top-level `roles:` block")
 		return 0
 
 // ============================================================================
@@ -155,7 +155,7 @@ functions:
 		// ── Expand roles sub-block if present ──
 		string roles_config = extract_subblock(body, "roles:")
 		if roles_config.length() > 0
-			err = expand_roles_typed(ctx, roles_config)
+			err = expand_roles_typed(ctx, roles_config, "`auth: roles:`")
 			if err != 0
 				return err
 
@@ -167,7 +167,7 @@ functions:
 
 functions:
 	// Auth configuration lives in module state so the emitted helper
-	// functions (session_get, jwt_sign, ...) can read it: a start-scope
+	// functions (__auth_session_get, __auth_jwt_sign, ...) can read it: a start-scope
 	// assignment would only create a local of the start function. Each
 	// helper returns one field of the `_emit_state_block` JSON array.
 	string state_field(string varname, integer type_handle, integer default_expr)
@@ -213,59 +213,59 @@ functions:
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_create failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush session_create failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_session_create failed")
 
 		fn_h = build_session_set_cookie(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_set_cookie failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush session_setCookie failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_session_setCookie failed")
 
 		fn_h = build_session_get(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_get failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush session_get failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_session_get failed")
 
 		fn_h = build_session_destroy(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_destroy failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush session_destroy failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_session_destroy failed")
 
 		fn_h = build_jwt_sign(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_sign failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush jwt_sign failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_sign failed")
 
 		fn_h = build_jwt_verify(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_verify failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush jwt_verify failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_verify failed")
 
 		fn_h = build_jwt_refresh(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_refresh failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush jwt_refresh failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_refresh failed")
 
 		fn_h = build_jwt_sign_refresh(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_sign_refresh failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush jwt_signRefresh failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_signRefresh failed")
 
-		// Internal helpers used by session_create / session_setCookie /
-		// session_destroy (string assembly runs in the generated program).
+		// Internal helpers used by __auth_session_create / __auth_session_setCookie /
+		// __auth_session_destroy (string assembly runs in the generated program).
 		fn_h = build_session_json_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_json_helper failed")
@@ -314,14 +314,14 @@ functions:
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_hash_password failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush hashPassword failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_hashPassword failed")
 
 		fn_h = build_verify_password(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_verify_password failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush verifyPassword failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_verifyPassword failed")
 
 		fn_h = build_can(ctx)
 		if fn_h == 0
@@ -335,35 +335,35 @@ functions:
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_has_role failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush hasRole failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_hasRole failed")
 
-		fn_h = build_get_current_user(ctx)
+		fn_h = build_host_jwt_verify(ctx)
 		if fn_h == 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "build_get_current_user failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "build_host_jwt_verify failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush getCurrentUser failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush jwt_verify failed")
 
 		fn_h = build_is_authenticated(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_is_authenticated failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush isAuthenticated failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_isAuthenticated failed")
 
 		fn_h = build_csrf_generate(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_csrf_generate failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush csrf_generate failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_csrf_generate failed")
 
 		fn_h = build_csrf_validate(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_csrf_validate failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush csrf_validate failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_csrf_validate failed")
 
 		fn_h = build_csrf_enabled_helper(ctx)
 		if fn_h == 0
@@ -377,21 +377,21 @@ functions:
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_tenant_get_id failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush tenant_getId failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_tenant_getId failed")
 
 		fn_h = build_tenant_require(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_tenant_require failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush tenant_require failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_tenant_require failed")
 
 		fn_h = build_tenant_matches(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_tenant_matches failed")
 		err = _batch_arrayPush(ctx, fns_arr, fn_h)
 		if err != 0
-			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush tenant_matches failed")
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_tenant_matches failed")
 
 		integer spec_h = _batch_spec(ctx, fns_arr)
 		if spec_h == 0
@@ -595,7 +595,7 @@ functions:
 // ============================================================================
 
 functions:
-	// 1. session_create(userId: integer, claims: string) -> string
+	// 1. __auth_session_create(userId: integer, claims: string) -> string
 	// Stores {"userId":..,"claims":..} under a new random session id. The
 	// blob has no expiry: timeoutMinutes is an inactivity timeout (AUTH-S008)
 	// that the host session store enforces from the last request that used
@@ -606,9 +606,9 @@ functions:
 		src = src + "_session_store(sessionId, \"\", sessionData, 0, 0)\n"
 		src = src + "if __csrf_enabled\n\t_session_set_csrf(_crypto_random_hex(32))\n"
 		src = src + "return sessionId\n"
-		return source_helper(ctx, "session_create", "userId:integer,claims:string", "string", src)
+		return source_helper(ctx, "__auth_session_create", "userId:integer,claims:string", "string", src)
 
-	// 2. session_setCookie(sessionId: string, response: string) -> string
+	// 2. __auth_session_setCookie(sessionId: string, response: string) -> string
 	integer build_session_set_cookie(integer ctx)
 		integer params = two_params(ctx, "sessionId", "string", "response", "string")
 		if params == 0
@@ -619,7 +619,7 @@ functions:
 			return 0
 
 		// Delegates to a generated helper __auth_build_cookie_header that encapsulates
-		// the string-concat logic (same pattern as session_create's sessionData).
+		// the string-concat logic (same pattern as __auth_session_create's sessionData).
 		// string cookie = __auth_build_cookie_header(sessionId)
 		integer bch_e = call1_ident(ctx, "__auth_build_cookie_header", "sessionId")
 		if bch_e == 0
@@ -662,16 +662,16 @@ functions:
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "session_setCookie", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_session_setCookie", params, "string", body_arr)
 
-	// 3. session_get() -> string — the current session's data, "" without
+	// 3. __auth_session_get() -> string — the current session's data, "" without
 	// one. The host resolves the session (one created earlier in this
 	// request, or the request cookie) and drops sessions idle for longer
 	// than timeoutMinutes.
 	integer build_session_get(integer ctx)
-		return source_helper(ctx, "session_get", "", "string", "return _session_get()\n")
+		return source_helper(ctx, "__auth_session_get", "", "string", "return _session_get()\n")
 
-	// 4. session_destroy() -> boolean
+	// 4. __auth_session_destroy() -> boolean
 	integer build_session_destroy(integer ctx)
 		integer params = no_params(ctx)
 		if params == 0
@@ -754,7 +754,7 @@ functions:
 		if p5 != 0
 			return 0
 
-		return _batch_func(ctx, "session_destroy", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_session_destroy", params, "boolean", body_arr)
 
 	// JWT helpers (5–7). Every token carries a `typ` claim: "access" for the
 	// tokens auth.jwt.sign issues, "refresh" for refresh tokens. A refresh
@@ -766,13 +766,13 @@ functions:
 	// bridge needs for replay detection. With `jwt: enabled = false` the
 	// helpers issue and accept nothing.
 
-	// 5. jwt_sign(claims: string) -> string
+	// 5. __auth_jwt_sign(claims: string) -> string
 	integer build_jwt_sign(integer ctx)
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
 		src = src + "return __auth_jwt_issue(claims, \"access\", __jwt_ttl)\n"
-		return source_helper(ctx, "jwt_sign", "claims:string", "string", src)
+		return source_helper(ctx, "__auth_jwt_sign", "claims:string", "string", src)
 
-	// 6. jwt_verify(token: string) -> string — the payload of a valid access
+	// 6. __auth_jwt_verify(token: string) -> string — the payload of a valid access
 	// token, "" otherwise. A refresh token is not an access token.
 	integer build_jwt_verify(integer ctx)
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
@@ -781,9 +781,9 @@ functions:
 		src = src + "string typ = json.get(json.textToData(payload), \"typ\")\n"
 		src = src + "if typ == \"refresh\"\n\treturn \"\"\n"
 		src = src + "return payload\n"
-		return source_helper(ctx, "jwt_verify", "token:string", "string", src)
+		return source_helper(ctx, "__auth_jwt_verify", "token:string", "string", src)
 
-	// 7. jwt_refresh(refreshToken: string) -> string — a new access token, or
+	// 7. __auth_jwt_refresh(refreshToken: string) -> string — a new access token, or
 	// "" when the token is not a valid, unused refresh token (AUTH-J007).
 	// _jwt_refresh_and_rotate verifies the token, consumes its jti under the
 	// session store lock and re-signs it with a fresh jti / iat / exp; a
@@ -799,9 +799,9 @@ functions:
 		src = src + "if rotated == \"\"\n\treturn \"\"\n"
 		src = src + "_http_set_header(\"Set-Cookie\", __auth_build_refresh_cookie_header(rotated))\n"
 		src = src + "return __auth_jwt_issue(json.dataToText(json.get(data, \"claims\")), \"access\", __jwt_ttl)\n"
-		return source_helper(ctx, "jwt_refresh", "refreshToken:string", "string", src)
+		return source_helper(ctx, "__auth_jwt_refresh", "refreshToken:string", "string", src)
 
-	// 7a. jwt_signRefresh(claims: string) -> string — a refresh token (typ
+	// 7a. __auth_jwt_signRefresh(claims: string) -> string — a refresh token (typ
 	// "refresh") for claims that expires refreshTtlMinutes from now. It is
 	// what auth.jwt.refresh accepts, once: its jti is consumed on first use
 	// (AUTH-J007 / AUTH-J009). The login: block's jwt flow issues the same
@@ -809,7 +809,7 @@ functions:
 	integer build_jwt_sign_refresh(integer ctx)
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
 		src = src + "return __auth_jwt_issue(claims, \"refresh\", __jwt_refresh_ttl)\n"
-		return source_helper(ctx, "jwt_signRefresh", "claims:string", "string", src)
+		return source_helper(ctx, "__auth_jwt_signRefresh", "claims:string", "string", src)
 
 	// __auth_jwt_issue(claims, typ, ttlMinutes) -> string — a token of type
 	// typ that expires ttlMinutes from now.
@@ -891,7 +891,7 @@ functions:
 		string src = "return \"{\\\"iat\\\":\" + iat.toString() + \",\\\"exp\\\":\" + exp.toString() + \",\\\"jti\\\":\\\"\" + jti + \"\\\",\\\"typ\\\":\\\"\" + typ + \"\\\",\\\"claims\\\":\" + claims + \"}\"\n"
 		return source_helper(ctx, "__auth_build_jwt_payload", "iat:integer,exp:integer,jti:string,typ:string,claims:string", "string", src)
 
-	// 8. hashPassword(password: string) -> string
+	// 8. __auth_hashPassword(password: string) -> string
 	integer build_hash_password(integer ctx)
 		integer params = one_param(ctx, "password", "string")
 		if params == 0
@@ -908,9 +908,9 @@ functions:
 		integer p1 = _batch_arrayPush(ctx, body_arr, ret_s)
 		if p1 != 0
 			return 0
-		return _batch_func(ctx, "hashPassword", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_hashPassword", params, "string", body_arr)
 
-	// 9. verifyPassword(password: string, hash: string) -> boolean
+	// 9. __auth_verifyPassword(password: string, hash: string) -> boolean
 	integer build_verify_password(integer ctx)
 		integer params = two_params(ctx, "password", "string", "hash", "string")
 		if params == 0
@@ -927,7 +927,7 @@ functions:
 		integer p1 = _batch_arrayPush(ctx, body_arr, ret_s)
 		if p1 != 0
 			return 0
-		return _batch_func(ctx, "verifyPassword", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_verifyPassword", params, "boolean", body_arr)
 
 	// 10. can(user: string, permission: string) -> boolean
 	// frame-auth.ebnf auth_ns_can_call: auth.can(user, permission). `user` is
@@ -970,7 +970,7 @@ functions:
 			return 0
 
 		// Sessions made by auth.setSession keep the role at the top level
-		// ({"role": ...}); sessions made by session_create keep it in claims.
+		// ({"role": ...}); sessions made by __auth_session_create keep it in claims.
 		// if role == "" { role = _json_get(user, "role") }
 		integer cond_r = eq_ident_str(ctx, "role", "")
 		integer top_role = _batch_stmtAssign(ctx, "role", call2_ident_str(ctx, "_json_get", "user", "role"))
@@ -989,9 +989,9 @@ functions:
 		if p4 != 0
 			return 0
 
-		return _batch_func(ctx, "can", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_can", params, "boolean", body_arr)
 
-	// 11. hasRole(requiredRole: string) -> boolean
+	// 11. __auth_hasRole(requiredRole: string) -> boolean
 	integer build_has_role(integer ctx)
 		integer params = one_param(ctx, "requiredRole", "string")
 		if params == 0
@@ -1000,8 +1000,8 @@ functions:
 		if body_arr == 0
 			return 0
 
-		// string session = session_get()
-		integer sg_e = call0(ctx, "session_get")
+		// string session = __auth_session_get()
+		integer sg_e = call0(ctx, "__auth_session_get")
 		if sg_e == 0
 			return 0
 		integer s1 = _batch_stmtVarDecl(ctx, "session", "string", sg_e)
@@ -1040,7 +1040,7 @@ functions:
 			return 0
 
 		// Sessions made by auth.setSession keep the role at the top level
-		// ({"role": ...}); sessions made by session_create keep it in claims.
+		// ({"role": ...}); sessions made by __auth_session_create keep it in claims.
 		// if role == "" { role = _json_get(session, "role") }
 		integer cond_r = eq_ident_str(ctx, "role", "")
 		integer top_role = _batch_stmtAssign(ctx, "role", call2_ident_str(ctx, "_json_get", "session", "role"))
@@ -1059,59 +1059,23 @@ functions:
 		if p4 != 0
 			return 0
 
-		return _batch_func(ctx, "hasRole", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_hasRole", params, "boolean", body_arr)
 
-	// 12. getCurrentUser() -> string
-	integer build_get_current_user(integer ctx)
-		integer params = no_params(ctx)
-		if params == 0
-			return 0
-		integer body_arr = _batch_arrayNew(ctx)
-		if body_arr == 0
-			return 0
+	// 12. jwt_verify(token) -> string — the host contract name (AUTH-I013):
+	// clean-server calls this export by name to authenticate a bearer
+	// request. It only forwards to the internal helper; app code uses
+	// auth.jwt.verify. auth.getCurrentUser() maps straight to the
+	// _session_get bridge (plugin.toml), so it needs no helper.
+	integer build_host_jwt_verify(integer ctx)
+		return source_helper(ctx, "jwt_verify", "token:string", "string", "return __auth_jwt_verify(token)\n")
 
-		integer sg_e = call0(ctx, "session_get")
-		if sg_e == 0
-			return 0
-		integer s1 = _batch_stmtVarDecl(ctx, "session", "string", sg_e)
-		if s1 == 0
-			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, s1)
-		if p1 != 0
-			return 0
-
-		integer cond1 = eq_ident_str(ctx, "session", "")
-		if cond1 == 0
-			return 0
-		integer ret_es = ret_empty_str(ctx)
-		if ret_es == 0
-			return 0
-		integer then1 = body1(ctx, ret_es)
-		if then1 == 0
-			return 0
-		integer if1 = if_no_else(ctx, cond1, then1)
-		if if1 == 0
-			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, if1)
-		if p2 != 0
-			return 0
-
-		integer ret_s = ret_ident(ctx, "session")
-		if ret_s == 0
-			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, ret_s)
-		if p3 != 0
-			return 0
-
-		return _batch_func(ctx, "getCurrentUser", params, "string", body_arr)
-
-	// 13. isAuthenticated() -> boolean — true for any request with an
+	// 13. __auth_isAuthenticated() -> boolean — true for any request with an
 	// identity: a session cookie or a verified bearer token resolved by the
 	// host (gap AUT-31), or a session this request just created.
 	integer build_is_authenticated(integer ctx)
-		return source_helper(ctx, "isAuthenticated", "", "boolean", "return _auth_require_auth() or session_get() != \"\"\n")
+		return source_helper(ctx, "__auth_isAuthenticated", "", "boolean", "return _auth_require_auth() or __auth_session_get() != \"\"\n")
 
-	// 14. csrf_generate() -> string
+	// 14. __auth_csrf_generate() -> string
 	integer build_csrf_generate(integer ctx)
 		integer params = no_params(ctx)
 		if params == 0
@@ -1131,8 +1095,8 @@ functions:
 		if p1 != 0
 			return 0
 
-		// string session = session_get()
-		integer sg_e = call0(ctx, "session_get")
+		// string session = __auth_session_get()
+		integer sg_e = call0(ctx, "__auth_session_get")
 		if sg_e == 0
 			return 0
 		integer s2 = _batch_stmtVarDecl(ctx, "session", "string", sg_e)
@@ -1176,9 +1140,9 @@ functions:
 		if p4 != 0
 			return 0
 
-		return _batch_func(ctx, "csrf_generate", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_csrf_generate", params, "string", body_arr)
 
-	// 15. csrf_validate(token: string) -> boolean
+	// 15. __auth_csrf_validate(token: string) -> boolean
 	integer build_csrf_validate(integer ctx)
 		integer params = one_param(ctx, "token", "string")
 		if params == 0
@@ -1238,7 +1202,7 @@ functions:
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "csrf_validate", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_csrf_validate", params, "boolean", body_arr)
 
 	// __auth_csrf_enabled() -> boolean — the csrf: enabled setting. The host
 	// calls it once at startup: while it is true, a POST / PUT / PATCH /
@@ -1249,7 +1213,7 @@ functions:
 	integer build_csrf_enabled_helper(integer ctx)
 		return source_helper(ctx, "__auth_csrf_enabled", "", "boolean", "return __csrf_enabled\n")
 
-	// 16. tenant_getId() -> string
+	// 16. __auth_tenant_getId() -> string
 	integer build_tenant_get_id(integer ctx)
 		integer params = no_params(ctx)
 		if params == 0
@@ -1258,7 +1222,7 @@ functions:
 		if body_arr == 0
 			return 0
 
-		integer sg_e = call0(ctx, "session_get")
+		integer sg_e = call0(ctx, "__auth_session_get")
 		if sg_e == 0
 			return 0
 		integer s1 = _batch_stmtVarDecl(ctx, "session", "string", sg_e)
@@ -1302,9 +1266,9 @@ functions:
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "tenant_getId", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_tenant_getId", params, "string", body_arr)
 
-	// 17. tenant_require() -> string
+	// 17. __auth_tenant_require() -> string
 	integer build_tenant_require(integer ctx)
 		integer params = no_params(ctx)
 		if params == 0
@@ -1313,8 +1277,8 @@ functions:
 		if body_arr == 0
 			return 0
 
-		// string tenantId = tenant_getId()
-		integer tgi_e = call0(ctx, "tenant_getId")
+		// string tenantId = __auth_tenant_getId()
+		integer tgi_e = call0(ctx, "__auth_tenant_getId")
 		if tgi_e == 0
 			return 0
 		integer s1 = _batch_stmtVarDecl(ctx, "tenantId", "string", tgi_e)
@@ -1349,9 +1313,9 @@ functions:
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "tenant_require", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_tenant_require", params, "string", body_arr)
 
-	// 18. tenant_matches(checkTenantId: string) -> boolean
+	// 18. __auth_tenant_matches(checkTenantId: string) -> boolean
 	integer build_tenant_matches(integer ctx)
 		integer params = one_param(ctx, "checkTenantId", "string")
 		if params == 0
@@ -1360,8 +1324,8 @@ functions:
 		if body_arr == 0
 			return 0
 
-		// string myTenantId = tenant_getId()
-		integer tgi_e = call0(ctx, "tenant_getId")
+		// string myTenantId = __auth_tenant_getId()
+		integer tgi_e = call0(ctx, "__auth_tenant_getId")
 		if tgi_e == 0
 			return 0
 		integer s1 = _batch_stmtVarDecl(ctx, "myTenantId", "string", tgi_e)
@@ -1399,7 +1363,7 @@ functions:
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "tenant_matches", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_tenant_matches", params, "boolean", body_arr)
 
 // ============================================================================
 // ROLES EXPANSION (TYPED)
@@ -1412,7 +1376,15 @@ functions:
 // plugin-authored-template rule.
 
 functions:
-	integer expand_roles_typed(integer ctx, string body)
+	// `where` names the declaration for the error below. The roles table
+	// lives in one place: `auth: roles:` or a top-level `roles:` block,
+	// never both (a second table would silently replace the first one's
+	// roles at start-up).
+	integer expand_roles_typed(integer ctx, string body, string where)
+		string first_where = _build_state_get("frame.auth:roles")
+		if first_where.length() > 0
+			return plugin_error(ctx, "FRAME-AUTH-E003", "roles are declared twice, in " + first_where + " and in " + where + "; declare the roles table in one place")
+		_build_state_set("frame.auth:roles", where)
 		// Build roles JSON the same way as v1 expand_roles, but then emit it
 		// via typed bridges rather than string-concatenated Clean source.
 		string json = "{"
@@ -1499,7 +1471,7 @@ functions:
 //     password fails); a failure is logged (AUTH-C003, INVALID_CREDENTIALS)
 //     and returns "";
 //   - issue = "session": the request's old session is deleted, a new one is
-//     created for userId with claims (session_create, which also makes a new
+//     created for userId with claims (__auth_session_create, which also makes a new
 //     CSRF token) and its cookie set; returns the session id;
 //   - issue = "jwt": an access token is signed (auth.jwt.sign) with the
 //     claims plus `sub` = userId as a string (AUTH-J011), and a refresh
@@ -1734,15 +1706,15 @@ functions:
 			src = src + "string __login_jwt_claims = \"{\\\"sub\\\":\\\"\" + __login_userId.toString() + \"\\\"}\"\n"
 			src = src + "if __login_inner != \"\"\n"
 			src = src + "\t__login_jwt_claims = \"{\\\"sub\\\":\\\"\" + __login_userId.toString() + \"\\\",\" + __login_inner + \"}\"\n"
-			src = src + "string __login_token = jwt_sign(__login_jwt_claims)\n"
+			src = src + "string __login_token = __auth_jwt_sign(__login_jwt_claims)\n"
 			src = src + "if __login_token == \"\"\n"
 			src = src + "\tconsole_warn(\"frame.auth: login failed: JWT is disabled (jwt: enabled = false)\")\n\treturn \"\"\n"
-			src = src + "_http_set_header(\"Set-Cookie\", __auth_build_refresh_cookie_header(jwt_signRefresh(__login_jwt_claims)))\n"
+			src = src + "_http_set_header(\"Set-Cookie\", __auth_build_refresh_cookie_header(__auth_jwt_signRefresh(__login_jwt_claims)))\n"
 			src = src + "return __login_token\n"
 			return src
 		src = src + "if _req_cookie(__session_cookie) != \"\"\n\t_session_delete()\n"
-		src = src + "string __login_session = session_create(__login_userId, __login_body)\n"
-		src = src + "session_setCookie(__login_session, \"\")\n"
+		src = src + "string __login_session = __auth_session_create(__login_userId, __login_body)\n"
+		src = src + "__auth_session_setCookie(__login_session, \"\")\n"
 		src = src + "return __login_session\n"
 		return src
 

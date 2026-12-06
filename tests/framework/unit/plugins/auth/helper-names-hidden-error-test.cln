@@ -1,0 +1,21 @@
+// Test: frame.auth — the plugin's generated helpers are not visible to app
+// code: a bare `hasRole(...)` is an unknown function; apps call
+// `auth.hasRole(...)`.
+// Grammar: frame-auth.ebnf auth_ns_call
+// Semantic: gap AUT-45, cleen-framework-old #34 (bare `hasRole`,
+// `session_create`, ... compiled and clashed with app names)
+// test-expect-compile-error: hasRole
+
+plugins:
+	frame.server
+	frame.auth
+
+auth:
+	session:
+		cookie = "sid"
+	roles:
+		editor: ["post.read"]
+
+endpoints:
+	GET "/x":
+		return json({ok: hasRole("editor")})

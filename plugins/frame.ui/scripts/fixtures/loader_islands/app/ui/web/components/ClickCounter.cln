@@ -1,0 +1,26 @@
+// Fixture project for test_loader_runtime.mjs — per-element hydration
+// (gaps UI-06, UI-13, UI-25). ClickCounter has no tag: its tag
+// <click-counter> comes from its two-word name (decision 4.6). Every
+// hydrated element gets its own instance: onMount() adds 5 and starts a
+// timer whose tick() runs on that element's instance; bump(), tick() and
+// onUnmount() append "b<count>;", "t<ticks>;" and "u<count>;" to #log.
+
+component ClickCounter: client="on"
+	state:
+		integer count
+		integer ticks
+	events:
+		bump():
+			count = count + 1
+			integer s = ui.updateElement("#log", ui.getText("#log") + "b" + count.toString() + ";")
+		tick():
+			ticks = ticks + 1
+			integer s = ui.updateElement("#log", ui.getText("#log") + "t" + ticks.toString() + ";")
+	functions:
+		void onMount()
+			count = count + 5
+			integer s = ui.setTimeout("tick", 0)
+		void onUnmount()
+			integer s = ui.updateElement("#log", ui.getText("#log") + "u" + count.toString() + ";")
+	html:
+		<button class="b" onclick="bump">{count.toString()}</button>

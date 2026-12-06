@@ -1,0 +1,15 @@
+// Test: frame.locale — a locale: field is `name = "value"`; another form
+// (here `name: value`) is a compile error, not silently ignored.
+// Grammar: frame-locale.ebnf §1 locale_field
+// Semantic: gap LOC-02, cleen-framework-old #53
+// test-expect-compile-error: FRAME-LOCALE-E013
+// test-expect-compile-error: locale: `default: "fr"` — a locale setting is written `default = "fr"`
+
+plugins:
+	frame.locale
+
+locale:
+	default: "fr"
+
+start:
+	print(t("common.save", "{}"))

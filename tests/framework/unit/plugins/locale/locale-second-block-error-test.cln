@@ -1,0 +1,18 @@
+// Test: frame.locale — an application has one locale: block; a second one
+// is a compile error (each would configure the same locales).
+// Grammar: frame-locale.ebnf §1 locale_block
+// Semantic: gap LOC-02 (old rejects a second block), cleen-framework-old #53
+// test-expect-compile-error: FRAME-LOCALE-E014
+// test-expect-compile-error: a second locale: block
+
+plugins:
+	frame.locale
+
+locale:
+	default = "en"
+
+locale:
+	default = "fr"
+
+start:
+	print(t("common.save", "{}"))
