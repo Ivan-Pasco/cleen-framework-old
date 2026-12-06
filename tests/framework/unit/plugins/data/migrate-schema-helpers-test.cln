@@ -1,4 +1,5 @@
 // Test: frame.data — schema-helper statements in migrations.
+// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: frame-data.ebnf §7 migration_statement = string_literal |
 // schema_helper_call; schema_helper_name = createTable | dropTable |
 // addColumn | dropColumn | renameColumn | createIndex | dropIndex |
@@ -61,7 +62,7 @@ endpoints:
 		// execute(...) and the string-literal statement both ran; the
 		// generated key auto-increments.
 		string rows = db.query("SELECT id, name FROM gadgets ORDER BY id", "[]")
-		if json.get(rows, "data.rows.0.id") != "1" or json.get(rows, "data.rows.1.id") != "2" or json.get(rows, "data.rows.1.name") != "second"
+		if json.get(rows, "data.rows.0.id").asString() != "1" or json.get(rows, "data.rows.1.id").asString() != "2" or json.get(rows, "data.rows.1.name").asString() != "second"
 			printl("FAIL: rows/generated keys wrong: " + rows)
 			failures = failures + 1
 
@@ -93,12 +94,12 @@ start:
 functions:
 	integer count_of(string sql)
 		string r = db.query(sql, "[]")
-		return json.get(r, "data.rows.0.n").toInteger()
+		return json.get(r, "data.rows.0.n").asString().toInteger()
 
 	// True on SQLite; the catalog queries below differ per engine.
 	boolean on_sqlite()
 		string probe = db.query("SELECT sqlite_version() AS v", "[]")
-		return json.get(probe, "ok") == "true"
+		return json.get(probe, "ok").asString() == "true"
 
 	// Columns of gadgets matching `cond`, over the columns name, not_null
 	// (1 for NOT NULL) and pk (1 for the primary key).

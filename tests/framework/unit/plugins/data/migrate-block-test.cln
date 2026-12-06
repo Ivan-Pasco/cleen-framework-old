@@ -1,4 +1,5 @@
 // Test: frame.data — versioned migrations.
+// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: frame-data.ebnf §7 (up:/down: hold SQL string literals, one
 // statement each), DAT-C006/C007; the host applies registered migrations
 // before the first request.
@@ -26,13 +27,13 @@ endpoints:
 	GET "/test":
 		db.execute("INSERT INTO widgets (id, label) VALUES (1, 'a')", "[]")
 		string rows = db.query("SELECT COUNT(*) AS n FROM widgets", "[]")
-		boolean ok_table = json.get(rows, "data.rows.0.n") == "1"
+		boolean ok_table = json.get(rows, "data.rows.0.n").asString() == "1"
 		string idx_sql = "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'idx_widgets_label'"
 		string probe = db.query("SELECT sqlite_version() AS v", "[]")
-		if json.get(probe, "ok") != "true"
+		if json.get(probe, "ok").asString() != "true"
 			idx_sql = "SELECT COUNT(DISTINCT INDEX_NAME) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME = 'idx_widgets_label'"
 		string idx = db.query(idx_sql, "[]")
-		boolean ok_index = json.get(idx, "data.rows.0.n") == "1"
+		boolean ok_index = json.get(idx, "data.rows.0.n").asString() == "1"
 
 		if ok_table and ok_index
 			printl("PASS: data-migrate-block")

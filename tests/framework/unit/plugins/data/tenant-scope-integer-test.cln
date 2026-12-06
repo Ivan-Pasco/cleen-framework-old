@@ -1,4 +1,5 @@
 // Test: frame.data — tenant-scoped models with an integer tenant field.
+// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: DAT-I001 (a model with a tenant field is filtered by the session
 // tenant), DAT-C004 (no authenticated tenant -> empty tenant, rows of other
 // tenants stay invisible).
@@ -48,7 +49,7 @@ endpoints:
 		boolean ok_hidden = not theirs
 
 		string raw = db.query("SELECT COUNT(*) AS n FROM tickets", "[]")
-		boolean ok_stored = json.get(raw, "data.rows.0.n") == "2"
+		boolean ok_stored = json.get(raw, "data.rows.0.n").asString() == "2"
 
 		if ok_insert and ok_scope and ok_hidden and ok_stored
 			printl("PASS: data-tenant-scope-integer")

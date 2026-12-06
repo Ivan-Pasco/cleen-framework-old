@@ -1,4 +1,5 @@
 // Test: frame.data — raw db.query for cases the ORM cannot express.
+// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Rule A (Quick Reference): raw SQL is justified for COUNT aliases,
 // aggregates, and multi-table joins. This test exercises COUNT.
 // The db.query: block form (frame-data.ebnf §8) is exercised from a
@@ -53,10 +54,10 @@ endpoints:
 		string result = db.query("SELECT COUNT(*) as cnt FROM items WHERE qty > 6", "")
 		// Fixed: only checked that some text came back (a failed query also
 		// answers with JSON text); the count must be 2 (apple, cherry).
-		boolean ok_shape = json.get(result, "data.rows.0.cnt") == "2"
+		boolean ok_shape = json.get(result, "data.rows.0.cnt").asString() == "2"
 
 		string names = namesAbove(6)
-		boolean ok_block = json.get(names, "data.rows.1.name") == "cherry"
+		boolean ok_block = json.get(names, "data.rows.1.name").asString() == "cherry"
 
 		if ok_shape and ok_block
 			printl("PASS: data-raw-query")

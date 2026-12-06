@@ -54,9 +54,13 @@ functions:
 	any wrap(any value)
 		return value
 
+	// Updated: convergence decision 02-types-functions-modules.md TYP-13
+	// (strict any: an `any` becomes a Post only after `is Post`).
 	Post unwrap(any value)
-		Post post = value
-		return post
+		if value is Post
+			return value
+		error("not a Post")
+		return Post()
 
 endpoints:
 	GET "/test":

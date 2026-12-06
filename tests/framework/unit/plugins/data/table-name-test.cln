@@ -1,4 +1,5 @@
 // Test: frame.data — table names.
+// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: DAT-M018 (`table "x"` overrides the table name), frame-data.ebnf §2.1
 // (default: snake_case plural of the class name with a trailing `Data`
 // dropped — PersonRecordData -> person_records).
@@ -38,9 +39,9 @@ endpoints:
 		Database.save(r)
 
 		string people = db.query("SELECT COUNT(*) AS n FROM people", "[]")
-		boolean ok_override = json.get(people, "data.rows.0.n") == "1"
+		boolean ok_override = json.get(people, "data.rows.0.n").asString() == "1"
 		string records = db.query("SELECT COUNT(*) AS n FROM person_records", "[]")
-		boolean ok_default = json.get(records, "data.rows.0.n") == "1"
+		boolean ok_default = json.get(records, "data.rows.0.n").asString() == "1"
 
 		Person? found = Person.first:
 			where:

@@ -233,7 +233,7 @@ functions:
 		// database's message (DAT-19, cleen-framework-old #87).
 		string wr = "if result.startsWith(\"{\\\"ok\\\":true\")\n"
 		wr = wr + "\treturn result\n"
-		wr = wr + "string __msg = json.get(result, \"err.message\")\n"
+		wr = wr + "string __msg = json.get(result, \"err.message\").asString()\n"
 		wr = wr + "error(\"DB_ERROR: \" + model + \" was not saved: \" + __msg)\n"
 		wr = wr + "return result\n"
 		if emit_fn(ctx, "__frame_data_written", string_params2(ctx, "model", "result"), _type_string(ctx), wr) != 0
@@ -2172,8 +2172,8 @@ functions:
 	// reports a failed query (stdlib §9: database functions raise on query
 	// errors instead of answering as if no row matched).
 	string raise_on_db_error(string json_var)
-		string src = "if json.get(" + json_var + ", \"ok\") == \"false\"\n"
-		src = src + "\terror(\"DB_ERROR: \" + json.get(" + json_var + ", \"err.message\"))\n"
+		string src = "if json.get(" + json_var + ", \"ok\").asString() == \"false\"\n"
+		src = src + "\terror(\"DB_ERROR: \" + json.get(" + json_var + ", \"err.message\").asString())\n"
 		return src
 
 	// Source lines (one tab deep) copying each primitive column of
@@ -2194,7 +2194,7 @@ functions:
 			string ftype = field_types.substring(tpos, tcomma).trim()
 			if is_primitive_type(ftype)
 				string col = column_of(field_names, field_columns, field)
-				string base = "\t__row." + safe_field_name(field) + " = json.get(__row_json, " + clean_str(col) + ")"
+				string base = "\t__row." + safe_field_name(field) + " = json.get(__row_json, " + clean_str(col) + ").asString()"
 				if ftype == "integer" or ftype == "number"
 					// A column missing from the row (a `select:` without it)
 					// or NULL reads as "": the field keeps its default, as
@@ -2203,13 +2203,13 @@ functions:
 					string conv = ".toInteger()"
 					if ftype == "number"
 						conv = ".toNumber()"
-					src = src + "\tstring " + vvar + " = json.get(__row_json, " + clean_str(col) + ")\n"
+					src = src + "\tstring " + vvar + " = json.get(__row_json, " + clean_str(col) + ").asString()\n"
 					src = src + "\tif " + vvar + " != \"\"\n"
 					src = src + "\t\t__row." + safe_field_name(field) + " = " + vvar + conv + "\n"
 				else if ftype == "boolean"
 					// SQLite stores booleans as 0/1; Postgres returns true/false.
 					string bvar = "__b_" + safe_field_name(field)
-					src = src + "\tstring " + bvar + " = json.get(__row_json, " + clean_str(col) + ")\n"
+					src = src + "\tstring " + bvar + " = json.get(__row_json, " + clean_str(col) + ").asString()\n"
 					src = src + "\t__row." + safe_field_name(field) + " = (" + bvar + " == \"true\") or (" + bvar + " == \"1\")\n"
 				else
 					src = src + base + "\n"
@@ -2338,17 +2338,17 @@ functions:
 
 		string pa = "list<" + model_name + "> __result = []\n"
 		pa = pa + raise_on_db_error("__json")
-		pa = pa + "string __pa_data = json.get(__json, \"data\")\n"
-		pa = pa + "string __pa_rows = json.get(__pa_data, \"rows\")\n"
+		pa = pa + "string __pa_data = json.get(__json, \"data\").asString()\n"
+		pa = pa + "string __pa_rows = json.get(__pa_data, \"rows\").asString()\n"
 		pa = pa + "integer __i = 0\n"
-		pa = pa + "string __check = json.get(__pa_rows, \"0\")\n"
+		pa = pa + "string __check = json.get(__pa_rows, \"0\").asString()\n"
 		pa = pa + "while __check != \"\"\n"
 		pa = pa + "\t" + model_name + " __row = " + model_name + "()\n"
-		pa = pa + "\tstring __row_json = json.get(__pa_rows, __i.toString())\n"
+		pa = pa + "\tstring __row_json = json.get(__pa_rows, __i.toString()).asString()\n"
 		pa = pa + row_field_assignments(field_names, field_types, field_columns)
 		pa = pa + "\t__result.add(__row)\n"
 		pa = pa + "\t__i = __i + 1\n"
-		pa = pa + "\t__check = json.get(__pa_rows, __i.toString())\n"
+		pa = pa + "\t__check = json.get(__pa_rows, __i.toString()).asString()\n"
 		pa = pa + "return __result\n"
 		integer list_t = _type_array(ctx, _type_class_ref(ctx, model_name))
 		if emit_fn(ctx, "__parse_as_" + model_name, string_param(ctx, "__json"), list_t, pa) != 0
@@ -2370,19 +2370,19 @@ functions:
 
 		string cnt = "string __cnt = _db_query(__frame_data_sql(" + clean_str("SELECT COUNT(*) AS count FROM " + table_name) + " + __" + model_name + "_where(w), 0), __frame_data_params(__" + model_name + "_tenant_param(), p))\n"
 		cnt = cnt + raise_on_db_error("__cnt")
-		cnt = cnt + "string __cnt_data = json.get(__cnt, \"data\")\n"
-		cnt = cnt + "string __cnt_rows = json.get(__cnt_data, \"rows\")\n"
-		cnt = cnt + "string __cnt_row = json.get(__cnt_rows, \"0\")\n"
+		cnt = cnt + "string __cnt_data = json.get(__cnt, \"data\").asString()\n"
+		cnt = cnt + "string __cnt_rows = json.get(__cnt_data, \"rows\").asString()\n"
+		cnt = cnt + "string __cnt_row = json.get(__cnt_rows, \"0\").asString()\n"
 		cnt = cnt + "if __cnt_row == \"\"\n\treturn 0\n"
-		cnt = cnt + "return json.get(__cnt_row, \"count\").toInteger()\n"
+		cnt = cnt + "return json.get(__cnt_row, \"count\").asString().toInteger()\n"
 		if emit_fn(ctx, "__" + model_name + "_count", string_params2(ctx, "w", "p"), _type_integer(ctx), cnt) != 0
 			return 1
 
 		string ex = "string __ex = _db_query(__frame_data_sql(" + clean_str("SELECT 1 AS present FROM " + table_name) + " + __" + model_name + "_where(w) + \" LIMIT 1\", 0), __frame_data_params(__" + model_name + "_tenant_param(), p))\n"
 		ex = ex + raise_on_db_error("__ex")
-		ex = ex + "string __ex_data = json.get(__ex, \"data\")\n"
-		ex = ex + "string __ex_rows = json.get(__ex_data, \"rows\")\n"
-		ex = ex + "string __ex_row = json.get(__ex_rows, \"0\")\n"
+		ex = ex + "string __ex_data = json.get(__ex, \"data\").asString()\n"
+		ex = ex + "string __ex_rows = json.get(__ex_data, \"rows\").asString()\n"
+		ex = ex + "string __ex_row = json.get(__ex_rows, \"0\").asString()\n"
 		ex = ex + "return __ex_row != \"\" and __ex_row != \"null\"\n"
 		if emit_fn(ctx, "__" + model_name + "_exists", string_params2(ctx, "w", "p"), _type_boolean(ctx), ex) != 0
 			return 1
@@ -2463,17 +2463,17 @@ functions:
 
 		string pg = paged_name + " __pr = " + paged_name + "()\n"
 		pg = pg + raise_on_db_error("__json")
-		pg = pg + "string __pr_data = json.get(__json, \"data\")\n"
-		pg = pg + "__pr.items = __parse_as_" + model_name + "(\"{\\\"data\\\":{\\\"rows\\\":\" + json.get(__pr_data, \"data\") + \"}}\")\n"
+		pg = pg + "string __pr_data = json.get(__json, \"data\").asString()\n"
+		pg = pg + "__pr.items = __parse_as_" + model_name + "(\"{\\\"data\\\":{\\\"rows\\\":\" + json.get(__pr_data, \"data\").asString() + \"}}\")\n"
 		// A total the result does not carry reads as "" and keeps the
 		// field's 0 (the conversion raises on "").
-		pg = pg + "string __pr_v = json.get(__pr_data, \"total\")\n"
+		pg = pg + "string __pr_v = json.get(__pr_data, \"total\").asString()\n"
 		pg = pg + "if __pr_v != \"\"\n\t__pr.totalCount = __pr_v.toInteger()\n"
-		pg = pg + "__pr_v = json.get(__pr_data, \"total_pages\")\n"
+		pg = pg + "__pr_v = json.get(__pr_data, \"total_pages\").asString()\n"
 		pg = pg + "if __pr_v != \"\"\n\t__pr.totalPages = __pr_v.toInteger()\n"
-		pg = pg + "__pr_v = json.get(__pr_data, \"page\")\n"
+		pg = pg + "__pr_v = json.get(__pr_data, \"page\").asString()\n"
 		pg = pg + "if __pr_v != \"\"\n\t__pr.currentPage = __pr_v.toInteger()\n"
-		pg = pg + "__pr_v = json.get(__pr_data, \"per_page\")\n"
+		pg = pg + "__pr_v = json.get(__pr_data, \"per_page\").asString()\n"
 		pg = pg + "if __pr_v != \"\"\n\t__pr.perPage = __pr_v.toInteger()\n"
 		pg = pg + "__pr.hasNext = __pr.currentPage < __pr.totalPages\n"
 		pg = pg + "__pr.hasPrev = __pr.currentPage > 1\n"
@@ -2483,13 +2483,13 @@ functions:
 
 		string cr = cursor_name + " __cr = " + cursor_name + "()\n"
 		cr = cr + raise_on_db_error("__json")
-		cr = cr + "string __cr_data = json.get(__json, \"data\")\n"
-		cr = cr + "__cr.items = __parse_as_" + model_name + "(\"{\\\"data\\\":{\\\"rows\\\":\" + json.get(__cr_data, \"data\") + \"}}\")\n"
-		cr = cr + "string __cr_next = json.get(__cr_data, \"next_cursor\")\n"
+		cr = cr + "string __cr_data = json.get(__json, \"data\").asString()\n"
+		cr = cr + "__cr.items = __parse_as_" + model_name + "(\"{\\\"data\\\":{\\\"rows\\\":\" + json.get(__cr_data, \"data\").asString() + \"}}\")\n"
+		cr = cr + "string __cr_next = json.get(__cr_data, \"next_cursor\").asString()\n"
 		cr = cr + "if __cr_next == \"null\"\n"
 		cr = cr + "\t__cr_next = \"\"\n"
 		cr = cr + "__cr.nextCursor = __cr_next\n"
-		cr = cr + "string __cr_more = json.get(__cr_data, \"has_more\")\n"
+		cr = cr + "string __cr_more = json.get(__cr_data, \"has_more\").asString()\n"
 		cr = cr + "__cr.hasNext = __cr_more == \"true\" or __cr_more == \"1\"\n"
 		cr = cr + "__cr.hasPrev = __after != \"\"\n"
 		cr = cr + "__cr.count = __cr.items.length()\n"

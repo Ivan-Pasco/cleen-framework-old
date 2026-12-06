@@ -43,6 +43,14 @@ start:
 	failures = failures + check(sql_lit("SELECT * FROM \{\{T:User\}\} WHERE x = 1") == "\"SELECT * FROM \" + __User_table() + \" WHERE x = 1\"", "sql_lit: table marker")
 	failures = failures + check(clean_str("a\"b\{c\}") == "\"a\\\"b\\\{c\\\}\"", "clean_str: escapes")
 
+	// Generated reads of the _db_query JSON text convert the `any` that
+	// json.get answers with .asString() (strict any, decision TYP-13).
+	failures = failures + check(raise_on_db_error("__json") == "if json.get(__json, \"ok\").asString() == \"false\"\n\terror(\"DB_ERROR: \" + json.get(__json, \"err.message\").asString())\n", "json.get: db error check")
+	string row_src = row_field_assignments("id,title,score,done", "integer,string,number,boolean", "id,title,score,done")
+	failures = failures + check(row_src.contains("\tstring __v_id = json.get(__row_json, \"id\").asString()\n"), "json.get: integer column read as text")
+	failures = failures + check(row_src.contains("\t__row.title = json.get(__row_json, \"title\").asString()\n"), "json.get: string column")
+	failures = failures + check(row_src.contains("\tstring __b_done = json.get(__row_json, \"done\").asString()\n"), "json.get: boolean column read as text")
+
 	string lit_where = build_where_expr("name == \"O'Brien\"", "", "sql")
 	failures = failures + check(lit_where == "\"name = 'O''Brien'\"", "where: literal quote doubled")
 	// Run-time values are bound: `?` in the SQL, the value in "params".
