@@ -1,4 +1,5 @@
 // Test: frame.mcp — an unhandled failure in a tool, resource or prompt body
+// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // is answered as an error for that call; the next call is served.
 // Spec: foundation/spec/framework/frame-mcp-semantics.md MCP-I005, gap MCP-07,
 //       cleen-framework-old #36 (the failure ended the whole server and its
@@ -43,27 +44,27 @@ start:
 	integer failures = 0
 
 	string failed = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"conv\",\"arguments\":{\"s\":\"abc\"}}}")
-	if not expectEqual(json.get(failed, "result.isError"), "true", "a failing tool answers an isError result")
+	if not expectEqual(json.get(failed, "result.isError").asString(), "true", "a failing tool answers an isError result")
 		failures = failures + 1
-	if not expectContains(json.get(failed, "result.content.0.text"), "Internal error: ", "the result text starts with Internal error:")
+	if not expectContains(json.get(failed, "result.content.0.text").asString(), "Internal error: ", "the result text starts with Internal error:")
 		failures = failures + 1
-	if not expectContains(json.get(failed, "result.content.0.text"), "abc", "the result text carries the failure message")
+	if not expectContains(json.get(failed, "result.content.0.text").asString(), "abc", "the result text carries the failure message")
 		failures = failures + 1
 
 	string ok = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"conv\",\"arguments\":{\"s\":\"12\"}}}")
-	if not expectEqual(json.get(ok, "result.content.0.text"), "12", "the same tool still works with good input")
+	if not expectEqual(json.get(ok, "result.content.0.text").asString(), "12", "the same tool still works with good input")
 		failures = failures + 1
 
 	string after = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"after\",\"arguments\":{}}}")
-	if not expectEqual(json.get(after, "result.content.0.text"), "alive", "the next tool call is served")
+	if not expectEqual(json.get(after, "result.content.0.text").asString(), "alive", "the next tool call is served")
 		failures = failures + 1
 
 	string res = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/read\",\"params\":{\"uri\":\"app://broken\"}}")
-	if not expectEqual(json.get(res, "error.code"), "-32603", "a failing resource answers -32603")
+	if not expectEqual(json.get(res, "error.code").asString(), "-32603", "a failing resource answers -32603")
 		failures = failures + 1
 
 	string pr = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"prompts/get\",\"params\":{\"name\":\"broken\",\"arguments\":{}}}")
-	if not expectEqual(json.get(pr, "error.code"), "-32603", "a failing prompt answers -32603")
+	if not expectEqual(json.get(pr, "error.code").asString(), "-32603", "a failing prompt answers -32603")
 		failures = failures + 1
 
 	if failures == 0

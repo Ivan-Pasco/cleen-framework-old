@@ -1,4 +1,5 @@
 // Test: frame.mcp — tools whose names differ only in punctuation stay apart.
+// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: frame-mcp.ebnf (tool_decl = "tool" string_literal ":"),
 //       frame-mcp-semantics.md MCP-T001 (tools/call runs the named tool).
 // Regression: handler names replaced every non-alphanumeric character with
@@ -31,9 +32,9 @@ start:
 	string dash = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get-user\",\"arguments\":\{\}}}")
 	string under = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_user\",\"arguments\":\{\}}}")
 	string dot = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"get.user\",\"arguments\":\{\}}}")
-	boolean ok_dash = json.get(dash, "result.content.0.text") == "dash"
-	boolean ok_under = json.get(under, "result.content.0.text") == "underscore"
-	boolean ok_dot = json.get(dot, "result.content.0.text") == "dot"
+	boolean ok_dash = json.get(dash, "result.content.0.text").asString() == "dash"
+	boolean ok_under = json.get(under, "result.content.0.text").asString() == "underscore"
+	boolean ok_dot = json.get(dot, "result.content.0.text").asString() == "dot"
 	if ok_dash and ok_under and ok_dot
 		printl("PASS: mcp-tool-name-collision")
 	else

@@ -1,4 +1,5 @@
 // Test: frame.mcp — an HTTP MCP server next to frame.server endpoints.
+// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: foundation/docs/libraries/mcp.md (HTTP transport),
 //       foundation/spec/framework/frame-mcp-semantics.md (MCP-I001).
 // Fixed: cleen-framework-old #37 — the accept loop used to run inside
@@ -35,11 +36,11 @@ endpoints:
 			printl("FAIL: the MCP server is mounted on the app's server, not given its own accept loop")
 			failures = failures + 1
 		string call = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"message\":\"hi\"}}}")
-		if json.get(call, "result.content.0.text") != "hi"
+		if json.get(call, "result.content.0.text").asString() != "hi"
 			printl("FAIL: tools/call answers inside a request (got: " + call + ")")
 			failures = failures + 1
 		string listed = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\"}")
-		if json.get(listed, "result.tools.0.name") != "echo"
+		if json.get(listed, "result.tools.0.name").asString() != "echo"
 			printl("FAIL: tools/list answers inside a request (got: " + listed + ")")
 			failures = failures + 1
 		if failures == 0

@@ -676,11 +676,11 @@ functions:
 			string prev = src.substring(at - 1, at)
 			if ident_char(prev) or prev == "."
 				return ""
-		if src.substring(at, at + 8) == "mcpJson("
+		if text_at(src, at, "mcpJson(")
 			return "mcpJson"
-		if src.substring(at, at + 8) == "mcpText("
+		if text_at(src, at, "mcpText(")
 			return "mcpText"
-		if src.substring(at, at + 9) == "mcpError("
+		if text_at(src, at, "mcpError(")
 			return "mcpError"
 		return ""
 
@@ -872,8 +872,14 @@ functions:
 		if emit_src_function(ctx, "__mcp_err", p3(ctx, "id", "string", "code", "integer", "message", "string"), "string", src) != 0
 			return 1
 
+		// Text of a JSON value: a string as it is, "" when absent or null,
+		// anything else as its JSON text.
+		src = tpl("if v is none\n\treturn ''\nif v is string\n\treturn v\nreturn json.encode(v)\n")
+		if emit_src_function(ctx, "__mcp_text", p1(ctx, "v", "any"), "string", src) != 0
+			return 1
+
 		// Message text of an mcpError result.
-		src = tpl("string __text = json.get(result, 'content.0.text')\nreturn __text\n")
+		src = tpl("return __mcp_text(json.get(result, 'content.0.text'))\n")
 		if emit_src_function(ctx, "__mcp_error_text", p1(ctx, "result", "string"), "string", src) != 0
 			return 1
 
@@ -967,10 +973,10 @@ functions:
 				else if decl_field(d, 2) == "1"
 					src = src + field + " = " + decl_field(d, 3) + "\n"
 					src = src + "if __mcp_value_json(__data, " + clit(name) + ") != \"null\"\n"
-					src = src + "\tstring " + raw + " = json.get(__data, " + clit(name) + ")\n"
+					src = src + "\tstring " + raw + " = __mcp_text(json.get(__data, " + clit(name) + "))\n"
 					src = src + "\t" + field + " = " + conv + "\n"
 				else
-					src = src + "string " + raw + " = json.get(__data, " + clit(name) + ")\n"
+					src = src + "string " + raw + " = __mcp_text(json.get(__data, " + clit(name) + "))\n"
 					src = src + field + " = " + conv + "\n"
 			pos = next_line(decls, pos)
 		return src
@@ -1036,7 +1042,7 @@ functions:
 		string body = "string __result = " + fn_name + "() onError:\n"
 		body = body + "\treturn __mcp_err(id, -32603, \"Internal error: \" + error)\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_err(id, -32603, __mcp_error_text(__result))\n"
-		body = body + "string __text = json.get(__result, \"text\")\n"
+		body = body + "string __text = __mcp_text(json.get(__result, \"text\"))\n"
 		string head = "{\"contents\":[{\"uri\":" + jstr(uri) + ",\"mimeType\":" + jstr(mime) + ",\"text\":"
 		body = body + "return __mcp_ok(id, " + clit(head) + " + json.encode(__text) + \"}]}\")\n"
 		return "if uri == " + clit(uri) + "\n" + indent1(body)
@@ -1189,23 +1195,23 @@ functions:
 		src = src + tpl("if not __reqtext.startsWith('{')\n\treturn __mcp_err('null', -32700, 'Parse error')\n")
 		src = src + "any __idv = json.get(__req, \"id\")\n"
 		src = src + "string __id = json.encode(__idv)\n"
-		src = src + "string __method = json.get(__req, \"method\")\n"
+		src = src + "string __method = __mcp_text(json.get(__req, \"method\"))\n"
 		src = src + tpl("if __id == 'null'\n\treturn ''\n")
 		src = src + tpl("if __method == ''\n\treturn __mcp_err(__id, -32600, 'Invalid Request')\n")
-		src = src + tpl("if __method == 'initialize'\n\tstring __pv = json.get(__req, 'params.protocolVersion')\n\tif __pv != '2024-11-05' and __pv != '2025-03-26' and __pv != '2025-06-18'\n\t\t__pv = '2024-11-05'\n")
+		src = src + tpl("if __method == 'initialize'\n\tstring __pv = __mcp_text(json.get(__req, 'params.protocolVersion'))\n\tif __pv != '2024-11-05' and __pv != '2025-03-26' and __pv != '2025-06-18'\n\t\t__pv = '2024-11-05'\n")
 		src = src + "\treturn __mcp_ok(__id, " + tpl("'{~protocolVersion~:~'") + " + __pv + " + clit(init_tail) + ")\n"
 		src = src + tpl("if __method == 'ping'\n\treturn __mcp_ok(__id, '\\{\\}')\n")
 		src = src + tpl("if __method == 'tools/list'\n\treturn __mcp_ok(__id, ") + clit("{\"tools\":" + tools_json + "}") + ")\n"
 		src = src + tpl("if __method == 'resources/list'\n\treturn __mcp_ok(__id, ") + clit("{\"resources\":" + resources_json + "}") + ")\n"
 		src = src + tpl("if __method == 'prompts/list'\n\treturn __mcp_ok(__id, ") + clit("{\"prompts\":" + prompts_json + "}") + ")\n"
 		src = src + tpl("if __method == 'tools/call' or __method == 'prompts/get'\n")
-		src = src + tpl("\tstring __name = json.get(__req, 'params.name')\n")
-		src = src + tpl("\tstring __args = json.get(__req, 'params.arguments')\n")
+		src = src + tpl("\tstring __name = __mcp_text(json.get(__req, 'params.name'))\n")
+		src = src + tpl("\tstring __args = __mcp_text(json.get(__req, 'params.arguments'))\n")
 		src = src + tpl("\tif __args == ''\n\t\t__args = '\\{\\}'\n")
 		src = src + tpl("\tif not __args.startsWith('{')\n\t\treturn __mcp_err(__id, -32602, 'arguments must be an object')\n")
 		src = src + tpl("\tif __method == 'tools/call'\n\t\treturn __mcp_call_tool(__id, __name, __args)\n")
 		src = src + "\treturn __mcp_get_prompt(__id, __name, __args)\n"
-		src = src + tpl("if __method == 'resources/read'\n\tstring __uri = json.get(__req, 'params.uri')\n\treturn __mcp_read_resource(__id, __uri)\n")
+		src = src + tpl("if __method == 'resources/read'\n\tstring __uri = __mcp_text(json.get(__req, 'params.uri'))\n\treturn __mcp_read_resource(__id, __uri)\n")
 		src = src + tpl("return __mcp_err(__id, -32601, 'Method not found: ' + __method)\n")
 		return emit_src_function(ctx, "__mcp_handle", p1(ctx, "message", "string"), "string", src)
 
@@ -1581,3 +1587,17 @@ functions:
 				else if not helper
 					return label + " must return mcpJson(), mcpText() or mcpError() on every path (MCP-T003): " + t
 		return ""
+
+
+// ============================================================================
+// TEXT HELPERS
+// ============================================================================
+
+functions:
+	// True when `word` appears in `s` at character position `at`; false when
+	// `word` would run past either end of `s` (a position outside a text
+	// stops the program, so scanners test with this instead).
+	boolean text_at(string s, integer at, string word)
+		if at < 0 or at + word.length() > s.length()
+			return false
+		return s.substring(at, at + word.length()) == word
