@@ -1,0 +1,19 @@
+// Test: frame.jobs — a second jobs: block in one file is a compile error
+// Grammar: frame-jobs.ebnf §9 (each file may declare one jobs: block)
+// Semantic: cleen-framework-old #46; the compiler passes the block's file and
+// line to the plugin (compiler-old #139). A jobs: block in another file stays
+// allowed.
+// test-expect-compile-error: FRAME-JOBS-E009
+// test-expect-compile-error: second jobs: block in
+
+plugins:
+	frame.jobs
+	frame.server
+
+jobs:
+	first:
+		print("a")
+
+jobs:
+	second:
+		print("b")

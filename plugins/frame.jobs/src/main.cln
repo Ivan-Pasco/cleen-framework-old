@@ -142,7 +142,16 @@ functions:
 functions:
 	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "jobs"
-			return expand_jobs_typed(ctx, body)
+			// A file may declare one jobs: block (frame-jobs.ebnf §9). The
+			// compiler passes the block's file and header line as the reserved
+			// attributes `__file` and `__line`. The names in the block are
+			// still checked after a second block is reported, so a name
+			// declared twice is reported too.
+			integer second_block = claim_jobs_block(ctx, attrs_json)
+			integer status = expand_jobs_typed(ctx, body)
+			if second_block != 0
+				return 1
+			return status
 		return 0
 
 // ============================================================================
@@ -538,6 +547,58 @@ functions:
 				return false
 			i = i + 1
 		return true
+
+	// The value of a member of the block attribute JSON the compiler passes
+	// (`{"__file":"app/jobs/a.cln","__line":12}`): a string without its quotes
+	// (JSON escapes kept, which is fine as a key and for display), or a bare
+	// value such as a number. Empty when the member is absent.
+	string attr_value(string json_str, string key)
+		string pattern = "\"" + key + "\":"
+		integer pos = json_str.indexOf(pattern)
+		if pos == -1
+			return ""
+		integer vstart = pos + pattern.length()
+		if vstart >= json_str.length()
+			return ""
+		if json_str.substring(vstart, vstart + 1) == "\""
+			integer vend = vstart + 1
+			while vend < json_str.length()
+				string ch = json_str.substring(vend, vend + 1)
+				if ch == "\\"
+					vend = vend + 2
+					continue
+				if ch == "\""
+					break
+				vend = vend + 1
+			return json_str.substring(vstart + 1, vend)
+		integer stop = vstart
+		while stop < json_str.length()
+			string ch2 = json_str.substring(stop, stop + 1)
+			if ch2 == "," or ch2 == "}"
+				break
+			stop = stop + 1
+		return json_str.substring(vstart, stop)
+
+	// Record that this file has a jobs: block; a second one in the same file
+	// is a compile error (frame-jobs.ebnf §9, cleen-framework-old #46). Blocks
+	// in different files stay allowed. Without a file (a block the compiler
+	// built itself) nothing is recorded. Returns the failure code.
+	integer claim_jobs_block(integer ctx, string attrs_json)
+		string src_path = attr_value(attrs_json, "__file")
+		if src_path == ""
+			return 0
+		string src_line = attr_value(attrs_json, "__line")
+		string key = "frame.jobs:file:" + src_path
+		string first_line = _build_state_get(key)
+		if first_line != ""
+			string place = src_path
+			if src_line != ""
+				place = src_path + ":" + src_line
+			return jobs_error(ctx, "FRAME-JOBS-E009", "second jobs: block in " + place + " — a file may declare one jobs: block (the first is at line " + first_line + "); move the other jobs to another file or into that block (frame-jobs.ebnf §9)")
+		if src_line == ""
+			src_line = "?"
+		_build_state_set(key, src_line)
+		return 0
 
 	// Record a job or schedule name for this build; a name already recorded
 	// is a compile error (gap JOB-F7): the second handler would silently
