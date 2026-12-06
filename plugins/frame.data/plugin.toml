@@ -86,6 +86,11 @@ version = 3
 [bridge]
 # Database functions provided by clean-server host bridge
 functions = [
+  # Compiler-owned build state (lifecycle.md §2.5), the same declaration as
+  # frame.server's. A data model records its field names under
+  # `frame.data:fields:<Model>` so queries can reject unknown fields (DAT-23).
+  { name = "_build_state_set", params = ["string", "string"], returns = "void", description = "Persist a key-value pair into the compiler-owned build_state keystore.", expand_strings = true, hosts = ["all"] },
+  { name = "_build_state_get", params = ["string"], returns = "string", description = "Read a key from the compiler-owned build_state keystore. Returns the empty string when the key is absent.", expand_strings = true, hosts = ["all"] },
   # Query and Execute - strings passed as (ptr, len) pairs at WASM level
   { name = "_db_query", params = ["string", "string"], returns = "string", description = "Execute SELECT query, returns JSON result with rows", expand_strings = true, hosts = ["server"] },
   { name = "_db_execute", params = ["string", "string"], returns = "i32", description = "Execute INSERT/UPDATE/DELETE, returns affected row count", expand_strings = true, hosts = ["server"] },

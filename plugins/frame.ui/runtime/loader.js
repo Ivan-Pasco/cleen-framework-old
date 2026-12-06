@@ -2255,12 +2255,19 @@
 
 			// ========== §FEXT-3: iframe Communication Bridge (browser-only) ==========
 
-			_ui_iframe_send: (selectorPtr, selectorLen, msgPtr, msgLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el && el.contentWindow) {
-					el.contentWindow.postMessage(readString(msgPtr, msgLen), '*');
+			// The target origin is required and must be one origin: "*" (or
+			// none) would hand the message to whatever page the iframe has
+			// navigated to (gap UI-61). Returns 1 when the message was posted.
+			_ui_iframe_send: (selectorPtr, selectorLen, msgPtr, msgLen, originPtr, originLen) => {
+				const origin = readString(originPtr, originLen).trim();
+				if (origin === '' || origin === '*') {
+					console.error('[Clean] ui.iframeSend: give the iframe\'s origin (e.g. "https://example.com"); "*" is not allowed');
+					return 0;
 				}
-				return 0;
+				const el = document.querySelector(readString(selectorPtr, selectorLen));
+				if (!el || !el.contentWindow) return 0;
+				el.contentWindow.postMessage(readString(msgPtr, msgLen), origin);
+				return 1;
 			},
 
 			_ui_iframe_on_message: (handlerPtr, handlerLen) => {
@@ -2295,19 +2302,6 @@
 					}));
 				} catch (_) {
 					return writeString('');
-				}
-			},
-
-			_ui_iframe_inject: (selectorPtr, selectorLen, scriptPtr, scriptLen) => {
-				const iframe = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!iframe || !iframe.contentDocument) return 0;
-				try {
-					const script = iframe.contentDocument.createElement('script');
-					script.textContent = readString(scriptPtr, scriptLen);
-					iframe.contentDocument.head.appendChild(script);
-					return 1;
-				} catch (_) {
-					return 0;
 				}
 			},
 

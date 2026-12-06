@@ -1,0 +1,20 @@
+// Test: frame.data — a where: condition on a field the model does not
+// declare is a compile error.
+// Grammar: frame-data.ebnf §5.1 where_clause
+// Semantic: gap DAT-23, cleen-framework-old #89 (it compiled and failed only
+// when the query ran)
+// test-expect-compile-error: Item has no field `nme` — fields: id, name
+
+plugins:
+	frame.data
+
+start:
+	list<Item> xs = Item.find:
+		where:
+			nme == "a"
+	print("found {xs.length()}")
+
+data Item:
+	fields:
+		integer id primary generated
+		string name

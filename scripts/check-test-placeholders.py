@@ -122,6 +122,7 @@ CODE_LOOKING_LITERAL_RE = re.compile(
     r'"(?:\\.|[^"\\])*?[A-Za-z_][A-Za-z0-9_]+\s*\([^"()]*\)(?:\\.|[^"\\])*?"'
 )
 
+COMPILE_ERROR_RE = re.compile(r'^// test-expect-compile-error: \S', re.MULTILINE)
 PASS_LINE_RE = re.compile(r'printl\s*\(\s*"PASS:\s*[^"]+"\s*\)')
 FAIL_LINE_RE = re.compile(r'printl\s*\(\s*"FAIL:\s*[^"]+"\s*\)')
 
@@ -224,6 +225,12 @@ def check_file(path: Path) -> list[Offense]:
             "suspect-tag",
             f"line {line_no}: contains '{match.group(0)}' (allowed only in PENDING.md)",
         ))
+
+    # A compile-error test (`// test-expect-compile-error: <text>`) has its
+    # verdict from the runner: the build must fail with that text. It is a
+    # real plugin call (the expansion) and needs no PASS: line.
+    if COMPILE_ERROR_RE.search(raw):
+        return offenses
 
     # PASS: line requirement
     if not PASS_LINE_RE.search(raw):

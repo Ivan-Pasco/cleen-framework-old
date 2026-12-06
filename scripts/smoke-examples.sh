@@ -149,7 +149,9 @@ flow_auth_guards() {
     expect 200 GET /editorial -H "Authorization: Bearer $editor"
     expect 200 GET /editorial -H "Authorization: Bearer $admin"
     expect 401 GET /admin/panel
-    expect 401 GET /admin/panel -H "Authorization: Bearer $editor"
+    # Updated: convergence decision 04-libraries.md (gap AUT-34,
+    # cleen-framework-old #31) — a signed-in user without the role gets 403.
+    expect 403 GET /admin/panel -H "Authorization: Bearer $editor"
     expect 200 GET /admin/panel -H "Authorization: Bearer $admin"
     expect 200 GET /login
     expect_redirect / /login -H "Authorization: Bearer $viewer"

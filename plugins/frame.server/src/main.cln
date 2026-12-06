@@ -464,12 +464,11 @@ functions:
 				_emit_error(ctx, 2, "FRAME-SERVER-E001", "syntax error in handler body for " + method + " " + path, "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 				return 1
 			stmts = join_handles(stmts, body_stmt.toString())
-			// A body that ends without a return (a FEED stream, a handler
-			// that only sets the response through helpers) answers an
-			// empty body; the handler returns a string on every path
-			// (FUNC004).
-			integer end_return = _stmt_return(ctx, _expr_string_lit(ctx, ""))
-			stmts = join_handles(stmts, end_return.toString())
+			// A FEED stream ends by returning (or feed.close()); its body
+			// need not return a response, so it answers an empty body.
+			if method == "FEED"
+				integer end_return = _stmt_return(ctx, _expr_string_lit(ctx, ""))
+				stmts = join_handles(stmts, end_return.toString())
 
 		if stmts.length() == 0
 			// No user code and no preamble: answer with the route name.
@@ -544,7 +543,7 @@ functions:
 	// the flag, unique per guard in one handler):
 	//   boolean <ok_var> = false
 	//   if _auth_require_role("<role>"): <ok_var> = true     (per role)
-	//   if <ok_var> == false: return unauthorized()
+	//   if <ok_var> == false: <deny>            (see build_deny_stmts)
 	// For void WebSocket handlers (is_void) the failure branch closes the
 	// connection instead: _ws_close(_ws_client_id()); return.
 	string build_guard_stmts(integer ctx, string roles, boolean is_void, string ok_var)
@@ -569,9 +568,21 @@ functions:
 			integer ws_close_call = _stmt_call(ctx, "_ws_close", "[" + ws_id_call.toString() + "]")
 			fail_stmts = ws_close_call.toString() + "," + _stmt_return(ctx, 0).toString()
 		else
-			fail_stmts = _stmt_return(ctx, _expr_call(ctx, "unauthorized", "[]")).toString()
+			fail_stmts = build_deny_stmts(ctx)
 		integer fail_if = _stmt_if(ctx, not_auth, _stmt_block(ctx, "[" + fail_stmts + "]"), 0)
 		return result + "," + fail_if.toString()
+
+	// The answer of a failed guard, as a comma-separated handle list: a
+	// signed-in user (session or bearer token) who fails a role or
+	// expression check gets 403 forbidden(); a request without an identity
+	// gets 401 unauthorized() (SRV-B015, gap AUT-34):
+	//   if _auth_require_auth(): return forbidden()
+	//   return unauthorized()
+	string build_deny_stmts(integer ctx)
+		integer forbid = _stmt_return(ctx, _expr_call(ctx, "forbidden", "[]"))
+		integer signed_in_if = _stmt_if(ctx, _expr_call(ctx, "_auth_require_auth", "[]"), _stmt_block(ctx, "[" + forbid.toString() + "]"), 0)
+		integer deny = _stmt_return(ctx, _expr_call(ctx, "unauthorized", "[]"))
+		return signed_in_if.toString() + "," + deny.toString()
 
 	// The cache() modifier as one statement handle (frame-server.ebnf §3.2).
 	// validate_endpoints has already rejected unknown values.
@@ -829,9 +840,10 @@ functions:
 			i = i + 1
 		return true
 
-	// The guard: clauses as statement handles, in order; each failing clause
-	// answers unauthorized() (401) and the handler body does not run
-	// (SRV-B001, SRV-B015). "!" after reporting an error.
+	// The guard: clauses as statement handles, in order; a failing clause
+	// answers unauthorized() (401) without an identity, forbidden() (403)
+	// for a signed-in user, and the handler body does not run (SRV-B001,
+	// SRV-B015). "!" after reporting an error.
 	string build_guard_clause_stmts(integer ctx, string region, string method, string path)
 		list<string> clauses = route_guard_clauses(region)
 		string result = ""
@@ -843,17 +855,19 @@ functions:
 				result = join_handles(result, build_guard_stmts(ctx, guard_clause_roles(c), false, "__guard_ok_" + n.toString()))
 			else
 				integer cond = 0
+				string deny = ""
 				if kind == "auth"
 					// The bridge returns boolean: compare it with `false`, not `0`.
 					cond = _expr_binop(ctx, "==", _expr_call(ctx, "_auth_require_auth", "[]"), _expr_bool_lit(ctx, 0))
+					deny = _stmt_return(ctx, _expr_call(ctx, "unauthorized", "[]")).toString()
 				else
 					integer check = _emit_expr_from_source(ctx, c, 0)
 					if check == 0
 						_emit_error(ctx, 2, "FRAME-SERVER-E021", "route " + method + " \"" + path + "\": guard: clause `" + c + "` is not a valid expression", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 						return "!"
 					cond = _expr_binop(ctx, "==", check, _expr_bool_lit(ctx, 0))
-				integer deny = _stmt_return(ctx, _expr_call(ctx, "unauthorized", "[]"))
-				integer clause_if = _stmt_if(ctx, cond, _stmt_block(ctx, "[" + deny.toString() + "]"), 0)
+					deny = build_deny_stmts(ctx)
+				integer clause_if = _stmt_if(ctx, cond, _stmt_block(ctx, "[" + deny + "]"), 0)
 				result = join_handles(result, clause_if.toString())
 			n = n + 1
 		return result
@@ -2131,8 +2145,14 @@ functions:
 				continue
 			if not lines[li].startsWith(indent + trimmed.substring(0, 1))
 				continue
-			if route_method_at(trimmed, 0).length() == 0
+			if trimmed.startsWith("//")
 				continue
+			// Every line at the route indentation is a route header: an
+			// unknown method word or an unquoted path would otherwise
+			// register no route (frame-server.ebnf §2 http_method,
+			// route_path; cleen-framework-old #56).
+			if route_method_at(trimmed, 0).length() == 0
+				return check_route_header_word(trimmed)
 
 			integer last_colon = trimmed.lastIndexOf(":")
 			if last_colon == -1
@@ -2234,6 +2254,35 @@ functions:
 
 		return ""
 
+	// The error for a line at the route indentation that is not a
+	// `METHOD "path"` route header.
+	string check_route_header_word(string line)
+		integer sp = line.indexOf(" ")
+		string word = line
+		if sp != -1
+			word = line.substring(0, sp)
+		if word.endsWith(":")
+			word = word.substring(0, word.length() - 1)
+		list<string> methods = route_methods()
+		iterate i in 0 to methods.length() - 1
+			if word == methods[i]
+				return "endpoints: `" + line + "`: the route path must be a quoted string, e.g. " + word + " \"/path\":"
+		if is_upper_word(word)
+			return "endpoints: `" + line + "`: unknown method " + word + " — use GET, POST, PUT, PATCH, DELETE, FEED or LIVE"
+		return "endpoints: `" + line + "` is not a route declaration — write METHOD \"/path\": with the handler indented below it"
+
+	// True when s is a non-empty run of upper-case ASCII letters.
+	boolean is_upper_word(string s)
+		if s.length() == 0
+			return false
+		integer i = 0
+		while i < s.length()
+			string ch = s.substring(i, i + 1)
+			if ch < "A" or ch > "Z"
+				return false
+			i = i + 1
+		return true
+
 	string validate_routes(string body)
 		if body.trim().length() == 0
 			return "routes: block is empty"
@@ -2243,8 +2292,13 @@ functions:
 			string trimmed = lines[li].trim()
 			if trimmed.length() == 0
 				continue
+			// error: pages and rewrite: rules are not implemented; reject
+			// them rather than accept and ignore them (gap SRV-50,
+			// cleen-framework-old #57).
 			if trimmed.startsWith("error:")
-				continue
+				return "routes: `" + trimmed + "`: error: pages are not supported — answer the status from the endpoint or page instead"
+			if trimmed.startsWith("rewrite:") or trimmed.startsWith("resolve:")
+				return "routes: `" + trimmed + "`: rewrite: rules are not supported — declare the page or endpoint at the public path instead"
 			if trimmed.startsWith("guard:")
 				continue
 
@@ -2254,6 +2308,10 @@ functions:
 					return "routes: redirect: directive must specify a quoted from-path"
 				if after.indexOf("->") == -1 and after.indexOf("→") == -1
 					return "routes: redirect: directive must use the '→' (or '->') separator: redirect: \"/from\" → \"/to\""
+				continue
+			if trimmed.startsWith("//")
+				continue
+			return "routes: `" + trimmed + "` is not a routes: rule — use redirect: or guard:"
 
 		return ""
 

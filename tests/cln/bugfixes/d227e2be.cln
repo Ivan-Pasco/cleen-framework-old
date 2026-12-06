@@ -20,6 +20,10 @@ data Widget:
 		string name
 
 start:
+	// Updated: convergence decision 04-libraries.md DAT-19 — a save the
+	// database refuses (here: no table) now raises instead of returning
+	// false, so the table is created first.
+	Widget.migrate()
 	Widget w = Widget()
 	w.name = "test"
 	Database.save(w)

@@ -473,14 +473,14 @@ functions = [
   { name = "ui.getComputedStyle", signature = "ui.getComputedStyle(selector, property) -> string", description = "Get computed CSS property value", maps_to = "_ui_get_computed_style", params = ["string", "string"], returns = "string" },
 
   # --- §FEXT-3: iframe communication bridge (browser-only) ---
-  { name = "_ui_iframe_send", params = ["string", "string"], returns = "integer", description = "Send postMessage to iframe: selector, message string", expand_strings = true, signature = "_ui_iframe_send(selector, message)", hosts = ["browser"] },
+  # No script injection into iframes (gap UI-62: JavaScript is never
+  # acceptable in Clean apps); iframeSend needs an explicit target origin.
+  { name = "_ui_iframe_send", params = ["string", "string", "string"], returns = "integer", description = "Send postMessage to iframe: selector, message string, target origin (required; \"*\" is refused); returns 1 when posted", expand_strings = true, signature = "_ui_iframe_send(selector, message, origin)", hosts = ["browser"] },
   { name = "_ui_iframe_on_message", params = ["string"], returns = "integer", description = "Register handler for incoming iframe postMessages: handler function name", expand_strings = true, signature = "_ui_iframe_on_message(handlerName)", hosts = ["browser"] },
   { name = "_ui_iframe_get_bounds", params = ["string", "string"], returns = "string", description = "Get bounds of element inside iframe: iframe selector, inner selector (100ms timeout)", expand_strings = true, signature = "_ui_iframe_get_bounds(iframeSelector, innerSelector) -> string", hosts = ["browser"] },
-  { name = "_ui_iframe_inject", params = ["string", "string"], returns = "integer", description = "Inject script into iframe: selector, script string (returns 1=ok, 0=threw)", expand_strings = true, signature = "_ui_iframe_inject(selector, script)", hosts = ["browser"] },
-  { name = "ui.iframeSend", signature = "ui.iframeSend(selector, message)", description = "Send message to iframe via postMessage", maps_to = "_ui_iframe_send", params = ["string", "string"], returns = "integer" },
+  { name = "ui.iframeSend", signature = "ui.iframeSend(selector, message, origin)", description = "Send a message to an iframe via postMessage, to that exact target origin (\"*\" is refused)", maps_to = "_ui_iframe_send", params = ["string", "string", "string"], returns = "integer" },
   { name = "ui.iframeOnMessage", signature = "ui.iframeOnMessage(handler)", description = "Register handler for messages from iframes", maps_to = "_ui_iframe_on_message", params = ["string"], returns = "integer" },
   { name = "ui.iframeGetBounds", signature = "ui.iframeGetBounds(iframeSelector, innerSelector) -> BoundsResult", description = "Get bounds of element inside iframe", maps_to = "_ui_iframe_get_bounds", params = ["string", "string"], returns = "string" },
-  { name = "ui.iframeInject", signature = "ui.iframeInject(selector, script) -> boolean", description = "Inject script into iframe", maps_to = "_ui_iframe_inject", params = ["string", "string"], returns = "boolean" },
 
   # --- §FEXT-5: Incremental DOM patching (browser-only; server is a no-op) ---
   { name = "ui.patch", signature = "ui.patch(selector, newHtml)", description = "Incrementally patch DOM subtree without full re-render", maps_to = "_ui_patch", params = ["string", "string"], returns = "integer" },

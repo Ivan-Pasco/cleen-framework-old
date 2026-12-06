@@ -1,0 +1,32 @@
+// Test: frame.auth — auth.isAuthenticated() for a bearer-token request.
+// Grammar: frame-auth.ebnf auth_ns_call (auth.isAuthenticated)
+// Semantic: AUTH-J003 (a verified bearer token authenticates the request),
+// gap AUT-31, cleen-framework-old #32
+// The runner sends /test with `Authorization: Bearer <token>` for the
+// claims below (test-request-bearer); the request has no session cookie.
+// test-request-bearer: {"sub":"9","role":"user"}
+
+plugins:
+	frame.server
+	frame.auth
+
+server:
+	port: 3400
+
+auth:
+	jwt:
+		secret = env.get("JWT_SECRET")
+		ttlMinutes = 5
+
+endpoints:
+	GET "/test":
+		boolean ok_authed = auth.isAuthenticated()
+		boolean ok_id = auth.userId() == 9
+		if ok_authed and ok_id
+			printl("PASS: auth-bearer-authenticated")
+		else
+			printl("FAIL: auth-bearer-authenticated authed=" + ok_authed.toString() + " id=" + auth.userId().toString())
+		return json({ok: true})
+
+start:
+	printl("[boot] auth-bearer-authenticated server ready")

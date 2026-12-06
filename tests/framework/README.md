@@ -51,9 +51,15 @@ databases).
    `LIVE "/test"` endpoint is opened with a WebSocket handshake. Lines
    `// test-request-header: Name: value` (repeatable) and
    `// test-request-query: key=value&...` add request headers and a query
-   string to that request.
+   string to that request. `// test-request-bearer: {"sub":"9"}` sends an
+   `Authorization: Bearer` access token for those claims, signed with
+   `JWT_SECRET` in the form `auth.jwt.sign` issues.
 4. The verdict comes from the server output: any `FAIL:` line fails the
    test; otherwise a `PASS:` line passes it; no verdict line is a failure.
+
+A file with `// test-expect-compile-error: <text>` lines is a compile-error
+test instead: it passes when compiling fails with every listed text in the
+compiler output, and it is not run.
 
 ## Writing a test
 

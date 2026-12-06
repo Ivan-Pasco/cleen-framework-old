@@ -51,6 +51,19 @@ functions:
 		assert(validate_block("endpoints", "{}", "\tLIVE \"/ws\"\n").contains("must end with ':'"))
 		assert(validate_block("routes", "{}", "\tredirect: \"/old\" → \"/new\"\n") == "")
 		assert(validate_block("routes", "{}", "\tredirect: \"/old\" \"/new\"\n").contains("separator"))
+		// Unknown method words and unquoted paths are compile errors, not
+		// silently dropped routes (cleen-framework-old #56).
+		assert(validate_block("endpoints", "{}", "\tSTREAM \"/s\" :\n\t\treturn json(x)\n").contains("unknown method STREAM"))
+		assert(validate_block("endpoints", "{}", "\tGET \"/a\":\n\t\treturn \"a\"\n\tFETCH \"/s\":\n\t\treturn \"b\"\n").contains("unknown method FETCH"))
+		assert(validate_block("endpoints", "{}", "\tGET /x :\n\t\treturn \"a\"\n").contains("must be a quoted string"))
+		assert(validate_block("endpoints", "{}", "\tget \"/x\":\n\t\treturn \"a\"\n").contains("is not a route declaration"))
+		assert(validate_block("endpoints", "{}", "\t// a comment\n\tGET \"/a\":\n\t\treturn \"a\"\n") == "")
+		// routes: error: and rewrite: are rejected, not ignored
+		// (cleen-framework-old #57, gap SRV-50).
+		assert(validate_block("routes", "{}", "\terror: 404 → \"pages/not-found.cln\"\n").contains("error: pages are not supported"))
+		assert(validate_block("routes", "{}", "\trewrite: \"/:u\" → \"pages/p.cln\"\n\t\tresolve: u → User.first(x)\n").contains("rewrite: rules are not supported"))
+		assert(validate_block("routes", "{}", "\tguard: \"/admin/*\" [admin]\n\tredirect: \"/a\" → \"/b\"\n") == "")
+		assert(validate_block("routes", "{}", "\tforward: \"/a\"\n").contains("is not a routes: rule"))
 
 	void test_return_wrapping()
 		assert(wrap_returns_with_json("return \"hi\"\n", false) == "return __route_default_body(\"hi\")\n")

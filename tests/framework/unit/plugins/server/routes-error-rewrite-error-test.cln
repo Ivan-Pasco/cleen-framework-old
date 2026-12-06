@@ -1,0 +1,15 @@
+// Test: frame.server — routes: error: and rewrite: rules are compile errors
+// until they are implemented (they used to be accepted and ignored).
+// Grammar: frame-server.ebnf §10.3 error_rule, §10.4 rewrite_rule
+// Semantic: gap SRV-50, cleen-framework-old #57
+// test-expect-compile-error: error: pages are not supported
+
+plugins:
+	frame.server
+
+routes:
+	error: 404 → "pages/not-found.cln"
+
+endpoints:
+	GET "/about" :
+		return html("<p>about</p>")

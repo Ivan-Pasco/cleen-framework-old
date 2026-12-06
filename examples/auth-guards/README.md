@@ -70,7 +70,7 @@ endpoints:
 ## Page Guards
 
 ```clean
-// app/ui/web/routes.cln — every page under /admin/ needs the admin role (401 otherwise)
+// app/ui/web/routes.cln — every page under /admin/ needs the admin role (401 when not signed in, 403 for a signed-in user without it)
 routes:
 	guard: "/admin/*" [admin]
 ```

@@ -5,7 +5,8 @@
 // Each guarded route's handler is called directly (handler names are
 // __route_handler_<METHOD>_<path id>, see endpoint-route-names-test) first
 // without a session, then as an "editor". A failing clause answers the 401
-// AUTH_ERROR envelope and the handle: body never runs.
+// AUTH_ERROR envelope without a session and the 403 PERMISSION_DENIED
+// envelope for the signed-in editor; the handle: body never runs.
 
 plugins:
 	frame.server
@@ -58,7 +59,10 @@ endpoints:
 		string signedin = __route_handler_GET__ssignedin()
 		string expression = __route_handler_GET__sexpression()
 		boolean ok_anyrole = anyrole.contains("anyrole")
-		boolean ok_onlyadmin = onlyadmin.contains("AUTH_ERROR")
+		// Updated: convergence decision 04-libraries.md (gap AUT-34,
+		// cleen-framework-old #31) — a signed-in user without the role gets
+		// 403, not 401.
+		boolean ok_onlyadmin = onlyadmin.contains("PERMISSION_DENIED")
 		boolean ok_signedin = signedin.contains("signedin")
 		boolean ok_expression = expression.contains("expression")
 

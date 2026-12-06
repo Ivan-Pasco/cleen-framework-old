@@ -228,6 +228,27 @@ functions:
 		if emit_fn(ctx, "__frame_data_params", string_params2(ctx, "a", "b"), _type_string(ctx), pm) != 0
 			return 1
 
+		// __frame_data_written(model, result): the _db_query result of a
+		// write, or a raised DB_ERROR naming the model and the
+		// database's message (DAT-19, cleen-framework-old #87).
+		string wr = "if result.startsWith(\"{\\\"ok\\\":true\")\n"
+		wr = wr + "\treturn result\n"
+		wr = wr + "string __msg = json.get(result, \"err.message\")\n"
+		wr = wr + "error(\"DB_ERROR: \" + model + \" was not saved: \" + __msg)\n"
+		wr = wr + "return result\n"
+		if emit_fn(ctx, "__frame_data_written", string_params2(ctx, "model", "result"), _type_string(ctx), wr) != 0
+			return 1
+
+		// __frame_data_affected(model, n): the row count of a _db_execute
+		// write; a negative count (the database refused the statement) is a
+		// raised DB_ERROR (DAT-19).
+		string af = "if n < 0\n"
+		af = af + "\terror(\"DB_ERROR: \" + model + \" was not saved: the database refused the write\")\n"
+		af = af + "return n\n"
+		string af_params = "[{\"name\":\"model\",\"type_handle\":" + _type_string(ctx).toString() + "},{\"name\":\"n\",\"type_handle\":" + _type_integer(ctx).toString() + "}]"
+		if emit_fn(ctx, "__frame_data_affected", af_params, _type_integer(ctx), af) != 0
+			return 1
+
 		// __frame_data_append(arr, v): JSON array text `arr` with the JSON
 		// value `v` appended ("" appends nothing).
 		string ap = "if v == \"\"\n\treturn arr\n"
@@ -325,7 +346,12 @@ functions:
 functions:
 	string validate_block(string block_name, string attributes, string body)
 		if block_name == "data"
-			return validate_data_model(extract_model_name(attributes), body)
+			// The compiler passes `{"model_name":"<Name>"}` (as to
+			// expand_block_typed); the bare / envelope forms stay accepted.
+			string vname = extract_attr(attributes, "model_name")
+			if vname.length() == 0
+				vname = extract_model_name(attributes)
+			return validate_data_model(vname, body)
 		if block_name == "migrate"
 			return validate_migrate_block(attributes, body)
 		return ""
@@ -940,6 +966,30 @@ functions:
 					result = result + field_name
 			line_start = line_end + 1
 		return result
+
+	// The name of the first `fields:` line written without a type (`name
+	// required`, `name`), or "" (gap DAT-07, cleen-framework-old #91: such a
+	// field used to become a text column).
+	string untyped_v2_field(string fields_body)
+		list<string> lines = fields_body.split("\n")
+		integer i = 0
+		while i < lines.length()
+			string line = lines[i].trim().replace("\t", " ")
+			if line.length() > 0 and not line.startsWith("//")
+				integer sp = line.indexOf(" ")
+				string first_tok = line
+				string rest = ""
+				if sp != -1
+					first_tok = line.substring(0, sp)
+					rest = line.substring(sp + 1, line.length()).trim()
+				string second_tok = rest
+				integer sp2 = rest.indexOf(" ")
+				if sp2 != -1
+					second_tok = rest.substring(0, sp2)
+				if not first_tok.endsWith(":") and (second_tok.length() == 0 or is_v2_field_constraint_word(second_tok))
+					return first_tok
+			i = i + 1
+		return ""
 
 	// True when `tok` starts a field constraint in a v2 `fields:` line
 	// (frame-data.ebnf §2.2 field_constraint). Used to tell the base form
@@ -1930,7 +1980,9 @@ functions:
 	//   assigned  the caller sets the key: UPDATE by key, INSERT when no
 	//             row was updated.
 	// A tenant-scoped model takes the session tenant when its tenant field
-	// is unset, and only updates rows of that tenant (DAT-I001).
+	// is unset, and only updates rows of that tenant (DAT-I001). A write the
+	// database refuses (constraint, missing table, no database) raises a
+	// DB_ERROR instead of returning false (DAT-19).
 	string save_source(string model_name, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind)
 		string pk = safe_field_name(pk_field)
 		string pk_col = column_of(field_names, field_columns, pk_field)
@@ -1942,11 +1994,11 @@ functions:
 		if set_sql.length() > 0
 			// $1..$n are the key and the fields; the tenant scope's `?`
 			// becomes $(n+1) and its value is appended.
-			update_call = "_db_execute(__frame_data_sql(" + clean_str("UPDATE " + table_name + " SET " + set_sql) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), " + (other_count + 1).toString() + "), __frame_data_append(__to_update_params(), __" + model_name + "_tenant_param()))"
+			update_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_execute(__frame_data_sql(" + clean_str("UPDATE " + table_name + " SET " + set_sql) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), " + (other_count + 1).toString() + "), __frame_data_append(__to_update_params(), __" + model_name + "_tenant_param())))"
 		string insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ") VALUES ($1)"
 		if other_count > 0
 			insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ", " + other_cols + ") VALUES (" + placeholders_sql(other_count + 1) + ")"
-		string insert_all_call = "_db_execute(" + clean_str(insert_all_sql) + ", __to_update_params())"
+		string insert_all_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_execute(" + clean_str(insert_all_sql) + ", __to_update_params()))"
 
 		string src = ""
 		if pk_kind == "auto"
@@ -1955,7 +2007,7 @@ functions:
 			string insert_sql = "INSERT INTO " + table_name + " DEFAULT VALUES RETURNING " + pk_col
 			if other_count > 0
 				insert_sql = "INSERT INTO " + table_name + " (" + other_cols + ") VALUES (" + placeholders_sql(other_count) + ") RETURNING " + pk_col
-			src = src + "\t" + pk + " = __extract_id(_db_query(" + clean_str(insert_sql) + ", __to_params()))\n"
+			src = src + "\t" + pk + " = __extract_id(__frame_data_written(" + clean_str(model_name) + ", _db_query(" + clean_str(insert_sql) + ", __to_params())))\n"
 			src = src + "\treturn " + pk + " > 0\n"
 		else if pk_kind == "uuid"
 			src = "if " + pk + " == \"\"\n"
@@ -1978,7 +2030,7 @@ functions:
 		return src + "return " + update_call + " > 0\n"
 
 	// Body of `boolean delete()` (DAT-S003): lenient — false when no row
-	// was removed (or the key was never set).
+	// was removed (or the key was never set); a database error raises.
 	string delete_source(string model_name, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind)
 		string pk = safe_field_name(pk_field)
 		string pk_type = field_type_of(field_names, field_types, pk_field)
@@ -1989,7 +2041,7 @@ functions:
 		else
 			src = "if " + pk + " == \"\"\n\treturn false\n"
 		string pk_col = column_of(field_names, field_columns, pk_field)
-		src = src + "return _db_execute(__frame_data_sql(" + clean_str("DELETE FROM " + table_name) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), 1), __frame_data_append(\"[\" + " + field_param_expr(pk_field, pk_type) + " + \"]\", __" + model_name + "_tenant_param())) > 0\n"
+		src = src + "return __frame_data_affected(" + clean_str(model_name) + ", _db_execute(__frame_data_sql(" + clean_str("DELETE FROM " + table_name) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), 1), __frame_data_append(\"[\" + " + field_param_expr(pk_field, pk_type) + " + \"]\", __" + model_name + "_tenant_param()))) > 0\n"
 		return src
 
 	// Body of `boolean migrate()` (DAT-C005): CREATE TABLE IF NOT EXISTS,
@@ -2548,6 +2600,9 @@ functions:
 		string field_names = extract_field_names(body)
 		string field_types = extract_field_types(body)
 		string field_columns = extract_field_columns(body)
+		// Queries expanded later in the build check their field names
+		// against this list (DAT-23, check_query_fields).
+		_build_state_set("frame.data:fields:" + model_name, field_names)
 		string pk_field = pk_field_of(body)
 		string pk_kind = pk_kind_of(body, pk_field, field_type_of(field_names, field_types, pk_field))
 		string field_defs = generate_field_definitions(body, pk_field, pk_kind)
@@ -3298,19 +3353,39 @@ functions:
 				string cond = line.substring(space_pos + 1, line.length()).trim()
 				cond = cond.replace(" == ", " = ")
 				cond = resolve_model_refs(cond, model_name, "")
-				cond = cond.replace(join_model + ".", table_ref(join_model) + ".")
+				cond = replace_qualifier(cond, join_model, table_ref(join_model))
 				if cond.indexOf(base + ".") == -1
 					cond = (" " + cond + " ").replace(" id ", " " + base + ".id ").trim()
 				result = result + " JOIN " + table_ref(join_model) + " ON " + cond
 			line_start = line_end + 1
 		return result
 
+	// `name.` replaced by `repl.` wherever `name` is a whole word: not
+	// preceded by a letter, digit, `_` or `.` (so `Role.` inside `UserRole.`
+	// stays; cleen-framework-old #88).
+	string replace_qualifier(string text, string name, string repl)
+		string needle = name + "."
+		string out = ""
+		integer done = 0
+		integer at = text.indexOf(needle, 0)
+		while at != -1
+			boolean whole = true
+			if at > 0
+				string prev = text.substring(at - 1, at)
+				if (prev >= "a" and prev <= "z") or (prev >= "A" and prev <= "Z") or (prev >= "0" and prev <= "9") or prev == "_" or prev == "."
+					whole = false
+			if whole
+				out = out + text.substring(done, at) + repl + "."
+				done = at + needle.length()
+			at = text.indexOf(needle, at + needle.length())
+		return out + text.substring(done, text.length())
+
 	// Rewrite `<Model>.` references to `<table>.` for the primary model and
 	// every model named in a join: body.
 	string resolve_model_refs(string sql, string primary_model, string join_body)
 		string result = sql
 		if primary_model.length() > 0
-			result = result.replace(primary_model + ".", table_ref(primary_model) + ".")
+			result = replace_qualifier(result, primary_model, table_ref(primary_model))
 		integer line_start = 0
 		while line_start < join_body.length()
 			integer line_end = join_body.indexOf("\n", line_start)
@@ -3321,7 +3396,7 @@ functions:
 			if as_pos != -1 and line.endsWith(":")
 				string join_model = line.substring(0, as_pos).trim()
 				if join_model != primary_model
-					result = result.replace(join_model + ".", table_ref(join_model) + ".")
+					result = replace_qualifier(result, join_model, table_ref(join_model))
 			line_start = line_end + 1
 		return result
 
@@ -3505,7 +3580,7 @@ functions:
 			integer sp = line.indexOf(" ")
 			if sp > 0
 				string m = line.substring(0, sp)
-				result = result.replace(m + ".", table_ref(m) + ".")
+				result = replace_qualifier(result, m, table_ref(m))
 			line_start = line_end + 1
 		return result
 
@@ -3665,10 +3740,155 @@ functions:
 			return 1
 		return 0
 
+	// "" when every top-level line of a query body is a clause of `verb`,
+	// else the error (cleen-framework-old #89, gaps DAT-13 / DAT-14):
+	// page: / perPage: belong in paginate:, after: / perPage: / by: in
+	// cursor:, and an unknown clause name would be ignored or fail only
+	// when the query runs.
+	string query_clause_error(string model_name, string verb, string dsl_body)
+		string prefix = model_name + "." + verb + ": "
+		list<string> lines = dsl_body.split("\n")
+		integer base = -1
+		integer i = 0
+		while i < lines.length()
+			if lines[i].trim().length() > 0 and not lines[i].trim().startsWith("//")
+				integer lead = leading_ws(lines[i])
+				if base == -1 or lead < base
+					base = lead
+			i = i + 1
+		i = 0
+		while i < lines.length()
+			string t = lines[i].trim()
+			if t.length() > 0 and not t.startsWith("//") and leading_ws(lines[i]) == base
+				integer colon = t.indexOf(":")
+				string name = t
+				if colon != -1
+					name = t.substring(0, colon).trim()
+				if colon == -1 or not is_identifier_text(name)
+					return prefix + "`" + t + "` is not a query clause — write `<clause>:` (where:, order:, limit:, ...)"
+				if name == "page" or name == "perPage" or name == "after" or name == "by"
+					if verb == "paginate" and (name == "page" or name == "perPage")
+						return prefix + "`" + name + ":` goes inside the paginate: clause"
+					if verb == "cursor"
+						return prefix + "`" + name + ":` goes inside the cursor: clause"
+					return prefix + "`" + name + ":` is a clause of paginate: / cursor: queries, not of " + verb + ":"
+				if name == "paginate" and verb != "paginate"
+					return prefix + "`paginate:` is only a clause of " + model_name + ".paginate:"
+				if name == "cursor" and verb != "cursor"
+					return prefix + "`cursor:` is only a clause of " + model_name + ".cursor:"
+				if not csv_contains("where,order,limit,offset,include,join,link,select,group,having,paginate,cursor", name)
+					return prefix + "unknown clause `" + name + ":` — use where:, order:, limit:, offset:, include:, join:, link:, select:, group:, having:, paginate: or cursor:"
+			i = i + 1
+		return ""
+
+	// "" when every bare field name on the left of a where: condition and
+	// in order: is a field of `model_name`, else the error (DAT-23,
+	// cleen-framework-old #89). `known` is the model's field list recorded
+	// by its data block; qualified names (`Model.field`, `alias.field`) and
+	// JSON paths are left to the database, and so is a query with join:,
+	// link:, include:, select:, group: or having:, whose bare names may
+	// belong to another table or a select alias.
+	string query_field_error(string model_name, string known, string dsl_body)
+		list<string> other = "join:,link:,include:,select:,group:,having:".split(",")
+		integer o = 0
+		while o < other.length()
+			if extract_subblock(dsl_body, other[o]).length() > 0
+				return ""
+			o = o + 1
+		string bad = unknown_where_field(extract_subblock(dsl_body, "where:"), known)
+		if bad.length() == 0
+			list<string> order_lines = extract_subblock(dsl_body, "order:").replace(",", "\n").split("\n")
+			integer i = 0
+			while i < order_lines.length() and bad.length() == 0
+				string term = order_lines[i].trim()
+				integer sp = term.indexOf(" ")
+				if sp != -1
+					term = term.substring(0, sp)
+				if is_identifier_text(term) and not csv_contains(known, term)
+					bad = term
+				i = i + 1
+		if bad.length() == 0
+			return ""
+		return model_name + " has no field `" + bad + "` — fields: " + known.replace(",", ", ")
+
+	// The first bare identifier on the left of a where: condition that is
+	// not in `known`, or "". Walks or/and groups the way build_line_expr
+	// does; a name followed by `(`, `.` or `[` (a function, a qualified
+	// name, a JSON path) is not checked.
+	string unknown_where_field(string where_body, string known)
+		list<string> lines = where_body.split("\n")
+		integer i = 0
+		while i < lines.length()
+			string bad = unknown_condition_field(lines[i].trim(), known)
+			if bad.length() > 0
+				return bad
+			i = i + 1
+		return ""
+
+	string unknown_condition_field(string line, string known)
+		if line.length() == 0
+			return ""
+		list<string> ors = split_outside_quotes(strip_parens(line), " or ").split("\n")
+		integer j = 0
+		while j < ors.length()
+			list<string> ands = split_outside_quotes(strip_parens(ors[j]), " and ").split("\n")
+			integer k = 0
+			while k < ands.length()
+				string c = ands[k].trim()
+				string bad = ""
+				if c.length() > 0 and strip_parens(c) != c
+					bad = unknown_condition_field(c, known)
+				else
+					if c.startsWith("not ")
+						c = c.substring(4, c.length()).trim()
+					integer n = 0
+					while n < c.length() and is_identifier_text(c.substring(0, n + 1))
+						n = n + 1
+					string lhs = c.substring(0, n)
+					string next = ""
+					if n < c.length()
+						next = c.substring(n, n + 1)
+					if lhs.length() > 0 and next != "(" and next != "." and next != "[" and lhs != "true" and lhs != "false" and not csv_contains(known, lhs)
+						bad = lhs
+				if bad.length() > 0
+					return bad
+				k = k + 1
+			j = j + 1
+		return ""
+
+	// Count of leading tabs and spaces of `line`.
+	integer leading_ws(string line)
+		integer n = 0
+		while n < line.length() and (line.substring(n, n + 1) == "\t" or line.substring(n, n + 1) == " ")
+			n = n + 1
+		return n
+
+	// True when `s` is a non-empty run of ASCII letters, digits and `_`
+	// that does not start with a digit.
+	boolean is_identifier_text(string s)
+		if s.length() == 0
+			return false
+		integer i = 0
+		while i < s.length()
+			string ch = s.substring(i, i + 1)
+			boolean letter = (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or ch == "_"
+			if not letter and not (i > 0 and ch >= "0" and ch <= "9")
+				return false
+			i = i + 1
+		return true
+
 	// Expand `<Model>.<verb>:` (frame-data.ebnf §5).
 	integer expand_query(integer ctx, string model_name, string verb, string body)
 		string code = query_error_code(verb)
 		_ctx_set_error_context(ctx, code, model_name + "." + verb)
+		string clause_err = query_clause_error(model_name, verb, strip_binding_line(body))
+		if clause_err.length() > 0
+			return plugin_error(ctx, code, clause_err)
+		string known_fields = _build_state_get("frame.data:fields:" + model_name)
+		if known_fields.length() > 0
+			string field_err = query_field_error(model_name, known_fields, strip_binding_line(body))
+			if field_err.length() > 0
+				return plugin_error(ctx, code, field_err)
 		if verb == "find"
 			warn_offset_without_limit(ctx, model_name, strip_binding_line(body))
 		string scope_err = include_scope_error(model_name, strip_binding_line(body))
@@ -3823,6 +4043,9 @@ functions:
 			string field_names_csv = extract_v2_field_names(fields_body)
 			if field_names_csv.length() == 0
 				return "data " + model_name + ": `fields:` sub-block must declare at least one field (spec DAT-M015)"
+			string untyped = untyped_v2_field(fields_body)
+			if untyped.length() > 0
+				return "data " + model_name + ": field `" + untyped + "` has no type — write the type first, e.g. `string " + untyped + "` (gap DAT-07)"
 
 			// Local queries: check — malformed method declarations.
 			// A non-empty trimmed line is either a method declaration (matches

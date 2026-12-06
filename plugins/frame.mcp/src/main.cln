@@ -895,13 +895,20 @@ functions:
 				body = body + "if __problem == \"\"\n\t__problem = __mcp_check_param(__data, " + clit(decl_field(d, 0)) + ", " + clit(decl_field(d, 1)) + ", " + req + ")\n"
 			pos = next_line(decls, pos)
 		body = body + "if __problem != \"\"\n\treturn __mcp_err(id, -32602, __problem)\n"
-		body = body + "string __result = " + fn_name + "(arguments)\n"
+		// An unhandled failure in the tool body is the tool's isError result
+		// "Internal error: <message>"; the server keeps serving (MCP-I005,
+		// gap MCP-07, cleen-framework-old #36).
+		body = body + "string __result = " + fn_name + "(arguments) onError:\n"
+		body = body + "\treturn __mcp_ok(id, mcpError(\"Internal error: \" + error))\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_ok(id, __result)\n"
 		body = body + tpl("return __mcp_ok(id, '{~content~:[' + __result + ']}')\n")
 		return "if name == " + clit(name) + "\n" + indent1(body)
 
 	string resource_case(string uri, string fn_name, string mime)
-		string body = "string __result = " + fn_name + "()\n"
+		// An unhandled failure is a -32603 "Internal error: <message>"
+		// answer (MCP-I005).
+		string body = "string __result = " + fn_name + "() onError:\n"
+		body = body + "\treturn __mcp_err(id, -32603, \"Internal error: \" + error)\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_err(id, -32603, __mcp_error_text(__result))\n"
 		body = body + "string __text = json.get(__result, \"text\")\n"
 		string head = "{\"contents\":[{\"uri\":" + jstr(uri) + ",\"mimeType\":" + jstr(mime) + ",\"text\":"
@@ -917,7 +924,8 @@ functions:
 				body = body + "if __problem == \"\" and __mcp_value_json(__data, " + clit(decl_field(d, 0)) + ") == \"null\"\n\t__problem = " + clit("Missing required argument: " + decl_field(d, 0)) + "\n"
 			pos = next_line(decls, pos)
 		body = body + "if __problem != \"\"\n\treturn __mcp_err(id, -32602, __problem)\n"
-		body = body + "string __result = " + fn_name + "(arguments)\n"
+		body = body + "string __result = " + fn_name + "(arguments) onError:\n"
+		body = body + "\treturn __mcp_err(id, -32603, \"Internal error: \" + error)\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_err(id, -32603, __mcp_error_text(__result))\n"
 		string head = "{\"description\":" + jstr(desc) + ",\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"text\",\"text\":"
 		body = body + "return __mcp_ok(id, " + clit(head) + " + json.encode(__result) + \"}}]}\")\n"
@@ -1259,7 +1267,7 @@ functions:
 		if handler.indexOf("_mcp_") >= 0 or handler.indexOf("mcp.stdio_") >= 0 or handler.indexOf("mcp.http_") >= 0 or handler.indexOf("mcp.sse_") >= 0
 			return label + " must not call MCP transport bridges directly (MCP-X002) — return mcpJson(), mcpText() or mcpError()"
 		// MCP-X003: stdout belongs to the JSON-RPC stream under stdio.
-		if transport == "stdio" and (handler.indexOf("print(") >= 0 or handler.indexOf("printl(") >= 0)
+		if transport == "stdio" and (handler.indexOf("print(") >= 0 or handler.indexOf("printl(") >= 0 or handler.indexOf("println(") >= 0)
 			return label + " must not print to stdout under transport: stdio (MCP-X003) — use mcp.log(level, message)"
 
 		// MCP-T003 / MCP-P002: shape of every return statement.

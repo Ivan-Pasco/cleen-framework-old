@@ -1,0 +1,19 @@
+// Test: frame.data — a fields: line without a type is a compile error.
+// Grammar: frame-data.ebnf §2.2 field_declaration
+// Semantic: gap DAT-07, cleen-framework-old #91 (`name required` became a
+// text column)
+// test-expect-compile-error: data Item: field `name` has no type
+
+plugins:
+	frame.data
+
+start:
+	Item.migrate()
+	Item i = Item()
+	Database.save(i)
+	print("saved {i.id}")
+
+data Item:
+	fields:
+		integer id primary generated
+		name required

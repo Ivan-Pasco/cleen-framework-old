@@ -1,0 +1,40 @@
+// Test: frame.jobs — queue.enqueue / queue.enqueueAt with a job name that no
+// jobs: block declares fail instead of returning an empty job id.
+// Grammar: frame-jobs.ebnf enqueue_call
+// Semantic: gap JOB-10 (unknown job name: failure at run time),
+// cleen-framework-old #44
+
+plugins:
+	frame.jobs
+	frame.server
+
+server:
+	port: 3400
+
+start:
+	printl("[boot] jobs-enqueue-unknown-name server ready")
+
+jobs:
+	SendEmail:
+		job.succeed("{\"sent\":true}")
+
+functions:
+	string enqueueByName(string name)
+		return queue.enqueue(name, "{}")
+
+	string enqueueLaterByName(string name)
+		return queue.enqueueAt(name, "{}", 4102444800.0)
+
+endpoints:
+	GET "/test":
+		string known = enqueueByName("SendEmail") onError "failed"
+		boolean ok_known = known.length() > 0 and known != "failed"
+		string unknown = enqueueByName("SendEmial") onError "failed"
+		boolean ok_unknown = unknown == "failed"
+		string scheduled = enqueueLaterByName("Nope") onError "failed"
+		boolean ok_later = scheduled == "failed"
+		if ok_known and ok_unknown and ok_later
+			printl("PASS: jobs-enqueue-unknown-name")
+		else
+			printl("FAIL: jobs-enqueue-unknown-name known=" + known + " unknown=" + unknown + " scheduled=" + scheduled)
+		return json({ok: true})

@@ -1,0 +1,84 @@
+// Test: frame.data — a failed write raises instead of returning false, and a
+// transaction: whose body hits a failed save rolls back every earlier write.
+// Grammar: frame-data.ebnf transaction_block
+// Semantic: DAT-S001 (Database.save), DAT-T002 (an error in a transaction:
+// rolls it back), gaps DAT-19 / DAT-20, cleen-framework-old #87
+// Each failure is a database constraint: a duplicate unique owner, and an
+// update that breaks the same constraint.
+
+plugins:
+	frame.server
+	frame.data
+
+server:
+	port: 3400
+
+data Acct:
+	fields:
+		integer id primary generated
+		string owner required unique
+		integer cents = 0
+
+start:
+	printl("[boot] data-save-failure-raises server ready")
+
+functions:
+	// 1 when the save succeeds, 0 when it returns false; a raised failure
+	// is -1 at the call site (onError).
+	integer saveOwner(string owner)
+		Acct a = Acct()
+		a.owner = owner
+		if Database.save(a)
+			return 1
+		return 0
+
+	integer renameTo(integer acctId, string owner)
+		Acct? found = Acct.first:
+			where:
+				id == acctId
+		Acct a = found!
+		a.owner = owner
+		if Database.save(a)
+			return 1
+		return 0
+
+	integer twoInTransaction()
+		transaction:
+			Acct a = Acct()
+			a.owner = "ana"
+			Database.save(a)
+			Acct b = Acct()
+			b.owner = "ana"
+			Database.save(b)
+		return 1
+
+endpoints:
+	GET "/test":
+		Acct.migrate()
+		integer first = saveOwner("zed") onError -1
+		boolean ok_first = first == 1
+		// Duplicate unique value on insert: raises.
+		integer dup = saveOwner("zed") onError -1
+		boolean ok_dup = dup == -1
+		// Duplicate unique value on update: raises.
+		integer second = saveOwner("amy") onError -1
+		Acct? amy = Acct.first:
+			where:
+				owner == "amy"
+		integer renamed = renameTo(amy!.id, "zed") onError -1
+		boolean ok_update = second == 1 and renamed == -1
+		// The failed second save rolls back the first one.
+		integer r = twoInTransaction() onError -1
+		boolean ok_raised = r == -1
+		integer anas = Acct.count:
+			where:
+				owner == "ana"
+		boolean ok_rolled_back = anas == 0
+		integer total = Acct.count
+		boolean ok_total = total == 2
+
+		if ok_first and ok_dup and ok_update and ok_raised and ok_rolled_back and ok_total
+			printl("PASS: data-save-failure-raises")
+		else
+			printl("FAIL: data-save-failure-raises first=" + ok_first.toString() + " dup=" + ok_dup.toString() + " update=" + ok_update.toString() + " raised=" + ok_raised.toString() + " anas=" + anas.toString() + " total=" + total.toString())
+		return json({ok: true})

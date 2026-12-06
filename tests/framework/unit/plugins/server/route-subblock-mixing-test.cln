@@ -60,8 +60,11 @@ endpoints:
 		string order = __route_handler_GET__sorder()
 		string chain = __route_handler_GET__schain()
 
-		boolean ok_both = both_editor.contains("AUTH_ERROR") and both_admin.contains("AUTH_ERROR")
-		boolean ok_either = either_editor.contains("either") and either_admin.contains("AUTH_ERROR")
+		// Updated: convergence decision 04-libraries.md (gap AUT-34,
+		// cleen-framework-old #31) — a signed-in user who fails a guard gets
+		// 403 PERMISSION_DENIED, not 401 AUTH_ERROR.
+		boolean ok_both = both_editor.contains("PERMISSION_DENIED") and both_admin.contains("PERMISSION_DENIED")
+		boolean ok_either = either_editor.contains("either") and either_admin.contains("PERMISSION_DENIED")
 		boolean ok_order = order.contains("from First")
 		boolean ok_chain = chain.contains("from Second")
 

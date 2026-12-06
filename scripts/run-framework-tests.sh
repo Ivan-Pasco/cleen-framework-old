@@ -182,6 +182,23 @@ test_database_url() {
     echo "${MYSQL_URL%/}/$db_name"
 }
 
+# An HS256 access token for the claims JSON in $1, signed with $JWT_SECRET,
+# in the payload shape frame.auth issues (auth.jwt.sign).
+sign_test_jwt() {
+    python3 - "$1" <<'PYEOF'
+import base64, hashlib, hmac, json, os, sys, time
+def b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+now = int(time.time())
+header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+payload = {"iat": now, "exp": now + 300, "jti": os.urandom(16).hex(), "typ": "access", "claims": json.loads(sys.argv[1])}
+body = b64(json.dumps(payload, separators=(",", ":")).encode())
+signing_input = (header + "." + body).encode()
+signature = hmac.new(os.environ["JWT_SECRET"].encode(), signing_input, hashlib.sha256).digest()
+print(header + "." + body + "." + b64(signature))
+PYEOF
+}
+
 # Compile a single test file
 compile_test() {
     local test_file="$1"
@@ -292,6 +309,15 @@ run_test() {
         while IFS= read -r header_line; do
             header_args+=(-H "$header_line")
         done < <(sed -n 's|^// test-request-header: ||p' "$source_file")
+        #   // test-request-bearer: {"sub":"9","role":"user"}
+        # signs an HS256 access token for those claims with $JWT_SECRET (the
+        # payload frame.auth issues: iat, exp, jti, typ, claims) and sends it
+        # as `Authorization: Bearer <token>`.
+        local bearer_claims
+        bearer_claims=$(sed -n 's|^// test-request-bearer: ||p' "$source_file" | head -1)
+        if [ -n "$bearer_claims" ]; then
+            header_args+=(-H "Authorization: Bearer $(sign_test_jwt "$bearer_claims")")
+        fi
         local query
         query=$(sed -n 's|^// test-request-query: ||p' "$source_file" | head -1)
         local test_url="http://127.0.0.1:$test_port/test"
@@ -361,6 +387,38 @@ run_test() {
     fi
 }
 
+# A compile-error test: the build must fail, and its output must contain
+# every `// test-expect-compile-error: <text>` of the source.
+run_compile_error_test() {
+    local test_file="$1"
+    local test_name="$2"
+    local log="/tmp/test_compile_$$.log"
+    local wasm="/tmp/test_compile_$$.wasm"
+    if "$COMPILER" compile "$test_file" -o "$wasm" --plugins >"$log" 2>&1; then
+        print_error "$test_name (compiled, but a compile error was expected)"
+        rm -f "$log" "$wasm"
+        return 1
+    fi
+    local expected missing=""
+    while IFS= read -r expected; do
+        if ! grep -qF -- "$expected" "$log"; then
+            missing="$expected"
+            break
+        fi
+    done < <(sed -n 's|^// test-expect-compile-error: ||p' "$test_file")
+    if [ -n "$missing" ]; then
+        print_error "$test_name (compile error does not mention: $missing)"
+        if [ "$VERBOSE" = true ]; then
+            grep -iE 'error' "$log" | head -5 | sed 's/^/    /'
+        fi
+        rm -f "$log" "$wasm"
+        return 1
+    fi
+    print_success "$test_name (compile error as expected)"
+    rm -f "$log" "$wasm"
+    return 0
+}
+
 # Run tests in a category
 run_test_category() {
     local category="$1"
@@ -399,6 +457,18 @@ run_test_category() {
 
         if [ "$DRY_RUN" = true ]; then
             print_info "[DRY RUN] Would run: $test_name"
+            continue
+        fi
+
+        # A compile-error test (`// test-expect-compile-error: <text>`, one
+        # or more lines) passes when the build fails with every listed text
+        # in the compiler's output; it is never run.
+        if grep -q '^// test-expect-compile-error: ' "$test_file"; then
+            if run_compile_error_test "$test_file" "$test_name"; then
+                PASSED_TESTS=$((PASSED_TESTS+1))
+            else
+                FAILED_TESTS=$((FAILED_TESTS+1))
+            fi
             continue
         fi
 

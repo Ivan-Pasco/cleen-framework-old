@@ -35,6 +35,8 @@ external:
 	integer _stmt_block(integer ctx, string stmts_json)
 	// Type constructor (typed-emission.md §3.10)
 	integer _type_void(integer ctx)
+	integer _type_string(integer ctx)
+	integer _type_number(integer ctx)
 	// Declaration emitters (typed-emission.md §3.1, §3.5)
 	integer _emit_function(integer ctx, string name, string params_json, integer return_type, integer body_stmt, integer flags)
 	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
@@ -48,17 +50,40 @@ external:
 // foundation/spec/plugins/contracts/typed-emission.md §7
 // foundation/spec/plugins/contracts/lifecycle.md §3.1
 //
-// frame.jobs has no module-scope helpers to emit. Job handler functions are
-// user-authored and emitted per-jobs-block from expand_block_typed; the
-// Job/JobStatus types are declarative descriptors that the runtime consumes
-// via _job_register's arguments.
-//
-// This slot exists to satisfy the atomic-migration requirement (every
-// lifecycle slot must be typed when expansion_version = "3.0.0").
+// Emits the helpers behind queue.enqueue / queue.enqueueAt. The host
+// returns "" when no job of that name is registered; the helpers turn that
+// into a failure instead of a silent empty job id (gap JOB-10,
+// cleen-framework-old #44):
+//   string __jobs_enqueue(string jobName, string argsJson)
+//   string __jobs_enqueue_at(string jobName, string argsJson, number timestamp)
+// Job handler functions are user-authored and emitted per-jobs-block from
+// expand_block_typed; the Job/JobStatus types are declarative descriptors
+// that the runtime consumes via _job_register's arguments.
 
 functions:
 	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+		string p_name = "{\"name\":\"jobName\",\"type_handle\":" + _type_string(ctx).toString() + "}"
+		string p_args = "{\"name\":\"argsJson\",\"type_handle\":" + _type_string(ctx).toString() + "}"
+		if emit_enqueue_helper(ctx, "__jobs_enqueue", "queue.enqueue", "[" + p_name + "," + p_args + "]", "_job_enqueue(jobName, argsJson)") != 0
+			return 1
+		p_name = "{\"name\":\"jobName\",\"type_handle\":" + _type_string(ctx).toString() + "}"
+		p_args = "{\"name\":\"argsJson\",\"type_handle\":" + _type_string(ctx).toString() + "}"
+		string p_ts = "{\"name\":\"timestamp\",\"type_handle\":" + _type_number(ctx).toString() + "}"
+		if emit_enqueue_helper(ctx, "__jobs_enqueue_at", "queue.enqueueAt", "[" + p_name + "," + p_args + "," + p_ts + "]", "_job_enqueue_at(jobName, argsJson, timestamp)") != 0
+			return 1
 		return 0
+
+	// One enqueue helper: call the bridge, fail on an unknown job name.
+	integer emit_enqueue_helper(integer ctx, string name, string surface, string params_json, string bridge_call)
+		string src = "string jobId = " + bridge_call + "\n"
+		src = src + "if jobId == \"\"\n"
+		src = src + "\terror(\"" + surface + ": no job named '\" + jobName + \"' is declared in a jobs: block\")\n"
+		src = src + "return jobId\n"
+		integer body = _emit_stmt_from_source(ctx, src, 0)
+		if body == 0
+			return 1
+		integer blk = _stmt_block(ctx, "[" + body.toString() + "]")
+		return _emit_function(ctx, name, params_json, _type_string(ctx), blk, 2)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT — emit_server_init_typed (Plugin Contracts v3)

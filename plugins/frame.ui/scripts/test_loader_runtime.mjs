@@ -306,6 +306,24 @@ async function main() {
 		eq(doc.querySelector('#log').textContent, 'msg:hi;', '#log');
 	});
 
+	await test('ui.iframeSend posts only to an explicit target origin; there is no script injection', async () => {
+		// Gaps UI-61 / UI-62, cleen-framework-old #83.
+		const { win, doc, logs, imports } = await boot(eventsBody + '<iframe id="f"></iframe>', eventsWasm);
+		await wait(20);
+		const rt = win.__cleanRuntime;
+		const env = imports().env;
+		const posted = [];
+		doc.querySelector('#f').contentWindow = { postMessage: (msg, origin) => posted.push(origin + '|' + msg) };
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '*')), 0, 'send to "*"');
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '')), 0, 'send without origin');
+		eq(posted.length, 0, 'messages posted without an origin');
+		if (!logs.error.some((l) => l.includes('ui.iframeSend'))) throw new Error('no error for "*": ' + logs.error.join(' | '));
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), 1, 'send to an origin');
+		eq(posted.join(','), 'https://preview.example|hi', 'posted');
+		eq(env._ui_iframe_send(...arg(rt, '#nope'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), 0, 'send to a missing iframe');
+		eq(typeof env._ui_iframe_inject, 'undefined', 'env._ui_iframe_inject');
+	});
+
 	await test('an error in start: shows the fallback of the page error boundaries', async () => {
 		const { doc } = await boot('<div id="out"></div><section id="b" data-fallback="Something went wrong"><p>content</p></section>', startErrorWasm);
 		const b = doc.querySelector('#b');

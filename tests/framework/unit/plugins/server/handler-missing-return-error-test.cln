@@ -1,0 +1,25 @@
+// Test: frame.server — a route handler that can end without a return is a
+// compile error.
+// Grammar: frame-server.ebnf §2 route_declaration (route_body)
+// Semantic: SRV-R003 (every path of a handler returns a response),
+// cleen-framework-old #61
+// /bodyless never returns and /branch returns on one path only; both used
+// to compile and answer 200 with an empty body.
+// test-expect-compile-error: '__route_handler_GET__sbodyless' does not return a value on every path
+// test-expect-compile-error: '__route_handler_GET__sbranch' does not return a value on every path
+
+plugins:
+	frame.server
+
+endpoints:
+	GET "/ok":
+		return json({a: 1})
+
+	GET "/bodyless":
+		integer x = 1
+		printl("x={x}")
+
+	GET "/branch":
+		integer y = 2
+		if y > 1
+			return json({b: 1})

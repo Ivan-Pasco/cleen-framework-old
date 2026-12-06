@@ -1,0 +1,19 @@
+// Test: frame.data — after: / perPage: / by: written directly under cursor:
+// (not inside its cursor: clause) are a compile error.
+// Grammar: frame-data.ebnf §5 cursor_clause (DAT-Q021)
+// Semantic: gap DAT-14, cleen-framework-old #89 (they were ignored and every
+// row was returned)
+// test-expect-compile-error: Item.cursor: `perPage:` goes inside the cursor: clause
+
+plugins:
+	frame.data
+
+data Item:
+	fields:
+		integer id primary generated
+		string name
+
+start:
+	CursorResult_Item p = Item.cursor:
+		perPage: 2
+	print("count {p.count}")

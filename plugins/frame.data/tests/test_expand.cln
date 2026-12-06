@@ -13,6 +13,27 @@ start:
 	failures = failures + check(validate_block("data", "User", "fields:\n\tstring name\nindexes:\n\temail").contains("email"), "validate: index on unknown column")
 	failures = failures + check(validate_block("migrate", "\"001\"", "up:\n\t\"CREATE TABLE t (id INTEGER)\"").contains("down:"), "validate: migrate needs down:")
 	failures = failures + check(validate_block("data", "User", "fields:\n\tstring name required") == "", "validate: valid data block")
+	// A field without a type is an error (gap DAT-07, cleen-framework-old #91).
+	failures = failures + check(validate_block("data", "{\"model_name\":\"Item\"}", "fields:\n\tinteger id primary generated\n\tname required").contains("data Item: field `name` has no type"), "validate: untyped field")
+	failures = failures + check(validate_block("data", "User", "fields:\n\tname").contains("field `name` has no type"), "validate: bare field name")
+	failures = failures + check(validate_block("data", "User", "fields:\n\tinteger parentId default: 0\n\tstring slug required unique") == "", "validate: typed fields with constraints")
+
+	// Query clauses (cleen-framework-old #89): page:/perPage: belong in
+	// paginate:, after:/perPage:/by: in cursor:, unknown clause names fail.
+	failures = failures + check(query_clause_error("Item", "paginate", "\tpage: 1\n\tperPage: 2\n").contains("`page:` goes inside the paginate: clause"), "clauses: paginate page")
+	failures = failures + check(query_clause_error("Item", "cursor", "\tafter: x\n").contains("`after:` goes inside the cursor: clause"), "clauses: cursor after")
+	failures = failures + check(query_clause_error("Item", "find", "\twhere:\n\t\tid == 1\n\tsort: id\n").contains("unknown clause `sort:`"), "clauses: unknown")
+	failures = failures + check(query_clause_error("Item", "find", "\tpaginate:\n\t\tpage: 1\n").contains("`paginate:` is only a clause of Item.paginate:"), "clauses: paginate under find")
+	failures = failures + check(query_clause_error("Item", "paginate", "\twhere:\n\t\tid > 1\n\tpaginate:\n\t\tpage: 1\n\t\tperPage: 5\n") == "", "clauses: valid paginate")
+	failures = failures + check(query_clause_error("Item", "find", "\twhere:\n\t\tid == 1\n\torder: id desc\n\tlimit: 3\n") == "", "clauses: valid find")
+	// Unknown where:/order: fields (DAT-23).
+	failures = failures + check(query_field_error("Item", "id,name", "\twhere:\n\t\tnme == \"a\"\n").contains("Item has no field `nme`"), "fields: unknown where field")
+	failures = failures + check(query_field_error("Item", "id,name", "\twhere:\n\t\t(name == \"a\" or id > 2) and lower(name) == \"x\"\n\torder: name desc\n") == "", "fields: known fields")
+	failures = failures + check(query_field_error("Item", "id,name", "\torder: nme desc\n").contains("no field `nme`"), "fields: unknown order field")
+	failures = failures + check(query_field_error("Item", "id,name", "\tjoin:\n\t\tUser as u:\n\t\t\tu.id == id\n\twhere:\n\t\temail == \"x\"\n") == "", "fields: joins are not checked")
+
+	// Model qualifiers are whole words (cleen-framework-old #88).
+	failures = failures + check(replace_qualifier("UserRole.userId == 7 and Role.id == 1", "Role", "R") == "UserRole.userId == 7 and R.id == 1", "qualifier: whole word")
 
 	failures = failures + check(default_table_name("User") == "users", "table: User -> users")
 	failures = failures + check(default_table_name("UserData") == "users", "table: UserData -> users")

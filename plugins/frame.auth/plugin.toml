@@ -110,6 +110,8 @@ functions = [
   { name = "_auth_clear_session", params = [], returns = "boolean", description = "Destroy current user session and clear session cookie (1=success, 0=no session)", hosts = ["server"] },
   { name = "_auth_user_id", params = [], returns = "i32", description = "Get current authenticated user ID; returns 0 if not authenticated", hosts = ["server"] },
   { name = "_auth_user_role", params = [], returns = "ptr", description = "Get current authenticated user role; returns empty string if unauthenticated", hosts = ["server"] },
+  # Shared with frame.server; backs auth.isAuthenticated() (session or bearer token).
+  { name = "_auth_require_auth", params = [], returns = "boolean", description = "Check if authenticated (1=yes, 0=no)", hosts = ["server"] },
 
   # Password Reset Tokens (server-only; opaque hex token, sha256 stored server-side)
   # Registered in function-registry.toml (server-only, layer 3). WASM ABI: (i64, i64) -> ptr / (ptr+len) -> i64.

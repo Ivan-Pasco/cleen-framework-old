@@ -1,0 +1,12 @@
+// Test: frame.server — a route path must be a quoted string.
+// Grammar: frame-server.ebnf §2 route_path
+// Semantic: cleen-framework-old #56 (`GET /x :` used to compile and register
+// no route)
+// test-expect-compile-error: the route path must be a quoted string
+
+plugins:
+	frame.server
+
+endpoints:
+	GET /x :
+		return json({a: 1})

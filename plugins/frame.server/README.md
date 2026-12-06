@@ -75,7 +75,8 @@ endpoints:
 
 - `guard:` — one clause per line (or one on the `guard:` line), all must
   hold: `role in ["a", "b"]`, `role == "a"`, `authenticated`, or any boolean
-  expression. A failing clause answers 401 and the handler does not run.
+  expression. A failing clause answers 401 (no signed-in user) or 403 (a
+  signed-in user who fails it) and the handler does not run.
 - `cache:` — the same values as `cache()`. Declaring both is an error.
 - `middleware: [A, B]` — runs after the inline `middleware()` list.
 - `returns:` — the response type, for documentation only.

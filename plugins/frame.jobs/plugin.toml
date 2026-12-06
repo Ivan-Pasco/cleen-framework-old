@@ -42,8 +42,10 @@ server_init = "emit_server_init_typed"
 [handles]
 blocks = ["jobs"]
 # Aligned with [aliases] entries below (MANIFEST-DRIFT-002 fix): only expressions
-# that actually resolve through the alias table belong here.
-expressions = ["queue.enqueue", "queue.enqueueAt", "queue.cancel", "queue.status", "queue.result", "schedule.cron", "schedule.cancel"]
+# that actually resolve through the alias table belong here. queue.enqueue and
+# queue.enqueueAt map to the generated __jobs_enqueue / __jobs_enqueue_at
+# helpers instead (they fail on an unknown job name, gap JOB-10).
+expressions = ["queue.cancel", "queue.status", "queue.result", "schedule.cron", "schedule.cancel"]
 
 # Plugin Contracts v3 — typed-emission.md §2.1. Every block routes through
 # expand_block_typed; version = 3 is required when expansion_version = "3.0.0".
@@ -97,8 +99,8 @@ types = [
   { name = "JobStatus", description = "pending|running|succeeded|failed|cancelled" },
 ]
 functions = [
-  { name = "queue.enqueue", signature = "queue.enqueue(jobName, argsJson) -> string", description = "Enqueue a job immediately. Returns job ID.", maps_to = "_job_enqueue", params = ["string", "string"], returns = "string" },
-  { name = "queue.enqueueAt", signature = "queue.enqueueAt(jobName, argsJson, timestamp) -> string", description = "Schedule a job to run at a future Unix timestamp in seconds. Returns job ID.", maps_to = "_job_enqueue_at", params = ["string", "string", "number"], returns = "string" },
+  { name = "queue.enqueue", signature = "queue.enqueue(jobName, argsJson) -> string", description = "Enqueue a job immediately. Returns job ID; fails when no job of that name is declared.", maps_to_helper = "__jobs_enqueue", params = ["string", "string"], returns = "string" },
+  { name = "queue.enqueueAt", signature = "queue.enqueueAt(jobName, argsJson, timestamp) -> string", description = "Schedule a job to run at a future Unix timestamp in seconds. Returns job ID; fails when no job of that name is declared.", maps_to_helper = "__jobs_enqueue_at", params = ["string", "string", "number"], returns = "string" },
   { name = "queue.cancel", signature = "queue.cancel(jobId) -> boolean", description = "Cancel a pending job.", maps_to = "_job_cancel", params = ["string"], returns = "boolean" },
   { name = "queue.status", signature = "queue.status(jobId) -> string", description = "Get job status JSON.", maps_to = "_job_status", params = ["string"], returns = "string" },
   { name = "queue.result", signature = "queue.result(jobId) -> string", description = "Get job result payload.", maps_to = "_job_result", params = ["string"], returns = "string" },
@@ -124,8 +126,6 @@ implicit_import = true
 
 [aliases]
 functions = [
-  { clean_name = "queue.enqueue", bridge_name = "_job_enqueue" },
-  { clean_name = "queue.enqueueAt", bridge_name = "_job_enqueue_at" },
   { clean_name = "queue.cancel", bridge_name = "_job_cancel" },
   { clean_name = "queue.status", bridge_name = "_job_status" },
   { clean_name = "queue.result", bridge_name = "_job_result" },

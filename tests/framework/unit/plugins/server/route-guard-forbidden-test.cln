@@ -1,0 +1,68 @@
+// Test: frame.server — a failed role guard answers 403 for a signed-in user.
+// Grammar: frame-server.ebnf §3 route_guard, §3.4 guard_sub_block
+// Semantic: SRV-B015 (a failing guard: 401 without an identity, 403 for a
+// signed-in user), gap AUT-34, cleen-framework-old #31
+// Each guarded handler is called directly (handler names are
+// __route_handler_<METHOD>_<path id>), first without a session, then as an
+// "editor" who lacks the "admin" role.
+
+plugins:
+	frame.server
+	frame.auth
+
+server:
+	port: 3400
+
+auth:
+	session:
+		cookie = "test.sid"
+		timeoutMinutes = 5
+
+roles:
+	admin: ["*"]
+	editor: ["post.edit"]
+
+endpoints:
+	POST "/inline" [admin]:
+		printl("FAIL: server-route-guard-forbidden (inline handler ran for a non-admin)")
+		return json({route: "inline"})
+
+	GET "/clause":
+		guard: role == "admin"
+		handle:
+			printl("FAIL: server-route-guard-forbidden (clause handler ran for a non-admin)")
+			return json({route: "clause"})
+
+	GET "/expression":
+		guard: auth.hasRole("admin")
+		handle:
+			return json({route: "expression"})
+
+	GET "/signedin":
+		guard: authenticated
+		handle:
+			return json({route: "signedin"})
+
+	GET "/test":
+		// No identity: 401 AUTH_ERROR from every guard.
+		boolean ok_anon = __route_handler_POST__sinline().contains("AUTH_ERROR") and __route_handler_GET__sclause().contains("AUTH_ERROR") and __route_handler_GET__sexpression().contains("AUTH_ERROR") and __route_handler_GET__ssignedin().contains("AUTH_ERROR")
+
+		// Signed in without the role: 403 PERMISSION_DENIED.
+		auth.setSession("\{\"user_id\":7,\"role\":\"editor\"\}")
+		string inline = __route_handler_POST__sinline()
+		string clause = __route_handler_GET__sclause()
+		string expression = __route_handler_GET__sexpression()
+		string signedin = __route_handler_GET__ssignedin()
+		boolean ok_inline = inline.contains("PERMISSION_DENIED")
+		boolean ok_clause = clause.contains("PERMISSION_DENIED")
+		boolean ok_expression = expression.contains("PERMISSION_DENIED")
+		boolean ok_signedin = signedin.contains("signedin")
+
+		if ok_anon and ok_inline and ok_clause and ok_expression and ok_signedin
+			printl("PASS: server-route-guard-forbidden")
+		else
+			printl("FAIL: server-route-guard-forbidden anon=" + ok_anon.toString() + " inline=" + inline + " clause=" + clause + " expression=" + expression + " signedin=" + signedin)
+		return json({ok: true})
+
+start:
+	printl("[boot] server-route-guard-forbidden server ready")

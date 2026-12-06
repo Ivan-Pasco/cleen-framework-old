@@ -27,6 +27,12 @@ start:
 	string unicode = "\ttool \"café\":\n\t\tdescription: \"x\"\n\t\treturn mcpText(\"x\")\n"
 	failures = failures + check(validate_block("mcp", "\"n\"", unicode).contains("may only use"), "names: unsupported character rejected")
 
+	// Under stdio no body may write to stdout: print, printl and println
+	// (MCP-X003, cleen-framework-old #40).
+	string stdio_tool = "\ttransport: stdio\n\ttool \"t\":\n\t\tdescription: \"x\"\n\t\tPRINT(\"debug\")\n\t\treturn mcpText(\"x\")\n"
+	failures = failures + check(validate_block("mcp", "\"n\"", stdio_tool.replace("PRINT", "println")).contains("MCP-X003"), "stdio: println rejected")
+	failures = failures + check(validate_block("mcp", "\"n\"", stdio_tool.replace("PRINT", "printl")).contains("MCP-X003"), "stdio: printl rejected")
+
 	if failures == 0
 		printl("PASS: frame-mcp-plugin-helpers")
 	else

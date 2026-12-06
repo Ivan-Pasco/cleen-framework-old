@@ -6,6 +6,10 @@ Extracted from plugin.toml description on 2026-07-19. Each entry below was previ
 
 ## Unreleased
 
+- A failed role guard (inline `[roles]`, `guard:` role or expression clause, `routes:` page guard) answers 403 `PERMISSION_DENIED` for a signed-in user; 401 `AUTH_ERROR` stays for requests without an identity (cleen-framework-old #31).
+- A handler that can end without a return is a compile error (`FUNC004`); `FEED` handlers are exempt (#61).
+- An unknown method word or an unquoted path on a route line is a compile error instead of a silently dropped route (#56).
+- `routes:` `error:` and `rewrite:` rules are compile errors until implemented, and any other unknown `routes:` line is rejected (#57).
 - Route sub-blocks (frame-server.ebnf §3.4): `guard:` (`role in [...]`, `role == "..."`, `authenticated`, boolean expressions; a failing clause answers 401), `cache:`, `middleware: [...]`, `returns:` and `handle:`. The inline `[roles] cache() middleware()` form keeps working and can be combined with them (order: SRV-B014).
 - `middleware Name` declarations (`Request handle(Request req)`) are compiled: the plugin emits the handler and a `Name()` that every middleware list can call; setting `req.response` ends the request. The `Request` type gains the `response` field. Before, the declaration was dropped.
 - `server: middleware: [A, B]` runs middleware for every `endpoints:` route, before its guard.

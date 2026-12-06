@@ -1,0 +1,16 @@
+// Test: frame.server — an unknown method word or an unquoted path on a route
+// line is a compile error.
+// Grammar: frame-server.ebnf §2 http_method, route_path
+// Semantic: cleen-framework-old #56 (such a route used to compile and
+// register nothing)
+// test-expect-compile-error: unknown method STREAM — use GET, POST, PUT, PATCH, DELETE, FEED or LIVE
+
+plugins:
+	frame.server
+
+endpoints:
+	GET "/ok":
+		return json({a: 1})
+
+	STREAM "/s" :
+		return json({a: 1})

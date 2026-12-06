@@ -1105,33 +1105,11 @@ functions:
 
 		return _batch_func(ctx, "getCurrentUser", params, "string", body_arr)
 
-	// 13. isAuthenticated() -> boolean
+	// 13. isAuthenticated() -> boolean — true for any request with an
+	// identity: a session cookie or a verified bearer token resolved by the
+	// host (gap AUT-31), or a session this request just created.
 	integer build_is_authenticated(integer ctx)
-		integer params = no_params(ctx)
-		if params == 0
-			return 0
-		integer body_arr = _batch_arrayNew(ctx)
-		if body_arr == 0
-			return 0
-
-		// return session_get() != ""
-		integer sg_e = call0(ctx, "session_get")
-		if sg_e == 0
-			return 0
-		integer empty_e = _batch_stringLit(ctx, "")
-		if empty_e == 0
-			return 0
-		integer ne_e = _batch_binop(ctx, "!=", sg_e, empty_e)
-		if ne_e == 0
-			return 0
-		integer ret_s = _batch_stmtReturn(ctx, ne_e)
-		if ret_s == 0
-			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, ret_s)
-		if p1 != 0
-			return 0
-
-		return _batch_func(ctx, "isAuthenticated", params, "boolean", body_arr)
+		return source_helper(ctx, "isAuthenticated", "", "boolean", "return _auth_require_auth() or session_get() != \"\"\n")
 
 	// 14. csrf_generate() -> string
 	integer build_csrf_generate(integer ctx)

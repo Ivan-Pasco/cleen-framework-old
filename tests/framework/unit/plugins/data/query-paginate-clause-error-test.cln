@@ -1,0 +1,20 @@
+// Test: frame.data — page: / perPage: written directly under paginate: (not
+// inside its paginate: clause) are a compile error.
+// Grammar: frame-data.ebnf §5 paginate_clause (DAT-Q021)
+// Semantic: gap DAT-13, cleen-framework-old #89 (they compiled and failed at
+// run time with a SQL error)
+// test-expect-compile-error: Item.paginate: `page:` goes inside the paginate: clause
+
+plugins:
+	frame.data
+
+data Item:
+	fields:
+		integer id primary generated
+		string name
+
+start:
+	PagedResult_Item p = Item.paginate:
+		page: 1
+		perPage: 2
+	print("pages {p.totalPages}")

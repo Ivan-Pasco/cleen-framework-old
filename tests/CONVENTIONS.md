@@ -56,6 +56,12 @@ A test passes when the runner sees a `PASS:` line and no `FAIL:` line in the sui
 - A WASM trap, runtime error, or server crash
 - No `PASS:` line within the suite timeout
 
+A compile-error test is the exception: a file with one or more
+`// test-expect-compile-error: <text>` lines passes when compiling it fails
+and the compiler output contains every listed text. It is never run and
+needs no `PASS:` line. Use it for rules the plugins enforce at compile time
+(rejected syntax, unknown names).
+
 A test that compiles but produces no output is **not** a pass — the runner used to flag it as "(executed)" success; this is no longer acceptable for new tests. Every suite must end with an explicit `PASS:` line.
 
 ## 6a. Automated enforcement

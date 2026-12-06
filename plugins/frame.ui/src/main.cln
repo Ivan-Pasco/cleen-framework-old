@@ -4570,7 +4570,8 @@ functions:
 		return ""
 
 	// Role check emitted at the top of a generated route render() body
-	// (function-body indent: one tab per line).
+	// (function-body indent: one tab per line): 401 without an identity,
+	// 403 for a signed-in user without one of the roles.
 	string emit_routes_guard_check(string roles)
 		string result = "\tboolean __routes_auth_ok = false\n"
 		string mr = roles
@@ -4588,7 +4589,11 @@ functions:
 			if role.length() > 0
 				result = result + "\tif _auth_require_role(\"" + role + "\")\n"
 				result = result + "\t\t__routes_auth_ok = true\n"
+		// A signed-in user without the role gets 403, a request without an
+		// identity 401 (gap AUT-34, cleen-framework-old #31).
 		result = result + "\tif not __routes_auth_ok\n"
+		result = result + "\t\tif _auth_require_auth()\n"
+		result = result + "\t\t\treturn forbidden()\n"
 		result = result + "\t\treturn unauthorized()\n"
 		return result
 

@@ -1,0 +1,54 @@
+// Test: frame.data — a model whose name ends another model's name (Role /
+// UserRole) in link: and where: resolves each name as a whole word.
+// Grammar: frame-data.ebnf §5.5 link_clause, where_clause
+// Semantic: DAT-Q010 / DAT-Q011 (link: junction traversal), gap DAT-28,
+// cleen-framework-old #88 (`Role.` was replaced inside `UserRole.`, giving
+// "no such column: Userroles")
+
+plugins:
+	frame.server
+	frame.data
+
+server:
+	port: 3400
+
+data Role:
+	fields:
+		integer id primary generated
+		string name required
+
+data UserRole:
+	fields:
+		integer id primary generated
+		integer userId required
+		integer roleId required
+
+start:
+	printl("[boot] data-link-model-name-suffix server ready")
+
+endpoints:
+	GET "/test":
+		Role.migrate()
+		UserRole.migrate()
+		Role member = Role()
+		member.name = "member"
+		Database.save(member)
+		Role admin = Role()
+		admin.name = "admin"
+		Database.save(admin)
+		UserRole ur = UserRole()
+		ur.userId = 7
+		ur.roleId = member.id
+		Database.save(ur)
+		list<Role> roles = Role.find:
+			link:
+				UserRole roleId == id
+			where:
+				UserRole.userId == 7
+		boolean ok_count = roles.length() == 1
+		boolean ok_name = ok_count and roles[0].name == "member"
+		if ok_count and ok_name
+			printl("PASS: data-link-model-name-suffix")
+		else
+			printl("FAIL: data-link-model-name-suffix count=" + roles.length().toString())
+		return json({ok: true})
