@@ -13,5 +13,7 @@ load:
 	users from "/api/users?cat={query.cat}&missing={query.none}&sort={sort}" at "data"
 
 functions:
+	// Updated: convergence decision 02-types-functions-modules.md TYP-13
+	// (strict any: a load target is `any`; it is shown with a {placeholder}).
 	void show()
-		integer s = ui.updateElement("#out", "users=" + users.toString() + " err=" + loadError)
+		integer s = ui.updateElement("#out", "users={users} err=" + loadError)
