@@ -5,23 +5,23 @@ endpoints:
 	POST "/api/register":
 		string body = body()
 		any bodyData = json.tryTextToData(body)
-		if bodyData == none
+		if bodyData is none
 			return badRequest("Invalid JSON")
 
 		any nameField = bodyData.name
 		any emailField = bodyData.email
 		any passwordField = bodyData.password
 
-		if nameField == none
+		if nameField is none
 			return badRequest("Name required")
-		if emailField == none
+		if emailField is none
 			return badRequest("Email required")
-		if passwordField == none
+		if passwordField is none
 			return badRequest("Password required")
 
-		string name = nameField.toString()
-		string email = emailField.toString()
-		string password = passwordField.toString()
+		string name = nameField.asString() onError ""
+		string email = emailField.asString() onError ""
+		string password = passwordField.asString() onError ""
 
 		if name.length() < 2
 			return badRequest("Name must be at least 2 characters")

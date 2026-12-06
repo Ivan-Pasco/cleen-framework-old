@@ -3,13 +3,14 @@
 endpoints:
 	POST "/api/register":
 		any data = json.tryTextToData(body())
-		if data == none
+		if data is none
 			return badRequest("Invalid JSON")
 
 		User user = User()
-		user.email = data.email.toString()
-		user.name = data.name.toString()
-		user.password_hash = auth.hashPassword(data.password.toString())
+		user.email = data.email.asString() onError ""
+		user.name = data.name.asString() onError ""
+		string plainPassword = data.password.asString() onError ""
+		user.password_hash = auth.hashPassword(plainPassword)
 		user.role = "user"
 		user.active = true
 		Database.save(user)

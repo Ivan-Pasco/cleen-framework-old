@@ -27,26 +27,26 @@ endpoints:
 
 	POST "/todos" [user, admin]:
 		any bodyData = json.tryTextToData(body())
-		if bodyData == none
+		if bodyData is none
 			return badRequest("Invalid JSON")
 
 		any titleField = bodyData.title
-		if titleField == none
+		if titleField is none
 			return badRequest("Title is required")
 
 		Todo item = Todo()
-		item.title = titleField.toString()
+		item.title = titleField.asString() onError ""
 		item.details = ""
 		item.priority = 0
 		item.owner_id = auth.userId()
 
 		any descField = json.get(bodyData, "description")
-		if descField != none
-			item.details = descField.toString()
+		if descField isnt none
+			item.details = descField.asString() onError ""
 
 		any prioField = bodyData.priority
-		if prioField != none
-			item.priority = prioField.toInteger() onError return badRequest("priority must be a whole number")
+		if prioField isnt none
+			item.priority = prioField.asInteger() onError return badRequest("priority must be a whole number")
 
 		Database.save(item)
 

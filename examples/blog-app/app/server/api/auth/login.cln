@@ -3,12 +3,12 @@
 endpoints:
 	POST "/api/auth/login":
 		any data = json.tryTextToData(body())
-		if data == none
+		if data is none
 			return badRequest("Invalid JSON")
-		if data.email == none or data.password == none
+		if data.email is none or data.password is none
 			return badRequest("Email and password are required")
-		string loginEmail = data.email.toString()
-		string password = data.password.toString()
+		string loginEmail = data.email.asString() onError ""
+		string password = data.password.asString() onError ""
 		User? foundUser = User.first:
 			where:
 				email == loginEmail

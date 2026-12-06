@@ -10,12 +10,13 @@ endpoints:
 
 	POST "/api/users" [admin]:
 		any data = json.tryTextToData(body())
-		if data == none
+		if data is none
 			return badRequest("Invalid JSON")
 		User user = User()
-		user.name = data.name.toString()
-		user.email = data.email.toString()
-		user.password_hash = auth.hashPassword(data.password.toString())
+		user.name = data.name.asString() onError ""
+		user.email = data.email.asString() onError ""
+		string plainPassword = data.password.asString() onError ""
+		user.password_hash = auth.hashPassword(plainPassword)
 		user.role = "user"
 		user.active = true
 		Database.save(user)

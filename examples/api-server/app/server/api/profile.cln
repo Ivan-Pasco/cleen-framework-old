@@ -16,7 +16,7 @@ endpoints:
 	PUT "/api/profile" [user, admin]:
 		integer userId = auth.userId()
 		any data = json.tryTextToData(body())
-		if data == none
+		if data is none
 			return badRequest("Invalid JSON")
 		User? foundUser = User.first:
 			where:
@@ -26,6 +26,6 @@ endpoints:
 		if foundUser == none
 			return notFound()
 		User user = foundUser!
-		user.name = data.name.toString()
+		user.name = data.name.asString() onError ""
 		Database.save(user)
 		return jsonResponse("{\"ok\": true, \"message\": \"profile updated\"}")

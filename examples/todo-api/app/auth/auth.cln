@@ -26,11 +26,11 @@ login:
 	any bodyData = json.tryTextToData(body())
 	string loginEmail = ""
 	string submitted = ""
-	if bodyData != none
-		if bodyData.email != none
-			loginEmail = bodyData.email.toString()
-		if bodyData.password != none
-			submitted = bodyData.password.toString()
+	if bodyData isnt none
+		if bodyData.email isnt none
+			loginEmail = bodyData.email.asString() onError ""
+		if bodyData.password isnt none
+			submitted = bodyData.password.asString() onError ""
 	list<User> found = User.find:
 		where:
 			email == loginEmail

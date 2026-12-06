@@ -10,15 +10,15 @@ endpoints:
 
 	POST "/api/posts" [user, admin, editor]:
 		any data = json.tryTextToData(body())
-		if data == none
+		if data is none
 			return badRequest("Invalid JSON")
-		if data.title == none or data.content == none or data.slug == none
+		if data.title is none or data.content is none or data.slug is none
 			return badRequest("Title, content, and slug are required")
 		Post post = Post()
 		post.author_id = auth.userId()
-		post.title = data.title.toString()
-		post.content = data.content.toString()
-		post.slug = data.slug.toString()
+		post.title = data.title.asString() onError ""
+		post.content = data.content.asString() onError ""
+		post.slug = data.slug.asString() onError ""
 		post.published = false
 		post.views = 0
 		Database.save(post)

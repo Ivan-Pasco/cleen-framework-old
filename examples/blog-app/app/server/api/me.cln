@@ -7,7 +7,7 @@ endpoints:
 
 	PUT "/api/me" [user, admin]:
 		any data = json.tryTextToData(body())
-		if data == none
+		if data is none
 			return badRequest("Invalid JSON")
 		integer userId = auth.userId()
 		User? foundUser = User.first:
@@ -18,9 +18,9 @@ endpoints:
 		if foundUser == none
 			return notFound()
 		User user = foundUser!
-		if data.name != none
-			user.name = data.name.toString()
-		if data.bio != none
-			user.bio = data.bio.toString()
+		if data.name isnt none
+			user.name = data.name.asString() onError ""
+		if data.bio isnt none
+			user.bio = data.bio.asString() onError ""
 		Database.save(user)
 		return json({ok: true, user: {id: user.id, email: user.email, name: user.name, bio: user.bio, role: user.role}})

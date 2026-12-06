@@ -4,24 +4,25 @@
 endpoints:
 	POST "/auth/register":
 		any bodyData = json.tryTextToData(body())
-		if bodyData == none
+		if bodyData is none
 			return badRequest("Invalid JSON")
 
 		any emailField = bodyData.email
 		any passwordField = bodyData.password
 		any nameField = bodyData.name
 
-		if emailField == none
+		if emailField is none
 			return badRequest("Email required")
-		if passwordField == none
+		if passwordField is none
 			return badRequest("Password required")
 
 		User user = User()
-		user.email = emailField.toString()
-		user.password_hash = auth.hashPassword(passwordField.toString())
+		user.email = emailField.asString() onError ""
+		string plainPassword = passwordField.asString() onError ""
+		user.password_hash = auth.hashPassword(plainPassword)
 		user.name = ""
-		if nameField != none
-			user.name = nameField.toString()
+		if nameField isnt none
+			user.name = nameField.asString() onError ""
 		user.role = "user"
 		Database.save(user)
 

@@ -7,7 +7,7 @@ endpoints:
 	POST "/api/users":
 		string body = body()
 		any bodyData = json.tryTextToData(body)
-		if bodyData == none
+		if bodyData is none
 			return badRequest("Invalid JSON")
 
 		return jsonResponse("{\"ok\":true,\"message\":\"User created\"}")

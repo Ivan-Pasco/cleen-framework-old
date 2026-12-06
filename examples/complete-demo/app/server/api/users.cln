@@ -15,23 +15,23 @@ endpoints:
 
 	POST "/api/users":
 		any body = json.tryTextToData(body())
-		if body == none
+		if body is none
 			return badRequest("Invalid JSON")
 
 		any emailField = body.email
 		any usernameField = body.username
 		any passwordField = body.password
 
-		if emailField == none
+		if emailField is none
 			return badRequest("Email is required")
-		if usernameField == none
+		if usernameField is none
 			return badRequest("Username is required")
-		if passwordField == none
+		if passwordField is none
 			return badRequest("Password is required")
 
-		string email = emailField.toString()
-		string username = usernameField.toString()
-		string password = passwordField.toString()
+		string email = emailField.asString() onError ""
+		string username = usernameField.asString() onError ""
+		string password = passwordField.asString() onError ""
 
 		// Fixed: was a `User.insert:` block; frame-data v2 writes through
 		// `Database.save(entity)` and fills the generated id (DAT-S001, DAT-E002).
@@ -75,19 +75,19 @@ endpoints:
 
 	POST "/api/users/login":
 		any body = json.tryTextToData(body())
-		if body == none
+		if body is none
 			return badRequest("Invalid JSON")
 
 		any emailField = body.email
 		any passwordField = body.password
 
-		if emailField == none
+		if emailField is none
 			return badRequest("Email required")
-		if passwordField == none
+		if passwordField is none
 			return badRequest("Password required")
 
-		string loginEmail = emailField.toString()
-		string password = passwordField.toString()
+		string loginEmail = emailField.asString() onError ""
+		string password = passwordField.asString() onError ""
 
 		User? foundUser = User.first:
 			where:

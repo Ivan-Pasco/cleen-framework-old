@@ -21,12 +21,12 @@ endpoints:
 			return notFound()
 		Post post = foundPost!
 		any data = json.tryTextToData(body())
-		if data == none
+		if data is none
 			return badRequest("Invalid JSON")
-		if data.title != none
-			post.title = data.title.toString()
-		if data.content != none
-			post.content = data.content.toString()
+		if data.title isnt none
+			post.title = data.title.asString() onError ""
+		if data.content isnt none
+			post.content = data.content.asString() onError ""
 		Database.save(post)
 		return jsonResponse("{\"ok\": true}")
 

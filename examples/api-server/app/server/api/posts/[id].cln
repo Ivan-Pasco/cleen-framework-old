@@ -13,7 +13,7 @@ endpoints:
 	PUT "/api/posts/:id" [user, admin]:
 		integer postId = param("id").toInteger()
 		any data = json.tryTextToData(body())
-		if data == none
+		if data is none
 			return badRequest("Invalid JSON")
 		Post? foundPost = Post.first:
 			where:
@@ -25,7 +25,7 @@ endpoints:
 		Post post = foundPost!
 		if post.user_id != auth.userId()
 			return unauthorized()
-		post.content = data.content.toString()
+		post.content = data.content.asString() onError ""
 		Database.save(post)
 		return jsonResponse("{\"ok\": true, \"message\": \"post updated\", \"id\": " + postId.toString() + "}")
 

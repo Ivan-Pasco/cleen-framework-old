@@ -9,21 +9,21 @@ endpoints:
 
 	POST "/api/todos":
 		any bodyData = json.tryTextToData(body())
-		if bodyData == none
+		if bodyData is none
 			return badRequest("Invalid JSON")
 
 		any titleField = bodyData.title
-		if titleField == none
+		if titleField is none
 			return badRequest("Title is required")
 
 		Todo item = Todo()
-		item.title = titleField.toString()
+		item.title = titleField.asString() onError ""
 		item.details = ""
 		item.completed = 0
 
 		any descField = json.get(bodyData, "description")
-		if descField != none
-			item.details = descField.toString()
+		if descField isnt none
+			item.details = descField.asString() onError ""
 
 		Database.save(item)
 
