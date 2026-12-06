@@ -1,6 +1,11 @@
 /**
  * Clean Canvas WASM Loader
- * Version: 2.2.0
+ * Version: 2.3.0
+ *
+ * 2.3.0 (2026-12-06): 64-bit integers — a Clean `integer` is a WASM i64
+ *   (BigInt in JavaScript). createI64Boundary converts every i64 crossing
+ *   (imports, exports, table functions) from the module's signatures;
+ *   bridges and callers keep working with Numbers.
  *
  * 2.2.0 (2026-11-04): time.* bridges (stdlib-reference §12) — _time_now is
  *   Unix seconds as an i64 (BigInt; it returned milliseconds as a number),
@@ -155,6 +160,223 @@
     }
     return resolved.href;
   }
+
+  // >>> clean-i64-boundary (identical copy in frame.ui/runtime/loader.js and
+  // frame.canvas/runtime/loader.js; frame.ui/scripts/test_i64_boundary.mjs
+  // checks that both copies match)
+  //
+  // 64-bit integer boundary. A Clean `integer` is a WASM i64, and every bridge
+  // declared "integer" (function-registry.toml, plugin.toml [bridge]) crosses
+  // as i64, which JavaScript sees as a BigInt. The bridges and callers in this
+  // runtime work with Numbers, so every crossing is converted here, from the
+  // signatures in the module's own type / import / function / export sections:
+  //   - imports (every module of the import object): i64 parameters arrive as
+  //     Numbers; an i64 result may be a Number, boolean, undefined / null or
+  //     BigInt and is sent as a BigInt.
+  //   - exports and the functions of __indirect_function_table: i64 parameters
+  //     take a Number (or BigInt) and i64 results come back as Numbers.
+  // Browser rule: a Clean integer is exact in JavaScript within +/-(2^53 - 1)
+  // (Number.MAX_SAFE_INTEGER); outside that range BigInt -> Number gives the
+  // nearest double. Number -> BigInt: fractions are truncated toward zero,
+  // true is 1, false / undefined / null / NaN / +-Infinity are 0, and values
+  // outside the i64 range wrap modulo 2^64.
+  // A bridge marked `cleanI64Raw = true` (int_to_string, int64_to_string) gets
+  // its i64 arguments as BigInts, so integer text is exact over the full range.
+  // Functions without an i64 in their signature are passed through unchanged.
+  function createI64Boundary(wasmBytes) {
+    const I64 = 0x7e;
+    const toNumber = (v) => (typeof v === 'bigint' ? Number(v) : v);
+    const toBigInt = (v) => {
+      if (typeof v === 'bigint') return BigInt.asIntN(64, v);
+      if (typeof v === 'boolean') return v ? 1n : 0n;
+      if (v === undefined || v === null) return 0n;
+      const n = typeof v === 'number' ? v : Number(v);
+      if (!Number.isFinite(n)) return 0n;
+      return BigInt.asIntN(64, BigInt(Math.trunc(n)));
+    };
+    const hasI64 = (sig) => sig.params.includes(I64) || sig.results.includes(I64);
+    const sameShape = (wrapper, fn) => {
+      try {
+        Object.defineProperty(wrapper, 'length', { value: fn.length, configurable: true });
+        Object.defineProperty(wrapper, 'name', { value: fn.name, configurable: true });
+      } catch (_) { /* cosmetic only */ }
+      return wrapper;
+    };
+
+    // Signatures: types[], imported function signatures by "module\0name",
+    // every function's signature by function index, export signatures by name.
+    const types = [];
+    const importSigs = new Map();
+    const funcSigs = [];
+    const exportSigs = new Map();
+    (function parse() {
+      const bytes = wasmBytes instanceof Uint8Array ? wasmBytes : new Uint8Array(wasmBytes);
+      if (bytes.length < 8 || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
+        throw new Error('not a WASM module');
+      }
+      let at = 8;
+      const u = () => {
+        let result = 0, mul = 1, byte;
+        do {
+          if (at >= bytes.length) throw new Error('truncated LEB128');
+          byte = bytes[at++];
+          result += (byte & 0x7f) * mul;
+          mul *= 128;
+        } while (byte & 0x80);
+        return result;
+      };
+      const name = () => {
+        const len = u();
+        const s = new TextDecoder().decode(bytes.subarray(at, at + len));
+        at += len;
+        return s;
+      };
+      const limits = () => {
+        const flags = u();
+        u();
+        if (flags & 0x01) u();
+      };
+      while (at < bytes.length) {
+        const id = bytes[at++];
+        const size = u();
+        const end = at + size;
+        if (id === 1) {
+          for (let n = u(); n > 0; n--) {
+            const form = bytes[at++];
+            if (form !== 0x60) throw new Error('unsupported type form 0x' + form.toString(16));
+            const params = [];
+            for (let p = u(); p > 0; p--) params.push(bytes[at++]);
+            const results = [];
+            for (let r = u(); r > 0; r--) results.push(bytes[at++]);
+            types.push({ params, results });
+          }
+        } else if (id === 2) {
+          for (let n = u(); n > 0; n--) {
+            const mod = name();
+            const field = name();
+            const kind = bytes[at++];
+            if (kind === 0) {
+              const sig = types[u()];
+              importSigs.set(mod + '\0' + field, sig);
+              funcSigs.push(sig);
+            } else if (kind === 1) {
+              at++;
+              limits();
+            } else if (kind === 2) {
+              limits();
+            } else if (kind === 3) {
+              at += 2;
+            } else if (kind === 4) {
+              at++;
+              u();
+            } else {
+              throw new Error('unknown import kind ' + kind);
+            }
+          }
+        } else if (id === 3) {
+          for (let n = u(); n > 0; n--) funcSigs.push(types[u()]);
+        } else if (id === 7) {
+          for (let n = u(); n > 0; n--) {
+            const exportName = name();
+            const kind = bytes[at++];
+            const index = u();
+            if (kind === 0) exportSigs.set(exportName, funcSigs[index]);
+          }
+        }
+        at = end;
+      }
+    })();
+
+    // An import implemented in JavaScript.
+    function wrapImport(fn, sig) {
+      if (typeof fn !== 'function' || !sig || !hasI64(sig) || fn.cleanI64Raw === true) return fn;
+      const i64Params = [];
+      sig.params.forEach((t, i) => { if (t === I64) i64Params.push(i); });
+      const results = sig.results;
+      return sameShape(function (...args) {
+        for (const i of i64Params) {
+          if (typeof args[i] === 'bigint') args[i] = Number(args[i]);
+        }
+        const r = fn.apply(this, args);
+        if (results.length === 1) return results[0] === I64 ? toBigInt(r) : r;
+        if (results.length > 1) return Array.from(r, (v, i) => (results[i] === I64 ? toBigInt(v) : v));
+        return r;
+      }, fn);
+    }
+
+    // A function of the module, called from JavaScript.
+    function wrapWasm(fn, sig) {
+      if (typeof fn !== 'function' || !sig || !hasI64(sig)) return fn;
+      const params = sig.params;
+      const results = sig.results;
+      return sameShape(function (...args) {
+        for (let i = 0; i < params.length; i++) {
+          if (params[i] === I64) args[i] = toBigInt(args[i]);
+        }
+        const r = fn.apply(this, args);
+        if (results.length === 1) return toNumber(r);
+        if (results.length > 1) return Array.from(r, toNumber);
+        return r;
+      }, fn);
+    }
+
+    // A function read from a table: a module function's `name` is its
+    // function index (WebAssembly JS API); anything else came from JavaScript.
+    const tableCache = new WeakMap();
+    function wrapTableEntry(fn) {
+      if (typeof fn !== 'function' || !/^\d+$/.test(fn.name)) return fn;
+      if (!tableCache.has(fn)) tableCache.set(fn, wrapWasm(fn, funcSigs[Number(fn.name)]));
+      return tableCache.get(fn);
+    }
+
+    function wrapTable(table) {
+      return new Proxy(table, {
+        get(target, prop) {
+          if (prop === 'get') return (index) => wrapTableEntry(target.get(index));
+          const v = Reflect.get(target, prop, target);
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
+      });
+    }
+
+    return {
+      toNumber,
+      toBigInt,
+      // A copy of `importObject` whose i64 functions convert.
+      wrapImports(importObject) {
+        const out = {};
+        for (const mod of Object.keys(importObject || {})) {
+          const src = importObject[mod];
+          if (!src || typeof src !== 'object') {
+            out[mod] = src;
+            continue;
+          }
+          const dst = {};
+          for (const field of Object.keys(src)) {
+            dst[field] = wrapImport(src[field], importSigs.get(mod + '\0' + field));
+          }
+          out[mod] = dst;
+        }
+        return out;
+      },
+      // An instance whose exports (and exported tables) convert.
+      wrapInstance(instance) {
+        const exports = {};
+        for (const key of Object.keys(instance.exports)) {
+          const v = instance.exports[key];
+          if (typeof v === 'function') exports[key] = wrapWasm(v, exportSigs.get(key));
+          else if (typeof WebAssembly !== 'undefined' && v instanceof WebAssembly.Table) exports[key] = wrapTable(v);
+          else exports[key] = v;
+        }
+        Object.freeze(exports);
+        const facade = Object.create(Object.getPrototypeOf(instance));
+        Object.defineProperty(facade, 'exports', { value: exports, enumerable: true });
+        Object.defineProperty(facade, 'raw', { value: instance });
+        return facade;
+      },
+    };
+  }
+  // <<< clean-i64-boundary
 
   // The skeleton has the shape frame.ui's runtime creates (registerEnv for
   // companion scripts, pageState for page.set / page.get), so whichever
@@ -509,7 +731,11 @@
       };
 
       try {
-        const { instance } = await WebAssembly.instantiate(wasmBuffer, imports);
+        // Every i64 crossing (Clean integer) converts between BigInt and
+        // Number here — see createI64Boundary.
+        const i64 = createI64Boundary(wasmBuffer);
+        const instantiated = await WebAssembly.instantiate(wasmBuffer, i64.wrapImports(imports));
+        const instance = i64.wrapInstance(instantiated.instance);
         this.attachInstance(instance);
 
         if (instance.exports.__heap_ptr && typeof instance.exports.__heap_ptr.value === 'number') {
@@ -600,7 +826,7 @@
     createStdlibImports() {
       const self = this;
 
-      return {
+      const stdlib = {
         // ================================================================
         // JSON (stdlib-reference §8) — boxed-Any values per BOXED_ANY_ABI.md
         // ================================================================
@@ -864,7 +1090,7 @@
 
         string_to_int(ptr) {
           const v = parseInt(self._readLP(ptr).trim(), 10);
-          return Number.isFinite(v) ? v | 0 : 0;
+          return Number.isFinite(v) ? Math.trunc(v) : 0;
         },
 
         string_to_float(ptr) {
@@ -1183,6 +1409,11 @@
         _test_response_body() { return self._writeLP(''); },
         _test_response_status() { return 0; },
       };
+      // Integer text is exact over the whole i64 range: these two take their
+      // i64 argument as a BigInt (createI64Boundary).
+      stdlib.int_to_string.cleanI64Raw = true;
+      stdlib.int64_to_string.cleanI64Raw = true;
+      return stdlib;
     }
 
     /**

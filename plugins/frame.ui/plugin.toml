@@ -257,7 +257,7 @@ functions = [
 
   # DOM Manipulation (for client-side updates)
   { name = "_ui_update_element", params = ["string", "string"], returns = "integer", description = "Update element content: selector, new content", expand_strings = true, signature = "_ui_update_element(selector, content)", hosts = ["browser", "server"] },
-  { name = "_ui_patch", params = ["string", "string"], returns = "integer", description = "Diff and incrementally patch DOM subtree: selector, new HTML (preserves focus, scroll, selection)", expand_strings = true, signature = "_ui_patch(selector, newHtml)", hosts = ["browser", "server"] },
+  { name = "_ui_patch", params = ["string", "string"], returns = "i32", description = "Diff and incrementally patch DOM subtree: selector, new HTML (preserves focus, scroll, selection)", expand_strings = true, signature = "_ui_patch(selector, newHtml)", hosts = ["browser", "server"] },
   { name = "_ui_update_attr", params = ["string", "string", "string"], returns = "integer", description = "Update element attribute: selector, attr name, value", expand_strings = true, signature = "_ui_update_attr(selector, attr, value)", hosts = ["browser", "server"] },
 
   # Form Binding

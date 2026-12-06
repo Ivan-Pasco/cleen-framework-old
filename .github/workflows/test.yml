@@ -115,6 +115,7 @@ jobs:
         run: |
           node plugins/frame.ui/scripts/test_time_bridges.mjs
           node plugins/frame.ui/scripts/test_loader_runtime.mjs
+          node plugins/frame.ui/scripts/test_i64_boundary.mjs
 
       - name: frame.client runtime tests (node)
         run: node plugins/frame.client/runtime/tests/client-runtime.test.mjs

@@ -96,17 +96,34 @@ text, converted for an `integer` / `number` / `boolean` receiver.
   String results are length-prefixed (`[u32 length][UTF-8 bytes]`) and allocated
   on the module heap (`malloc` export, else the `__heap_ptr` bump pointer); a
   bridge without the loader's allocator cannot return strings.
-- `integer` is i32 except where the registry says i64 (`int64_to_string`, JSON
-  integers): i64 values cross as `BigInt`.
+- `integer` is i64 (`integer:32` / `:16` / `:8`, booleans, strings and pointers
+  are i32). See "64-bit integers" below.
 - Event handlers are exported as `_on_pointer_down(cv, x, y)`, `_on_pointer_move`,
   `_on_pointer_up`, `_on_key_down(cv)`, `_on_key_up(cv)` (the key comes from
   `_canvas_event_key`), `_on_exit`, `_on_pause`, `_on_resume`.
+
+## 64-bit integers
+
+A Clean `integer` is a WASM i64, which JavaScript sees as a `BigInt`. The loader
+converts every crossing from the module's own signatures (`createI64Boundary`):
+bridges (including companion `registerEnv` functions) receive i64 parameters as
+Numbers and may return a Number, boolean, `undefined` / `null` or `BigInt` for an
+i64 result; exports, `getInstance().exports` and `__indirect_function_table`
+functions take Numbers and return Numbers.
+
+**Browser rule:** a Clean integer is exact in JavaScript within ±(2^53 − 1)
+(`Number.MAX_SAFE_INTEGER`); outside that range BigInt → Number gives the nearest
+double. Number → BigInt truncates fractions toward zero, maps `true` to 1 and
+`false` / `undefined` / `null` / NaN / ±Infinity to 0, and wraps values outside
+the i64 range modulo 2^64. `int_to_string` / `int64_to_string` take the BigInt
+itself, so integer text is exact over the whole i64 range.
 
 ## Tests
 
 ```bash
 # Runtime unit tests (no compiler needed)
 node plugins/frame.canvas/runtime/tests/runtime-bridges.test.mjs
+node plugins/frame.ui/scripts/test_i64_boundary.mjs   # 64-bit integer boundary (both loaders)
 
 # Plugin + runtime end to end (compile scenes with $CLEEN_CLN or
 # ~/.cleen/bin/cln and the plugin in this directory)

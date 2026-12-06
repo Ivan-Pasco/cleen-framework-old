@@ -8,6 +8,7 @@
     "canaries": "node run_canaries.mjs",
     "test:events": "node test_event_dispatch.mjs",
     "test:time": "node test_time_bridges.mjs",
+    "test:i64": "node test_i64_boundary.mjs",
     "test:json": "node test_json_v2.mjs && node test_json_conformance.mjs"
   },
   "dependencies": {

@@ -38,6 +38,24 @@ frame.ui writes both tags into an HTML entry page that loads the runtime when th
 | `getInstance()` | Get WASM instance (available after loading) |
 | `registerEnv(fns)` | Register bridge functions (call before WASM loads) |
 
+### 64-bit integers
+
+A Clean `integer` is a WASM i64, which JavaScript sees as a `BigInt`. The loader
+converts every crossing from the module's own signatures (`createI64Boundary`):
+bridges (including companion `registerEnv` functions) receive i64 parameters as
+Numbers and may return a Number, boolean, `undefined` / `null` or `BigInt` for an
+i64 result; exports, `getInstance().exports` and `__indirect_function_table`
+functions take Numbers and return Numbers.
+
+**Browser rule:** a Clean integer is exact in JavaScript within ±(2^53 − 1)
+(`Number.MAX_SAFE_INTEGER`); outside that range BigInt → Number gives the nearest
+double. Number → BigInt truncates fractions toward zero, maps `true` to 1 and
+`false` / `undefined` / `null` / NaN / ±Infinity to 0, and wraps values outside
+the i64 range modulo 2^64. `int_to_string` / `int64_to_string` take the BigInt
+itself, so integer text is exact over the whole i64 range.
+
+Tests: `node plugins/frame.ui/scripts/test_i64_boundary.mjs`.
+
 ## Bridge Functions
 
 All bridge functions use WASM pointer+length format for strings. Handler parameters accept the exported function name as a string (looked up via `instance.exports[name]`).
