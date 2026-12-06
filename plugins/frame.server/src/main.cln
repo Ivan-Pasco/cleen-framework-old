@@ -659,7 +659,7 @@ functions:
 	// (seconds, or "5m"/"2h"/"1d") → `max-age=<seconds>`.
 	integer build_cache_stmt(integer ctx, string cache_arg)
 		string header_value = ""
-		if cache_arg.startsWith("\"")
+		if cache_arg.startsWith("\"") and cache_arg.length() >= 2
 			string val = cache_arg.substring(1, cache_arg.length() - 1)
 			if val == "no-store" or val == "no-cache" or val == "public" or val == "private"
 				header_value = val
@@ -835,7 +835,7 @@ functions:
 	// The middleware: sub-block's names as "A,B" ("" when absent).
 	string route_sub_middleware(string region)
 		string v = route_sub_inline(region, "middleware")
-		if v.startsWith("[") and v.endsWith("]")
+		if v.startsWith("[") and v.endsWith("]") and v.length() >= 2
 			return v.substring(1, v.length() - 1).replace(" ", "").replace("\t", "")
 		return ""
 
@@ -880,7 +880,7 @@ functions:
 			items = rest.substring(2, rest.length()).trim()
 		else
 			string list_part = rest.substring(2, rest.length()).trim()
-			if list_part.startsWith("[") == false or list_part.endsWith("]") == false
+			if list_part.length() < 2 or list_part.startsWith("[") == false or list_part.endsWith("]") == false
 				return ""
 			items = list_part.substring(1, list_part.length() - 1)
 		list<string> parts = items.split(",")
@@ -1426,7 +1426,7 @@ functions:
 			if trimmed.startsWith("middleware:")
 				string mw_val = trimmed.substring(11, trimmed.length()).trim()
 				string mw_names = ""
-				if mw_val.startsWith("[") and mw_val.endsWith("]")
+				if mw_val.startsWith("[") and mw_val.endsWith("]") and mw_val.length() >= 2
 					mw_names = mw_val.substring(1, mw_val.length() - 1).replace(" ", "").replace("\t", "")
 				list<string> mw_parts = mw_names.split(",")
 				integer mwi = 0
@@ -2291,7 +2291,7 @@ functions:
 				if arg.length() == 0
 					return "endpoints: cache() requires a value — use an integer (seconds) or \"5m\"/\"2h\"/\"1d\"/\"no-store\""
 				boolean cache_ok = false
-				if arg.startsWith("\"") and arg.endsWith("\"")
+				if arg.startsWith("\"") and arg.endsWith("\"") and arg.length() >= 2
 					string val = arg.substring(1, arg.length() - 1)
 					if val == "no-store" or val == "no-cache" or val == "public" or val == "private"
 						cache_ok = true

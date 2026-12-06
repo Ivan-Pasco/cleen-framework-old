@@ -308,7 +308,7 @@ functions:
 
 				if sec_trimmed.startsWith("queue:")
 					string val = sec_trimmed.substring(6, sec_trimmed.length()).trim()
-					if val.startsWith("\"") and val.endsWith("\"")
+					if val.startsWith("\"") and val.endsWith("\"") and val.length() >= 2
 						queue_name = val.substring(1, val.length() - 1)
 					else
 						queue_name = val

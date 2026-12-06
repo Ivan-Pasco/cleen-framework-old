@@ -964,9 +964,12 @@ functions:
 	// `iterate v in A to B [step S]` (inclusive) as a while loop — the batch
 	// API's stmtFor iterates collections only. The counter advances at the
 	// top of each pass so a `continue` in the body cannot skip it:
-	//   { integer __it_v = (A) - (S)   integer __end_v = B
-	//     while <__it_v + S has not passed __end_v>
-	//         __it_v = __it_v + (S)
+	// The end and the step are worked out once, before the first pass, and
+	// a step of 0 stops the program (as `iterate` does):
+	//   { integer __step_v = S   integer __it_v = (A) - __step_v
+	//     integer __end_v = B
+	//     while <__it_v + __step_v has not passed __end_v>
+	//         __it_v = __it_v + __step_v
 	//         integer v = __it_v
 	//         <body> }
 	integer range_loop(integer ctx, string var_name, string iterable, string child, string state_body, string closers)
@@ -980,14 +983,19 @@ functions:
 			rest = rest.substring(0, step_at).trim()
 		string it = "__it_" + var_name
 		string end_name = "__end_" + var_name
-		string next_src = it + " + (" + step_src + ")"
+		string step_name = "__step_" + var_name
+		string next_src = it + " + " + step_name
 		string cond = next_src + " <= " + end_name
 		if step_src.startsWith("-")
 			cond = next_src + " >= " + end_name
 		else if is_int_literal(step_src) == false
-			cond = "((" + step_src + ") > 0 and " + next_src + " <= " + end_name + ") or ((" + step_src + ") < 0 and " + next_src + " >= " + end_name + ")"
+			cond = "(" + step_name + " > 0 and " + next_src + " <= " + end_name + ") or (" + step_name + " < 0 and " + next_src + " >= " + end_name + ")"
 		integer seq = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, seq, us(ctx, "integer " + it + " = (" + from_src + ") - (" + step_src + ")"))
+		_batch_arrayPush(ctx, seq, us(ctx, "integer " + step_name + " = " + step_src))
+		integer zero_arr = _batch_arrayNew(ctx)
+		_batch_arrayPush(ctx, zero_arr, us(ctx, "error(\"the step of a range is 0\")"))
+		_batch_arrayPush(ctx, seq, _batch_stmtIf(ctx, ue(ctx, step_name + " == 0"), zero_arr, 0))
+		_batch_arrayPush(ctx, seq, us(ctx, "integer " + it + " = (" + from_src + ") - " + step_name))
 		_batch_arrayPush(ctx, seq, us(ctx, "integer " + end_name + " = " + rest))
 		integer w_arr = _batch_arrayNew(ctx)
 		_batch_arrayPush(ctx, w_arr, us(ctx, it + " = " + next_src))
@@ -2048,7 +2056,7 @@ functions:
 		if get_iexpr(ia, "yoyo") == "true"
 			js = js + " + " + clean_str(",\"yoyo\":true")
 		string ease = get_iexpr(ia, "ease")
-		if ease.startsWith("\"")
+		if ease.startsWith("\"") and ease.length() >= 2
 			js = js + " + " + clean_str(",\"ease\":\"" + json_escape(ease.substring(1, ease.length() - 1)) + "\"")
 		return js + " + " + clean_str("}}")
 

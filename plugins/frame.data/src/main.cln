@@ -3113,7 +3113,7 @@ functions:
 			if op_sql == "<>"
 				return sql_lit(lhs + " IS NOT NULL")
 			return sql_lit(lhs + " IS NULL")
-		if op_sql == "IN" and rhs.startsWith("[") and rhs.endsWith("]")
+		if op_sql == "IN" and rhs.startsWith("[") and rhs.endsWith("]") and rhs.length() >= 2
 			string items = split_outside_quotes(rhs.substring(1, rhs.length() - 1), ",")
 			// Literal items stay SQL text; other items are run-time values.
 			string in_expr = ""
@@ -4513,7 +4513,7 @@ functions:
 	// Returns "a,b", or "" when malformed.
 	string helper_columns(string arg)
 		string a = arg.trim()
-		if a.startsWith("[") and a.endsWith("]")
+		if a.startsWith("[") and a.endsWith("]") and a.length() >= 2
 			string items = split_helper_args(a.substring(1, a.length() - 1))
 			string out = ""
 			integer n = helper_arg_count(items)

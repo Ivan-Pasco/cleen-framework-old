@@ -3124,7 +3124,7 @@ functions:
 		string bind_check = ""
 		if bind_fields != "" and has_attr("<" + tag_content + ">", "cl-bind")
 			bind_field = extract_attr_value("<" + tag_content + ">", "cl-bind").trim()
-			if bind_field.startsWith("{") and bind_field.endsWith("}")
+			if bind_field.startsWith("{") and bind_field.endsWith("}") and bind_field.length() >= 2
 				bind_field = bind_field.substring(1, bind_field.length() - 1).trim()
 			if lookup_component("__computed", registry_json).indexOf("," + bind_field + ",") != -1
 				return template_error_marker("E010") + "\n"
@@ -3399,7 +3399,7 @@ functions:
 		string class_attr = extract_attr_value("<" + tag_content + ">", "class")
 		if class_attr != ""
 			string class_expr = "\"" + clean_literal(class_attr) + "\""
-			if class_attr.startsWith("{") and class_attr.endsWith("}")
+			if class_attr.startsWith("{") and class_attr.endsWith("}") and class_attr.length() >= 2
 				class_expr = class_attr.substring(1, class_attr.length() - 1).trim()
 			result = result + "\t" + append_stmt(target, "_ui_add_root_class(_comp.render(), " + class_expr + ")")
 		else
@@ -3447,7 +3447,9 @@ functions:
 				else
 					braced = remaining.substring(0, brace_close + 1)
 					remaining = remaining.substring(brace_close + 1, remaining.length()).trim()
-				string bare = braced.substring(1, braced.length() - 1).trim()
+				string bare = ""
+				if braced.length() >= 2
+					bare = braced.substring(1, braced.length() - 1).trim()
 				if brace_close != -1 and is_plain_identifier(bare)
 					result = join_attrs(result, attr_fragment(bare, "{" + bare + "}", page_mode))
 				else
@@ -3553,7 +3555,7 @@ functions:
 					if end_quote != -1
 						string attr_value = after_eq.substring(1, end_quote)
 						if not_props.indexOf("," + attr_name + ",") == -1
-							if attr_value.startsWith("{") and attr_value.endsWith("}")
+							if attr_value.startsWith("{") and attr_value.endsWith("}") and attr_value.length() >= 2
 								string expr = attr_value.substring(1, attr_value.length() - 1).trim()
 								result = result + "\t_comp." + kebab_to_camel(attr_name) + " = " + expr + "\n"
 							else
