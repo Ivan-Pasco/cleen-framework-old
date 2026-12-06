@@ -26,7 +26,7 @@
 // generated wrapper code. Returns 0 = success, emits nothing.
 
 functions:
-	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		return 0
 
 // ============================================================================

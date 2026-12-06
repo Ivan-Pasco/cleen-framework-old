@@ -18,40 +18,40 @@
 
 external:
 	// Statement constructors (typed-emission.md §3.8)
-	integer _stmt_call(integer ctx, string callee, string args_json)
-	integer _stmt_assign(integer ctx, string target, integer expr_handle)
+	integer:32 _stmt_call(integer:32 ctx, string callee, string args_json)
+	integer:32 _stmt_assign(integer:32 ctx, string target, integer:32 expr_handle)
 	// Real let-declaration (the first introduction of a handler local).
-	integer _stmt_var_decl(integer ctx, string name, string type_lp, integer expr_handle_or_0)
-	integer _stmt_if(integer ctx, integer cond_handle, integer then_block_handle, integer else_block_handle)
-	integer _stmt_return(integer ctx, integer expr_handle)
-	integer _stmt_block(integer ctx, string stmts_json)
+	integer:32 _stmt_var_decl(integer:32 ctx, string name, string type_lp, integer:32 expr_handle_or_0)
+	integer:32 _stmt_if(integer:32 ctx, integer:32 cond_handle, integer:32 then_block_handle, integer:32 else_block_handle)
+	integer:32 _stmt_return(integer:32 ctx, integer:32 expr_handle)
+	integer:32 _stmt_block(integer:32 ctx, string stmts_json)
 	// Expression constructors (typed-emission.md §3.9)
-	integer _expr_string_lit(integer ctx, string value)
+	integer:32 _expr_string_lit(integer:32 ctx, string value)
 	// User-authored expression fragment parsed by the compiler (§3.16).
-	integer _emit_expr_from_source(integer ctx, string source, integer origin_offset)
-	integer _expr_int_lit(integer ctx, integer value_lo, integer value_hi)
-	integer _expr_bool_lit(integer ctx, integer value)
-	integer _expr_ident(integer ctx, string name)
-	integer _expr_call(integer ctx, string callee, string args_json)
+	integer:32 _emit_expr_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _expr_int_lit(integer:32 ctx, integer:32 value_lo, integer:32 value_hi)
+	integer:32 _expr_bool_lit(integer:32 ctx, integer:32 value)
+	integer:32 _expr_ident(integer:32 ctx, string name)
+	integer:32 _expr_call(integer:32 ctx, string callee, string args_json)
 	// _expr_method_call — receiver.method(args). Complements _expr_call.
 	// Shipped in cln 0.33.120 (compiler prompt a356a9b0).
-	integer _expr_method_call(integer ctx, integer recv_handle, string method, string args_json)
+	integer:32 _expr_method_call(integer:32 ctx, integer:32 recv_handle, string method, string args_json)
 	// _expr_binop takes the operator as an LP-string (e.g. "+", "==") — the
 	// compiler's typed-emission bridge routes through map_binary_op(&str).
-	integer _expr_binop(integer ctx, string op, integer lhs_handle, integer rhs_handle)
+	integer:32 _expr_binop(integer:32 ctx, string op, integer:32 lhs_handle, integer:32 rhs_handle)
 	// Type constructors (typed-emission.md §3.10)
-	integer _type_string(integer ctx)
-	integer _type_integer(integer ctx)
-	integer _type_boolean(integer ctx)
-	integer _type_void(integer ctx)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_integer(integer:32 ctx)
+	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _type_void(integer:32 ctx)
 	// A named class (the plugin's Request type), resolved during type-check.
-	integer _type_class_ref(integer ctx, string name)
+	integer:32 _type_class_ref(integer:32 ctx, string name)
 	// Declaration emitters (typed-emission.md §3.1–3.7)
-	integer _emit_function(integer ctx, string name, string params_json, integer return_type, integer body_stmt, integer flags)
-	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
+	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
+	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 	// Pass-through bridge for user-authored handler bodies (typed-emission.md §3.11)
-	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT — emit_module_helpers_typed (Plugin Contracts v3)
@@ -65,7 +65,7 @@ external:
 // clause 2), so every parameter / return type gets a fresh handle.
 
 functions:
-	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		// __json_escape first: every error-envelope helper calls it.
 		if emit_json_escape(ctx) != 0
 			return 1
@@ -286,7 +286,7 @@ functions:
 // _emit_error.
 
 functions:
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		string invalid = validate_block(block_name, attrs_json, body)
 		if invalid.length() > 0
 			_emit_error(ctx, 2, "FRAME-SERVER-E020", invalid, "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")

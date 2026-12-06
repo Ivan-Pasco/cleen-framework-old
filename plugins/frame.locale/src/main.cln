@@ -20,10 +20,10 @@
 // They MUST NOT appear in plugin.toml [bridge].functions — they are sandbox-internal.
 
 external:
-	integer _stmt_call(integer ctx, string callee, string args_json)
-	integer _expr_string_lit(integer ctx, string value)
-	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
+	integer:32 _stmt_call(integer:32 ctx, string callee, string args_json)
+	integer:32 _expr_string_lit(integer:32 ctx, string value)
+	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT: emit_module_helpers_typed
@@ -41,7 +41,7 @@ external:
 // Returns 0 = success; emits nothing.
 
 functions:
-	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		return 0
 
 // ============================================================================
@@ -59,7 +59,7 @@ functions:
 // All errors are also reported via _emit_error before returning non-zero.
 
 functions:
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "locale"
 			return expand_locale_typed(ctx, body)
 		return 0

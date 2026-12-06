@@ -81,8 +81,9 @@ trap_compiler_bridges() {
 import re, sys
 path = sys.argv[1]
 lines = open(path).read().split('\n') + ['']
-returns = {'integer': 'return 0', 'string': 'return ""', 'boolean': 'return false'}
-bridge = re.compile(r'^\t(\w+)\s+(_(?:emit|batch|expr|stmt|type|ctx|inject|transform|ast)\w*)\(.*\)\s*$')
+returns = {'integer': 'return 0', 'integer:32': 'return 0', 'string': 'return ""', 'boolean': 'return false'}
+# Return types may be sized: the bridges' handles are `integer:32`.
+bridge = re.compile(r'^\t([\w:]+)\s+(_(?:emit|batch|expr|stmt|type|ctx|inject|transform|ast)\w*)\(.*\)\s*$')
 out, kept, traps, in_ext = [], [], [], False
 
 def close_block():

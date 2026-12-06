@@ -25,30 +25,30 @@
 
 external:
 	// Declaration emitters (typed-emission.md §3.5, §3.11, §3.13, §3.18)
-	integer _emit_function(integer ctx, string name, string params_json, integer return_type, integer body_stmt_handle, integer flags)
-	integer _emit_class_full(integer ctx, integer class_spec_handle_or_lp, integer flags)
-	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
-	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
-	integer _emit_capability(integer ctx, string capability_spec)
+	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt_handle, integer:32 flags)
+	integer:32 _emit_class_full(integer:32 ctx, integer:32 class_spec_handle_or_lp, integer:32 flags)
+	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _emit_capability(integer:32 ctx, string capability_spec)
 	// Type constructors (§3.9)
-	integer _type_string(integer ctx)
-	integer _type_integer(integer ctx)
-	integer _type_boolean(integer ctx)
-	integer _type_array(integer ctx, integer elem_type_handle)
-	integer _type_class_ref(integer ctx, string name)
-	integer _type_optional(integer ctx, integer inner_type_handle)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_integer(integer:32 ctx)
+	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _type_array(integer:32 ctx, integer:32 elem_type_handle)
+	integer:32 _type_class_ref(integer:32 ctx, string name)
+	integer:32 _type_optional(integer:32 ctx, integer:32 inner_type_handle)
 	// Diagnostics (§5) and sticky-error context (§3.15)
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
-	integer _ctx_set_error_context(integer ctx, string code, string message)
-	integer _ctx_had_error(integer ctx)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
+	integer:32 _ctx_set_error_context(integer:32 ctx, string code, string message)
+	integer:32 _ctx_had_error(integer:32 ctx)
 	// Batch builders (§3.14)
-	integer _batch_stringLit(integer ctx, string value)
-	integer _batch_stmtCall(integer ctx, string callee, integer args_array_handle)
-	integer _batch_args(integer ctx, string exprs_lp)
+	integer:32 _batch_stringLit(integer:32 ctx, string value)
+	integer:32 _batch_stmtCall(integer:32 ctx, string callee, integer:32 args_array_handle)
+	integer:32 _batch_args(integer:32 ctx, string exprs_lp)
 	// Read-only AST accessors for lint_project (lint-extension.md §4)
-	string _ast_list_classes(integer handle)
-	string _ast_class_fields(integer handle, string class_name)
-	string _ast_list_blocks(integer handle, string block_name)
+	string _ast_list_classes(integer:32 handle)
+	string _ast_class_fields(integer:32 handle, string class_name)
+	string _ast_list_blocks(integer:32 handle, string block_name)
 
 // ============================================================================
 // LIFECYCLE SLOTS (typed-emission.md §7)
@@ -60,7 +60,7 @@ functions:
 	//   can Persist:  boolean save() / boolean delete()          (DAT-S000)
 	//   class Database: save, delete, deleteOrFail, saveAll, deleteAll
 	//                   (DAT-S001..S006, DAT-S011)
-	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		// Emit `can Persist:` capability contract (Amendment 13, §3.18).
 		// Contract-only in v1 of the bridge — no default bodies. Every
 		// class that declares `can Persist` must implement save() and delete()
@@ -260,7 +260,7 @@ functions:
 
 	// Connection setup and migration auto-apply live in clean-server; this
 	// slot has nothing to emit.
-	integer emit_server_init_typed(integer ctx, string ctx_json)
+	integer:32 emit_server_init_typed(integer:32 ctx, string ctx_json)
 		return 0
 
 // ============================================================================
@@ -268,7 +268,7 @@ functions:
 // ============================================================================
 
 functions:
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		// data ModelName: block
 		if block_name == "data"
 			string model_name = extract_attr(attrs_json, "model_name")

@@ -15,56 +15,56 @@
 
 external:
 	// Array helpers (§3.14)
-	integer _batch_arrayNew(integer ctx)
-	integer _batch_arrayPush(integer ctx, integer array_handle, integer item_handle)
+	integer:32 _batch_arrayNew(integer:32 ctx)
+	integer:32 _batch_arrayPush(integer:32 ctx, integer:32 array_handle, integer:32 item_handle)
 	// Expression builders (§3.14)
-	integer _batch_stringLit(integer ctx, string value)
-	integer _batch_boolLit(integer ctx, integer value)
-	integer _batch_ident(integer ctx, string name)
-	integer _batch_intLit(integer ctx, integer value_lo, integer value_hi)
-	integer _batch_call(integer ctx, string callee, integer args_array_handle)
-	integer _batch_binop(integer ctx, string op, integer lhs_handle, integer rhs_handle)
+	integer:32 _batch_stringLit(integer:32 ctx, string value)
+	integer:32 _batch_boolLit(integer:32 ctx, integer:32 value)
+	integer:32 _batch_ident(integer:32 ctx, string name)
+	integer:32 _batch_intLit(integer:32 ctx, integer:32 value_lo, integer:32 value_hi)
+	integer:32 _batch_call(integer:32 ctx, string callee, integer:32 args_array_handle)
+	integer:32 _batch_binop(integer:32 ctx, string op, integer:32 lhs_handle, integer:32 rhs_handle)
 	// Statement builders (§3.14)
-	integer _batch_stmtAssign(integer ctx, string target, integer expr_handle)
+	integer:32 _batch_stmtAssign(integer:32 ctx, string target, integer:32 expr_handle)
 	// Real let-declaration; required for the first introduction of a local
 	// in a function body (stmtAssign only reassigns a declared variable).
-	integer _batch_stmtVarDecl(integer ctx, string name, string type_lp, integer expr_handle_or_0)
-	integer _batch_stmtIf(integer ctx, integer cond_handle, integer then_array_handle, integer else_array_handle)
-	integer _batch_stmtReturn(integer ctx, integer expr_handle)
-	integer _batch_stmtCall(integer ctx, string callee, integer args_array_handle)
+	integer:32 _batch_stmtVarDecl(integer:32 ctx, string name, string type_lp, integer:32 expr_handle_or_0)
+	integer:32 _batch_stmtIf(integer:32 ctx, integer:32 cond_handle, integer:32 then_array_handle, integer:32 else_array_handle)
+	integer:32 _batch_stmtReturn(integer:32 ctx, integer:32 expr_handle)
+	integer:32 _batch_stmtCall(integer:32 ctx, string callee, integer:32 args_array_handle)
 	// Function and terminal builders (§3.14)
-	integer _batch_param(integer ctx, string name, string type_name)
-	integer _batch_func(integer ctx, string name, integer params_array_handle, string return_type, integer body_array_handle)
+	integer:32 _batch_param(integer:32 ctx, string name, string type_name)
+	integer:32 _batch_func(integer:32 ctx, string name, integer:32 params_array_handle, string return_type, integer:32 body_array_handle)
 	// Amendment 12 (§3.14) — sibling of batch.func with a from_source path.
 	// Exactly one of body_array_handle_or_0 / from_source_handle_or_0 must
 	// be non-zero. Use this when the body was built via _emit_stmt_from_source
 	// (§3.11), which returns a plain arena stmt handle (no BATCH_TAG) that
 	// cannot be pushed into a batch array. Contract from compiler prompt
 	// ad41f1b4-7bbd-11f1.
-	integer _batch_func2(integer ctx, string name, integer params_array_handle, string return_type, integer body_array_handle_or_0, integer from_source_handle_or_0)
-	integer _batch_spec(integer ctx, integer functions_array_handle)
+	integer:32 _batch_func2(integer:32 ctx, string name, integer:32 params_array_handle, string return_type, integer:32 body_array_handle_or_0, integer:32 from_source_handle_or_0)
+	integer:32 _batch_spec(integer:32 ctx, integer:32 functions_array_handle)
 	// Declaration emitters (§3.12, §3.5)
-	integer _emit_helpers_batch(integer ctx, integer spec_handle_or_lp, integer flags)
-	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
-	integer _emit_state_block(integer ctx, string fields_json)
-	integer _ctx_had_error(integer ctx)
+	integer:32 _emit_helpers_batch(integer:32 ctx, integer:32 spec_handle_or_lp, integer:32 flags)
+	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _emit_state_block(integer:32 ctx, string fields_json)
+	integer:32 _ctx_had_error(integer:32 ctx)
 	// Type and expression handles for state declarations (§2.3, §3.4)
-	integer _type_string(integer ctx)
-	integer _type_integer(integer ctx)
-	integer _type_boolean(integer ctx)
-	integer _expr_string_lit(integer ctx, string value)
-	integer _expr_int_lit(integer ctx, integer value_lo, integer value_hi)
-	integer _expr_bool_lit(integer ctx, integer value)
-	integer _expr_call(integer ctx, string callee, string args_json)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_integer(integer:32 ctx)
+	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _expr_string_lit(integer:32 ctx, string value)
+	integer:32 _expr_int_lit(integer:32 ctx, integer:32 value_lo, integer:32 value_hi)
+	integer:32 _expr_bool_lit(integer:32 ctx, integer:32 value)
+	integer:32 _expr_call(integer:32 ctx, string callee, string args_json)
 	// Amendment 11 (§3.11) — source-string statement emission. Used to build
 	// helper bodies that need `.method()` calls or `+` operator machinery which
 	// the batch expression builder cannot express directly.
-	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
 	// Amendment 6 (§3.16) — expression mirror of §3.11, for the user-authored
 	// login: field values.
-	integer _emit_expr_from_source(integer ctx, string source, integer origin_offset)
+	integer:32 _emit_expr_from_source(integer:32 ctx, string source, integer:32 origin_offset)
 	// Diagnostics (§5)
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 	// Build-state keystore (lifecycle.md §2.5)
 	string _build_state_get(string key)
 	void _build_state_set(string key, string value)
@@ -74,7 +74,7 @@ external:
 // ============================================================================
 
 functions:
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "auth"
 			return expand_auth_config_typed(ctx, body)
 		if block_name == "login"

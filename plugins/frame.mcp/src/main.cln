@@ -27,21 +27,21 @@
 // appear in plugin.toml [bridge].functions.
 
 external:
-	integer _batch_arrayNew(integer ctx)
-	integer _batch_arrayPush(integer ctx, integer array_handle, integer item_handle)
-	integer _batch_param(integer ctx, string name, string type_name)
-	integer _batch_func2(integer ctx, string name, integer params_array_handle, string return_type, integer body_array_handle_or_0, integer from_source_handle_or_0)
-	integer _batch_spec(integer ctx, integer functions_array_handle)
-	integer _emit_helpers_batch(integer ctx, integer spec_handle_or_lp, integer flags)
-	integer _emit_function(integer ctx, string name, string params_json, integer return_type, integer body_stmt, integer flags)
-	integer _type_string(integer ctx)
-	integer _emit_expr_from_source(integer ctx, string source, integer origin_offset)
-	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
-	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
-	integer _emit_statement_after_start(integer ctx, integer stmt_handle)
-	integer _ctx_had_error(integer ctx)
-	integer _ctx_set_error_context(integer ctx, string code, string message)
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
+	integer:32 _batch_arrayNew(integer:32 ctx)
+	integer:32 _batch_arrayPush(integer:32 ctx, integer:32 array_handle, integer:32 item_handle)
+	integer:32 _batch_param(integer:32 ctx, string name, string type_name)
+	integer:32 _batch_func2(integer:32 ctx, string name, integer:32 params_array_handle, string return_type, integer:32 body_array_handle_or_0, integer:32 from_source_handle_or_0)
+	integer:32 _batch_spec(integer:32 ctx, integer:32 functions_array_handle)
+	integer:32 _emit_helpers_batch(integer:32 ctx, integer:32 spec_handle_or_lp, integer:32 flags)
+	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _emit_expr_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _emit_statement_after_start(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _ctx_had_error(integer:32 ctx)
+	integer:32 _ctx_set_error_context(integer:32 ctx, string code, string message)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 
 // ============================================================================
 // V3 LIFECYCLE SLOTS
@@ -50,10 +50,10 @@ external:
 // the module and server slots have nothing to contribute.
 
 functions:
-	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		return 0
 
-	integer emit_server_init_typed(integer ctx, string ctx_json)
+	integer:32 emit_server_init_typed(integer:32 ctx, string ctx_json)
 		return 0
 
 // ============================================================================
@@ -61,7 +61,7 @@ functions:
 // ============================================================================
 
 functions:
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "mcp"
 			return expand_mcp_typed(ctx, attrs_json, body)
 		return 0

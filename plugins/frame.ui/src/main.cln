@@ -21,33 +21,33 @@
 
 external:
 	// ---- Declaration emitters (§3.4, §3.5, §3.11, §3.13) ----
-	integer _emit_function(integer ctx, string name, string params_json, integer return_type, integer body_stmt_handle, integer flags)
-	integer _emit_class_full(integer ctx, integer class_spec_handle_or_lp, integer flags)
-	integer _emit_state_block(integer ctx, string fields_json)
-	integer _emit_statement_inline(integer ctx, integer stmt_handle)
-	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
+	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt_handle, integer:32 flags)
+	integer:32 _emit_class_full(integer:32 ctx, integer:32 class_spec_handle_or_lp, integer:32 flags)
+	integer:32 _emit_state_block(integer:32 ctx, string fields_json)
+	integer:32 _emit_statement_inline(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
 	// assemble.md §6.1 — the ONLY typed-emission bridge legal inside
 	// assemble_typed. Registers one synthetic Clean source file with the
 	// compilation unit; the injected content flows through the same parser,
 	// resolver, type checker, and MIR lowering as user-authored files.
-	integer _inject_source_file(integer ctx, string virtual_path, string content)
+	integer:32 _inject_source_file(integer:32 ctx, string virtual_path, string content)
 	// assemble.md §6.1a — records replacement content for an existing
 	// discovered source file. Used by assemble_typed to rename companion page
 	// symbols (any load / any guard) to per-page names so multiple companions
 	// can coexist without a global-symbol collision.
-	integer _transform_source_file(integer ctx, string path, string new_content)
+	integer:32 _transform_source_file(integer:32 ctx, string path, string new_content)
 	// ---- AST type/expression constructors (§3.9, §3.10) ----
-	integer _type_class_ref(integer ctx, string name)
-	integer _type_string(integer ctx)
-	integer _type_boolean(integer ctx)
-	integer _expr_call(integer ctx, string callee, string args_json)
+	integer:32 _type_class_ref(integer:32 ctx, string name)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _expr_call(integer:32 ctx, string callee, string args_json)
 	// ---- Diagnostics (§5) ----
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 	// ---- Sticky-error context (§3.15) ----
-	integer _ctx_set_error_context(integer ctx, string code, string message)
-	integer _ctx_clear_error(integer ctx)
+	integer:32 _ctx_set_error_context(integer:32 ctx, string code, string message)
+	integer:32 _ctx_clear_error(integer:32 ctx)
 	// ---- Expression builders (§3.14) ----
-	integer _batch_stringLit(integer ctx, string value)
+	integer:32 _batch_stringLit(integer:32 ctx, string value)
 	// ---- Build-state keystore (lifecycle.md §2.5) ----
 	string _build_state_get(string key)
 	void _build_state_set(string key, string value)
@@ -55,8 +55,8 @@ external:
 	// Spec: foundation/spec/framework/contracts/lint-extension.md §4.
 	// Each accessor returns a JSON LP-string; `list_blocks` returns entries
 	// shaped {file, line, content, attributes:{...}}.
-	string _ast_list_functions(integer handle)
-	string _ast_list_blocks(integer handle, string block_name)
+	string _ast_list_functions(integer:32 handle)
+	string _ast_list_blocks(integer:32 handle, string block_name)
 
 // ============================================================================
 // LIFECYCLE SLOTS (typed-emission.md §7)
@@ -70,7 +70,7 @@ functions:
 	// module_helpers lifecycle slot: emits the SSR response helpers (render,
 	// renderWith) and the runtime helpers emitted page/component code calls,
 	// each as a top-level function via _emit_function.
-	integer emit_ui_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_ui_helpers_typed(integer:32 ctx, string ctx_json)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_HELPERS", "emit_ui_helpers")
 		// Type handles are single-consumption per typed-emission.md §4 clause 2:
 		// each _emit_function consumes one handle per parameter plus one for the
@@ -287,7 +287,7 @@ functions:
 
 	// client_init lifecycle slot. Reads build_state["frame.ui:components"] and
 	// emits per-component hydration statements (client-mode build only).
-	integer emit_ui_client_init_typed(integer ctx, string ctx_json)
+	integer:32 emit_ui_client_init_typed(integer:32 ctx, string ctx_json)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_CLIENT_INIT", "emit_ui_client_init")
 		string source = emit_ui_client_init_source(ctx_json)
 		if source.length() > 0
@@ -304,7 +304,7 @@ functions:
 // ============================================================================
 
 functions:
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		// component: block — a Clean class with render(), setSlot(),
 		// renderSSR(), setInput() and the request-time render export.
 		// Its header line may carry tag="..." / client="..." (frame-ui.ebnf
@@ -650,7 +650,7 @@ functions:
 	// process_html: emit the page class for an HTML entry page. The page
 	// attributes, render body and runtime injection are prepared here and
 	// handed to expand_page_typed.
-	integer process_html_typed(integer ctx, string ctx_json)
+	integer:32 process_html_typed(integer:32 ctx, string ctx_json)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_PROCESS_HTML", "process_html")
 		string html = decode_json_string(extract_json_field_escaped(ctx_json, "html"))
 		string path = decode_json_string(extract_json_field_escaped(ctx_json, "path"))
@@ -688,7 +688,7 @@ functions:
 	// __plugin_frame_ui__/companion_routes.cln. _inject_source_file and
 	// _transform_source_file are the only bridges legal here (assemble.md
 	// §6.1 / §6.1a).
-	integer assemble_typed(integer ctx, string ctx_json)
+	integer:32 assemble_typed(integer:32 ctx, string ctx_json)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_ASSEMBLE", "assemble")
 		boolean has_server = ctx_json.indexOf("\"has_frame_server\":true") != -1
 		list<string> source_files = parse_source_files(ctx_json)

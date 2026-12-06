@@ -28,21 +28,21 @@
 
 external:
 	// Expression constructors (typed-emission.md §3.9)
-	integer _expr_string_lit(integer ctx, string value)
-	integer _expr_int_lit(integer ctx, integer value_lo, integer value_hi)
+	integer:32 _expr_string_lit(integer:32 ctx, string value)
+	integer:32 _expr_int_lit(integer:32 ctx, integer:32 value_lo, integer:32 value_hi)
 	// Statement constructors (typed-emission.md §3.8)
-	integer _stmt_call(integer ctx, string callee, string args_json)
-	integer _stmt_block(integer ctx, string stmts_json)
+	integer:32 _stmt_call(integer:32 ctx, string callee, string args_json)
+	integer:32 _stmt_block(integer:32 ctx, string stmts_json)
 	// Type constructor (typed-emission.md §3.10)
-	integer _type_void(integer ctx)
-	integer _type_string(integer ctx)
-	integer _type_number(integer ctx)
+	integer:32 _type_void(integer:32 ctx)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_number(integer:32 ctx)
 	// Declaration emitters (typed-emission.md §3.1, §3.5)
-	integer _emit_function(integer ctx, string name, string params_json, integer return_type, integer body_stmt, integer flags)
-	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
+	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
+	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 	// Pass-through bridge for user-authored handler bodies (typed-emission.md §3.11)
-	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT — emit_module_helpers_typed (Plugin Contracts v3)
@@ -61,7 +61,7 @@ external:
 // that the runtime consumes via _job_register's arguments.
 
 functions:
-	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		string p_name = "{\"name\":\"jobName\",\"type_handle\":" + _type_string(ctx).toString() + "}"
 		string p_args = "{\"name\":\"argsJson\",\"type_handle\":" + _type_string(ctx).toString() + "}"
 		if emit_enqueue_helper(ctx, "__jobs_enqueue", "queue.enqueue", "[" + p_name + "," + p_args + "]", "_job_enqueue(jobName, argsJson)") != 0
@@ -97,7 +97,7 @@ functions:
 // lifecycle.md §3). This slot is a no-op placeholder.
 
 functions:
-	integer emit_server_init_typed(integer ctx, string ctx_json)
+	integer:32 emit_server_init_typed(integer:32 ctx, string ctx_json)
 		return 0
 
 // ============================================================================
@@ -135,7 +135,7 @@ functions:
 // behavior; the typed-emission migration only changes the AST-emission path.
 
 functions:
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "jobs"
 			return expand_jobs_typed(ctx, body)
 		return 0

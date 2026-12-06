@@ -57,7 +57,7 @@ globalThis.window = { addEventListener() {}, dispatchEvent() {} };
 
 const { CanvasBridge } = require(join(runtimeDir, 'canvas-bridge.js'));
 globalThis.CanvasBridge = CanvasBridge;
-const { CleanCanvasLoader } = require(join(runtimeDir, 'loader.js'));
+const { CleanCanvasLoader, createI64Boundary } = require(join(runtimeDir, 'loader.js'));
 
 // ---------------------------------------------------------------------------
 // Compile and instantiate
@@ -73,7 +73,8 @@ try {
   console.log(String(err.stdout || '') + String(err.stderr || ''));
   process.exit(1);
 }
-const module = new WebAssembly.Module(readFileSync(wasmPath));
+const wasmBytes = readFileSync(wasmPath);
+const module = new WebAssembly.Module(wasmBytes);
 rmSync(work, { recursive: true, force: true });
 
 const loader = new CleanCanvasLoader();
@@ -100,7 +101,12 @@ if (missing.length > 0) {
 const originalLog = console.log;
 const printed = [];
 console.log = (...args) => printed.push(args.join(' '));
-const instance = new WebAssembly.Instance(module, { env, memory_runtime: memoryRuntime });
+// A Clean integer is a WASM i64 (decision 2.9): the loader's boundary layer
+// converts it between BigInt and Number, as the real loader does.
+const i64 = createI64Boundary(wasmBytes);
+const instance = i64.wrapInstance(
+  new WebAssembly.Instance(module, i64.wrapImports({ env, memory_runtime: memoryRuntime })),
+);
 loader.attachInstance(instance);
 instance.exports._start();
 console.log = originalLog;

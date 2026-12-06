@@ -30,31 +30,31 @@
 // collision.*, scene.get, deltaTime(), ...) are rewritten to bridge calls.
 
 external:
-	integer _emit_class_full(integer ctx, integer class_spec_handle_or_lp, integer flags)
-	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
-	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
-	integer _emit_expr_from_source(integer ctx, string source, integer origin_offset)
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
-	integer _ctx_set_error_context(integer ctx, string code, string message)
-	integer _ctx_had_error(integer ctx)
-	integer _batch_stringLit(integer ctx, string value)
-	integer _batch_intLit(integer ctx, integer value_lo, integer value_hi)
-	integer _batch_ident(integer ctx, string name)
-	integer _batch_call(integer ctx, string callee, integer args_array_handle)
-	integer _batch_stmtCall(integer ctx, string callee, integer args_array_handle)
-	integer _batch_stmtVarDecl(integer ctx, string name, string type_lp, integer expr_handle)
-	integer _batch_stmtBlock(integer ctx, integer stmts_array_handle)
-	integer _batch_stmtIf(integer ctx, integer cond_handle, integer then_array_handle, integer else_array_handle)
-	integer _batch_stmtWhile(integer ctx, integer cond_handle, integer body_array_handle)
-	integer _batch_stmtFor(integer ctx, string iter_var, integer iterable_handle, integer body_array_handle)
-	integer _batch_arrayNew(integer ctx)
-	integer _batch_arrayPush(integer ctx, integer array_handle, integer item_handle)
+	integer:32 _emit_class_full(integer:32 ctx, integer:32 class_spec_handle_or_lp, integer:32 flags)
+	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _emit_expr_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
+	integer:32 _ctx_set_error_context(integer:32 ctx, string code, string message)
+	integer:32 _ctx_had_error(integer:32 ctx)
+	integer:32 _batch_stringLit(integer:32 ctx, string value)
+	integer:32 _batch_intLit(integer:32 ctx, integer:32 value_lo, integer:32 value_hi)
+	integer:32 _batch_ident(integer:32 ctx, string name)
+	integer:32 _batch_call(integer:32 ctx, string callee, integer:32 args_array_handle)
+	integer:32 _batch_stmtCall(integer:32 ctx, string callee, integer:32 args_array_handle)
+	integer:32 _batch_stmtVarDecl(integer:32 ctx, string name, string type_lp, integer:32 expr_handle)
+	integer:32 _batch_stmtBlock(integer:32 ctx, integer:32 stmts_array_handle)
+	integer:32 _batch_stmtIf(integer:32 ctx, integer:32 cond_handle, integer:32 then_array_handle, integer:32 else_array_handle)
+	integer:32 _batch_stmtWhile(integer:32 ctx, integer:32 cond_handle, integer:32 body_array_handle)
+	integer:32 _batch_stmtFor(integer:32 ctx, string iter_var, integer:32 iterable_handle, integer:32 body_array_handle)
+	integer:32 _batch_arrayNew(integer:32 ctx)
+	integer:32 _batch_arrayPush(integer:32 ctx, integer:32 array_handle, integer:32 item_handle)
 	// Contract 5 Phase C — lint AST accessor.
-	string _ast_list_blocks(integer handle, string block_name)
-	integer _batch_param(integer ctx, string name, string type_name)
-	integer _batch_func(integer ctx, string name, integer params_array_handle, string return_type, integer body_array_handle)
-	integer _batch_spec(integer ctx, integer functions_array_handle)
-	integer _emit_helpers_batch(integer ctx, integer spec_handle_or_lp, integer flags)
+	string _ast_list_blocks(integer:32 handle, string block_name)
+	integer:32 _batch_param(integer:32 ctx, string name, string type_name)
+	integer:32 _batch_func(integer:32 ctx, string name, integer:32 params_array_handle, string return_type, integer:32 body_array_handle)
+	integer:32 _batch_spec(integer:32 ctx, integer:32 functions_array_handle)
+	integer:32 _emit_helpers_batch(integer:32 ctx, integer:32 spec_handle_or_lp, integer:32 flags)
 	// lifecycle.md §2.5 — state shared by every expansion of one build.
 	string _build_state_get(string key)
 	void _build_state_set(string key, string value)
@@ -66,10 +66,10 @@ external:
 functions:
 	// Every declaration frame.canvas produces is per scene, so the module
 	// helpers slot has nothing to emit.
-	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		return 0
 
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name.startsWith("canvasScene")
 			// The header line is this plugin's to read (frame-canvas.ebnf §2).
 			string header_problem = scene_header_problem(scene_header(body))
@@ -109,7 +109,7 @@ functions:
 // pages whose <canvas> names a scene module with data-scene=.
 
 functions:
-	integer assemble_typed(integer ctx, string ctx_json)
+	integer:32 assemble_typed(integer:32 ctx, string ctx_json)
 		_build_state_set("frame.canvas.loaded", "1")
 		return 0
 

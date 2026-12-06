@@ -2495,7 +2495,7 @@
 
   // Export for module systems
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { CleanCanvas, CleanCanvasLoader, CleanCanvasApp, CleanCanvasScenes };
+    module.exports = { CleanCanvas, CleanCanvasLoader, CleanCanvasApp, CleanCanvasScenes, createI64Boundary };
   }
 
 })();

@@ -43,49 +43,49 @@
 
 external:
 	// State emission
-	integer _emit_state_block(integer ctx, string fields_json)
+	integer:32 _emit_state_block(integer:32 ctx, string fields_json)
 	// Function emission
-	integer _emit_function(integer ctx, string name, string params_json, integer return_type, integer body_stmt, integer flags)
-	integer _emit_statement_into_start(integer ctx, integer stmt_handle)
+	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
+	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
 	// Statement constructors
-	integer _stmt_block(integer ctx, string stmts_json)
-	integer _stmt_call(integer ctx, string callee, string args_json)
-	integer _stmt_assign(integer ctx, string target, integer expr_handle)
+	integer:32 _stmt_block(integer:32 ctx, string stmts_json)
+	integer:32 _stmt_call(integer:32 ctx, string callee, string args_json)
+	integer:32 _stmt_assign(integer:32 ctx, string target, integer:32 expr_handle)
 	// _stmt_var_decl produces a real Statement::VariableDecl (let-declaration).
 	// Required for first-introduction of a handler-scope local; _stmt_assign
 	// alone yields Statement::Assignment which SEM007-fails outside start: scope.
 	// See prompt #cc970925 (compiler side) and #f7183604 (framework adoption).
 	// Pass expr_handle_or_0 = 0 for a declaration with no initializer.
-	integer _stmt_var_decl(integer ctx, string name, string type_lp, integer expr_handle_or_0)
-	integer _stmt_if(integer ctx, integer cond_handle, integer then_block_handle, integer else_block_handle)
-	integer _stmt_return(integer ctx, integer expr_handle)
+	integer:32 _stmt_var_decl(integer:32 ctx, string name, string type_lp, integer:32 expr_handle_or_0)
+	integer:32 _stmt_if(integer:32 ctx, integer:32 cond_handle, integer:32 then_block_handle, integer:32 else_block_handle)
+	integer:32 _stmt_return(integer:32 ctx, integer:32 expr_handle)
 	// Expression constructors
-	integer _expr_string_lit(integer ctx, string value)
-	integer _expr_ident(integer ctx, string name)
+	integer:32 _expr_string_lit(integer:32 ctx, string value)
+	integer:32 _expr_ident(integer:32 ctx, string name)
 	// receiver.method(args) — a method call on an expression handle.
-	integer _expr_method_call(integer ctx, integer recv_handle, string method, string args_json)
-	integer _expr_call(integer ctx, string callee, string args_json)
+	integer:32 _expr_method_call(integer:32 ctx, integer:32 recv_handle, string method, string args_json)
+	integer:32 _expr_call(integer:32 ctx, string callee, string args_json)
 	// §3.11 — parse a Clean statement into a stmt handle. Used only for the
 	// fixed `later __res = api.<method>(...)` request statement (see
 	// build_later_request); the op set has no later_assignment constructor.
-	integer _emit_stmt_from_source(integer ctx, string source, integer origin_offset)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
 	// §3.16 — parse a Clean expression into an expr handle. Used only for the
 	// fixed literal `null` (the initial value of a load: variable).
-	integer _emit_expr_from_source(integer ctx, string source, integer origin_offset)
-	integer _expr_field(integer ctx, integer receiver_handle, string field_name)
+	integer:32 _emit_expr_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _expr_field(integer:32 ctx, integer:32 receiver_handle, string field_name)
 	// _expr_binop is the LP-string variant in the compiler; _expr_binop_op is
 	// the numeric-op-code sibling. We use the numeric variant since callers
 	// already pass integer op codes (see foundation/spec/plugins/contracts/
 	// typed-emission-ops.toml §3.10).
-	integer _expr_binop_op(integer ctx, integer op_code, integer lhs_handle, integer rhs_handle)
-	integer _expr_bool_lit(integer ctx, integer value)
+	integer:32 _expr_binop_op(integer:32 ctx, integer:32 op_code, integer:32 lhs_handle, integer:32 rhs_handle)
+	integer:32 _expr_bool_lit(integer:32 ctx, integer:32 value)
 	// Type constructors
-	integer _type_string(integer ctx)
-	integer _type_boolean(integer ctx)
-	integer _type_void(integer ctx)
-	integer _type_class_ref(integer ctx, string name)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _type_void(integer:32 ctx)
+	integer:32 _type_class_ref(integer:32 ctx, string name)
 	// Error reporting
-	integer _emit_error(integer ctx, integer severity, string code, string message, string span)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 	// Build-state keystore (lifecycle.md §2.5)
 	void _build_state_set(string key, string value)
 
@@ -104,7 +104,7 @@ external:
 // must export a typed variant when expansion_version = "3.0.0"). Returns 0 = success.
 
 functions:
-	integer emit_module_helpers_typed(integer ctx, string ctx_json)
+	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		return 0
 
 // ============================================================================
@@ -122,7 +122,7 @@ functions:
 // All errors are also reported via _emit_error before returning non-zero.
 
 functions:
-	integer expand_block_typed(integer ctx, string block_name, string attrs_json, string body)
+	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "load"
 			return expand_load_typed(ctx, body)
 		if block_name == "form"
@@ -140,7 +140,7 @@ functions:
 // after /loader.js on the pages that load the browser runtime.
 
 functions:
-	integer assemble_typed(integer ctx, string ctx_json)
+	integer:32 assemble_typed(integer:32 ctx, string ctx_json)
 		_build_state_set("frame.client.loaded", "1")
 		return 0
 
