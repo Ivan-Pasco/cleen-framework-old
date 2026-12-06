@@ -93,7 +93,7 @@ functions = [
   { name = "_build_state_get", params = ["string"], returns = "string", description = "Read a key from the compiler-owned build_state keystore. Returns the empty string when the key is absent.", expand_strings = true, hosts = ["all"] },
   # Query and Execute - strings passed as (ptr, len) pairs at WASM level
   { name = "_db_query", params = ["string", "string"], returns = "string", description = "Execute SELECT query, returns JSON result with rows", expand_strings = true, hosts = ["server"] },
-  { name = "_db_execute", params = ["string", "string"], returns = "i32", description = "Execute INSERT/UPDATE/DELETE, returns affected row count", expand_strings = true, hosts = ["server"] },
+  { name = "_db_execute", params = ["string", "string"], returns = "integer", description = "Execute INSERT/UPDATE/DELETE, returns affected row count", expand_strings = true, hosts = ["server"] },
 
   # Current Unix timestamp for `now()` / `time.now()`, so projects that load
   # frame.data without frame.server still have a timestamp source. Same bridge
@@ -103,7 +103,7 @@ functions = [
   # Random bytes as lowercase hex for generated UUID primary keys
   # (`uuid id primary generated`, DAT-E002). Same bridge as frame.auth's
   # declaration.
-  { name = "_crypto_random_hex", params = ["i32"], returns = "ptr", description = "Generate random hex string of specified byte length", hosts = ["all"] },
+  { name = "_crypto_random_hex", params = ["integer"], returns = "ptr", description = "Generate random hex string of specified byte length", hosts = ["all"] },
 
   # Transactions
   { name = "_db_begin", params = [], returns = "i32", description = "Begin a database transaction; returns 1 on success, 0 on error", hosts = ["server"] },

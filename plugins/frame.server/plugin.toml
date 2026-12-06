@@ -78,7 +78,7 @@ functions = [
   { name = "_build_state_get", params = ["string"], returns = "string", description = "Read a key from the compiler-owned build_state keystore. Returns the empty string when the key is absent.", expand_strings = true, hosts = ["all"] },
 
   # HTTP Server - Lifecycle (server-only; binds a socket)
-  { name = "_http_listen", params = ["i32"], returns = "i32", description = "Start HTTP server on specified port", hosts = ["server"] },
+  { name = "_http_listen", params = ["integer"], returns = "i32", description = "Start HTTP server on specified port", hosts = ["server"] },
   { name = "_http_listen_on", params = ["string", "integer"], returns = "i32", description = "Configure HTTP server to bind host (ptr+len) and port; supersedes _http_listen when the `server: host:` field is declared", expand_strings = true, hosts = ["server"] },
 
   # HTTP Server - Server-config bridges (server-only; populate runtime config before _http_listen)
@@ -153,14 +153,14 @@ functions = [
   { name = "_req_cookie", params = ["string"], returns = "string", description = "Get cookie value by name", expand_strings = true, hosts = ["server"] },
 
   # Response - Core (server-only; writes to the active HTTP response)
-  { name = "_http_respond", params = ["i32", "string", "string"], returns = "ptr", description = "Send response: status, content-type, body", expand_strings = true, hosts = ["server"] },
-  { name = "_http_redirect", params = ["i32", "string"], returns = "ptr", description = "Send redirect: status, url", expand_strings = true, hosts = ["server"] },
+  { name = "_http_respond", params = ["integer", "string", "string"], returns = "ptr", description = "Send response: status, content-type, body", expand_strings = true, hosts = ["server"] },
+  { name = "_http_redirect", params = ["integer", "string"], returns = "ptr", description = "Send redirect: status, url", expand_strings = true, hosts = ["server"] },
   { name = "_http_set_header", params = ["string", "string"], returns = "void", description = "Set response header: name, value", expand_strings = true, hosts = ["server"] },
 
   # Response - Extended (server-only)
   { name = "_res_set_header", params = ["string", "string"], returns = "boolean", description = "Set a custom response header", expand_strings = true, hosts = ["server"] },
-  { name = "_res_redirect", params = ["string", "i32"], returns = "boolean", description = "Set redirect to URL with status code (301/302/303/307/308)", expand_strings = true, hosts = ["server"] },
-  { name = "_res_status", params = ["i32"], returns = "void", description = "Set HTTP response status code", hosts = ["server"] },
+  { name = "_res_redirect", params = ["string", "integer"], returns = "boolean", description = "Set redirect to URL with status code (301/302/303/307/308)", expand_strings = true, hosts = ["server"] },
+  { name = "_res_status", params = ["integer"], returns = "void", description = "Set HTTP response status code", hosts = ["server"] },
   { name = "_res_body", params = ["string"], returns = "void", description = "Set raw response body string", expand_strings = true, hosts = ["server"] },
   { name = "_res_json", params = ["string"], returns = "void", description = "Set JSON response body with Content-Type: application/json", expand_strings = true, hosts = ["server"] },
 
@@ -229,12 +229,12 @@ functions = [
 
   # HTTP Client - Configuration (server-only)
   { name = "http_set_user_agent", params = ["string"], returns = "void", description = "Set User-Agent header for subsequent requests", expand_strings = true, hosts = ["server"] },
-  { name = "http_set_timeout", params = ["i32"], returns = "void", description = "Set request timeout in milliseconds", hosts = ["server"] },
-  { name = "http_set_max_redirects", params = ["i32"], returns = "void", description = "Set maximum number of redirects to follow", hosts = ["server"] },
+  { name = "http_set_timeout", params = ["integer"], returns = "void", description = "Set request timeout in milliseconds", hosts = ["server"] },
+  { name = "http_set_max_redirects", params = ["integer"], returns = "void", description = "Set maximum number of redirects to follow", hosts = ["server"] },
   { name = "http_enable_cookies", params = ["boolean"], returns = "void", description = "Enable or disable cookie jar for subsequent requests (1=enable, 0=disable)", hosts = ["server"] },
 
   # HTTP Client - Response Inspection (server-only)
-  { name = "http_get_response_code", params = [], returns = "i32", description = "Get the HTTP status code of the last response", hosts = ["server"] },
+  { name = "http_get_response_code", params = [], returns = "integer", description = "Get the HTTP status code of the last response", hosts = ["server"] },
   { name = "http_get_response_headers", params = [], returns = "i32", description = "Get all headers from the last response as JSON", hosts = ["server"] },
 
   # HTTP Client - URL Utilities (pure compute — portable Layer 2)

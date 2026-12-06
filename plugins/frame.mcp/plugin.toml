@@ -71,7 +71,7 @@ functions = [
   { name = "_http_route",       params = ["string", "string", "string"], returns = "i32", description = "Register route: method, path, handler function name", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
   { name = "_req_body",         params = [],                   returns = "string", description = "Get request body as string", hosts = ["server"] },
   { name = "_req_header",       params = ["string"],           returns = "string", description = "Get request header by name", expand_strings = true, hosts = ["server"] },
-  { name = "_http_respond",     params = ["i32", "string", "string"], returns = "ptr", description = "Send response: status, content-type, body", expand_strings = true, hosts = ["server"] },
+  { name = "_http_respond",     params = ["integer", "string", "string"], returns = "ptr", description = "Send response: status, content-type, body", expand_strings = true, hosts = ["server"] },
   { name = "_http_set_header",  params = ["string", "string"], returns = "void", description = "Set response header: name, value", expand_strings = true, hosts = ["server"] },
 ]
 

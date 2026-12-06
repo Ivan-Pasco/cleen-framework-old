@@ -66,8 +66,8 @@ functions = [
   { name = "_time_now", params = [], returns = "i64", description = "Get current Unix timestamp in seconds", hosts = ["all"] },
 
   # Crypto - Random (portable Layer 2; browsers have Web Crypto API)
-  { name = "_crypto_random_hex", params = ["i32"], returns = "ptr", description = "Generate random hex string of specified byte length", hosts = ["all"] },
-  { name = "_crypto_random_bytes", params = ["i32"], returns = "ptr", description = "Generate random bytes (base64 encoded)", hosts = ["all"] },
+  { name = "_crypto_random_hex", params = ["integer"], returns = "ptr", description = "Generate random hex string of specified byte length", hosts = ["all"] },
+  { name = "_crypto_random_bytes", params = ["integer"], returns = "ptr", description = "Generate random bytes (base64 encoded)", hosts = ["all"] },
 
   # Crypto - Password Hashing (Argon2/bcrypt) — portable Layer 2
   { name = "_crypto_hash_password", params = ["string"], returns = "ptr", description = "Hash password using Argon2id", expand_strings = true, hosts = ["server"] },
@@ -86,7 +86,7 @@ functions = [
   { name = "_jwt_refresh_and_rotate", params = ["string", "string", "string", "i64"], returns = "ptr", description = "Atomically verify + consume jti + re-sign a refresh token. Args: token, secret, algorithm, new_ttl_seconds (i64). Returns empty string on replay/expired/invalid or missing-jti. Backs auth.jwt.refresh().", expand_strings = true, hosts = ["server"] },
 
   # Session - Storage (server-only; sessions live in server-side store)
-  { name = "_session_store", params = ["string", "string", "string", "i32", "i32"], returns = "boolean", description = "Store session: sessionId, key (empty=blob), data, ttl, flags - returns 1 on success", hosts = ["server"] },
+  { name = "_session_store", params = ["string", "string", "string", "integer", "i32"], returns = "boolean", description = "Store session: sessionId, key (empty=blob), data, ttl, flags - returns 1 on success", hosts = ["server"] },
   { name = "_session_get", params = [], returns = "ptr", description = "Get current session data from request context - returns session data or empty string", hosts = ["server"] },
   { name = "_session_delete", params = [], returns = "boolean", description = "Delete current session from request context - returns 1 if deleted, 0 if not found", hosts = ["server"] },
   { name = "_session_exists", params = ["string"], returns = "boolean", description = "Check if session exists by ID (1=yes, 0=no)", expand_strings = true, hosts = ["server"] },
