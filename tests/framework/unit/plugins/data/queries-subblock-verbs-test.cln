@@ -43,7 +43,7 @@ data Post:
 				order: id desc
 
 start:
-	printl("[boot] data-queries-subblock-verbs server ready")
+	print("[boot] data-queries-subblock-verbs server ready")
 
 // The entity declares every field of its data class (DAT-P004).
 class PostEntity
@@ -81,7 +81,7 @@ endpoints:
 		boolean ok_first = last.title == "C"
 
 		if ok_find and ok_count and ok_exists and ok_fof and ok_first
-			printl("PASS: data-queries-subblock-verbs")
+			print("PASS: data-queries-subblock-verbs")
 		else
-			printl("FAIL: data-queries-subblock-verbs find=" + ok_find.toString() + " count=" + ok_count.toString() + " exists=" + ok_exists.toString() + " findOrFail=" + ok_fof.toString() + " first=" + ok_first.toString())
+			print("FAIL: data-queries-subblock-verbs find=" + ok_find.toString() + " count=" + ok_count.toString() + " exists=" + ok_exists.toString() + " findOrFail=" + ok_fof.toString() + " first=" + ok_first.toString())
 		return json({ok: true})

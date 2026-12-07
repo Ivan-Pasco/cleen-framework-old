@@ -9,7 +9,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-context server ready")
+	print("[boot] jobs-context server ready")
 
 jobs:
 	Ctx:
@@ -26,7 +26,7 @@ endpoints:
 		string enqueued = queue.enqueue("Ctx", "{\"data\":1}")
 		boolean ok_id = enqueued.length() > 0
 		if ok_id
-			printl("PASS: jobs-job-context")
+			print("PASS: jobs-job-context")
 		else
-			printl("FAIL: jobs-job-context")
+			print("FAIL: jobs-job-context")
 		return json({ok: true})

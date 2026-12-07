@@ -36,17 +36,17 @@ endpoints:
 
 		// Table creation uses the column names, never the field names.
 		if column_count("password_hash") != 1 or column_count("display_name") != 1 or column_count("login_count") != 1
-			printl("FAIL: renamed columns missing from the table")
+			print("FAIL: renamed columns missing from the table")
 			failures = failures + 1
 		if column_count("passwordHash") != 0 or column_count("displayName") != 0
-			printl("FAIL: table has field-named columns")
+			print("FAIL: table has field-named columns")
 			failures = failures + 1
 		string idx_sql = "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = 'accounts' AND sql LIKE '%password_hash%'"
 		if not on_sqlite()
 			idx_sql = "SELECT COUNT(DISTINCT INDEX_NAME) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'password_hash'"
 		string idx = db.query(idx_sql, "[]")
 		if json.get(idx, "data.rows.0.n").asString() != "1"
-			printl("FAIL: indexes: entry not created on the renamed column")
+			print("FAIL: indexes: entry not created on the renamed column")
 			failures = failures + 1
 
 		// Insert writes to the renamed columns.
@@ -64,20 +64,20 @@ endpoints:
 		Database.save(b)
 		string raw = db.query("SELECT password_hash, display_name, login_count FROM accounts WHERE email = 'a@example.com'", "[]")
 		if json.get(raw, "data.rows.0.password_hash").asString() != "h1" or json.get(raw, "data.rows.0.display_name").asString() != "Alpha" or json.get(raw, "data.rows.0.login_count").asString() != "3"
-			printl("FAIL: insert did not write the renamed columns: " + raw)
+			print("FAIL: insert did not write the renamed columns: " + raw)
 			failures = failures + 1
 
 		// where: on a renamed field, hydration back into the fields.
 		Account? foundRow = Account.first:
 			where:
 				passwordHash == "h1"
-		if foundRow == null
-			printl("FAIL: first: where on a renamed field found nothing")
+		if foundRow is none
+			print("FAIL: first: where on a renamed field found nothing")
 			failures = failures + 1
 		else
 			Account found = foundRow!
 			if found.displayName != "Alpha" or found.passwordHash != "h1" or found.loginCount != 3
-				printl("FAIL: renamed columns not hydrated into the fields")
+				print("FAIL: renamed columns not hydrated into the fields")
 				failures = failures + 1
 
 			// Update writes to the renamed columns.
@@ -86,7 +86,7 @@ endpoints:
 			Database.save(found)
 			string raw2 = db.query("SELECT display_name, login_count FROM accounts WHERE email = 'a@example.com'", "[]")
 			if json.get(raw2, "data.rows.0.display_name").asString() != "Alpha Prime" or json.get(raw2, "data.rows.0.login_count").asString() != "4"
-				printl("FAIL: update did not write the renamed columns: " + raw2)
+				print("FAIL: update did not write the renamed columns: " + raw2)
 				failures = failures + 1
 
 		// count: / exists: with a renamed field in where:.
@@ -94,35 +94,35 @@ endpoints:
 			where:
 				loginCount > 0
 		if active != 1
-			printl("FAIL: count where loginCount > 0 = " + active.toString())
+			print("FAIL: count where loginCount > 0 = " + active.toString())
 			failures = failures + 1
 		boolean has_beta = Account.exists:
 			where:
 				displayName == "Beta"
 		if not has_beta
-			printl("FAIL: exists where displayName")
+			print("FAIL: exists where displayName")
 			failures = failures + 1
 
 		// order: and select: on renamed fields.
 		list<Account> ordered = Account.find:
 			order: displayName desc
 		if ordered.length() != 2
-			printl("FAIL: find order: returned " + ordered.length().toString())
+			print("FAIL: find order: returned " + ordered.length().toString())
 			failures = failures + 1
 		else
 			if ordered.get(0).displayName != "Beta"
-				printl("FAIL: order: displayName desc not applied")
+				print("FAIL: order: displayName desc not applied")
 				failures = failures + 1
 		list<Account> picked = Account.find:
 			select: id, displayName
 			where:
 				email == "b@example.com"
 		if picked.length() != 1
-			printl("FAIL: select: returned " + picked.length().toString())
+			print("FAIL: select: returned " + picked.length().toString())
 			failures = failures + 1
 		else
 			if picked.get(0).displayName != "Beta"
-				printl("FAIL: select: displayName not hydrated")
+				print("FAIL: select: displayName not hydrated")
 				failures = failures + 1
 
 		// paginate: / cursor: order and filter on renamed fields.
@@ -134,11 +134,11 @@ endpoints:
 				page: 1
 				perPage: 1
 		if page.items.length() != 1 or page.totalCount != 2
-			printl("FAIL: paginate count")
+			print("FAIL: paginate count")
 			failures = failures + 1
 		else
 			if page.items.get(0).displayName != "Alpha Prime"
-				printl("FAIL: paginate order on renamed field")
+				print("FAIL: paginate order on renamed field")
 				failures = failures + 1
 		CursorResult<Account> cur = Account.cursor:
 			cursor:
@@ -146,24 +146,24 @@ endpoints:
 				after: ""
 				by: loginCount
 		if cur.items.length() != 2
-			printl("FAIL: cursor by renamed field returned " + cur.items.length().toString())
+			print("FAIL: cursor by renamed field returned " + cur.items.length().toString())
 			failures = failures + 1
 
 		// delete by key.
 		Database.delete(b)
 		integer left = Account.count
 		if left != 1
-			printl("FAIL: delete left " + left.toString() + " rows")
+			print("FAIL: delete left " + left.toString() + " rows")
 			failures = failures + 1
 
 		if failures == 0
-			printl("PASS: data-field-column-rename")
+			print("PASS: data-field-column-rename")
 		else
-			printl("FAIL: data-field-column-rename")
+			print("FAIL: data-field-column-rename")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-field-column-rename server ready")
+	print("[boot] data-field-column-rename server ready")
 
 functions:
 	// True on SQLite; the catalog queries below differ per engine.

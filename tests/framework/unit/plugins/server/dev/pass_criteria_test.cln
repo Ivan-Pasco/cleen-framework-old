@@ -30,7 +30,7 @@ start:
 	test_hint_only_still_produces_wrong_output()
 	test_json_escape_regex_with_quote()
 	test_most_recent_failing_wins()
-	printl("PASS: pass_criteria_test")
+	print("PASS: pass_criteria_test")
 
 functions:
 	// ── Selection rule 1 (authoritative hint) — even with clean logs and
@@ -128,20 +128,20 @@ functions:
 	void assertEquals(string actual, string expected, string label)
 		if actual == expected
 			return
-		printl("FAIL: " + label)
-		printl("  expected: " + expected)
-		printl("  actual:   " + actual)
+		print("FAIL: " + label)
+		print("  expected: " + expected)
+		print("  actual:   " + actual)
 
 	void assertContains(string haystack, string needle, string label)
 		if haystack.contains(needle)
 			return
-		printl("FAIL: " + label)
-		printl("  needle:  " + needle)
-		printl("  in:      " + haystack)
+		print("FAIL: " + label)
+		print("  needle:  " + needle)
+		print("  in:      " + haystack)
 
 	void assertNotContains(string haystack, string needle, string label)
 		if not haystack.contains(needle)
 			return
-		printl("FAIL: " + label)
-		printl("  forbidden needle: " + needle)
-		printl("  in:               " + haystack)
+		print("FAIL: " + label)
+		print("  forbidden needle: " + needle)
+		print("  in:               " + haystack)

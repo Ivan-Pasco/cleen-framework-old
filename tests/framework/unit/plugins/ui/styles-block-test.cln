@@ -12,7 +12,7 @@ plugins:
 	frame.ui
 
 start:
-	printl("unreachable")
+	print("unreachable")
 
 styles Theme:
 	variables:

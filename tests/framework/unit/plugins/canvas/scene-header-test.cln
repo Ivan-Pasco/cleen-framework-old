@@ -20,7 +20,7 @@ plugins:
 	frame.canvas
 
 start:
-	printl("canvas header: start")
+	print("canvas header: start")
 
 state:
 	integer failures = 0
@@ -39,9 +39,9 @@ canvasScene: background=sceneBackground  id = "de\"cl\{0\}"   width=sceneWidth h
 		_frame_callback(0)
 		expectEqual(trace, "ID", "the scene starts and draws a frame")
 		if failures == 0
-			printl("PASS: canvas-scene-header")
+			print("PASS: canvas-scene-header")
 		else
-			printl("FAIL: canvas-scene-header (" + failures.toString() + " assertion(s) failed)")
+			print("FAIL: canvas-scene-header (" + failures.toString() + " assertion(s) failed)")
 
 	draw:
 		canvas.clear
@@ -53,18 +53,18 @@ functions:
 	// compiler reserves assertEqual).
 	boolean expectEqual(string actual, string expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected)
-			printl("  Actual:   " + actual)
+			print("FAIL: " + message)
+			print("  Expected: " + expected)
+			print("  Actual:   " + actual)
 			failures = failures + 1
 			return false
 		return true
 
 	boolean expectEqualInt(integer actual, integer expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected.toString())
-			printl("  Actual:   " + actual.toString())
+			print("FAIL: " + message)
+			print("  Expected: " + expected.toString())
+			print("  Actual:   " + actual.toString())
 			failures = failures + 1
 			return false
 		return true

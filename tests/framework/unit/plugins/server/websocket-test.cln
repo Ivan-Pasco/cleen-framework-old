@@ -11,7 +11,7 @@ server:
 
 endpoints:
 	LIVE "/test":
-		printl("PASS: server-websocket")
+		print("PASS: server-websocket")
 
 start:
-	printl("[boot] server-websocket server ready")
+	print("[boot] server-websocket server ready")

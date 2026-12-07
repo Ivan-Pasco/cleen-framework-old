@@ -36,10 +36,10 @@ endpoints:
 		boolean ok_index = json.get(idx, "data.rows.0.n").asString() == "1"
 
 		if ok_table and ok_index
-			printl("PASS: data-migrate-block")
+			print("PASS: data-migrate-block")
 		else
-			printl("FAIL: data-migrate-block table=" + ok_table.toString() + " index=" + ok_index.toString())
+			print("FAIL: data-migrate-block table=" + ok_table.toString() + " index=" + ok_index.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] data-migrate-block server ready")
+	print("[boot] data-migrate-block server ready")

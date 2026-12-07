@@ -12,7 +12,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-enqueue-unknown-name server ready")
+	print("[boot] jobs-enqueue-unknown-name server ready")
 
 jobs:
 	SendEmail:
@@ -20,10 +20,10 @@ jobs:
 
 functions:
 	string enqueueByName(string name)
-		return queue.enqueue(name, "{}")
+		return queue.enqueue(name, "\{\}")
 
 	string enqueueLaterByName(string name)
-		return queue.enqueueAt(name, "{}", 4102444800.0)
+		return queue.enqueueAt(name, "\{\}", 4102444800.0)
 
 endpoints:
 	GET "/test":
@@ -34,7 +34,7 @@ endpoints:
 		string scheduled = enqueueLaterByName("Nope") onError "failed"
 		boolean ok_later = scheduled == "failed"
 		if ok_known and ok_unknown and ok_later
-			printl("PASS: jobs-enqueue-unknown-name")
+			print("PASS: jobs-enqueue-unknown-name")
 		else
-			printl("FAIL: jobs-enqueue-unknown-name known=" + known + " unknown=" + unknown + " scheduled=" + scheduled)
+			print("FAIL: jobs-enqueue-unknown-name known=" + known + " unknown=" + unknown + " scheduled=" + scheduled)
 		return json({ok: true})

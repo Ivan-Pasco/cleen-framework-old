@@ -35,8 +35,8 @@ start:
 	string out = page.render()
 	string want = "<div><p>Visits/hits/2/45/1/true/calm, mostly/()</p><p>Days/hits/2/41/1/true/calm, mostly/()</p></div>"
 	if out == want
-		printl("PASS: ui-component-state-defaults")
+		print("PASS: ui-component-state-defaults")
 	else
-		printl("FAIL: ui-component-state-defaults")
-		printl("  Expected: " + want)
-		printl("  Actual:   " + out)
+		print("FAIL: ui-component-state-defaults")
+		print("  Expected: " + want)
+		print("  Actual:   " + out)

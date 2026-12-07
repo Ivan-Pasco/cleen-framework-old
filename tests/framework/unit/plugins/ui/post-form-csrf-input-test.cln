@@ -22,6 +22,6 @@ start:
 	boolean shape = out.startsWith(before) and out.endsWith(after)
 	boolean has_token = out.length() > before.length() + after.length()
 	if shape and has_token
-		printl("PASS: ui-post-form-csrf-input")
+		print("PASS: ui-post-form-csrf-input")
 	else
-		printl("FAIL: ui-post-form-csrf-input " + out)
+		print("FAIL: ui-post-form-csrf-input " + out)

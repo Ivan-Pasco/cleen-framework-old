@@ -14,7 +14,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-schedule-cron-forms server ready")
+	print("[boot] jobs-schedule-cron-forms server ready")
 
 jobs:
 	schedule weekdays "0 8 * * mon-fri":
@@ -28,5 +28,5 @@ jobs:
 
 endpoints:
 	GET "/test":
-		printl("PASS: jobs-schedule-cron-forms")
+		print("PASS: jobs-schedule-cron-forms")
 		return json({ok: true})

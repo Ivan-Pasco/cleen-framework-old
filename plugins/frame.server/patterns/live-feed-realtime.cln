@@ -40,7 +40,7 @@ endpoints:
 			live.roomBroadcast(room, reply)
 		live.onClose:
 			// The server drops a closed client from its rooms; log the departure.
-			printl("chat client " + live.clientId().toString() + " left")
+			print("chat client " + live.clientId().toString() + " left")
 
 	// ── FEED endpoint — one-way SSE push (notification stream) ───────────────────────────
 	//

@@ -80,10 +80,10 @@ login:
 	any form = json.tryTextToData(body())
 	string loginEmail = ""
 	string submitted = ""
-	if form != none
-		if form.email != none
+	if form isnt none
+		if form.email isnt none
 			loginEmail = form.email.toString()
-		if form.password != none
+		if form.password isnt none
 			submitted = form.password.toString()
 	list<User> found = User.find:
 		where:

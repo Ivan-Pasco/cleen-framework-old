@@ -18,4 +18,4 @@ start:
 	categories.migrate()
 	TodoCategory todoCategories = TodoCategory()
 	todoCategories.migrate()
-	printl("Todo API ready on port 3000")
+	print("Todo API ready on port 3000")

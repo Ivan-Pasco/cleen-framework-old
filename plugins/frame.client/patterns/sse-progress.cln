@@ -28,7 +28,7 @@ functions:
 	// One POST starts the job; progress then arrives as server-sent events.
 	void startImport()
 		showMessage("Starting...")
-		later res = api.post("/api/import/start", "{}")
+		later res = api.post("/api/import/start", "\{\}")
 		if res.ok
 			string jobId = res.json("jobId")
 			// Unnamed "message" events go to onProgress; named events get feed.on.

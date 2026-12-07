@@ -14,7 +14,7 @@ endpoints:
 				email == loginEmail
 		onError:
 			return unauthorized()
-		if foundUser == none
+		if foundUser is none
 			return unauthorized()
 		User user = foundUser!
 		if not auth.verifyPassword(password, user.password_hash)

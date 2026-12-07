@@ -20,9 +20,9 @@ start:
 	boolean ok_shown = shown == "<section>body</section>"
 	boolean ok_hidden = hidden == "<section style='display:none'>body</section>"
 	if ok_iterate and ok_empty and ok_shown and ok_hidden
-		printl("PASS: ui-html-block-directives")
+		print("PASS: ui-html-block-directives")
 	else
-		printl("FAIL: ui-html-block-directives " + with_items + " | " + without_items + " | " + shown + " | " + hidden)
+		print("FAIL: ui-html-block-directives " + with_items + " | " + without_items + " | " + shown + " | " + hidden)
 
 functions:
 	string items(list<string> xs)

@@ -36,12 +36,12 @@ endpoints:
 		Person? byVar = Person.first:
 			where:
 				name == who
-		boolean ok_var = byVar != null and byVar!.note == "say \"hi\" \\ done"
+		boolean ok_var = byVar isnt none and byVar!.note == "say \"hi\" \\ done"
 
 		Person? byLit = Person.first:
 			where:
 				name == "O'Brien"
-		boolean ok_lit = byLit != null and byLit!.id == a.id
+		boolean ok_lit = byLit isnt none and byLit!.id == a.id
 
 		// A value that would end the SQL string early must stay a value.
 		string attack = "x' OR '1'='1"
@@ -60,10 +60,10 @@ endpoints:
 		boolean ok_update = again.note == "it's \"fine\""
 
 		if ok_var and ok_lit and ok_inject and ok_update
-			printl("PASS: data-query-value-quoting")
+			print("PASS: data-query-value-quoting")
 		else
-			printl("FAIL: data-query-value-quoting var=" + ok_var.toString() + " lit=" + ok_lit.toString() + " inject=" + ok_inject.toString() + " update=" + ok_update.toString())
+			print("FAIL: data-query-value-quoting var=" + ok_var.toString() + " lit=" + ok_lit.toString() + " inject=" + ok_inject.toString() + " update=" + ok_update.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] data-query-value-quoting server ready")
+	print("[boot] data-query-value-quoting server ready")

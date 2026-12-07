@@ -48,6 +48,6 @@ start:
 	boolean ok_bumps = after_bumps == "<button onclick='bump'>2</button>"
 	boolean ok_reset = after_reset == "<button onclick='bump'>0</button>"
 	if ok_bumps and ok_reset
-		printl("PASS: ui-component-event-exports")
+		print("PASS: ui-component-event-exports")
 	else
-		printl("FAIL: ui-component-event-exports " + after_bumps + " | " + after_reset)
+		print("FAIL: ui-component-event-exports " + after_bumps + " | " + after_reset)

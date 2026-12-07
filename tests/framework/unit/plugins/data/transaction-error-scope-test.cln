@@ -21,7 +21,7 @@ data Entry:
 		string label required
 
 start:
-	printl("[boot] data-transaction-error-scope server ready")
+	print("[boot] data-transaction-error-scope server ready")
 
 functions:
 	integer failing()
@@ -52,7 +52,7 @@ endpoints:
 		boolean ok_kept = kept == 1
 
 		if ok_raised and ok_next and ok_kept
-			printl("PASS: data-transaction-error-scope")
+			print("PASS: data-transaction-error-scope")
 		else
-			printl("FAIL: data-transaction-error-scope raised=" + ok_raised.toString() + " next=" + ok_next.toString() + " kept=" + ok_kept.toString())
+			print("FAIL: data-transaction-error-scope raised=" + ok_raised.toString() + " next=" + ok_next.toString() + " kept=" + ok_kept.toString())
 		return json({ok: true})

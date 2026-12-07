@@ -22,9 +22,9 @@ start:
 	string out = page.render()
 	string expected = "<ul><li>0:a</li><li>1:b</li><li>2</li><li>3</li></ul>"
 	if out == expected
-		printl("PASS: ui-page-iterate-index")
+		print("PASS: ui-page-iterate-index")
 	else
-		printl("FAIL: ui-page-iterate-index " + out)
+		print("FAIL: ui-page-iterate-index " + out)
 
 functions:
 	list<string> names()

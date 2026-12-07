@@ -19,7 +19,7 @@ data Entry:
 		string label required
 
 start:
-	printl("[boot] data-transaction-rollback-undoes-writes server ready")
+	print("[boot] data-transaction-rollback-undoes-writes server ready")
 
 functions:
 	integer failing()
@@ -51,7 +51,7 @@ endpoints:
 		boolean ok_kept = counted("kept") == 1
 
 		if ok_raised and ok_gone and ok_kept
-			printl("PASS: data-transaction-rollback-undoes-writes")
+			print("PASS: data-transaction-rollback-undoes-writes")
 		else
-			printl("FAIL: data-transaction-rollback-undoes-writes raised=" + ok_raised.toString() + " gone=" + ok_gone.toString() + " kept=" + ok_kept.toString())
+			print("FAIL: data-transaction-rollback-undoes-writes raised=" + ok_raised.toString() + " gone=" + ok_gone.toString() + " kept=" + ok_kept.toString())
 		return json({ok: true})

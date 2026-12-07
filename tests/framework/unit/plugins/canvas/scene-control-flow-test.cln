@@ -20,7 +20,7 @@ plugins:
 	frame.canvas
 
 start:
-	printl("canvas control flow: start")
+	print("canvas control flow: start")
 
 state:
 	integer failures = 0
@@ -135,17 +135,17 @@ functions:
 		expectEqualInt(afterAll, 3, "draw ran once per frame")
 
 		if failures == 0
-			printl("PASS: canvas-scene-control-flow")
+			print("PASS: canvas-scene-control-flow")
 		else
-			printl("FAIL: canvas-scene-control-flow (" + failures.toString() + " assertion(s) failed)")
+			print("FAIL: canvas-scene-control-flow (" + failures.toString() + " assertion(s) failed)")
 
 	// Assertion helper — same contract as assertEqualInt in
 	// tests/framework/utils/assertions.cln (copied: no module import system yet).
 	boolean expectEqualInt(integer actual, integer expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected.toString())
-			printl("  Actual:   " + actual.toString())
+			print("FAIL: " + message)
+			print("  Expected: " + expected.toString())
+			print("  Actual:   " + actual.toString())
 			failures = failures + 1
 			return false
 		return true

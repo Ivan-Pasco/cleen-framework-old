@@ -29,10 +29,10 @@ endpoints:
 		boolean ok_invalid = not auth.csrf.validate("obviously-not-a-real-csrf-token")
 
 		if ok_generate and ok_valid and ok_invalid
-			printl("PASS: auth-csrf-token")
+			print("PASS: auth-csrf-token")
 		else
-			printl("FAIL: auth-csrf-token")
+			print("FAIL: auth-csrf-token")
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-csrf-token server ready")
+	print("[boot] auth-csrf-token server ready")

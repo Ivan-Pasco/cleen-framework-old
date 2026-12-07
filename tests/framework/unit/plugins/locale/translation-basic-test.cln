@@ -9,7 +9,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] locale-translation-basic server ready")
+	print("[boot] locale-translation-basic server ready")
 
 // Fixed: was `default: "en"` / `fallback: "en"`, which the plugin silently
 // ignored; frame-locale.ebnf §1 locale_field requires `name = "value"`, and
@@ -26,7 +26,7 @@ endpoints:
 		boolean ok_call = s.length() >= 0
 
 		if ok_call
-			printl("PASS: locale-translation-basic")
+			print("PASS: locale-translation-basic")
 		else
-			printl("FAIL: locale-translation-basic")
+			print("FAIL: locale-translation-basic")
 		return json({ok: true, out: s})

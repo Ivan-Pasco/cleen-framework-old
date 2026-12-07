@@ -30,9 +30,9 @@ start:
 	string list_out = listFromFunction()
 	boolean ok_list = list_out == "<ul><div class='card'>fixed</div><div class='card'>from-prop</div></ul>"
 	if ok_fn and ok_nested and ok_list
-		printl("PASS: ui-component-props-html-block")
+		print("PASS: ui-component-props-html-block")
 	else
-		printl("FAIL: ui-component-props-html-block " + fn_out + " | " + list_out)
+		print("FAIL: ui-component-props-html-block " + fn_out + " | " + list_out)
 
 functions:
 	string cardsFromFunction()

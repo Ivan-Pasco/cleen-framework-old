@@ -40,7 +40,7 @@ data User:
 		string passwordHash required
 
 start:
-	printl("[boot] e2e-auth-flow server ready")
+	print("[boot] e2e-auth-flow server ready")
 
 endpoints:
 	GET "/test":
@@ -73,7 +73,7 @@ endpoints:
 		boolean ok_logout = not auth.isAuthenticated()
 
 		if ok_register and ok_verify and ok_auth and ok_jwt and ok_logout
-			printl("PASS: e2e-auth-flow")
+			print("PASS: e2e-auth-flow")
 		else
-			printl("FAIL: e2e-auth-flow")
+			print("FAIL: e2e-auth-flow")
 		return json({ok: true})

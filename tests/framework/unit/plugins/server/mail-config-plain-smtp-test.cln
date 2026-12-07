@@ -30,10 +30,10 @@ endpoints:
 		boolean ok_from = err.contains("Invalid from address") == false
 		boolean ok_plain = err.contains("tls") == false and err.contains("TLS") == false
 		if ok_failed and ok_connect and ok_from and ok_plain
-			printl("PASS: server-mail-config-plain-smtp")
+			print("PASS: server-mail-config-plain-smtp")
 		else
-			printl("FAIL: server-mail-config-plain-smtp " + err)
+			print("FAIL: server-mail-config-plain-smtp " + err)
 		return json({ok: true})
 
 start:
-	printl("[boot] server-mail-config-plain-smtp ready")
+	print("[boot] server-mail-config-plain-smtp ready")

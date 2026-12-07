@@ -70,9 +70,9 @@ start:
 		failures = failures + 1
 
 	if failures == 0
-		printl("PASS: storage-roundtrip")
+		print("PASS: storage-roundtrip")
 	else
-		printl("FAIL: storage-roundtrip (" + failures.toString() + " assertion(s) failed)")
+		print("FAIL: storage-roundtrip (" + failures.toString() + " assertion(s) failed)")
 
 // Assertion helpers — same contract as tests/framework/utils/assertions.cln
 // (copied because there is no module import system yet; renamed because the
@@ -81,27 +81,27 @@ start:
 // helper by reference, not by content.
 functions:
 	integer reportRead(string message, string expected, string actual)
-		printl("FAIL: " + message)
-		printl("  Expected: " + expected)
-		printl("  Actual:   " + actual)
+		print("FAIL: " + message)
+		print("  Expected: " + expected)
+		print("  Actual:   " + actual)
 		return 1
 
 	boolean expectInt(integer actual, integer expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected.toString())
-			printl("  Actual:   " + actual.toString())
+			print("FAIL: " + message)
+			print("  Expected: " + expected.toString())
+			print("  Actual:   " + actual.toString())
 			return false
 		return true
 
 	boolean expectTrue(boolean condition, string message)
 		if not condition
-			printl("FAIL: " + message)
+			print("FAIL: " + message)
 			return false
 		return true
 
 	boolean expectFalse(boolean condition, string message)
 		if condition
-			printl("FAIL: " + message)
+			print("FAIL: " + message)
 			return false
 		return true

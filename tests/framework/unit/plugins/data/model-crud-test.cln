@@ -60,10 +60,10 @@ endpoints:
 		boolean ok_gone = after == 0
 
 		if ok_count and ok_first and ok_update and ok_delete and ok_gone
-			printl("PASS: data-model-crud")
+			print("PASS: data-model-crud")
 		else
-			printl("FAIL: data-model-crud")
+			print("FAIL: data-model-crud")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-model-crud server ready")
+	print("[boot] data-model-crud server ready")

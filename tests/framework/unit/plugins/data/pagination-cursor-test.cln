@@ -45,10 +45,10 @@ endpoints:
 		boolean ok_hasPrev = second.hasPrev
 
 		if ok_first and ok_next and ok_second_len and ok_hasPrev
-			printl("PASS: data-pagination-cursor")
+			print("PASS: data-pagination-cursor")
 		else
-			printl("FAIL: data-pagination-cursor")
+			print("FAIL: data-pagination-cursor")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-pagination-cursor server ready")
+	print("[boot] data-pagination-cursor server ready")

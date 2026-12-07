@@ -22,9 +22,9 @@ start:
 	string out = page.render()
 	string expected = "<div><div id='screen-Right' data-screen='Right' data-client='off'>R</div><form data-method='post' action='/x'><input name='q'></form><p title='cl-if=hidden()'>t</p></div>"
 	if out == expected
-		printl("PASS: ui-attribute-name-match")
+		print("PASS: ui-attribute-name-match")
 	else
-		printl("FAIL: ui-attribute-name-match " + out)
+		print("FAIL: ui-attribute-name-match " + out)
 
 functions:
 	boolean hidden()

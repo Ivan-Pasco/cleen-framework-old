@@ -55,10 +55,10 @@ endpoints:
 		boolean ok_distinct = auth.jwt.signRefresh("{\"sub\":\"user1\"}") != auth.jwt.signRefresh("{\"sub\":\"user1\"}")
 
 		if ok_issued and ok_signed and ok_typ and ok_claims and ok_jti and ok_ttl and ok_not_access and ok_refreshed and ok_replay_rejected and ok_distinct
-			printl("PASS: auth-jwt-sign-refresh")
+			print("PASS: auth-jwt-sign-refresh")
 		else
-			printl("FAIL: auth-jwt-sign-refresh issued=" + ok_issued.toString() + " signed=" + ok_signed.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " jti=" + ok_jti.toString() + " ttl=" + ok_ttl.toString() + " not_access=" + ok_not_access.toString() + " refreshed=" + ok_refreshed.toString() + " replay=" + ok_replay_rejected.toString() + " distinct=" + ok_distinct.toString())
+			print("FAIL: auth-jwt-sign-refresh issued=" + ok_issued.toString() + " signed=" + ok_signed.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " jti=" + ok_jti.toString() + " ttl=" + ok_ttl.toString() + " not_access=" + ok_not_access.toString() + " refreshed=" + ok_refreshed.toString() + " replay=" + ok_replay_rejected.toString() + " distinct=" + ok_distinct.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-jwt-sign-refresh server ready")
+	print("[boot] auth-jwt-sign-refresh server ready")

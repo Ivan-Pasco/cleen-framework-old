@@ -46,10 +46,10 @@ endpoints:
 		boolean ok_anon = not auth.can("", "profile.view")
 
 		if ok_role and ok_not and ok_can and ok_cant and ok_other_can and ok_other_cant and ok_anon
-			printl("PASS: auth-role-check")
+			print("PASS: auth-role-check")
 		else
-			printl("FAIL: auth-role-check")
+			print("FAIL: auth-role-check")
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-role-check server ready")
+	print("[boot] auth-role-check server ready")

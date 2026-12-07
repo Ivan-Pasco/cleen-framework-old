@@ -9,7 +9,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] locale-plural-forms server ready")
+	print("[boot] locale-plural-forms server ready")
 
 // Fixed: was `default: "en"` / `fallback: "en"`, which the plugin silently
 // ignored; frame-locale.ebnf §1 locale_field requires `name = "value"`, and
@@ -20,13 +20,13 @@ locale:
 
 endpoints:
 	GET "/test":
-		string one = tc("tasks.count", 1, "{}")
-		string many = tc("tasks.count", 5, "{}")
+		string one = tc("tasks.count", 1, "\{\}")
+		string many = tc("tasks.count", 5, "\{\}")
 		boolean ok_one = one.length() >= 0
 		boolean ok_many = many.length() >= 0
 
 		if ok_one and ok_many
-			printl("PASS: locale-plural-forms")
+			print("PASS: locale-plural-forms")
 		else
-			printl("FAIL: locale-plural-forms")
+			print("FAIL: locale-plural-forms")
 		return json({one: one, many: many})

@@ -41,7 +41,7 @@ login:
 	issue = "jwt"
 
 start:
-	printl("[boot] auth-login-jwt server ready")
+	print("[boot] auth-login-jwt server ready")
 
 functions:
 	void setAttempt(string pw)
@@ -75,7 +75,7 @@ endpoints:
 		boolean ok_no_session = not auth.isAuthenticated()
 
 		if ok_wrong and ok_token and ok_typ and ok_claims and ok_ttl and ok_no_session
-			printl("PASS: auth-login-jwt")
+			print("PASS: auth-login-jwt")
 		else
-			printl("FAIL: auth-login-jwt wrong=" + ok_wrong.toString() + " token=" + ok_token.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " ttl=" + ok_ttl.toString() + " no_session=" + ok_no_session.toString() + " payload=" + payload)
+			print("FAIL: auth-login-jwt wrong=" + ok_wrong.toString() + " token=" + ok_token.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " ttl=" + ok_ttl.toString() + " no_session=" + ok_no_session.toString() + " payload=" + payload)
 		return json({ok: true})

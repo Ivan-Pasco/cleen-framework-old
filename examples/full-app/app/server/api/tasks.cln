@@ -30,7 +30,7 @@ endpoints:
 				id == taskId
 		onError:
 			return notFound()
-		if foundTask == none
+		if foundTask is none
 			return notFound()
 		Task task = foundTask!
 		task.status = body()
@@ -44,7 +44,7 @@ endpoints:
 				id == taskId
 		onError:
 			return notFound()
-		if foundTask == none
+		if foundTask is none
 			return notFound()
 		Task task = foundTask!
 		Database.delete(task)

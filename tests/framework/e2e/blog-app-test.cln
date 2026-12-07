@@ -43,7 +43,7 @@ data Comment:
 		string body required
 
 start:
-	printl("[boot] e2e-blog-app server ready")
+	print("[boot] e2e-blog-app server ready")
 
 endpoints:
 	GET "/test":
@@ -73,7 +73,7 @@ endpoints:
 		boolean ok_comments = comments.length() == 1
 
 		if ok_role and ok_post and ok_comments
-			printl("PASS: e2e-blog-app")
+			print("PASS: e2e-blog-app")
 		else
-			printl("FAIL: e2e-blog-app")
+			print("FAIL: e2e-blog-app")
 		return json({postId: pid, comments: comments.length()})

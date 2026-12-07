@@ -25,7 +25,7 @@ endpoints:
 
 	GET "/inline":
 		string m = "x"
-		printl("handled GET " + m)
+		print("handled GET " + m)
 		string note = "see POST \"/elsewhere\": for that"
 		return json({which: "inline", note: note})
 
@@ -43,10 +43,10 @@ endpoints:
 		boolean ok_under = under.contains("underscore")
 		boolean ok_inline = inline.contains("inline") and inline.contains("elsewhere")
 		if ok_dash and ok_slash and ok_under and ok_inline
-			printl("PASS: server-endpoint-route-names")
+			print("PASS: server-endpoint-route-names")
 		else
-			printl("FAIL: server-endpoint-route-names dash=" + dash + " slash=" + slash + " under=" + under + " inline=" + inline)
+			print("FAIL: server-endpoint-route-names dash=" + dash + " slash=" + slash + " under=" + under + " inline=" + inline)
 		return json({ok: true})
 
 start:
-	printl("[boot] server-endpoint-route-names server ready")
+	print("[boot] server-endpoint-route-names server ready")

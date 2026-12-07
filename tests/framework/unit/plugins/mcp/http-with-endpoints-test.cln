@@ -33,16 +33,16 @@ endpoints:
 	GET "/test":
 		integer failures = 0
 		if __mcp_http_standalone()
-			printl("FAIL: the MCP server is mounted on the app's server, not given its own accept loop")
+			print("FAIL: the MCP server is mounted on the app's server, not given its own accept loop")
 			failures = failures + 1
 		string call = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"message\":\"hi\"}}}")
 		if json.get(call, "result.content.0.text").asString() != "hi"
-			printl("FAIL: tools/call answers inside a request (got: " + call + ")")
+			print("FAIL: tools/call answers inside a request (got: " + call + ")")
 			failures = failures + 1
 		string listed = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\"}")
 		if json.get(listed, "result.tools.0.name").asString() != "echo"
-			printl("FAIL: tools/list answers inside a request (got: " + listed + ")")
+			print("FAIL: tools/list answers inside a request (got: " + listed + ")")
 			failures = failures + 1
 		if failures == 0
-			printl("PASS: mcp-http-with-endpoints")
+			print("PASS: mcp-http-with-endpoints")
 		return "done"

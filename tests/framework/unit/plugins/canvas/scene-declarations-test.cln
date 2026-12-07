@@ -23,7 +23,7 @@ plugins:
 	frame.canvas
 
 start:
-	printl("canvas declarations: start")
+	print("canvas declarations: start")
 
 state:
 	integer failures = 0
@@ -186,15 +186,15 @@ functions:
 		_anim_states_update(0)
 		_camera_follow(0)
 		if failures == 0
-			printl("PASS: canvas-scene-declarations")
+			print("PASS: canvas-scene-declarations")
 		else
-			printl("FAIL: canvas-scene-declarations (" + failures.toString() + " assertion(s) failed)")
+			print("FAIL: canvas-scene-declarations (" + failures.toString() + " assertion(s) failed)")
 
 	// Assertion helper — same contract as assertTrue in
 	// tests/framework/utils/assertions.cln (copied: no module import system yet).
 	boolean expectTrue(boolean condition, string message)
 		if condition == false
-			printl("FAIL: " + message)
+			print("FAIL: " + message)
 			failures = failures + 1
 			return false
 		return true

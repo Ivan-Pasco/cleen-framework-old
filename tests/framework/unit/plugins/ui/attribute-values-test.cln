@@ -25,9 +25,9 @@ start:
 	boolean ok_page = page_out == "<a href='/home' title='Don&#39;t'>go</a>"
 	boolean ok_block = block_out == "<p data-x='say &quot;hi&quot;' title='it&#39;s' data-u='/docs?a=1'>x</p>"
 	if ok_page and ok_block
-		printl("PASS: ui-attribute-values")
+		print("PASS: ui-attribute-values")
 	else
-		printl("FAIL: ui-attribute-values " + page_out + " | " + block_out)
+		print("FAIL: ui-attribute-values " + page_out + " | " + block_out)
 
 functions:
 	string pageLink()

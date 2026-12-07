@@ -24,6 +24,6 @@ start:
 	string out = page.render()
 	string expected = "<div><pre>a\n\t\tb  c </pre><textarea> x\n\ty</textarea><style>p > a \{ color: red \}</style></div>"
 	if out == expected
-		printl("PASS: ui-raw-text-whitespace")
+		print("PASS: ui-raw-text-whitespace")
 	else
-		printl("FAIL: ui-raw-text-whitespace " + out)
+		print("FAIL: ui-raw-text-whitespace " + out)

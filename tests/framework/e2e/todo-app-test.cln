@@ -20,7 +20,7 @@ data Todo:
 		boolean done required
 
 start:
-	printl("[boot] e2e-todo-app server ready")
+	print("[boot] e2e-todo-app server ready")
 
 endpoints:
 	GET "/test":
@@ -49,7 +49,7 @@ endpoints:
 		boolean ok_gone = remaining == 0
 
 		if ok_pending and ok_completed and ok_gone
-			printl("PASS: e2e-todo-app")
+			print("PASS: e2e-todo-app")
 		else
-			printl("FAIL: e2e-todo-app")
+			print("FAIL: e2e-todo-app")
 		return json({ok: true})

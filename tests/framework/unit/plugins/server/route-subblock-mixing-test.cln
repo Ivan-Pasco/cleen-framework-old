@@ -40,14 +40,14 @@ endpoints:
 	GET "/order" middleware(First):
 		middleware: [Second]
 		handle:
-			printl("FAIL: server-route-subblock-mixing (/order handler ran after a short-circuit)")
+			print("FAIL: server-route-subblock-mixing (/order handler ran after a short-circuit)")
 			return json({route: "order"})
 
 	// Inline middleware passes, then the middleware: list runs.
 	GET "/chain" middleware(Pass):
 		middleware: [Second]
 		handle:
-			printl("FAIL: server-route-subblock-mixing (/chain handler ran after a short-circuit)")
+			print("FAIL: server-route-subblock-mixing (/chain handler ran after a short-circuit)")
 			return json({route: "chain"})
 
 	GET "/test":
@@ -69,13 +69,13 @@ endpoints:
 		boolean ok_chain = chain.contains("from Second")
 
 		if ok_both and ok_either and ok_order and ok_chain
-			printl("PASS: server-route-subblock-mixing")
+			print("PASS: server-route-subblock-mixing")
 		else
-			printl("FAIL: server-route-subblock-mixing both_editor=" + both_editor + " both_admin=" + both_admin + " either_editor=" + either_editor + " either_admin=" + either_admin + " order=" + order + " chain=" + chain)
+			print("FAIL: server-route-subblock-mixing both_editor=" + both_editor + " both_admin=" + both_admin + " either_editor=" + either_editor + " either_admin=" + either_admin + " order=" + order + " chain=" + chain)
 		return json({ok: true})
 
 start:
-	printl("[boot] server-route-subblock-mixing server ready")
+	print("[boot] server-route-subblock-mixing server ready")
 
 functions:
 	string First()

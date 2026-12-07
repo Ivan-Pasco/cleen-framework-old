@@ -24,9 +24,9 @@ start:
 	string linked = renderLinked()
 	boolean ok_once = linked.indexOf("/css/theme.css") != -1 and linked.indexOf("/css/theme.css") == linked.lastIndexOf("/css/theme.css") and linked.contains("href='/theme.css'") == false
 	if ok_block and ok_page and ok_once
-		printl("PASS: ui-theme-css-autolink")
+		print("PASS: ui-theme-css-autolink")
 	else
-		printl("FAIL: ui-theme-css-autolink " + doc + " | " + paged + " | " + linked)
+		print("FAIL: ui-theme-css-autolink " + doc + " | " + paged + " | " + linked)
 
 functions:
 	string renderDoc()

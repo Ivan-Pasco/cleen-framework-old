@@ -311,8 +311,8 @@ endpoints:
 		return json({n: 99})
 
 	GET "/test":
-		printl("PASS: server-many-routes")
+		print("PASS: server-many-routes")
 		return json({ok: true})
 
 start:
-	printl("[boot] server-many-routes server ready")
+	print("[boot] server-many-routes server ready")

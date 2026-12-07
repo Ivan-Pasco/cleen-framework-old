@@ -199,7 +199,7 @@ functions:
 		// offset; an unset field ("") binds epoch 0 as before. toInteger()
 		// raises on "" and on the column text, so it is not applied to either.
 		string dt = "if v == \"\"\n"
-		dt = dt + "\treturn \"{\\\"__type\\\":\\\"epoch_s\\\",\\\"value\\\":0}\"\n"
+		dt = dt + "\treturn \"\{\\\"__type\\\":\\\"epoch_s\\\",\\\"value\\\":0\}\"\n"
 		dt = dt + "string __t = v.trim()\n"
 		dt = dt + "boolean __digits = __t.length() > 0\n"
 		dt = dt + "integer __i = 0\n"
@@ -212,11 +212,11 @@ functions:
 		dt = dt + "\t\t__digits = false\n"
 		dt = dt + "\t__i = __i + 1\n"
 		dt = dt + "if __digits\n"
-		dt = dt + "\treturn \"{\\\"__type\\\":\\\"epoch_s\\\",\\\"value\\\":\" + __t.toInteger().toString() + \"}\"\n"
+		dt = dt + "\treturn \"\{\\\"__type\\\":\\\"epoch_s\\\",\\\"value\\\":\" + __t.toInteger().toString() + \"\}\"\n"
 		dt = dt + "string __iso = __t.replace(\" \", \"T\")\n"
 		dt = dt + "if not (__iso.endsWith(\"Z\") or __iso.indexOf(\"+\", 10) != -1 or __iso.indexOf(\"-\", 10) != -1)\n"
 		dt = dt + "\t__iso = __iso + \"Z\"\n"
-		dt = dt + "return \"{\\\"__type\\\":\\\"datetime_iso\\\",\\\"value\\\":\" + json.dataToText(__iso) + \"}\"\n"
+		dt = dt + "return \"\{\\\"__type\\\":\\\"datetime_iso\\\",\\\"value\\\":\" + json.dataToText(__iso) + \"\}\"\n"
 		if emit_fn(ctx, "__frame_data_datetime", string_param(ctx, "v"), _type_string(ctx), dt) != 0
 			return 1
 
@@ -231,7 +231,7 @@ functions:
 		// __frame_data_written(model, result): the _db_query result of a
 		// write, or a raised DB_ERROR naming the model and the
 		// database's message (DAT-19, cleen-framework-old #87).
-		string wr = "if result.startsWith(\"{\\\"ok\\\":true\")\n"
+		string wr = "if result.startsWith(\"\{\\\"ok\\\":true\")\n"
 		wr = wr + "\treturn result\n"
 		wr = wr + "string __msg = json.get(result, \"err.message\").asString()\n"
 		wr = wr + "error(\"DB_ERROR: \" + model + \" was not saved: \" + __msg)\n"
@@ -2464,7 +2464,7 @@ functions:
 		string pg = paged_name + " __pr = " + paged_name + "()\n"
 		pg = pg + raise_on_db_error("__json")
 		pg = pg + "string __pr_data = json.get(__json, \"data\").asString()\n"
-		pg = pg + "__pr.items = __parse_as_" + model_name + "(\"{\\\"data\\\":{\\\"rows\\\":\" + json.get(__pr_data, \"data\").asString() + \"}}\")\n"
+		pg = pg + "__pr.items = __parse_as_" + model_name + "(\"\{\\\"data\\\":\{\\\"rows\\\":\" + json.get(__pr_data, \"data\").asString() + \"\}\}\")\n"
 		// A total the result does not carry reads as "" and keeps the
 		// field's 0 (the conversion raises on "").
 		pg = pg + "string __pr_v = json.get(__pr_data, \"total\").asString()\n"
@@ -2484,7 +2484,7 @@ functions:
 		string cr = cursor_name + " __cr = " + cursor_name + "()\n"
 		cr = cr + raise_on_db_error("__json")
 		cr = cr + "string __cr_data = json.get(__json, \"data\").asString()\n"
-		cr = cr + "__cr.items = __parse_as_" + model_name + "(\"{\\\"data\\\":{\\\"rows\\\":\" + json.get(__cr_data, \"data\").asString() + \"}}\")\n"
+		cr = cr + "__cr.items = __parse_as_" + model_name + "(\"\{\\\"data\\\":\{\\\"rows\\\":\" + json.get(__cr_data, \"data\").asString() + \"\}\}\")\n"
 		cr = cr + "string __cr_next = json.get(__cr_data, \"next_cursor\").asString()\n"
 		cr = cr + "if __cr_next == \"null\"\n"
 		cr = cr + "\t__cr_next = \"\"\n"
@@ -2852,10 +2852,13 @@ functions:
 	// Parse a single condition. Converts Clean operators to SQL and quotes strings.
 	string parse_condition(string condition)
 		string result = condition
-		result = result.replace(" == none", " IS NULL")
+		// Absence is written `is none` / `isnt none` (decision 1.3).
+		result = result.replace(" isnt none", " IS NOT NULL")
+		result = result.replace(" is none", " IS NULL")
+		result = result.replace(" is none", " IS NULL")
 		result = result.replace(" == null", " IS NULL")
 		result = result.replace(" == NULL", " IS NULL")
-		result = result.replace(" != none", " IS NOT NULL")
+		result = result.replace(" isnt none", " IS NOT NULL")
 		result = result.replace(" != null", " IS NOT NULL")
 		result = result.replace(" != NULL", " IS NOT NULL")
 		result = result.replace(" == ", " = ")
@@ -2907,12 +2910,12 @@ functions:
 
 	// Marker for the table of `model`, resolved at run time by sql_lit.
 	string table_ref(string model)
-		return "{{T:" + model + "}}"
+		return "\{\{T:" + model + "}}"
 
 	// A Clean string literal holding `s` verbatim.
 	string clean_str(string s)
 		string out = s.replace("\\", "\\\\").replace("\"", "\\\"")
-		out = out.replace("{", "\\{").replace("}", "\\}")
+		out = out.replace("\{", "\\\{").replace("}", "\\}")
 		out = out.replace("\n", "\\n").replace("\t", "\\t")
 		return "\"" + out + "\""
 
@@ -2930,7 +2933,7 @@ functions:
 		string out = ""
 		integer pos = 0
 		while pos < sql.length()
-			integer m = sql.indexOf("{{T:", pos)
+			integer m = sql.indexOf("\{\{T:", pos)
 			if m == -1
 				break
 			integer e = sql.indexOf("}}", m)
@@ -3021,7 +3024,7 @@ functions:
 	// column (DAT-Q016).
 	string qualify_lhs(string lhs, string qualifiers)
 		string t = lhs.trim()
-		if t.startsWith("{{T:")
+		if t.startsWith("\{\{T:")
 			return t
 		integer dot = t.indexOf(".")
 		integer brk = t.indexOf("[")
@@ -3652,7 +3655,7 @@ functions:
 	string where_json_expr(string model_name, string dsl_body)
 		string cond = "__" + model_name + "_cond(" + query_where_expr(model_name, dsl_body, "sql") + ")"
 		string params = "__frame_data_params(__" + model_name + "_tenant_param(), " + where_params_arg(model_name, dsl_body) + ")"
-		string expr = "\"{\\\"__where\\\":\" + json.dataToText(__frame_data_sql(" + cond + ", 0)) + " + clean_str(",\"__params\":") + " + " + params
+		string expr = "\"\{\\\"__where\\\":\" + json.dataToText(__frame_data_sql(" + cond + ", 0)) + " + clean_str(",\"__params\":") + " + " + params
 		string order_clause = extract_subblock(dsl_body, "order:")
 		if order_clause.length() > 0
 			expr = expr + " + " + clean_str(",\"__order\":") + " + json.dataToText(" + cols_expr(model_name, clean_str(parse_order_clause(order_clause))) + ")"
@@ -3931,7 +3934,7 @@ functions:
 
 functions:
 	string extract_model_name(string raw)
-		if not raw.startsWith("{")
+		if not raw.startsWith("\{")
 			return raw.trim()
 		integer first_quote = raw.indexOf("\"")
 		if first_quote == -1
@@ -4805,7 +4808,7 @@ functions:
 		integer len = src.length()
 		while i < len
 			string ch = src.substring(i, i + 1)
-			if ch == "{"
+			if ch == "\{"
 				depth = depth + 1
 			if ch == "}"
 				depth = depth - 1
@@ -4880,7 +4883,7 @@ functions:
 		integer bscan = 0
 		while bscan < blocks_json.length()
 			string tail = blocks_json.substring(bscan, blocks_json.length())
-			integer obj_at = tail.indexOf("{")
+			integer obj_at = tail.indexOf("\{")
 			if obj_at == -1
 				break
 			integer obj_start = bscan + obj_at
@@ -4920,7 +4923,7 @@ functions:
 		boolean first_out = true
 		while cscan < classes_json.length()
 			string ctail = classes_json.substring(cscan, classes_json.length())
-			integer cobj_at = ctail.indexOf("{")
+			integer cobj_at = ctail.indexOf("\{")
 			if cobj_at == -1
 				break
 			integer cobj_start = cscan + cobj_at
@@ -4935,7 +4938,7 @@ functions:
 				integer fscan = 0
 				while fscan < fields_json.length()
 					string ftail = fields_json.substring(fscan, fields_json.length())
-					integer fobj_at = ftail.indexOf("{")
+					integer fobj_at = ftail.indexOf("\{")
 					if fobj_at == -1
 						break
 					integer fobj_start = fscan + fobj_at

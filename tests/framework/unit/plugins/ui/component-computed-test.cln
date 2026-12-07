@@ -45,8 +45,8 @@ start:
 	string out = page.render()
 	string want = "<div><p>tea! 6/6 <b>big</b>net 6 of 6</p><p>tea! 6/2 net 2 of 6</p></div>"
 	if out == want
-		printl("PASS: ui-component-computed")
+		print("PASS: ui-component-computed")
 	else
-		printl("FAIL: ui-component-computed")
-		printl("  Expected: " + want)
-		printl("  Actual:   " + out)
+		print("FAIL: ui-component-computed")
+		print("  Expected: " + want)
+		print("  Actual:   " + out)

@@ -8,9 +8,9 @@ start:
 	boolean ok_bind = form.contains("cl-bind") or form.contains("data-cl-bind")
 
 	if ok_bind
-		printl("PASS: ui-directive-cl-bind")
+		print("PASS: ui-directive-cl-bind")
 	else
-		printl("FAIL: ui-directive-cl-bind")
+		print("FAIL: ui-directive-cl-bind")
 
 functions:
 	string renderInput()

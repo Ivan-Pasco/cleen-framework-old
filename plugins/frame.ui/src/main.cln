@@ -88,7 +88,7 @@ functions:
 		integer render_p_str = _type_string(ctx)
 		integer render_r_str = _type_string(ctx)
 		string render_params = "[{\"name\":\"name\",\"type_handle\":" + render_p_str.toString() + "}]"
-		string render_body = "return _ui_head_links(_ui_render_page(\"app/ui/web/pages/\" + name + \".html\", \"{}\"))\n"
+		string render_body = "return _ui_head_links(_ui_render_page(\"app/ui/web/pages/\" + name + \".html\", \"\\\{\\\}\"))\n"
 		ui_helper_function(ctx, "render", render_params, render_r_str, render_body, 1)
 		// renderWith(name: string, data: string) -> string
 		integer rw_p_name = _type_string(ctx)
@@ -437,7 +437,7 @@ functions:
 	void register_tags(string entries)
 		string registry = _build_state_get("frame.ui:tags")
 		if registry == ""
-			registry = "{}"
+			registry = "\{\}"
 		string remaining = entries
 		while remaining.length() > 0
 			integer nl = remaining.indexOf("\n")
@@ -447,8 +447,8 @@ functions:
 			string tag = entry.substring(0, sp)
 			if lookup_component(tag, registry) == ""
 				string item = "\"" + tag + "\":\"" + entry.substring(sp + 1, entry.length()) + "\""
-				if registry == "{}"
-					registry = "{" + item + "}"
+				if registry == "\{\}"
+					registry = "\{" + item + "}"
 				else
 					registry = registry.substring(0, registry.length() - 1) + "," + item + "}"
 		_build_state_set("frame.ui:tags", registry)
@@ -813,7 +813,7 @@ functions:
 		if hydration_entries.length() > 0
 			string screens_json = entries_to_screens_json(hydration_entries)
 			module_src = module_src + "\tstring _ui_hydration_manifest()\n"
-			module_src = module_src + "\t\treturn \"{\\\"screens\\\":" + screens_json.replace("\"", "\\\"") + "}\"\n"
+			module_src = module_src + "\t\treturn \"\{\\\"screens\\\":" + screens_json.replace("\"", "\\\"") + "}\"\n"
 			module_src = module_src + "\n"
 
 		// Diagnostic function.
@@ -1198,7 +1198,7 @@ functions:
 				i = i + 1
 			else if ch == ">"
 				return ""
-			else if ch == "{"
+			else if ch == "\{"
 				// interpolation_attribute `{name}`: the attribute `name`.
 				integer close = matching_brace(tag_text, i)
 				if close == -1
@@ -1235,7 +1235,7 @@ functions:
 							else
 								value = tag_text.substring(j + 1, qe)
 								j = qe + 1
-						else if q == "{"
+						else if q == "\{"
 							// `cl-if={expression}` (frame-ui.ebnf): the expression.
 							integer be = matching_brace(tag_text, j)
 							if be == -1
@@ -2126,11 +2126,11 @@ functions:
 			// assemble_typed renames the companion's load() / guard() to
 			// <module>_load(any) / <module>_guard(any).
 			if companion_json.indexOf("\"has_guard\":true") != -1
-				b = b + "any guard_result = " + module_name + "_guard(null)\n"
+				b = b + "any guard_result = " + module_name + "_guard(none)\n"
 				b = b + "if guard_result isnt none\n"
 				b = b + "\treturn \"\"\n"
 			if companion_json.indexOf("\"has_load\":true") != -1
-				b = b + "any data = " + module_name + "_load(null)\n"
+				b = b + "any data = " + module_name + "_load(none)\n"
 		b = b + "string html = \"\"\n"
 		b = b + render_code + "\n"
 		if layout != ""
@@ -2174,7 +2174,7 @@ functions:
 		string layout = get_attr(attrs_json, "layout", "")
 		string auth = get_attr(attrs_json, "auth", "")
 		string roles = get_attr(attrs_json, "roles", "")
-		string render_code = html_to_stmts(body, "html", true, "{}", false)
+		string render_code = html_to_stmts(body, "html", true, "\{\}", false)
 		if template_error_code(render_code) != ""
 			return template_error(ctx, template_error_code(render_code))
 		// frame-ui.ebnf page_block: `page <ClassName>:` names the page class;
@@ -2270,7 +2270,7 @@ functions:
 				if ch == "\"" or ch == "'"
 					in_string = true
 					quote_char = ch
-				else if ch == "{"
+				else if ch == "\{"
 					braces = braces + 1
 				else if ch == "}" and braces > 0
 					braces = braces - 1
@@ -2475,7 +2475,7 @@ functions:
 		boolean in_tag = false
 		while i < n
 			string c = html.substring(i, i + 1)
-			if c == "{"
+			if c == "\{"
 				integer close = html.indexOf("}", i + 1)
 				if close == -1
 					result = result + html.substring(i, n)
@@ -2611,13 +2611,13 @@ functions:
 						result = result + sc
 						i = i + 1
 						in_str = false
-					else if sc == "{"
+					else if sc == "\{"
 						integer close = matching_brace(code, i)
 						if close == -1
 							result = result + code.substring(i, n)
 							i = n
 						else
-							result = result + "{" + call_computed(code.substring(i + 1, close), names) + "}"
+							result = result + "\{" + call_computed(code.substring(i + 1, close), names) + "}"
 							i = close + 1
 					else
 						result = result + sc
@@ -2684,13 +2684,13 @@ functions:
 		boolean in_tag = false
 		while i < n
 			string c = html.substring(i, i + 1)
-			if c == "{"
+			if c == "\{"
 				integer close = matching_brace(html, i)
 				if close == -1
 					result = result + html.substring(i, n)
 					i = n
 				else
-					result = result + "{" + call_computed(html.substring(i + 1, close), names) + "}"
+					result = result + "\{" + call_computed(html.substring(i + 1, close), names) + "}"
 					i = close + 1
 			else if in_tag and (c == "\"" or c == "'")
 				integer end_quote = html.indexOf(c, i + 1)
@@ -2844,7 +2844,7 @@ functions:
 		else
 			result = result.replace("\n", " ")
 			result = result.replace("\t", " ")
-		result = result.replace("{", "\\{")
+		result = result.replace("\{", "\\\{")
 		result = result.replace("}", "\\}")
 		return result
 
@@ -2861,7 +2861,7 @@ functions:
 		result = result.replace("\"", "\\\"")
 		result = result.replace("\n", "\\n")
 		result = result.replace("\t", "\\t")
-		result = result.replace("{", "\\{")
+		result = result.replace("\{", "\\\{")
 		return result.replace("}", "\\}")
 
 	// The Clean expression for one `{expr}` (escaped, UI-P006) or `{!expr}`
@@ -2885,13 +2885,13 @@ functions:
 		string remaining = text
 		while remaining.length() > 0
 			integer esc_pos = remaining.indexOf("\\")
-			integer brace_start = remaining.indexOf("{")
+			integer brace_start = remaining.indexOf("\{")
 			if esc_pos != -1 and (brace_start == -1 or esc_pos < brace_start)
 				result = result + escape_text(remaining.substring(0, esc_pos), preserve)
 				string escaped_char = ""
 				if esc_pos + 1 < remaining.length()
 					escaped_char = remaining.substring(esc_pos + 1, esc_pos + 2)
-				if escaped_char == "{" or escaped_char == "}"
+				if escaped_char == "\{" or escaped_char == "}"
 					result = result + escape_text(escaped_char, preserve)
 					remaining = remaining.substring(esc_pos + 2, remaining.length())
 				else
@@ -2903,7 +2903,7 @@ functions:
 			else
 				result = result + escape_text(remaining.substring(0, brace_start), preserve)
 				remaining = remaining.substring(brace_start, remaining.length())
-				if remaining.startsWith("{{")
+				if remaining.startsWith("\{\{")
 					integer dbrace_end = remaining.indexOf("}}", 2)
 					if dbrace_end == -1
 						result = result + escape_text(remaining, preserve)
@@ -2928,7 +2928,7 @@ functions:
 		string result = ""
 		string remaining = value
 		while remaining.length() > 0
-			integer brace_start = remaining.indexOf("{")
+			integer brace_start = remaining.indexOf("\{")
 			integer brace_end = -1
 			if brace_start != -1
 				brace_end = matching_brace(remaining, brace_start)
@@ -3124,7 +3124,7 @@ functions:
 		string bind_check = ""
 		if bind_fields != "" and has_attr("<" + tag_content + ">", "cl-bind")
 			bind_field = extract_attr_value("<" + tag_content + ">", "cl-bind").trim()
-			if bind_field.startsWith("{") and bind_field.endsWith("}") and bind_field.length() >= 2
+			if bind_field.startsWith("\{") and bind_field.endsWith("}") and bind_field.length() >= 2
 				bind_field = bind_field.substring(1, bind_field.length() - 1).trim()
 			if lookup_component("__computed", registry_json).indexOf("," + bind_field + ",") != -1
 				return template_error_marker("E010") + "\n"
@@ -3251,7 +3251,7 @@ functions:
 				i = i + 1
 			else if ch == "\""
 				in_string = in_string == false
-			else if ch == "{"
+			else if ch == "\{"
 				depth = depth + 1
 			else if ch == "}"
 				depth = depth - 1
@@ -3399,7 +3399,7 @@ functions:
 		string class_attr = extract_attr_value("<" + tag_content + ">", "class")
 		if class_attr != ""
 			string class_expr = "\"" + clean_literal(class_attr) + "\""
-			if class_attr.startsWith("{") and class_attr.endsWith("}") and class_attr.length() >= 2
+			if class_attr.startsWith("\{") and class_attr.endsWith("}") and class_attr.length() >= 2
 				class_expr = class_attr.substring(1, class_attr.length() - 1).trim()
 			result = result + "\t" + append_stmt(target, "_ui_add_root_class(_comp.render(), " + class_expr + ")")
 		else
@@ -3437,7 +3437,7 @@ functions:
 			if has_value and next_space != -1 and next_space < eq_pos
 				// `name = value` is one attribute; `disabled class="x"` is two.
 				has_value = remaining.substring(next_space, eq_pos).trim() == ""
-			if remaining.startsWith("{")
+			if remaining.startsWith("\{")
 				// interpolation_attribute: `{name}` is `name={name}`; any
 				// other braced text (`{!sel}`) is not an attribute.
 				integer brace_close = matching_brace(remaining, 0)
@@ -3451,7 +3451,7 @@ functions:
 				if braced.length() >= 2
 					bare = braced.substring(1, braced.length() - 1).trim()
 				if brace_close != -1 and is_plain_identifier(bare)
-					result = join_attrs(result, attr_fragment(bare, "{" + bare + "}", page_mode))
+					result = join_attrs(result, attr_fragment(bare, "\{" + bare + "}", page_mode))
 				else
 					result = join_attrs(result, bad_attribute_marker())
 			else if not has_value
@@ -3479,7 +3479,7 @@ functions:
 					else
 						attr_value = after_eq.substring(1, close_quote)
 						remaining = after_eq.substring(close_quote + 1, after_eq.length()).trim()
-				else if quote == "{"
+				else if quote == "\{"
 					// `name={expression}`: the expression may hold spaces.
 					integer value_close = matching_brace(after_eq, 0)
 					if value_close == -1
@@ -3555,7 +3555,7 @@ functions:
 					if end_quote != -1
 						string attr_value = after_eq.substring(1, end_quote)
 						if not_props.indexOf("," + attr_name + ",") == -1
-							if attr_value.startsWith("{") and attr_value.endsWith("}") and attr_value.length() >= 2
+							if attr_value.startsWith("\{") and attr_value.endsWith("}") and attr_value.length() >= 2
 								string expr = attr_value.substring(1, attr_value.length() - 1).trim()
 								result = result + "\t_comp." + kebab_to_camel(attr_name) + " = " + expr + "\n"
 							else
@@ -3580,7 +3580,7 @@ functions:
 			if ctx != ""
 				ctx = ctx + ","
 			ctx = ctx + "\"__bind\":\"" + bind_types + "\",\"__computed\":\"" + computed_names + "\""
-		return "{" + ctx + "}"
+		return "\{" + ctx + "}"
 
 	// The type of field `name` in a "|name:type|..." list, "" when absent.
 	string bound_field_type(string bind_types, string name)
@@ -3620,7 +3620,7 @@ functions:
 			string ch = tag_content.substring(i, i + 1)
 			if is_tag_space(ch) or ch == "/"
 				i = i + 1
-			else if ch == "{"
+			else if ch == "\{"
 				integer close = matching_brace(tag_content, i)
 				if close == -1
 					return tag_content
@@ -3646,7 +3646,7 @@ functions:
 								j = n
 							else
 								j = qe + 1
-						else if q == "{"
+						else if q == "\{"
 							integer be = matching_brace(tag_content, j)
 							if be == -1
 								j = n
@@ -3721,7 +3721,7 @@ functions:
 				boolean scanning = true
 				while scanning and j < n
 					string pc = css.substring(j, j + 1)
-					if pc == "{" or pc == ";"
+					if pc == "\{" or pc == ";"
 						scanning = false
 					else
 						j = j + 1
@@ -3741,11 +3741,11 @@ functions:
 					if head.startsWith("@")
 						string at_name = head.toLowerCase()
 						if at_name.startsWith("@media") or at_name.startsWith("@supports") or at_name.startsWith("@container") or at_name.startsWith("@layer")
-							result = result + prelude + "{" + css_scope(block, attr) + "}"
+							result = result + prelude + "\{" + css_scope(block, attr) + "}"
 						else
-							result = result + prelude + "{" + block + "}"
+							result = result + prelude + "\{" + block + "}"
 					else
-						result = result + css_scope_selectors(prelude, attr) + "{" + block + "}"
+						result = result + css_scope_selectors(prelude, attr) + "\{" + block + "}"
 					i = close + 1
 		return result
 
@@ -3832,7 +3832,7 @@ functions:
 		if var_name != ""
 			target = var_name
 		string result = "string " + target + " = \"\"\n"
-		result = result + html_to_stmts(cleaned, target, false, "{}", false)
+		result = result + html_to_stmts(cleaned, target, false, "\{\}", false)
 		if cleaned.indexOf("</head>") != -1
 			result = result + target + " = _ui_head_links(" + target + ")\n"
 		if var_name == ""
@@ -4149,7 +4149,7 @@ functions:
 		return entries
 
 	string entries_to_screens_json(string entries)
-		string result = "{"
+		string result = "\{"
 		string seen = ""
 		boolean first = true
 		string lines = entries
@@ -4453,7 +4453,7 @@ functions:
 			body = body + "\tstring __d = json.encode(__rd)\n"
 			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", __d))\n"
 		else
-			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", \"{}\"))\n"
+			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", \"\\\{\\\}\"))\n"
 		return "\tstring " + module_name + "_render()\n" + indent_lines(body) + "\n"
 
 	// Statements (function-body indent) that build `__req`, the Request a
@@ -4474,16 +4474,16 @@ functions:
 			i = i + 1
 		string b = ""
 		if params.length() > 0
-			b = b + "\tany __rp = { " + params + " }\n"
+			b = b + "\tany __rp = \{ " + params + " }\n"
 		else
-			b = b + "\tany __rp = {}\n"
+			b = b + "\tany __rp = \{\}\n"
 		b = b + "\tany __rh = json.decode(_req_headers())\n"
-		b = b + "\tany __ra = { loggedIn: false, userId: null, role: \"\" }\n"
+		b = b + "\tany __ra = \{ loggedIn: false, userId: none, role: \"\" \}\n"
 		b = b + "\tstring __rs = _auth_get_session()\n"
 		b = b + "\tif __rs.length() > 0 and __rs != \"null\"\n"
 		b = b + "\t\tany __rsd = json.decode(__rs)\n"
-		b = b + "\t\t__ra = { loggedIn: true, userId: __rsd.user_id, role: __rsd.role }\n"
-		b = b + "\tany __req = { params: __rp, path: _req_path(), method: _req_method(), headers: __rh, ip: _req_ip(), body: _req_body(), auth: __ra }\n"
+		b = b + "\t\t__ra = \{ loggedIn: true, userId: __rsd.user_id, role: __rsd.role \}\n"
+		b = b + "\tany __req = \{ params: __rp, path: _req_path(), method: _req_method(), headers: __rh, ip: _req_ip(), body: _req_body(), auth: __ra \}\n"
 		return b
 
 	// Decoded content of the project file at rel_path (a path relative to
@@ -4697,7 +4697,7 @@ functions:
 		integer len = src.length()
 		while i < len
 			string ch = src.substring(i, i + 1)
-			if ch == "{"
+			if ch == "\{"
 				depth = depth + 1
 			if ch == "}"
 				depth = depth - 1
@@ -4842,7 +4842,7 @@ functions:
 		integer fscan = 0
 		while fscan < funcs_json.length()
 			string ftail = funcs_json.substring(fscan, funcs_json.length())
-			integer fobj_at = ftail.indexOf("{")
+			integer fobj_at = ftail.indexOf("\{")
 			if fobj_at == -1
 				fscan = funcs_json.length()
 			else
@@ -4871,7 +4871,7 @@ functions:
 			integer bscan = 0
 			while bscan < blocks_json.length()
 				string btail = blocks_json.substring(bscan, blocks_json.length())
-				integer bobj_at = btail.indexOf("{")
+				integer bobj_at = btail.indexOf("\{")
 				if bobj_at == -1
 					bscan = blocks_json.length()
 				else

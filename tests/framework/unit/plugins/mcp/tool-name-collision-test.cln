@@ -36,6 +36,6 @@ start:
 	boolean ok_under = json.get(under, "result.content.0.text").asString() == "underscore"
 	boolean ok_dot = json.get(dot, "result.content.0.text").asString() == "dot"
 	if ok_dash and ok_under and ok_dot
-		printl("PASS: mcp-tool-name-collision")
+		print("PASS: mcp-tool-name-collision")
 	else
-		printl("FAIL: mcp-tool-name-collision dash=" + dash + " under=" + under + " dot=" + dot)
+		print("FAIL: mcp-tool-name-collision dash=" + dash + " under=" + under + " dot=" + dot)

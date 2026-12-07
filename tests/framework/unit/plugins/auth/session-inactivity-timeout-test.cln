@@ -31,10 +31,10 @@ endpoints:
 		boolean ok_authenticated = auth.isAuthenticated()
 
 		if ok_created and ok_data and ok_no_absolute_expiry and ok_authenticated
-			printl("PASS: auth-session-inactivity-timeout")
+			print("PASS: auth-session-inactivity-timeout")
 		else
-			printl("FAIL: auth-session-inactivity-timeout created=" + ok_created.toString() + " data=" + ok_data.toString() + " no_expiry=" + ok_no_absolute_expiry.toString() + " auth=" + ok_authenticated.toString())
+			print("FAIL: auth-session-inactivity-timeout created=" + ok_created.toString() + " data=" + ok_data.toString() + " no_expiry=" + ok_no_absolute_expiry.toString() + " auth=" + ok_authenticated.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-session-inactivity-timeout server ready")
+	print("[boot] auth-session-inactivity-timeout server ready")

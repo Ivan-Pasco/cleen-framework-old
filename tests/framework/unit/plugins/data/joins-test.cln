@@ -68,10 +68,10 @@ endpoints:
 		boolean ok_dsl = inCategory.length() == 2 and inCategory[0].title == "laptop"
 
 		if ok_shape and ok_dsl
-			printl("PASS: data-joins")
+			print("PASS: data-joins")
 		else
-			printl("FAIL: data-joins")
+			print("FAIL: data-joins")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-joins server ready")
+	print("[boot] data-joins server ready")

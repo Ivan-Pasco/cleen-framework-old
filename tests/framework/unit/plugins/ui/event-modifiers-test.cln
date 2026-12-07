@@ -10,9 +10,9 @@ start:
 	boolean ok_click = form.contains("onclick") or form.contains("submit")
 
 	if ok_prevent and ok_click
-		printl("PASS: ui-event-modifiers")
+		print("PASS: ui-event-modifiers")
 	else
-		printl("FAIL: ui-event-modifiers")
+		print("FAIL: ui-event-modifiers")
 
 functions:
 	string renderForm()

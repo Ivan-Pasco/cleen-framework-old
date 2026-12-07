@@ -9,11 +9,11 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-scheduled-cron server ready")
+	print("[boot] jobs-scheduled-cron server ready")
 
 jobs:
 	NightlyReport:
-		job.succeed("{}")
+		job.succeed("\{\}")
 
 endpoints:
 	GET "/test":
@@ -24,11 +24,11 @@ endpoints:
 		boolean ok_sid = sid.length() > 0
 		boolean ok_cancel = schedule.cancel(sid)
 		if ok_sid and ok_cancel
-			printl("PASS: jobs-scheduled-cron")
+			print("PASS: jobs-scheduled-cron")
 		else
-			printl("FAIL: jobs-scheduled-cron")
+			print("FAIL: jobs-scheduled-cron")
 		return json({ok: true})
 
 functions:
 	void nightlyReport()
-		printl("nightly report")
+		print("nightly report")

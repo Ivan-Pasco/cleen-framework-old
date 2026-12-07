@@ -88,7 +88,7 @@ functions:
 				languageId == languageId
 				fieldKey == fieldKey
 		PageField field = existing default PageField()
-		if existing == none
+		if existing is none
 			field.pageId = pageId
 			field.languageId = languageId
 			field.fieldKey = fieldKey

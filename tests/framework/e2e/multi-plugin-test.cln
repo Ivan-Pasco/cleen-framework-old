@@ -36,7 +36,7 @@ data Reminder:
 		integer runAt required
 
 start:
-	printl("[boot] e2e-multi-plugin server ready")
+	print("[boot] e2e-multi-plugin server ready")
 
 jobs:
 	SendReminder:
@@ -62,7 +62,7 @@ endpoints:
 		boolean ok_job = jid.length() > 0
 
 		if ok_auth and ok_data and ok_job
-			printl("PASS: e2e-multi-plugin")
+			print("PASS: e2e-multi-plugin")
 		else
-			printl("FAIL: e2e-multi-plugin")
+			print("FAIL: e2e-multi-plugin")
 		return json({reminderId: id, jobId: jid})

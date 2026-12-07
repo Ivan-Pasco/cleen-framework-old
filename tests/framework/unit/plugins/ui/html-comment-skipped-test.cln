@@ -11,9 +11,9 @@ start:
 	boolean ok_no_comment = not html_out.contains("rendered by")
 
 	if ok_text and ok_no_comment
-		printl("PASS: ui-html-comment-skipped")
+		print("PASS: ui-html-comment-skipped")
 	else
-		printl("FAIL: ui-html-comment-skipped")
+		print("FAIL: ui-html-comment-skipped")
 
 functions:
 	string renderHero(string title)

@@ -9,7 +9,7 @@ plugins:
 
 start:
 	EventsPage page = EventsPage()
-	printl(page.render())
+	print(page.render())
 
 page EventsPage:
 	<main>

@@ -33,7 +33,7 @@ data Project:
 endpoints:
 	POST "/auth/login":
 		any data = json.tryTextToData(req.body())
-		if data == none or data.email == none or data.password == none
+		if data is none or data.email is none or data.password is none
 			return badRequest("email and password are required")
 		string address = data.email.toString()
 		User? foundUser = User.first:
@@ -41,7 +41,7 @@ endpoints:
 				email == address
 		onError:
 			return unauthorized()
-		if foundUser == none
+		if foundUser is none
 			return unauthorized()
 		User user = foundUser!
 		if not auth.verifyPassword(data.password.toString(), user.password_hash)
@@ -60,7 +60,7 @@ endpoints:
 	// tenantId is filled from the session on insert, whatever the request says.
 	POST "/projects" [user, admin]:
 		any data = json.tryTextToData(req.body())
-		if data == none or data.name == none
+		if data is none or data.name is none
 			return badRequest("name is required")
 		Project project = Project()
 		project.name = data.name.toString()

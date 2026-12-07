@@ -47,13 +47,13 @@ endpoints:
 			where:
 				name == "Ada"
 		integer total = Person.count
-		boolean ok_query = found != null and total == 1
+		boolean ok_query = found isnt none and total == 1
 
 		if ok_override and ok_default and ok_query
-			printl("PASS: data-table-name")
+			print("PASS: data-table-name")
 		else
-			printl("FAIL: data-table-name override=" + ok_override.toString() + " default=" + ok_default.toString() + " query=" + ok_query.toString())
+			print("FAIL: data-table-name override=" + ok_override.toString() + " default=" + ok_default.toString() + " query=" + ok_query.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] data-table-name server ready")
+	print("[boot] data-table-name server ready")

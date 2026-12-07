@@ -16,10 +16,10 @@ endpoints:
 		string user = auth.getCurrentUser()
 		boolean ok_user = user.contains("editor")
 		if ok_anon and ok_user
-			printl("PASS: auth-get-current-user")
+			print("PASS: auth-get-current-user")
 		else
-			printl("FAIL: auth-get-current-user anon={ok_anon} user={user}")
+			print("FAIL: auth-get-current-user anon={ok_anon} user={user}")
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-get-current-user server ready")
+	print("[boot] auth-get-current-user server ready")

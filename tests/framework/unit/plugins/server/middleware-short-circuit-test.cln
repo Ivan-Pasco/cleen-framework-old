@@ -11,21 +11,21 @@ server:
 
 endpoints:
 	GET "/test" middleware(Deny, Never):
-		printl("FAIL: server-middleware-short-circuit (handler ran after a short-circuit)")
+		print("FAIL: server-middleware-short-circuit (handler ran after a short-circuit)")
 		return json({ok: true})
 
 start:
-	printl("[boot] server-middleware-short-circuit server ready")
+	print("[boot] server-middleware-short-circuit server ready")
 
 functions:
 	string Deny()
 		string body = httpError(429, "slow down")
 		if body.contains("\"code\":\"HTTP_ERROR\"") and body.contains("slow down")
-			printl("PASS: server-middleware-short-circuit")
+			print("PASS: server-middleware-short-circuit")
 		else
-			printl("FAIL: server-middleware-short-circuit (unexpected envelope: " + body + ")")
+			print("FAIL: server-middleware-short-circuit (unexpected envelope: " + body + ")")
 		return body
 
 	string Never()
-		printl("FAIL: server-middleware-short-circuit (later middleware ran after a short-circuit)")
+		print("FAIL: server-middleware-short-circuit (later middleware ran after a short-circuit)")
 		return ""

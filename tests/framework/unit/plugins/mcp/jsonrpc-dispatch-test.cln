@@ -177,7 +177,7 @@ start:
 	if not expectEqual(json.get(unknown, "error.code").asString(), "-32601", "unknown method is -32601")
 		failures = failures + 1
 
-	string bad = __mcp_handle("{not json")
+	string bad = __mcp_handle("\{not json")
 	if not expectEqual(bad, "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}", "malformed JSON is -32700 with a null id")
 		failures = failures + 1
 
@@ -186,9 +186,9 @@ start:
 		failures = failures + 1
 
 	if failures == 0
-		printl("PASS: mcp-jsonrpc-dispatch")
+		print("PASS: mcp-jsonrpc-dispatch")
 	else
-		printl("FAIL: mcp-jsonrpc-dispatch (" + failures.toString() + " assertion(s) failed)")
+		print("FAIL: mcp-jsonrpc-dispatch (" + failures.toString() + " assertion(s) failed)")
 
 // Assertion helpers — same contract as assertEqual / assertContains in
 // tests/framework/utils/assertions.cln (copied because there is no module
@@ -196,16 +196,16 @@ start:
 functions:
 	boolean expectEqual(string actual, string expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected)
-			printl("  Actual:   " + actual)
+			print("FAIL: " + message)
+			print("  Expected: " + expected)
+			print("  Actual:   " + actual)
 			return false
 		return true
 
 	boolean expectContains(string haystack, string needle, string message)
 		if haystack.indexOf(needle) == -1
-			printl("FAIL: " + message)
-			printl("  String does not contain: " + needle)
-			printl("  Actual: " + haystack)
+			print("FAIL: " + message)
+			print("  String does not contain: " + needle)
+			print("  Actual: " + haystack)
 			return false
 		return true

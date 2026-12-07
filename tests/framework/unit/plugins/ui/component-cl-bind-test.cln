@@ -47,9 +47,9 @@ start:
 	string after = instance_ui_profile.render()
 	boolean ok_after = after.contains("value='bob'") and after.contains("<p>bob/1</p>") and after.contains("data-cl-bind='agree'>") and after.contains("value='1' data-cl-bind='size' checked")
 	if ok_render and ok_bind and ok_after
-		printl("PASS: ui-component-cl-bind")
+		print("PASS: ui-component-cl-bind")
 	else
-		printl("FAIL: ui-component-cl-bind")
-		printl("  Expected: " + want)
-		printl("  Actual:   " + out)
-		printl("  After:    " + after)
+		print("FAIL: ui-component-cl-bind")
+		print("  Expected: " + want)
+		print("  Actual:   " + out)
+		print("  After:    " + after)

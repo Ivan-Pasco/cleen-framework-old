@@ -10,9 +10,9 @@ start:
 	boolean ok_directive = live_html.contains("cl-stream") or live_html.contains("data-cl-stream")
 
 	if ok_directive
-		printl("PASS: ui-directive-cl-stream")
+		print("PASS: ui-directive-cl-stream")
 	else
-		printl("FAIL: ui-directive-cl-stream")
+		print("FAIL: ui-directive-cl-stream")
 
 functions:
 	string renderLiveFeed()

@@ -8,7 +8,7 @@ endpoints:
 				id == userId
 		onError:
 			return notFound()
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		return json({ok: true, user: {id: user.id, email: user.email, name: user.name, role: user.role}})
@@ -23,7 +23,7 @@ endpoints:
 				id == userId
 		onError:
 			return notFound()
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		user.name = data.name.asString() onError ""

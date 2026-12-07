@@ -37,7 +37,7 @@ data Memo:
 		string body required
 
 start:
-	printl("[boot] data-query-bound-params server ready")
+	print("[boot] data-query-bound-params server ready")
 
 endpoints:
 	GET "/test":
@@ -68,7 +68,7 @@ endpoints:
 		Person? by_d = Person.first:
 			where:
 				name == d
-		boolean ok_marks = n_q == 1 and by_d != null and by_d!.age == 20
+		boolean ok_marks = n_q == 1 and by_d isnt none and by_d!.age == 20
 		// A literal with `?` next to a bound value.
 		integer n_mix = Person.count:
 			where:
@@ -127,7 +127,7 @@ endpoints:
 		boolean ok_tenant = n_memo == 1 and memos.length() == 1 and saved and n_edited == 1
 
 		if ok_marks and ok_mix and ok_typed and ok_in and ok_having_var and ok_having_lit and ok_having_inject and ok_tenant
-			printl("PASS: data-query-bound-params")
+			print("PASS: data-query-bound-params")
 		else
-			printl("FAIL: data-query-bound-params marks=" + ok_marks.toString() + " mix=" + ok_mix.toString() + " typed=" + ok_typed.toString() + " in=" + ok_in.toString() + " having_var=" + ok_having_var.toString() + " having_lit=" + ok_having_lit.toString() + " having_inject=" + ok_having_inject.toString() + " tenant=" + ok_tenant.toString())
+			print("FAIL: data-query-bound-params marks=" + ok_marks.toString() + " mix=" + ok_mix.toString() + " typed=" + ok_typed.toString() + " in=" + ok_in.toString() + " having_var=" + ok_having_var.toString() + " having_lit=" + ok_having_lit.toString() + " having_inject=" + ok_having_inject.toString() + " tenant=" + ok_tenant.toString())
 		return json({ok: true})

@@ -35,7 +35,7 @@ data Book:
 		writer: belongs_to Author on writerId
 
 start:
-	printl("[boot] data-include-relations server ready")
+	print("[boot] data-include-relations server ready")
 
 endpoints:
 	GET "/test":
@@ -102,7 +102,7 @@ endpoints:
 		boolean ok_exists = has_bob
 
 		if ok_many and ok_all and ok_count and ok_belongs and ok_exists
-			printl("PASS: data-include-relations")
+			print("PASS: data-include-relations")
 		else
-			printl("FAIL: data-include-relations many=" + ok_many.toString() + " all=" + ok_all.toString() + " count=" + ok_count.toString() + " belongs=" + ok_belongs.toString() + " exists=" + ok_exists.toString())
+			print("FAIL: data-include-relations many=" + ok_many.toString() + " all=" + ok_all.toString() + " count=" + ok_count.toString() + " belongs=" + ok_belongs.toString() + " exists=" + ok_exists.toString())
 		return json({ok: true})

@@ -42,7 +42,7 @@ endpoints:
 			User? existing = User.first:
 				where:
 					email == "alice@example.com"
-			if existing == null
+			if existing is none
 				User created = User()
 				created.email = "alice@example.com"
 				created.name = "Alicia"
@@ -66,7 +66,7 @@ endpoints:
 			User? bobRow = User.first:
 				where:
 					email == "bob@example.com"
-			if bobRow == null
+			if bobRow is none
 				User bob = User()
 				bob.email = "bob@example.com"
 				bob.name = "Bob"
@@ -79,10 +79,10 @@ endpoints:
 		boolean ok_insert = countAfter == 2
 
 		if ok_id and ok_dedup and ok_updated and ok_insert
-			printl("PASS: data-upsert-insertid")
+			print("PASS: data-upsert-insertid")
 		else
-			printl("FAIL: data-upsert-insertid")
+			print("FAIL: data-upsert-insertid")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-upsert-insertid server ready")
+	print("[boot] data-upsert-insertid server ready")

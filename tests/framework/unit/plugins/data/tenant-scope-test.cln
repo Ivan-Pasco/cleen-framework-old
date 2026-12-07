@@ -52,10 +52,10 @@ endpoints:
 		boolean ok_stored = json.get(raw, "data.rows.0.n").asString() == "2"
 
 		if ok_insert and ok_scope and ok_hidden and ok_stored
-			printl("PASS: data-tenant-scope")
+			print("PASS: data-tenant-scope")
 		else
-			printl("FAIL: data-tenant-scope insert=" + ok_insert.toString() + " scope=" + ok_scope.toString() + " hidden=" + ok_hidden.toString() + " stored=" + ok_stored.toString())
+			print("FAIL: data-tenant-scope insert=" + ok_insert.toString() + " scope=" + ok_scope.toString() + " hidden=" + ok_hidden.toString() + " stored=" + ok_stored.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] data-tenant-scope server ready")
+	print("[boot] data-tenant-scope server ready")

@@ -30,6 +30,6 @@ start:
 	boolean ok_added = out.contains("<em class=\"note\">plain</em>")
 	boolean ok_untouched = out.contains("<span class='badge'>new</span>")
 	if ok_merged and ok_added and ok_untouched
-		printl("PASS: ui-component-class-attr")
+		print("PASS: ui-component-class-attr")
 	else
-		printl("FAIL: ui-component-class-attr " + out)
+		print("FAIL: ui-component-class-attr " + out)

@@ -32,10 +32,10 @@ endpoints:
 		boolean ok_role = auth.userRole() == "admin"
 
 		if ok_before and ok_set and ok_after and ok_uid and ok_role
-			printl("PASS: auth-session-lifecycle")
+			print("PASS: auth-session-lifecycle")
 		else
-			printl("FAIL: auth-session-lifecycle")
+			print("FAIL: auth-session-lifecycle")
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-session-lifecycle server ready")
+	print("[boot] auth-session-lifecycle server ready")

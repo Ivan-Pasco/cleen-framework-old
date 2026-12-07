@@ -28,7 +28,7 @@ data Widget:
 		integer qty required
 
 start:
-	printl("[boot] e2e-api-server server ready")
+	print("[boot] e2e-api-server server ready")
 
 endpoints:
 	GET "/test":
@@ -59,7 +59,7 @@ endpoints:
 
 		boolean ok = w.sku == "W-001" and updated.qty == 90
 		if ok
-			printl("PASS: e2e-api-server")
+			print("PASS: e2e-api-server")
 		else
-			printl("FAIL: e2e-api-server")
+			print("FAIL: e2e-api-server")
 		return json({sku: w.sku, qty: updated.qty})

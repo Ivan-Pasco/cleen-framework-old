@@ -37,7 +37,7 @@ data Post:
 				order: viewCount desc
 
 start:
-	printl("[boot] data-records-through-any server ready")
+	print("[boot] data-records-through-any server ready")
 
 // The entity declares every field of its data class (DAT-P004).
 class PostEntity
@@ -91,10 +91,10 @@ endpoints:
 		boolean ok_back = back.title == "B" and back.viewCount == 50
 
 		Post? missing = posts.data.titled("Z")
-		boolean ok_null = missing == null and encode(missing) == "null"
+		boolean ok_null = missing is none and encode(missing) == "null"
 
 		if ok_one and ok_list and ok_back and ok_null
-			printl("PASS: data-records-through-any")
+			print("PASS: data-records-through-any")
 		else
-			printl("FAIL: data-records-through-any one=" + one + " list=" + many + " back=" + ok_back.toString() + " null=" + ok_null.toString())
+			print("FAIL: data-records-through-any one=" + one + " list=" + many + " back=" + ok_back.toString() + " null=" + ok_null.toString())
 		return json({ok: true})

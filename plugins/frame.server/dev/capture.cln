@@ -48,7 +48,7 @@ functions:
 		if snapshot.length() < 2
 			return snapshot
 		string first = snapshot.substring(0, 1)
-		if first != "{"
+		if first != "\{"
 			return snapshot
 		string rest = snapshot.substring(1, snapshot.length())
 		return "{\"pass_criteria\":" + pass_criteria_json + "," + rest

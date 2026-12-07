@@ -53,7 +53,7 @@ plugins:
 	frame.server
 
 start:
-	printl("[boot] dev-capture-endpoint-server-test ready")
+	print("[boot] dev-capture-endpoint-server-test ready")
 
 endpoints server:
 	GET "/ok":

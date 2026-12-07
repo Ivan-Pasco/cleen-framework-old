@@ -34,7 +34,7 @@ data Profile:
 		string bio required
 
 start:
-	printl("[boot] integration-auth-data server ready")
+	print("[boot] integration-auth-data server ready")
 
 endpoints:
 	GET "/test":
@@ -57,7 +57,7 @@ endpoints:
 		boolean ok_read = p.bio == "user 1 profile"
 
 		if ok_auth and ok_read
-			printl("PASS: integration-auth-data")
+			print("PASS: integration-auth-data")
 		else
-			printl("FAIL: integration-auth-data")
+			print("FAIL: integration-auth-data")
 		return json({bio: p.bio})

@@ -1683,7 +1683,7 @@ functions:
 	// The non-alphanumeric characters a route path may contain; each maps to
 	// the code letter at the same position in sanitize_route_id.
 	string route_path_specials()
-		return "/-._~!$&'()*+,;=:@%{}[]?# "
+		return "/-._~!$&'()*+,;=:@%\{\}[]?# "
 
 	// Every route method keyword (frame-server.ebnf §2 http_method).
 	list<string> route_methods()
@@ -2124,10 +2124,10 @@ functions:
 		return s
 
 	string dc_body_buildRuntimeCrash()
-		return "return \"{\\\"kind\\\":\\\"runtime_crash\\\",\\\"entry\\\":\\\"\" + entry + \"\\\",\\\"expected_status\\\":200}\"\n"
+		return "return \"\{\\\"kind\\\":\\\"runtime_crash\\\",\\\"entry\\\":\\\"\" + entry + \"\\\",\\\"expected_status\\\":200\}\"\n"
 
 	string dc_body_buildWrongOutput()
-		return "return \"{\\\"kind\\\":\\\"wrong_output\\\",\\\"entry\\\":\\\"\" + entry + \"\\\",\\\"expected_stdout_regex\\\":\" + __dc_jsonEscapeString(regex) + \"}\"\n"
+		return "return \"\{\\\"kind\\\":\\\"wrong_output\\\",\\\"entry\\\":\\\"\" + entry + \"\\\",\\\"expected_stdout_regex\\\":\" + __dc_jsonEscapeString(regex) + \"\}\"\n"
 
 	string dc_body_countJsonArrayEntries()
 		// The fragment parser used by _emit_stmt_from_source folds a statement
@@ -2193,10 +2193,10 @@ functions:
 		s = s + "if snapshot.length() < 2\n"
 		s = s + "\treturn snapshot\n"
 		s = s + "string first = snapshot.substring(0, 1)\n"
-		s = s + "if first != \"{\"\n"
+		s = s + "if first != \"\\{\"\n"
 		s = s + "\treturn snapshot\n"
 		s = s + "string rest = snapshot.substring(1, snapshot.length())\n"
-		s = s + "return \"{\\\"pass_criteria\\\":\" + pass_criteria_json + \",\" + rest\n"
+		s = s + "return \"\{\\\"pass_criteria\\\":\" + pass_criteria_json + \",\" + rest\n"
 		return s
 
 	string dc_body_handler()

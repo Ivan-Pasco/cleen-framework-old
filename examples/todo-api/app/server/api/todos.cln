@@ -62,7 +62,7 @@ endpoints:
 				owner_id == userId
 		onError:
 			return notFound()
-		if foundItem == none
+		if foundItem is none
 			return notFound()
 		Todo item = foundItem!
 
@@ -80,7 +80,7 @@ endpoints:
 				owner_id == userId
 		onError:
 			return notFound()
-		if foundItem == none
+		if foundItem is none
 			return notFound()
 		Todo item = foundItem!
 

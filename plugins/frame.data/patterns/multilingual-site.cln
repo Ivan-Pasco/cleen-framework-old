@@ -42,7 +42,7 @@ functions:
 			where:
 				articleId == article.id
 				locale == locale
-		if translation == none
+		if translation is none
 			translation = englishTranslation(article.id)
 		return translation
 
@@ -59,7 +59,7 @@ functions:
 				articleId == articleId
 				locale == locale
 		ArticleTranslation translation = existing default ArticleTranslation()
-		if existing == none
+		if existing is none
 			translation.articleId = articleId
 			translation.locale = locale
 		translation.title = title

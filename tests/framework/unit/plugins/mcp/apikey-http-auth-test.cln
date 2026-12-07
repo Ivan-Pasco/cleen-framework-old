@@ -71,9 +71,9 @@ start:
 		failures = failures + 1
 
 	if failures == 0
-		printl("PASS: mcp-apikey-http-auth")
+		print("PASS: mcp-apikey-http-auth")
 	else
-		printl("FAIL: mcp-apikey-http-auth (" + failures.toString() + " assertion(s) failed)")
+		print("FAIL: mcp-apikey-http-auth (" + failures.toString() + " assertion(s) failed)")
 
 // Assertion helpers — same contract as assertEqual / assertTrue / assertFalse
 // in tests/framework/utils/assertions.cln (copied because there is no module
@@ -81,22 +81,22 @@ start:
 functions:
 	boolean expectEqual(string actual, string expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected)
-			printl("  Actual:   " + actual)
+			print("FAIL: " + message)
+			print("  Expected: " + expected)
+			print("  Actual:   " + actual)
 			return false
 		return true
 
 	boolean expectTrue(boolean actual, string message)
 		if not actual
-			printl("FAIL: " + message)
-			printl("  Expected: true")
+			print("FAIL: " + message)
+			print("  Expected: true")
 			return false
 		return true
 
 	boolean expectFalse(boolean actual, string message)
 		if actual
-			printl("FAIL: " + message)
-			printl("  Expected: false")
+			print("FAIL: " + message)
+			print("  Expected: false")
 			return false
 		return true

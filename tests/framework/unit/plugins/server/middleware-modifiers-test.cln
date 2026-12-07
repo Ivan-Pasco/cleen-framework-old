@@ -26,4 +26,4 @@ endpoints:
 		return json({ok: true})
 
 start:
-	printl("PASS: server-middleware-modifiers")
+	print("PASS: server-middleware-modifiers")

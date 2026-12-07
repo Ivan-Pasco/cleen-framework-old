@@ -120,7 +120,7 @@ endpoints:
 				id == postId
 		onError:
 			return notFound()
-		if post == none
+		if post is none
 			return notFound()
 		return json({ok: true, post: post})
 
@@ -131,7 +131,7 @@ endpoints:
 				id == postId
 		onError:
 			return notFound()
-		if post == none
+		if post is none
 			return notFound()
 		Database.delete(post!)
 		return jsonResponse("{\"ok\": true}")

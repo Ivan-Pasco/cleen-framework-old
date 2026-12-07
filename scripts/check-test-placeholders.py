@@ -64,7 +64,7 @@ TRANSLATION_FUNCS = ("t(", "tc(", "now(", "render(", "renderWith(",
                      "assertGreaterThan", "assertLessThan", "assertOccurrences",
                      "logPass", "logFail", "logSection")
 
-# Tiny runtime smoke tests (arithmetic + printl) are legitimate — the runtime
+# Tiny runtime smoke tests (arithmetic + print) are legitimate — the runtime
 # folder exists to verify the toolchain works with NO plugins involved. Files
 # under tests/framework/runtime/ are exempt from the "no-real-call" rule.
 RUNTIME_ONLY_PREFIX = "tests/framework/runtime/"
@@ -123,8 +123,8 @@ CODE_LOOKING_LITERAL_RE = re.compile(
 )
 
 COMPILE_ERROR_RE = re.compile(r'^// test-expect-compile-error: \S', re.MULTILINE)
-PASS_LINE_RE = re.compile(r'printl\s*\(\s*"PASS:\s*[^"]+"\s*\)')
-FAIL_LINE_RE = re.compile(r'printl\s*\(\s*"FAIL:\s*[^"]+"\s*\)')
+PASS_LINE_RE = re.compile(r'print\s*\(\s*"PASS:\s*[^"]+"\s*\)')
+FAIL_LINE_RE = re.compile(r'print\s*\(\s*"FAIL:\s*[^"]+"\s*\)')
 
 
 @dataclass
@@ -237,7 +237,7 @@ def check_file(path: Path) -> list[Offense]:
         offenses.append(Offense(
             path,
             "no-pass-line",
-            "file emits no printl(\"PASS: ...\") line (CONVENTIONS.md §6)",
+            "file emits no print(\"PASS: ...\") line (CONVENTIONS.md §6)",
         ))
 
     # Real API surface: must call at least one dot-notation namespace or an
@@ -247,7 +247,7 @@ def check_file(path: Path) -> list[Offense]:
     #
     # Exception: runtime smoke tests (tests/framework/runtime/) exist to verify
     # the toolchain works with NO plugins involved. They pass on arithmetic
-    # + printl alone.
+    # + print alone.
     try:
         rel_posix = path.relative_to(REPO_ROOT).as_posix()
     except ValueError:

@@ -8,7 +8,7 @@ endpoints:
 				id == commentId
 		onError:
 			return notFound()
-		if foundComment == none
+		if foundComment is none
 			return notFound()
 		Comment comment = foundComment!
 		Database.delete(comment)

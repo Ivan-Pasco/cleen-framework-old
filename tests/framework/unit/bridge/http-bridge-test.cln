@@ -16,6 +16,6 @@ start:
 	boolean ok_query = query.length() > 0
 
 	if ok_encode and ok_decode and ok_query
-		printl("PASS: bridge-http")
+		print("PASS: bridge-http")
 	else
-		printl("FAIL: bridge-http")
+		print("FAIL: bridge-http")

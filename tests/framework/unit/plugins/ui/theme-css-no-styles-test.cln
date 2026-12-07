@@ -8,9 +8,9 @@ plugins:
 start:
 	string doc = renderDoc()
 	if doc.contains("/theme.css") == false and doc.contains("<head><title>Doc</title></head>")
-		printl("PASS: ui-theme-css-no-styles")
+		print("PASS: ui-theme-css-no-styles")
 	else
-		printl("FAIL: ui-theme-css-no-styles " + doc)
+		print("FAIL: ui-theme-css-no-styles " + doc)
 
 functions:
 	string renderDoc()

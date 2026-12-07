@@ -36,7 +36,7 @@ jobs:
 	schedule cleanExpiredSessions "0 * * * *":
 		integer cutoff = now()
 		integer removed = db.execute("DELETE FROM sessions WHERE expiresAt < ?", json.dataToText([cutoff]))
-		printl("cleanExpiredSessions removed " + removed.toString() + " sessions")
+		print("cleanExpiredSessions removed " + removed.toString() + " sessions")
 
 	// Every Monday at 09:00: hand each subscriber to the mailer job, so a
 	// slow SMTP server never holds the schedule up and each email retries
@@ -46,7 +46,7 @@ jobs:
 			order: subscribedAt asc
 		iterate subscriber in subscribers
 			queue.enqueue("sendDigest", json.dataToText({email: subscriber.email}))
-		printl("weeklyDigest queued " + subscribers.length().toString() + " emails")
+		print("weeklyDigest queued " + subscribers.length().toString() + " emails")
 
 	sendDigest:
 		retry:
@@ -56,7 +56,7 @@ jobs:
 		timeout: 120
 		queue: "mailers"
 		integer attempt = job.attempt()
-		printl("sendDigest attempt " + attempt.toString())
+		print("sendDigest attempt " + attempt.toString())
 		string args = job.args()
 		string recipient = json.get(args, "email")
 		boolean ok = email.send(recipient, "Your weekly digest", "<p>Here is what happened this week.</p>", "Here is what happened this week.")

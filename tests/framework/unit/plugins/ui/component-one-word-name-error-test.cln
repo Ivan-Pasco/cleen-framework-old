@@ -13,4 +13,4 @@ component Card:
 		<div class="card">card</div>
 
 start:
-	printl("unreachable")
+	print("unreachable")

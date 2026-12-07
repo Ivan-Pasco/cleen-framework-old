@@ -19,6 +19,6 @@ start:
 	boolean ok_reject = tampered.length() == 0
 
 	if ok_sign and ok_verify and ok_reject
-		printl("PASS: auth-jwt-signverify")
+		print("PASS: auth-jwt-signverify")
 	else
-		printl("FAIL: auth-jwt-signverify")
+		print("FAIL: auth-jwt-signverify")

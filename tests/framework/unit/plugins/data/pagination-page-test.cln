@@ -45,10 +45,10 @@ endpoints:
 		boolean ok_last = page3.items.length() == 5 and not page3.hasNext and page3.hasPrev
 
 		if ok_len and ok_total and ok_pages and ok_hasNext and ok_noPrev and ok_last
-			printl("PASS: data-pagination-page")
+			print("PASS: data-pagination-page")
 		else
-			printl("FAIL: data-pagination-page")
+			print("FAIL: data-pagination-page")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-pagination-page server ready")
+	print("[boot] data-pagination-page server ready")

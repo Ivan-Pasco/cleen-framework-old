@@ -14,6 +14,6 @@ start:
 	boolean ok_second = two_json.length() > 0
 
 	if ok_shape and ok_second
-		printl("PASS: bridge-db")
+		print("PASS: bridge-db")
 	else
-		printl("FAIL: bridge-db")
+		print("FAIL: bridge-db")

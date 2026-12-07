@@ -865,7 +865,7 @@ functions:
 	// __auth_build_session_json(userId, claims) -> string
 	//   return "{\"userId\":" + userId.toString() + ",\"claims\":" + claims + "}"
 	integer build_session_json_helper(integer ctx)
-		string src = "return \"{\\\"userId\\\":\" + userId.toString() + \",\\\"claims\\\":\" + claims + \"}\"\n"
+		string src = "return \"\{\\\"userId\\\":\" + userId.toString() + \",\\\"claims\\\":\" + claims + \"\}\"\n"
 		return source_helper(ctx, "__auth_build_session_json", "userId:integer,claims:string", "string", src)
 
 	// __auth_build_cookie_header(sessionId) -> string — the Set-Cookie value
@@ -900,7 +900,7 @@ functions:
 	// "access" or "refresh", claims is the caller's JSON object (not
 	// re-escaped).
 	integer build_jwt_build_payload_helper(integer ctx)
-		string src = "return \"{\\\"iat\\\":\" + iat.toString() + \",\\\"exp\\\":\" + exp.toString() + \",\\\"jti\\\":\\\"\" + jti + \"\\\",\\\"typ\\\":\\\"\" + typ + \"\\\",\\\"claims\\\":\" + claims + \"}\"\n"
+		string src = "return \"\{\\\"iat\\\":\" + iat.toString() + \",\\\"exp\\\":\" + exp.toString() + \",\\\"jti\\\":\\\"\" + jti + \"\\\",\\\"typ\\\":\\\"\" + typ + \"\\\",\\\"claims\\\":\" + claims + \"\}\"\n"
 		return source_helper(ctx, "__auth_build_jwt_payload", "iat:integer,exp:integer,jti:string,typ:string,claims:string", "string", src)
 
 	// 8. __auth_hashPassword(password: string) -> string
@@ -1399,7 +1399,7 @@ functions:
 		_build_state_set("frame.auth:roles", where)
 		// Build roles JSON the same way as v1 expand_roles, but then emit it
 		// via typed bridges rather than string-concatenated Clean source.
-		string json = "{"
+		string json = "\{"
 		string lines = body
 		integer line_start = 0
 		boolean first = true
@@ -1677,7 +1677,7 @@ functions:
 			pos = clause_end + 1
 
 		if not has_claims
-			integer no_claims = _batch_stmtVarDecl(ctx, "__login_claims", "string", _batch_stringLit(ctx, "{}"))
+			integer no_claims = _batch_stmtVarDecl(ctx, "__login_claims", "string", _batch_stringLit(ctx, "\{\}"))
 			if _batch_arrayPush(ctx, body_arr, no_claims) != 0
 				return plugin_error(ctx, "FRAME-AUTH-E004", "login: arrayPush failed")
 
@@ -1711,13 +1711,13 @@ functions:
 		src = src + "if __login_hash == \"\" or __login_ok == false\n"
 		src = src + "\tconsole_warn(\"frame.auth: login failed: INVALID_CREDENTIALS\")\n\treturn \"\"\n"
 		src = src + "string __login_body = __login_claims.trim()\n"
-		src = src + "if __login_body.startsWith(\"{\") == false or __login_body.endsWith(\"}\") == false\n"
+		src = src + "if __login_body.startsWith(\"\\{\") == false or __login_body.endsWith(\"\\}\") == false\n"
 		src = src + "\tconsole_warn(\"frame.auth: login failed: claims must be a JSON object\")\n\treturn \"\"\n"
 		if issue == "jwt"
 			src = src + "string __login_inner = __login_body.substring(1, __login_body.length() - 1).trim()\n"
-			src = src + "string __login_jwt_claims = \"{\\\"sub\\\":\\\"\" + __login_userId.toString() + \"\\\"}\"\n"
+			src = src + "string __login_jwt_claims = \"\{\\\"sub\\\":\\\"\" + __login_userId.toString() + \"\\\"\}\"\n"
 			src = src + "if __login_inner != \"\"\n"
-			src = src + "\t__login_jwt_claims = \"{\\\"sub\\\":\\\"\" + __login_userId.toString() + \"\\\",\" + __login_inner + \"}\"\n"
+			src = src + "\t__login_jwt_claims = \"\{\\\"sub\\\":\\\"\" + __login_userId.toString() + \"\\\",\" + __login_inner + \"\}\"\n"
 			src = src + "string __login_token = __auth_jwt_sign(__login_jwt_claims)\n"
 			src = src + "if __login_token == \"\"\n"
 			src = src + "\tconsole_warn(\"frame.auth: login failed: JWT is disabled (jwt: enabled = false)\")\n\treturn \"\"\n"

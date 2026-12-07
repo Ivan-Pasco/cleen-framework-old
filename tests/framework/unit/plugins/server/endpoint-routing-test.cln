@@ -14,10 +14,10 @@ endpoints:
 		boolean ok_method = method == "GET"
 		boolean ok_path = path == "/test"
 		if ok_method and ok_path
-			printl("PASS: server-endpoint-routing")
+			print("PASS: server-endpoint-routing")
 		else
-			printl("FAIL: server-endpoint-routing")
+			print("FAIL: server-endpoint-routing")
 		return json({method: method, path: path})
 
 start:
-	printl("[boot] server-endpoint-routing server ready")
+	print("[boot] server-endpoint-routing server ready")

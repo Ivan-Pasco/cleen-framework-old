@@ -36,7 +36,7 @@ data Memo:
 		string body required
 
 start:
-	printl("[boot] data-pagination-bound-where server ready")
+	print("[boot] data-pagination-bound-where server ready")
 
 endpoints:
 	GET "/test":
@@ -141,7 +141,7 @@ endpoints:
 		boolean ok_tenant = memos.totalCount == 1 and memos.items.length() == 1 and memos_c.items.length() == 1
 
 		if ok_inject and ok_values and ok_typed and ok_cursor and ok_tenant
-			printl("PASS: data-pagination-bound-where")
+			print("PASS: data-pagination-bound-where")
 		else
-			printl("FAIL: data-pagination-bound-where inject=" + ok_inject.toString() + " values=" + ok_values.toString() + " typed=" + ok_typed.toString() + " cursor=" + ok_cursor.toString() + " tenant=" + ok_tenant.toString())
+			print("FAIL: data-pagination-bound-where inject=" + ok_inject.toString() + " values=" + ok_values.toString() + " typed=" + ok_typed.toString() + " cursor=" + ok_cursor.toString() + " tenant=" + ok_tenant.toString())
 		return json({ok: true})

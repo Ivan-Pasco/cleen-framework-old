@@ -24,7 +24,7 @@ data UserRole:
 		integer roleId required
 
 start:
-	printl("[boot] data-link-model-name-suffix server ready")
+	print("[boot] data-link-model-name-suffix server ready")
 
 endpoints:
 	GET "/test":
@@ -48,7 +48,7 @@ endpoints:
 		boolean ok_count = roles.length() == 1
 		boolean ok_name = ok_count and roles[0].name == "member"
 		if ok_count and ok_name
-			printl("PASS: data-link-model-name-suffix")
+			print("PASS: data-link-model-name-suffix")
 		else
-			printl("FAIL: data-link-model-name-suffix count=" + roles.length().toString())
+			print("FAIL: data-link-model-name-suffix count=" + roles.length().toString())
 		return json({ok: true})

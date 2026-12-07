@@ -16,7 +16,7 @@ server:
 		from: "test@example.com"
 
 start:
-	printl("[boot] integration-jobs-email server ready")
+	print("[boot] integration-jobs-email server ready")
 
 jobs:
 	SendWelcome:
@@ -33,7 +33,7 @@ endpoints:
 		string jid = queue.enqueue("SendWelcome", "\"a@b.com\"")
 		boolean ok = jid.length() > 0
 		if ok
-			printl("PASS: integration-jobs-email")
+			print("PASS: integration-jobs-email")
 		else
-			printl("FAIL: integration-jobs-email")
+			print("FAIL: integration-jobs-email")
 		return json({jobId: jid})

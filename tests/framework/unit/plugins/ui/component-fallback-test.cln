@@ -21,6 +21,6 @@ start:
 	boolean ok_html = out.contains("data-fallback='<div class=\"cl-error\">Try again</div>'") or out.contains("data-fallback='<div class=&quot;cl-error&quot;>Try again</div>'")
 	boolean ok_prefix = out.contains("html:") == false
 	if ok_html and ok_prefix
-		printl("PASS: ui-component-fallback")
+		print("PASS: ui-component-fallback")
 	else
-		printl("FAIL: ui-component-fallback " + out)
+		print("FAIL: ui-component-fallback " + out)

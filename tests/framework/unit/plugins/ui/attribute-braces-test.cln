@@ -21,9 +21,9 @@ start:
 	boolean ok_b = b == "<option value='2'>2</option>"
 	boolean ok_c = c == "<p title='x'>t</p>"
 	if ok_a and ok_b and ok_c
-		printl("PASS: ui-attribute-braces")
+		print("PASS: ui-attribute-braces")
 	else
-		printl("FAIL: ui-attribute-braces " + a + " | " + b + " | " + c)
+		print("FAIL: ui-attribute-braces " + a + " | " + b + " | " + c)
 
 functions:
 	string option(string value, boolean picked)

@@ -14,4 +14,4 @@ locale:
 	colour = "blue"
 
 start:
-	print(t("common.save", "{}"))
+	print(t("common.save", "\{\}"))

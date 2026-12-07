@@ -17,7 +17,7 @@ endpoints:
 
 	GET "/bodyless":
 		integer x = 1
-		printl("x={x}")
+		print("x={x}")
 
 	GET "/branch":
 		integer y = 2

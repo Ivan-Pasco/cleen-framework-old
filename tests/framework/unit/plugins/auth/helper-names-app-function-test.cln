@@ -22,13 +22,13 @@ endpoints:
 		boolean ok_app = hasRole("x") == "app:x" and session_create(3) == 6 and getCurrentUser() == "app-user"
 		boolean ok_auth = auth.hasRole("admin") and auth.can(auth.getCurrentUser(), "users.create") and auth.isAuthenticated()
 		if ok_app and ok_auth
-			printl("PASS: auth-helper-names-app-function")
+			print("PASS: auth-helper-names-app-function")
 		else
-			printl("FAIL: auth-helper-names-app-function")
+			print("FAIL: auth-helper-names-app-function")
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-helper-names-app-function server ready")
+	print("[boot] auth-helper-names-app-function server ready")
 
 functions:
 	string hasRole(string r)

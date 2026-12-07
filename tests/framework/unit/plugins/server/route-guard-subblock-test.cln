@@ -34,7 +34,7 @@ endpoints:
 	GET "/onlyadmin":
 		guard: role == "admin"
 		handle:
-			printl("FAIL: server-route-guard-subblock (onlyadmin handler ran for a non-admin)")
+			print("FAIL: server-route-guard-subblock (onlyadmin handler ran for a non-admin)")
 			return json({route: "onlyadmin"})
 
 	GET "/signedin":
@@ -67,10 +67,10 @@ endpoints:
 		boolean ok_expression = expression.contains("expression")
 
 		if ok_anon and ok_anyrole and ok_onlyadmin and ok_signedin and ok_expression
-			printl("PASS: server-route-guard-subblock")
+			print("PASS: server-route-guard-subblock")
 		else
-			printl("FAIL: server-route-guard-subblock anon=" + ok_anon.toString() + " anyrole=" + anyrole + " onlyadmin=" + onlyadmin + " signedin=" + signedin + " expression=" + expression)
+			print("FAIL: server-route-guard-subblock anon=" + ok_anon.toString() + " anyrole=" + anyrole + " onlyadmin=" + onlyadmin + " signedin=" + signedin + " expression=" + expression)
 		return json({ok: true})
 
 start:
-	printl("[boot] server-route-guard-subblock server ready")
+	print("[boot] server-route-guard-subblock server ready")

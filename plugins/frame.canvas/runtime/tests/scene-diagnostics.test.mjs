@@ -34,7 +34,7 @@ let count = 0;
 // [ok, output].
 function compile(scene) {
   const file = join(work, `case${count++}.cln`);
-  writeFileSync(file, `plugins:\n\tframe.canvas\n\nstart:\n\tprintl("boot")\n\ncanvasScene: id="c" width=100 height=100\n\n${scene}\n`);
+  writeFileSync(file, `plugins:\n\tframe.canvas\n\nstart:\n\tprint("boot")\n\ncanvasScene: id="c" width=100 height=100\n\n${scene}\n`);
   try {
     const out = execFileSync(compiler, ['compile', file, '-o', file.replace(/\.cln$/, '.wasm'), '--target', 'browser',
       '--plugin-override', `frame.canvas=${pluginDir}`], { stdio: 'pipe' });

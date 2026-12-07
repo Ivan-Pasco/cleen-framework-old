@@ -6,10 +6,10 @@
 
 start:
 	// A single printl emits "text\n" — the runner's mechanism for every test.
-	printl("[log] emitting three lines to verify stdout capture")
+	print("[log] emitting three lines to verify stdout capture")
 	print("line A ")
 	print("line B ")
-	printl("line C")
+	print("line C")
 
 	// If we reach this line at all, the bridge is functional.
-	printl("PASS: bridge-log")
+	print("PASS: bridge-log")

@@ -41,10 +41,10 @@ endpoints:
 		boolean ok_csrf_off = auth.csrf.validate("not-a-token")
 
 		if ok_session and ok_tenant and ok_matches and ok_jwt and ok_csrf_off
-			printl("PASS: auth-config-settings")
+			print("PASS: auth-config-settings")
 		else
-			printl("FAIL: auth-config-settings session=" + ok_session.toString() + " tenant=" + ok_tenant.toString() + " matches=" + ok_matches.toString() + " jwt=" + ok_jwt.toString() + " csrf_off=" + ok_csrf_off.toString())
+			print("FAIL: auth-config-settings session=" + ok_session.toString() + " tenant=" + ok_tenant.toString() + " matches=" + ok_matches.toString() + " jwt=" + ok_jwt.toString() + " csrf_off=" + ok_csrf_off.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-config-settings server ready")
+	print("[boot] auth-config-settings server ready")

@@ -24,7 +24,7 @@ data Item:
 		integer qty required
 
 start:
-	printl("[boot] data-raw-query server ready")
+	print("[boot] data-raw-query server ready")
 
 functions:
 	string namesAbove(integer minQty)
@@ -60,7 +60,7 @@ endpoints:
 		boolean ok_block = json.get(names, "data.rows.1.name").asString() == "cherry"
 
 		if ok_shape and ok_block
-			printl("PASS: data-raw-query")
+			print("PASS: data-raw-query")
 		else
-			printl("FAIL: data-raw-query")
+			print("FAIL: data-raw-query")
 		return json({ok: true})

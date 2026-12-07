@@ -9,7 +9,7 @@ endpoints:
 				id == todoId
 		onError:
 			return notFound()
-		if foundItem == none
+		if foundItem is none
 			return notFound()
 		Todo item = foundItem!
 
@@ -27,7 +27,7 @@ endpoints:
 				id == todoId
 		onError:
 			return notFound()
-		if foundItem == none
+		if foundItem is none
 			return notFound()
 		Todo item = foundItem!
 
@@ -54,7 +54,7 @@ endpoints:
 				id == todoId
 		onError:
 			return notFound()
-		if foundItem == none
+		if foundItem is none
 			return notFound()
 		Todo item = foundItem!
 

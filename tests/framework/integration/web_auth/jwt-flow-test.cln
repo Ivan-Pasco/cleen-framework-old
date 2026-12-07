@@ -25,7 +25,7 @@ auth:
 		ttlMinutes = 15
 
 start:
-	printl("[boot] integration-jwt-flow server ready")
+	print("[boot] integration-jwt-flow server ready")
 
 endpoints:
 	GET "/test":
@@ -39,7 +39,7 @@ endpoints:
 		boolean ok_auth = auth.isAuthenticated()
 
 		if ok_sign and ok_verify and ok_set and ok_auth
-			printl("PASS: integration-jwt-flow")
+			print("PASS: integration-jwt-flow")
 		else
-			printl("FAIL: integration-jwt-flow")
+			print("FAIL: integration-jwt-flow")
 		return json({ok: true})

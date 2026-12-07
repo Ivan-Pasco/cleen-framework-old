@@ -20,6 +20,6 @@ start:
 	boolean ok_preview = out.contains("data-cl-preview='true'")
 	boolean ok_raw = out.contains(" cl-stream=") == false and out.contains(" cl-preview") == false
 	if ok_stream and ok_preview and ok_raw
-		printl("PASS: ui-component-cl-stream")
+		print("PASS: ui-component-cl-stream")
 	else
-		printl("FAIL: ui-component-cl-stream " + out)
+		print("FAIL: ui-component-cl-stream " + out)

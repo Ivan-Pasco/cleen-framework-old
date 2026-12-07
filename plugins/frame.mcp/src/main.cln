@@ -172,7 +172,7 @@ functions:
 		r = r.replace("\n", "\\n")
 		r = r.replace("\r", "\\r")
 		r = r.replace("\t", "\\t")
-		r = r.replace("{", "\\{")
+		r = r.replace("\{", "\\\{")
 		r = r.replace("}", "\\}")
 		return "\"" + r + "\""
 
@@ -642,7 +642,7 @@ functions:
 
 	// The non-alphanumeric characters a tool/resource/prompt name may use.
 	string name_specials()
-		return "/-._~!$&'()*+,;=:@%{}[]?#"
+		return "/-._~!$&'()*+,;=:@%\{\}[]?#"
 
 // ============================================================================
 // HANDLER BODY REWRITE
@@ -700,20 +700,20 @@ functions:
 			if in_str and depth == 0 and ch == "\\" and i + 1 < n
 				out = out + src.substring(i, i + 2)
 				i = i + 2
-			else if in_str and prompt_templates and depth == 0 and src.substring(i, i + 2) == "{{"
+			else if in_str and prompt_templates and depth == 0 and src.substring(i, i + 2) == "\{\{"
 				integer close = src.indexOf("}}", i + 2)
 				if close < 0
 					out = out + ch
 					i = i + 1
 				else
-					out = out + "{" + src.substring(i + 2, close).trim() + "}"
+					out = out + "\{" + src.substring(i + 2, close).trim() + "}"
 					i = close + 2
 			else if ch == "\""
 				if depth == 0
 					in_str = not in_str
 				out = out + ch
 				i = i + 1
-			else if in_str and ch == "{"
+			else if in_str and ch == "\{"
 				depth = depth + 1
 				out = out + ch
 				i = i + 1
@@ -762,7 +762,7 @@ functions:
 		if clean_type == "boolean"
 			return "{\"type\":\"boolean\"}"
 		if clean_type == "any"
-			return "{}"
+			return "\{\}"
 		if clean_type == "list<string>"
 			return "{\"type\":\"array\",\"items\":{\"type\":\"string\"}}"
 		if clean_type == "list<integer>"
@@ -791,7 +791,7 @@ functions:
 						required = required + ","
 					required = required + jstr(name)
 			pos = next_line(decls, pos)
-		string schema = "{\"type\":\"object\",\"properties\":{" + props + "}"
+		string schema = "{\"type\":\"object\",\"properties\":\{" + props + "}"
 		if required != ""
 			schema = schema + ",\"required\":[" + required + "]"
 		return schema + "}"
@@ -823,7 +823,7 @@ functions:
 			if caps != ""
 				caps = caps + ","
 			caps = caps + "\"prompts\":{\"listChanged\":false}"
-		return "{" + caps + "}"
+		return "\{" + caps + "}"
 
 	// MCP-D003: explicit mimeType wins; otherwise mcpText() bodies are
 	// text/plain and everything else application/json.
@@ -847,7 +847,7 @@ functions:
 		// text content block whose text is the value (mcpJson's value is
 		// already JSON text); mcpError gives an isError tool result, with a
 		// code carried in _meta.errorCode (mcp.md §10).
-		string src = tpl("if helper == 'mcpError'\n\tstring __result = '{~isError~:true,~content~:[{~type~:~text~,~text~:' + json.encode(value) + '}]'\n\tif code != ''\n\t\t__result = __result + ',~_meta~:{~errorCode~:' + json.encode(code) + '}'\n\treturn __result + '}'\nreturn '{~type~:~text~,~text~:' + json.encode(value) + '}'\n")
+		string src = tpl("if helper == 'mcpError'\n\tstring __result = '\{~isError~:true,~content~:[\{~type~:~text~,~text~:' + json.encode(value) + '\}]'\n\tif code != ''\n\t\t__result = __result + ',~_meta~:\{~errorCode~:' + json.encode(code) + '\}'\n\treturn __result + '\}'\nreturn '\{~type~:~text~,~text~:' + json.encode(value) + '\}'\n")
 		integer body_h = _emit_stmt_from_source(ctx, src, 0)
 		integer str_t1 = _type_string(ctx)
 		integer str_t2 = _type_string(ctx)
@@ -860,15 +860,15 @@ functions:
 		if _emit_function(ctx, "__mcp_reply", params_json, str_t4, body_h, 2) != 0
 			return plugin_error(ctx, "FRAME-MCP-E002", "frame.mcp: response helper failed to emit")
 
-		src = tpl("return result.startsWith('{~isError~:true')\n")
+		src = tpl("return result.startsWith('\{~isError~:true')\n")
 		if emit_src_function(ctx, "__mcp_is_error", p1(ctx, "result", "string"), "boolean", src) != 0
 			return 1
 
-		src = tpl("return '{~jsonrpc~:~2.0~,~id~:' + id + ',~result~:' + result + '}'\n")
+		src = tpl("return '\{~jsonrpc~:~2.0~,~id~:' + id + ',~result~:' + result + '\}'\n")
 		if emit_src_function(ctx, "__mcp_ok", p2(ctx, "id", "string", "result", "string"), "string", src) != 0
 			return 1
 
-		src = tpl("return '{~jsonrpc~:~2.0~,~id~:' + id + ',~error~:{~code~:' + code.toString() + ',~message~:' + json.encode(message) + '}}'\n")
+		src = tpl("return '\{~jsonrpc~:~2.0~,~id~:' + id + ',~error~:\{~code~:' + code.toString() + ',~message~:' + json.encode(message) + '\}\}'\n")
 		if emit_src_function(ctx, "__mcp_err", p3(ctx, "id", "string", "code", "integer", "message", "string"), "string", src) != 0
 			return 1
 
@@ -1033,7 +1033,7 @@ functions:
 		body = body + "string __result = " + fn_name + "(arguments) onError:\n"
 		body = body + "\treturn __mcp_ok(id, __mcp_reply(\"mcpError\", \"Internal error: \" + error))\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_ok(id, __result)\n"
-		body = body + tpl("return __mcp_ok(id, '{~content~:[' + __result + ']}')\n")
+		body = body + tpl("return __mcp_ok(id, '\{~content~:[' + __result + ']\}')\n")
 		return "if name == " + clit(name) + "\n" + indent1(body)
 
 	string resource_case(string uri, string fn_name, string mime)
@@ -1192,23 +1192,23 @@ functions:
 	integer emit_handle_function(integer ctx, string init_tail, string tools_json, string resources_json, string prompts_json)
 		string src = "any __req = json.tryTextToData(message)\n"
 		src = src + "string __reqtext = json.encode(__req)\n"
-		src = src + tpl("if not __reqtext.startsWith('{')\n\treturn __mcp_err('null', -32700, 'Parse error')\n")
+		src = src + tpl("if not __reqtext.startsWith('\\\{')\n\treturn __mcp_err('null', -32700, 'Parse error')\n")
 		src = src + "any __idv = json.get(__req, \"id\")\n"
 		src = src + "string __id = json.encode(__idv)\n"
 		src = src + "string __method = __mcp_text(json.get(__req, \"method\"))\n"
 		src = src + tpl("if __id == 'null'\n\treturn ''\n")
 		src = src + tpl("if __method == ''\n\treturn __mcp_err(__id, -32600, 'Invalid Request')\n")
 		src = src + tpl("if __method == 'initialize'\n\tstring __pv = __mcp_text(json.get(__req, 'params.protocolVersion'))\n\tif __pv != '2024-11-05' and __pv != '2025-03-26' and __pv != '2025-06-18'\n\t\t__pv = '2024-11-05'\n")
-		src = src + "\treturn __mcp_ok(__id, " + tpl("'{~protocolVersion~:~'") + " + __pv + " + clit(init_tail) + ")\n"
-		src = src + tpl("if __method == 'ping'\n\treturn __mcp_ok(__id, '\\{\\}')\n")
+		src = src + "\treturn __mcp_ok(__id, " + tpl("'\{~protocolVersion~:~'") + " + __pv + " + clit(init_tail) + ")\n"
+		src = src + tpl("if __method == 'ping'\n\treturn __mcp_ok(__id, '\\\{\\\}')\n")
 		src = src + tpl("if __method == 'tools/list'\n\treturn __mcp_ok(__id, ") + clit("{\"tools\":" + tools_json + "}") + ")\n"
 		src = src + tpl("if __method == 'resources/list'\n\treturn __mcp_ok(__id, ") + clit("{\"resources\":" + resources_json + "}") + ")\n"
 		src = src + tpl("if __method == 'prompts/list'\n\treturn __mcp_ok(__id, ") + clit("{\"prompts\":" + prompts_json + "}") + ")\n"
 		src = src + tpl("if __method == 'tools/call' or __method == 'prompts/get'\n")
 		src = src + tpl("\tstring __name = __mcp_text(json.get(__req, 'params.name'))\n")
 		src = src + tpl("\tstring __args = __mcp_text(json.get(__req, 'params.arguments'))\n")
-		src = src + tpl("\tif __args == ''\n\t\t__args = '\\{\\}'\n")
-		src = src + tpl("\tif not __args.startsWith('{')\n\t\treturn __mcp_err(__id, -32602, 'arguments must be an object')\n")
+		src = src + tpl("\tif __args == ''\n\t\t__args = '\\\{\\\}'\n")
+		src = src + tpl("\tif not __args.startsWith('\\\{')\n\t\treturn __mcp_err(__id, -32602, 'arguments must be an object')\n")
 		src = src + tpl("\tif __method == 'tools/call'\n\t\treturn __mcp_call_tool(__id, __name, __args)\n")
 		src = src + "\treturn __mcp_get_prompt(__id, __name, __args)\n"
 		src = src + tpl("if __method == 'resources/read'\n\tstring __uri = __mcp_text(json.get(__req, 'params.uri'))\n\treturn __mcp_read_resource(__id, __uri)\n")

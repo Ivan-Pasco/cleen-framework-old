@@ -20,7 +20,7 @@ data Task:
 		integer priority required
 
 start:
-	printl("[boot] data-query-where-grouping server ready")
+	print("[boot] data-query-where-grouping server ready")
 
 endpoints:
 	GET "/test":
@@ -69,7 +69,7 @@ endpoints:
 		boolean ok_mixed = mixed == 2
 
 		if ok_either and ok_grouped and ok_nested and ok_quoted and ok_mixed
-			printl("PASS: data-query-where-grouping")
+			print("PASS: data-query-where-grouping")
 		else
-			printl("FAIL: data-query-where-grouping either=" + ok_either.toString() + " grouped=" + ok_grouped.toString() + " nested=" + ok_nested.toString() + " quoted=" + ok_quoted.toString() + " mixed=" + ok_mixed.toString())
+			print("FAIL: data-query-where-grouping either=" + ok_either.toString() + " grouped=" + ok_grouped.toString() + " nested=" + ok_nested.toString() + " quoted=" + ok_quoted.toString() + " mixed=" + ok_mixed.toString())
 		return json({ok: true})

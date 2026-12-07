@@ -30,8 +30,8 @@ start:
 	string req = clockticker_render("\{\"label\":\"Up\"\}")
 	string want_req = "<span class='clock'>Up: 0 s</span>"
 	if out == want and req == want_req
-		printl("PASS: ui-component-derived-tag")
+		print("PASS: ui-component-derived-tag")
 	else
-		printl("FAIL: ui-component-derived-tag")
-		printl("  Expected: " + want + " | " + want_req)
-		printl("  Actual:   " + out + " | " + req)
+		print("FAIL: ui-component-derived-tag")
+		print("  Expected: " + want + " | " + want_req)
+		print("  Actual:   " + out + " | " + req)

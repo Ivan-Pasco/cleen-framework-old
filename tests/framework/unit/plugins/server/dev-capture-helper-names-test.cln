@@ -13,7 +13,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] server-dev-capture-helper-names server ready")
+	print("[boot] server-dev-capture-helper-names server ready")
 
 functions:
 	string jsonEscapeString(string s, string quote)
@@ -35,7 +35,7 @@ endpoints:
 		string plugin_pc = __dc_computePassCriteria("[]", "[]", "expected", "app/server/main.cln")
 		boolean ok_plugin = plugin_pc.contains("wrong_output")
 		if ok_escape and ok_count and ok_criteria and ok_plugin
-			printl("PASS: server-dev-capture-helper-names")
+			print("PASS: server-dev-capture-helper-names")
 		else
-			printl("FAIL: server-dev-capture-helper-names escape=" + ok_escape.toString() + " count=" + ok_count.toString() + " criteria=" + ok_criteria.toString() + " plugin=" + ok_plugin.toString())
+			print("FAIL: server-dev-capture-helper-names escape=" + ok_escape.toString() + " count=" + ok_count.toString() + " criteria=" + ok_criteria.toString() + " plugin=" + ok_plugin.toString())
 		return json({ok: true})

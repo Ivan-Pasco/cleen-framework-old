@@ -10,13 +10,13 @@ plugins:
 
 start:
 	string out = render("Ana")
-	string want = "<p>hi={&quot;name&quot;: &quot;Ana&quot;}</p><b>brace</b>"
+	string want = "<p>hi=\{&quot;name&quot;: &quot;Ana&quot;\}</p><b>brace</b>"
 	if out == want
-		printl("PASS: ui-html-interpolation-string-braces")
+		print("PASS: ui-html-interpolation-string-braces")
 	else
-		printl("FAIL: ui-html-interpolation-string-braces")
-		printl("  Expected: " + want)
-		printl("  Actual:   " + out)
+		print("FAIL: ui-html-interpolation-string-braces")
+		print("  Expected: " + want)
+		print("  Actual:   " + out)
 
 functions:
 	string pair(string key, string json)

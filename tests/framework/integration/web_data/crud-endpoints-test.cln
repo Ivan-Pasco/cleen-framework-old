@@ -20,7 +20,7 @@ data Task:
 		boolean done required
 
 start:
-	printl("[boot] integration-crud-endpoints server ready")
+	print("[boot] integration-crud-endpoints server ready")
 
 endpoints:
 	GET "/test":
@@ -62,7 +62,7 @@ endpoints:
 		boolean ok_delete = Database.delete(done_t)
 
 		if ok_create and ok_read and ok_update and ok_delete
-			printl("PASS: integration-crud-endpoints")
+			print("PASS: integration-crud-endpoints")
 		else
-			printl("FAIL: integration-crud-endpoints")
+			print("FAIL: integration-crud-endpoints")
 		return json({ok: true})

@@ -32,7 +32,7 @@ endpoints:
 
 		// locale.formatNumber — formats with locale-appropriate digit grouping and decimal mark
 		// en:    "1,247"           de: "1.247"           fr: "1 247"
-		string orders_formatted = locale.formatNumber(total_orders.toNumber(), locale.current(), "{}")
+		string orders_formatted = locale.formatNumber(total_orders.toNumber(), locale.current(), "\{\}")
 
 		// locale.formatCurrency — places currency symbol and decimal correctly for the locale
 		// en: "$184,329.47"        de: "184.329,47 $"    fr: "184 329,47 $"

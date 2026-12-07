@@ -24,23 +24,23 @@ endpoints:
 		integer failures = 0
 		string got_current = locale.current()
 		if got_current != "en"
-			printl("FAIL: current: expected en, got " + got_current)
+			print("FAIL: current: expected en, got " + got_current)
 			failures = failures + 1
-		string got_hello = t("hello", "{}")
+		string got_hello = t("hello", "\{\}")
 		if got_hello != "Hello"
-			printl("FAIL: hello: expected Hello, got " + got_hello)
+			print("FAIL: hello: expected Hello, got " + got_hello)
 			failures = failures + 1
 		locale.set("de")
 		string got_after_set = locale.current()
 		if got_after_set != "de"
-			printl("FAIL: after_set: expected de, got " + got_after_set)
+			print("FAIL: after_set: expected de, got " + got_after_set)
 			failures = failures + 1
-		string got_hello_de = t("hello", "{}")
+		string got_hello_de = t("hello", "\{\}")
 		if got_hello_de != "Hallo"
-			printl("FAIL: hello_de: expected Hallo, got " + got_hello_de)
+			print("FAIL: hello_de: expected Hallo, got " + got_hello_de)
 			failures = failures + 1
 		if failures == 0
-			printl("PASS: locale-detection-manual")
+			print("PASS: locale-detection-manual")
 		else
-			printl("FAIL: locale-detection-manual")
+			print("FAIL: locale-detection-manual")
 		return json({locale: locale.current()})

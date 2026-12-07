@@ -9,7 +9,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-queue-inspect server ready")
+	print("[boot] jobs-queue-inspect server ready")
 
 jobs:
 	Quick:
@@ -17,7 +17,7 @@ jobs:
 
 endpoints:
 	GET "/test":
-		string jid = queue.enqueue("Quick", "{}")
+		string jid = queue.enqueue("Quick", "\{\}")
 		string status = queue.status(jid)
 		string result = queue.result(jid)
 		boolean ok_id = jid.length() > 0
@@ -25,7 +25,7 @@ endpoints:
 		boolean ok_result_shape = result.length() >= 0
 
 		if ok_id and ok_status and ok_result_shape
-			printl("PASS: jobs-queue-inspect")
+			print("PASS: jobs-queue-inspect")
 		else
-			printl("FAIL: jobs-queue-inspect")
+			print("FAIL: jobs-queue-inspect")
 		return json({ok: true, status: status})

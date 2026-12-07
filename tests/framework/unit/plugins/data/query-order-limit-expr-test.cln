@@ -48,10 +48,10 @@ endpoints:
 		boolean ok_limit = second.length() == 1 and second[0].title == "C"
 
 		if ok_order and ok_limit
-			printl("PASS: data-query-order-limit-expr")
+			print("PASS: data-query-order-limit-expr")
 		else
-			printl("FAIL: data-query-order-limit-expr order=" + ok_order.toString() + " limit=" + ok_limit.toString())
+			print("FAIL: data-query-order-limit-expr order=" + ok_order.toString() + " limit=" + ok_limit.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] data-query-order-limit-expr server ready")
+	print("[boot] data-query-order-limit-expr server ready")

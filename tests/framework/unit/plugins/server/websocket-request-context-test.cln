@@ -17,13 +17,13 @@ endpoints:
 	LIVE "/test":
 		string path = req.path()
 		if path == "/test"
-			printl("PASS: server-websocket-request-context")
+			print("PASS: server-websocket-request-context")
 		else
-			printl("FAIL: server-websocket-request-context (req.path() = " + path + ")")
+			print("FAIL: server-websocket-request-context (req.path() = " + path + ")")
 		live.onMessage:
 			live.send(live.clientId(), live.message())
 		live.onClose:
 			// Nothing to clean up: rooms are not used by this endpoint.
 
 start:
-	printl("[boot] server-websocket-request-context server ready")
+	print("[boot] server-websocket-request-context server ready")

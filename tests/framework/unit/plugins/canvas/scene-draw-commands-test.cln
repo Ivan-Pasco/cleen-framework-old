@@ -14,7 +14,7 @@ plugins:
 
 start:
 	_frame_callback(0)
-	printl("PASS: canvas-scene-draw-commands")
+	print("PASS: canvas-scene-draw-commands")
 
 canvasScene: id="demo" width=200 height=100 fps=30 background="#000000"
 

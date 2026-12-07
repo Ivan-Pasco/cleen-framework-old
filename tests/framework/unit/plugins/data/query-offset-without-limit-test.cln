@@ -36,24 +36,24 @@ endpoints:
 			order: rank asc
 			offset: 2
 		if rest.length() != 3
-			printl("FAIL: offset without limit returned " + rest.length().toString() + " rows, expected 3")
+			print("FAIL: offset without limit returned " + rest.length().toString() + " rows, expected 3")
 			failures = failures + 1
 		else
 			if rest.get(0).rank != 3 or rest.get(2).rank != 5
-				printl("FAIL: offset without limit skipped the wrong rows")
+				print("FAIL: offset without limit skipped the wrong rows")
 				failures = failures + 1
 
 		Entry probe = Entry()
 		list<Entry> viaMethod = probe.afterFirst(4)
 		if viaMethod.length() != 1 or viaMethod.get(0).rank != 5
-			printl("FAIL: queries: method with offset and no limit returned " + viaMethod.length().toString() + " rows")
+			print("FAIL: queries: method with offset and no limit returned " + viaMethod.length().toString() + " rows")
 			failures = failures + 1
 
 		if failures == 0
-			printl("PASS: data-query-offset-without-limit")
+			print("PASS: data-query-offset-without-limit")
 		else
-			printl("FAIL: data-query-offset-without-limit")
+			print("FAIL: data-query-offset-without-limit")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-query-offset-without-limit server ready")
+	print("[boot] data-query-offset-without-limit server ready")

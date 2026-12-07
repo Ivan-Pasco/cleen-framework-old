@@ -15,4 +15,4 @@ component: tag="other-card" css="/css/shared/cards.css"
 		<div class="other-card">O</div>
 
 start:
-	printl("unreachable")
+	print("unreachable")

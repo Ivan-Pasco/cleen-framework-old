@@ -9,7 +9,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-enqueue-run server ready")
+	print("[boot] jobs-enqueue-run server ready")
 
 jobs:
 	SendEmail:
@@ -22,7 +22,7 @@ endpoints:
 		string jid = queue.enqueue("SendEmail", "{\"to\":\"a@b.com\"}")
 		boolean ok_id = jid.length() > 0
 		if ok_id
-			printl("PASS: jobs-enqueue-run")
+			print("PASS: jobs-enqueue-run")
 		else
-			printl("FAIL: jobs-enqueue-run")
+			print("FAIL: jobs-enqueue-run")
 		return json({ok: true, jobId: jid})

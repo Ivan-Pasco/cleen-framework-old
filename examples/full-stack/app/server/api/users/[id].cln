@@ -8,7 +8,7 @@ endpoints:
 				id == userId
 		onError:
 			return notFound()
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		return json({ok: true, user: {id: user.id, name: user.name, email: user.email, role: user.role, active: user.active}})
@@ -20,7 +20,7 @@ endpoints:
 				id == userId
 		onError:
 			return notFound()
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		user.name = body()
@@ -34,7 +34,7 @@ endpoints:
 				id == userId
 		onError:
 			return notFound()
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		Database.delete(user)

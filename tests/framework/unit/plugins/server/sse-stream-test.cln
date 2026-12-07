@@ -12,8 +12,8 @@ endpoints:
 		feed.emit("{\"tick\":1}")
 		feed.emitEvent("hello", "{\"msg\":\"hi\"}")
 		feed.close()
-		printl("PASS: server-sse-stream")
+		print("PASS: server-sse-stream")
 		return json({ok: true})
 
 start:
-	printl("[boot] server-sse-stream server ready")
+	print("[boot] server-sse-stream server ready")

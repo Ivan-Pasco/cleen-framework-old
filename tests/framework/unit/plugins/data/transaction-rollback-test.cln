@@ -68,10 +68,10 @@ endpoints:
 		boolean ok_total = alice.balance + bob.balance == 150
 
 		if ok_alice and ok_bob and ok_total
-			printl("PASS: data-transaction")
+			print("PASS: data-transaction")
 		else
-			printl("FAIL: data-transaction")
+			print("FAIL: data-transaction")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-transaction server ready")
+	print("[boot] data-transaction server ready")

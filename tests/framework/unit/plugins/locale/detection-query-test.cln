@@ -24,14 +24,14 @@ endpoints:
 		integer failures = 0
 		string got_current = locale.current()
 		if got_current != "es"
-			printl("FAIL: current: expected es, got " + got_current)
+			print("FAIL: current: expected es, got " + got_current)
 			failures = failures + 1
-		string got_hello = t("hello", "{}")
+		string got_hello = t("hello", "\{\}")
 		if got_hello != "Hola"
-			printl("FAIL: hello: expected Hola, got " + got_hello)
+			print("FAIL: hello: expected Hola, got " + got_hello)
 			failures = failures + 1
 		if failures == 0
-			printl("PASS: locale-detection-query")
+			print("PASS: locale-detection-query")
 		else
-			printl("FAIL: locale-detection-query")
+			print("FAIL: locale-detection-query")
 		return json({locale: locale.current()})

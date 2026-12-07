@@ -9,7 +9,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] locale-format-helpers server ready")
+	print("[boot] locale-format-helpers server ready")
 
 // Fixed: was `default: "en"` / `fallback: "en"`, which the plugin silently
 // ignored; frame-locale.ebnf §1 locale_field requires `name = "value"`, and
@@ -20,7 +20,7 @@ locale:
 
 endpoints:
 	GET "/test":
-		string n = locale.formatNumber(1234.5, "en", "{}")
+		string n = locale.formatNumber(1234.5, "en", "\{\}")
 		string c = locale.formatCurrency(19.99, "USD", "en")
 		string d = locale.formatDate(1704067200, "short", "en")
 		boolean ok_n = n.length() > 0
@@ -28,7 +28,7 @@ endpoints:
 		boolean ok_d = d.length() > 0
 
 		if ok_n and ok_c and ok_d
-			printl("PASS: locale-format-helpers")
+			print("PASS: locale-format-helpers")
 		else
-			printl("FAIL: locale-format-helpers")
+			print("FAIL: locale-format-helpers")
 		return json({n: n, c: c, d: d})

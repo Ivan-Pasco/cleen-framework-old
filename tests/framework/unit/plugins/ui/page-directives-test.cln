@@ -28,9 +28,9 @@ start:
 	string out = page.render()
 	string expected = "<div><p>off</p><p class='c' style='display:none;color:red'>shown</p><span style='display:none'>plain</span><form action='/search'><input name='q'></form></div>"
 	if out == expected
-		printl("PASS: ui-page-directives")
+		print("PASS: ui-page-directives")
 	else
-		printl("FAIL: ui-page-directives " + out)
+		print("FAIL: ui-page-directives " + out)
 
 functions:
 	boolean isOn()

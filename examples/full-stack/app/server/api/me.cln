@@ -12,7 +12,7 @@ endpoints:
 				id == userId
 		onError:
 			return notFound()
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		user.name = body()

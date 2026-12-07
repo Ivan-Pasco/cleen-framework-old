@@ -14,8 +14,8 @@ server:
 
 endpoints:
 	GET "/test":
-		printl("PASS: server-error-handler")
+		print("PASS: server-error-handler")
 		return json({ok: true})
 
 start:
-	printl("[boot] server-error-handler server ready")
+	print("[boot] server-error-handler server ready")

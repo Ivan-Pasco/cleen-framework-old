@@ -16,7 +16,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-retry-default-delay server ready")
+	print("[boot] jobs-retry-default-delay server ready")
 
 jobs:
 	DefaultDelay:
@@ -29,16 +29,16 @@ jobs:
 		integer started = job.args().toInteger()
 		integer now = time.now()
 		integer elapsed = now - started
-		printl("[jobs-retry-default-delay] attempt 4 after " + elapsed.toString() + " s")
+		print("[jobs-retry-default-delay] attempt 4 after " + elapsed.toString() + " s")
 		if elapsed >= 6
-			printl("PASS: jobs-retry-default-delay")
+			print("PASS: jobs-retry-default-delay")
 		else
-			printl("FAIL: jobs-retry-default-delay — retries ran after " + elapsed.toString() + " s, expected >= 6 s (default delay is 1 s)")
+			print("FAIL: jobs-retry-default-delay — retries ran after " + elapsed.toString() + " s, expected >= 6 s (default delay is 1 s)")
 		job.succeed("{\"ok\":true}")
 
 endpoints:
 	GET "/test":
 		string jid = queue.enqueue("DefaultDelay", time.now().toString())
 		if jid.length() == 0
-			printl("FAIL: jobs-retry-default-delay — queue.enqueue returned no id")
+			print("FAIL: jobs-retry-default-delay — queue.enqueue returned no id")
 		return json({ok: true, jobId: jid})

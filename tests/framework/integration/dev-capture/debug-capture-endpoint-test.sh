@@ -53,7 +53,7 @@ server:
 	port: 3000
 
 start:
-	printl("[boot] dev-capture-test server ready")
+	print("[boot] dev-capture-test server ready")
 
 endpoints:
 	GET "/ok":

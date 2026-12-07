@@ -24,10 +24,10 @@ endpoints:
 		boolean ok_call = err.length() >= 0
 
 		if ok_call
-			printl("PASS: server-email-send")
+			print("PASS: server-email-send")
 		else
-			printl("FAIL: server-email-send")
+			print("FAIL: server-email-send")
 		return json({ok: true, sent: sent, err: err})
 
 start:
-	printl("[boot] server-email-send server ready")
+	print("[boot] server-email-send server ready")

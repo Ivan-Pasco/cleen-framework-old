@@ -44,13 +44,13 @@ start:
 	failures = failures + check(validate_block("mcp", "\"n\"", stdio_tool.replace("PRINT", "printl")).contains("MCP-X003"), "stdio: printl rejected")
 
 	if failures == 0
-		printl("PASS: frame-mcp-plugin-helpers")
+		print("PASS: frame-mcp-plugin-helpers")
 	else
-		printl("FAIL: frame-mcp-plugin-helpers (" + failures.toString() + " failed)")
+		print("FAIL: frame-mcp-plugin-helpers (" + failures.toString() + " failed)")
 
 functions:
 	integer check(boolean ok, string name)
 		if ok
 			return 0
-		printl("FAIL: " + name)
+		print("FAIL: " + name)
 		return 1

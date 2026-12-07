@@ -30,10 +30,10 @@ endpoints:
 		boolean ok_replay_rejected = replay == 0
 
 		if ok_create and ok_consume and ok_replay_rejected
-			printl("PASS: auth-reset-token")
+			print("PASS: auth-reset-token")
 		else
-			printl("FAIL: auth-reset-token")
+			print("FAIL: auth-reset-token")
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-reset-token server ready")
+	print("[boot] auth-reset-token server ready")

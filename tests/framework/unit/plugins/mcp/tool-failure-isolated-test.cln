@@ -55,7 +55,7 @@ start:
 	if not expectEqual(json.get(ok, "result.content.0.text").asString(), "12", "the same tool still works with good input")
 		failures = failures + 1
 
-	string after = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"after\",\"arguments\":{}}}")
+	string after = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"after\",\"arguments\":\{\}}}")
 	if not expectEqual(json.get(after, "result.content.0.text").asString(), "alive", "the next tool call is served")
 		failures = failures + 1
 
@@ -63,14 +63,14 @@ start:
 	if not expectEqual(json.get(res, "error.code").asString(), "-32603", "a failing resource answers -32603")
 		failures = failures + 1
 
-	string pr = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"prompts/get\",\"params\":{\"name\":\"broken\",\"arguments\":{}}}")
+	string pr = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"prompts/get\",\"params\":{\"name\":\"broken\",\"arguments\":\{\}}}")
 	if not expectEqual(json.get(pr, "error.code").asString(), "-32603", "a failing prompt answers -32603")
 		failures = failures + 1
 
 	if failures == 0
-		printl("PASS: mcp-tool-failure-isolated")
+		print("PASS: mcp-tool-failure-isolated")
 	else
-		printl("FAIL: mcp-tool-failure-isolated (" + failures.toString() + " assertion(s) failed)")
+		print("FAIL: mcp-tool-failure-isolated (" + failures.toString() + " assertion(s) failed)")
 
 // Assertion helpers — same contract as assertEqual / assertContains in
 // tests/framework/utils/assertions.cln (copied because there is no module
@@ -81,16 +81,16 @@ functions:
 
 	boolean expectEqual(string actual, string expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected)
-			printl("  Actual:   " + actual)
+			print("FAIL: " + message)
+			print("  Expected: " + expected)
+			print("  Actual:   " + actual)
 			return false
 		return true
 
 	boolean expectContains(string haystack, string needle, string message)
 		if haystack.indexOf(needle) == -1
-			printl("FAIL: " + message)
-			printl("  String does not contain: " + needle)
-			printl("  Actual: " + haystack)
+			print("FAIL: " + message)
+			print("  String does not contain: " + needle)
+			print("  Actual: " + haystack)
 			return false
 		return true

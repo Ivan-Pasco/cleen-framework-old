@@ -20,7 +20,7 @@ data Acct:
 		integer cents = 0
 
 start:
-	printl("[boot] data-save-failure-raises server ready")
+	print("[boot] data-save-failure-raises server ready")
 
 functions:
 	// 1 when the save succeeds, 0 when it returns false; a raised failure
@@ -78,7 +78,7 @@ endpoints:
 		boolean ok_total = total == 2
 
 		if ok_first and ok_dup and ok_update and ok_raised and ok_rolled_back and ok_total
-			printl("PASS: data-save-failure-raises")
+			print("PASS: data-save-failure-raises")
 		else
-			printl("FAIL: data-save-failure-raises first=" + ok_first.toString() + " dup=" + ok_dup.toString() + " update=" + ok_update.toString() + " raised=" + ok_raised.toString() + " anas=" + anas.toString() + " total=" + total.toString())
+			print("FAIL: data-save-failure-raises first=" + ok_first.toString() + " dup=" + ok_dup.toString() + " update=" + ok_update.toString() + " raised=" + ok_raised.toString() + " anas=" + anas.toString() + " total=" + total.toString())
 		return json({ok: true})

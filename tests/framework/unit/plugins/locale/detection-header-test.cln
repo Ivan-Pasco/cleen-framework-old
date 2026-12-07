@@ -24,23 +24,23 @@ endpoints:
 		integer failures = 0
 		string got_current = locale.current()
 		if got_current != "de"
-			printl("FAIL: current: expected de, got " + got_current)
+			print("FAIL: current: expected de, got " + got_current)
 			failures = failures + 1
-		string got_hello = t("hello", "{}")
+		string got_hello = t("hello", "\{\}")
 		if got_hello != "Hallo"
-			printl("FAIL: hello: expected Hallo, got " + got_hello)
+			print("FAIL: hello: expected Hallo, got " + got_hello)
 			failures = failures + 1
 		// A key missing from de comes from the default (en), then the fallback (fr).
-		string got_bye = t("bye", "{}")
+		string got_bye = t("bye", "\{\}")
 		if got_bye != "Goodbye"
-			printl("FAIL: bye: expected Goodbye, got " + got_bye)
+			print("FAIL: bye: expected Goodbye, got " + got_bye)
 			failures = failures + 1
-		string got_only_fr = t("only_fr", "{}")
+		string got_only_fr = t("only_fr", "\{\}")
 		if got_only_fr != "Seulement en français"
-			printl("FAIL: only_fr: expected Seulement en français, got " + got_only_fr)
+			print("FAIL: only_fr: expected Seulement en français, got " + got_only_fr)
 			failures = failures + 1
 		if failures == 0
-			printl("PASS: locale-detection-header")
+			print("PASS: locale-detection-header")
 		else
-			printl("FAIL: locale-detection-header")
+			print("FAIL: locale-detection-header")
 		return json({locale: locale.current()})

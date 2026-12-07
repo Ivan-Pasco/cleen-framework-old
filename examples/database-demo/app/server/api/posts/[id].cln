@@ -9,7 +9,7 @@ endpoints:
 		Post? foundPost = Post.first:
 			where:
 				id == postId
-		if foundPost == none
+		if foundPost is none
 			return notFound()
 		Post post = foundPost!
 		return jsonResponse("\{\"ok\": true, \"post\": " + json.dataToText(post) + "\}")
@@ -19,7 +19,7 @@ endpoints:
 		Post? foundPost = Post.first:
 			where:
 				id == postId
-		if foundPost == none
+		if foundPost is none
 			return notFound()
 		Post post = foundPost!
 		post.title = body()
@@ -31,7 +31,7 @@ endpoints:
 		Post? foundPost = Post.first:
 			where:
 				id == postId
-		if foundPost == none
+		if foundPost is none
 			return notFound()
 		Post post = foundPost!
 		Database.delete(post)

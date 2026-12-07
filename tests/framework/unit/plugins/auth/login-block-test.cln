@@ -58,7 +58,7 @@ login:
 	claims = "{\"role\":\"" + foundRole + "\"}"
 
 start:
-	printl("[boot] auth-login-block server ready")
+	print("[boot] auth-login-block server ready")
 
 functions:
 	void setAttempt(string email, string pw)
@@ -101,7 +101,7 @@ endpoints:
 		boolean ok_can = auth.can(user, "post.delete")
 
 		if ok_wrong and ok_unknown and ok_anon and ok_sid and ok_authed and ok_user and ok_can
-			printl("PASS: auth-login-block")
+			print("PASS: auth-login-block")
 		else
-			printl("FAIL: auth-login-block wrong=" + ok_wrong.toString() + " unknown=" + ok_unknown.toString() + " anon=" + ok_anon.toString() + " sid=" + ok_sid.toString() + " authed=" + ok_authed.toString() + " user=" + ok_user.toString() + " can=" + ok_can.toString())
+			print("FAIL: auth-login-block wrong=" + ok_wrong.toString() + " unknown=" + ok_unknown.toString() + " anon=" + ok_anon.toString() + " sid=" + ok_sid.toString() + " authed=" + ok_authed.toString() + " user=" + ok_user.toString() + " can=" + ok_can.toString())
 		return json({ok: true})

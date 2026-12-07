@@ -32,8 +32,8 @@ start:
 	string plain = "<div class='plain'><style>.plain \{ color: blue; \}</style><p>yo</p></div>"
 	string want = "<main>" + note + plain + "</main>"
 	if out == want
-		printl("PASS: ui-style-scoped")
+		print("PASS: ui-style-scoped")
 	else
-		printl("FAIL: ui-style-scoped")
-		printl("  Expected: " + want)
-		printl("  Actual:   " + out)
+		print("FAIL: ui-style-scoped")
+		print("  Expected: " + want)
+		print("  Actual:   " + out)

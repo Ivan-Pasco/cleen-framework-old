@@ -17,7 +17,7 @@ endpoints:
 				id == postId
 		onError:
 			return notFound()
-		if foundPost == none
+		if foundPost is none
 			return notFound()
 		Post post = foundPost!
 		post.content = body()
@@ -32,7 +32,7 @@ endpoints:
 				id == postId
 		onError:
 			return notFound()
-		if foundPost == none
+		if foundPost is none
 			return notFound()
 		Post post = foundPost!
 		Database.delete(post)

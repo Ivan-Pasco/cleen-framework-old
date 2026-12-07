@@ -13,7 +13,7 @@ endpoints:
 				email == loginEmail
 		onError:
 			return unauthorized()
-		if foundUser == none
+		if foundUser is none
 			return unauthorized()
 		User user = foundUser!
 

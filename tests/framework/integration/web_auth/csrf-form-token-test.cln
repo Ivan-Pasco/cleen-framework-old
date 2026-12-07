@@ -41,10 +41,10 @@ endpoints:
 		boolean ok_still_valid = auth.csrf.validate(token)
 
 		if ok_token and ok_both and ok_still_valid
-			printl("PASS: csrf-form-token")
+			print("PASS: csrf-form-token")
 		else
-			printl("FAIL: csrf-form-token token=" + ok_token.toString() + " both=" + ok_both.toString() + " valid=" + ok_still_valid.toString() + " html=" + html)
+			print("FAIL: csrf-form-token token=" + ok_token.toString() + " both=" + ok_both.toString() + " valid=" + ok_still_valid.toString() + " html=" + html)
 		return json({ok: true})
 
 start:
-	printl("[boot] csrf-form-token server ready")
+	print("[boot] csrf-form-token server ready")

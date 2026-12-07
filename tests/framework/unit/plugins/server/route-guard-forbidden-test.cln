@@ -24,13 +24,13 @@ roles:
 
 endpoints:
 	POST "/inline" [admin]:
-		printl("FAIL: server-route-guard-forbidden (inline handler ran for a non-admin)")
+		print("FAIL: server-route-guard-forbidden (inline handler ran for a non-admin)")
 		return json({route: "inline"})
 
 	GET "/clause":
 		guard: role == "admin"
 		handle:
-			printl("FAIL: server-route-guard-forbidden (clause handler ran for a non-admin)")
+			print("FAIL: server-route-guard-forbidden (clause handler ran for a non-admin)")
 			return json({route: "clause"})
 
 	GET "/expression":
@@ -59,10 +59,10 @@ endpoints:
 		boolean ok_signedin = signedin.contains("signedin")
 
 		if ok_anon and ok_inline and ok_clause and ok_expression and ok_signedin
-			printl("PASS: server-route-guard-forbidden")
+			print("PASS: server-route-guard-forbidden")
 		else
-			printl("FAIL: server-route-guard-forbidden anon=" + ok_anon.toString() + " inline=" + inline + " clause=" + clause + " expression=" + expression + " signedin=" + signedin)
+			print("FAIL: server-route-guard-forbidden anon=" + ok_anon.toString() + " inline=" + inline + " clause=" + clause + " expression=" + expression + " signedin=" + signedin)
 		return json({ok: true})
 
 start:
-	printl("[boot] server-route-guard-forbidden server ready")
+	print("[boot] server-route-guard-forbidden server ready")

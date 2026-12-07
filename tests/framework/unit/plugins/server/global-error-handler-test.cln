@@ -21,19 +21,19 @@ server:
 			string body = httpError(500, "caught: " + e.message)
 			integer failures = 0
 			if path != "/test"
-				printl("FAIL: server-global-error-handler (req.path() = " + path + ")")
+				print("FAIL: server-global-error-handler (req.path() = " + path + ")")
 				failures = failures + 1
 			if e.message.length() == 0
-				printl("FAIL: server-global-error-handler (empty error message)")
+				print("FAIL: server-global-error-handler (empty error message)")
 				failures = failures + 1
 			if body.contains("\n")
-				printl("FAIL: server-global-error-handler (raw newline in JSON envelope)")
+				print("FAIL: server-global-error-handler (raw newline in JSON envelope)")
 				failures = failures + 1
 			if body.contains("\"code\":\"HTTP_ERROR\"") == false
-				printl("FAIL: server-global-error-handler (envelope: " + body + ")")
+				print("FAIL: server-global-error-handler (envelope: " + body + ")")
 				failures = failures + 1
 			if failures == 0
-				printl("PASS: server-global-error-handler")
+				print("PASS: server-global-error-handler")
 			return body
 
 endpoints:
@@ -42,4 +42,4 @@ endpoints:
 		return json({ok: true})
 
 start:
-	printl("[boot] server-global-error-handler server ready")
+	print("[boot] server-global-error-handler server ready")

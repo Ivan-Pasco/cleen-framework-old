@@ -32,25 +32,25 @@ endpoints:
 
 		Ticket fresh = Ticket()
 		if fresh.status != "in review"
-			printl("FAIL: string default with a space: got '" + fresh.status + "'")
+			print("FAIL: string default with a space: got '" + fresh.status + "'")
 			failures = failures + 1
 		if fresh.owner != "nobody"
-			printl("FAIL: string default: got '" + fresh.owner + "'")
+			print("FAIL: string default: got '" + fresh.owner + "'")
 			failures = failures + 1
 		if fresh.priority != 3
-			printl("FAIL: integer default: got " + fresh.priority.toString())
+			print("FAIL: integer default: got " + fresh.priority.toString())
 			failures = failures + 1
 		if fresh.weight != 1.5
-			printl("FAIL: number default: got " + fresh.weight.toString())
+			print("FAIL: number default: got " + fresh.weight.toString())
 			failures = failures + 1
 		if not fresh.open
-			printl("FAIL: boolean default true: got false")
+			print("FAIL: boolean default true: got false")
 			failures = failures + 1
 		if fresh.archived
-			printl("FAIL: boolean default false: got true")
+			print("FAIL: boolean default false: got true")
 			failures = failures + 1
 		if fresh.note != ""
-			printl("FAIL: field without a default is not empty: '" + fresh.note + "'")
+			print("FAIL: field without a default is not empty: '" + fresh.note + "'")
 			failures = failures + 1
 
 		// The defaults are saved with the row; an assigned value wins.
@@ -66,17 +66,17 @@ endpoints:
 			where:
 				title == "first"
 		if a.status != "in review" or a.owner != "nobody" or a.priority != 3 or not a.open
-			printl("FAIL: saved defaults not read back: " + a.status + "/" + a.owner + "/" + a.priority.toString())
+			print("FAIL: saved defaults not read back: " + a.status + "/" + a.owner + "/" + a.priority.toString())
 			failures = failures + 1
 		Ticket b = Ticket.findOrFail:
 			where:
 				title == "second"
 		if b.owner != "ann" or b.priority != 9 or b.status != "in review"
-			printl("FAIL: assigned values: " + b.owner + "/" + b.priority.toString() + "/" + b.status)
+			print("FAIL: assigned values: " + b.owner + "/" + b.priority.toString() + "/" + b.status)
 			failures = failures + 1
 
 		if failures == 0
-			printl("PASS: data-field-defaults")
+			print("PASS: data-field-defaults")
 		else
-			printl("FAIL: data-field-defaults (" + failures.toString() + " failure(s))")
+			print("FAIL: data-field-defaults (" + failures.toString() + " failure(s))")
 		return http.respond(200, "text/plain", "done")

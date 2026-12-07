@@ -27,4 +27,4 @@ start:
 	Widget w = Widget()
 	w.name = "test"
 	Database.save(w)
-	printl("PASS: d227e2be")
+	print("PASS: d227e2be")

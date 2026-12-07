@@ -27,20 +27,20 @@ start:
 	string text = json.get(resp, "result.content.0.text").asString()
 	boolean ok_text = text == "{\"title\":\"Dune\",\"pages\":412}"
 	if not ok_text
-		printl("FAIL: mcpJson(model) text")
-		printl("  Expected: {\"title\":\"Dune\",\"pages\":412}")
-		printl("  Actual:   " + resp)
+		print("FAIL: mcpJson(model) text")
+		print("  Expected: {\"title\":\"Dune\",\"pages\":412}")
+		print("  Actual:   " + resp)
 	string init = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":\{\}}")
 	// MCP-D002: version defaults to 1.0.0; only tools are advertised (MCP-B005).
 	boolean ok_version = json.get(init, "result.serverInfo.version").asString() == "1.0.0"
 	boolean ok_caps = init.indexOf("\"capabilities\":{\"tools\":{\"listChanged\":false}}") >= 0
 	if not ok_version or not ok_caps
-		printl("FAIL: initialize defaults")
-		printl("  Actual: " + init)
+		print("FAIL: initialize defaults")
+		print("  Actual: " + init)
 	if ok_text and ok_version and ok_caps
-		printl("PASS: mcp-mcpjson-model")
+		print("PASS: mcp-mcpjson-model")
 	else
-		printl("FAIL: mcp-mcpjson-model")
+		print("FAIL: mcp-mcpjson-model")
 
 class Book
 	public:

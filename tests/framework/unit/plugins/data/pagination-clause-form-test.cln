@@ -52,10 +52,10 @@ endpoints:
 		boolean ok_second = second.items.length() == 5 and second.items[0].name == "item-6" and second.hasPrev
 
 		if ok_page and ok_flags and ok_cursor and ok_second
-			printl("PASS: data-pagination-clause-form")
+			print("PASS: data-pagination-clause-form")
 		else
-			printl("FAIL: data-pagination-clause-form page=" + ok_page.toString() + " flags=" + ok_flags.toString() + " cursor=" + ok_cursor.toString() + " second=" + ok_second.toString())
+			print("FAIL: data-pagination-clause-form page=" + ok_page.toString() + " flags=" + ok_flags.toString() + " cursor=" + ok_cursor.toString() + " second=" + ok_second.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] data-pagination-clause-form server ready")
+	print("[boot] data-pagination-clause-form server ready")

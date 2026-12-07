@@ -82,7 +82,7 @@ Article? article = Article.first:
 		slug == articleSlug
 onError:
 	return notFound()
-if article == none
+if article is none
 	return notFound()
 ```
 

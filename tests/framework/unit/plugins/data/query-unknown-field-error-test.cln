@@ -12,7 +12,8 @@ start:
 	list<Item> xs = Item.find:
 		where:
 			nme == "a"
-	print("found {xs.length()}")
+	string xsLength = xs.length().toString()
+	print("found {xsLength}")
 
 data Item:
 	fields:

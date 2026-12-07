@@ -24,14 +24,14 @@ endpoints:
 		integer failures = 0
 		string got_current = locale.current()
 		if got_current != "fr"
-			printl("FAIL: current: expected fr, got " + got_current)
+			print("FAIL: current: expected fr, got " + got_current)
 			failures = failures + 1
-		string got_hello = t("hello", "{}")
+		string got_hello = t("hello", "\{\}")
 		if got_hello != "Bonjour"
-			printl("FAIL: hello: expected Bonjour, got " + got_hello)
+			print("FAIL: hello: expected Bonjour, got " + got_hello)
 			failures = failures + 1
 		if failures == 0
-			printl("PASS: locale-detection-cookie")
+			print("PASS: locale-detection-cookie")
 		else
-			printl("FAIL: locale-detection-cookie")
+			print("FAIL: locale-detection-cookie")
 		return json({locale: locale.current()})

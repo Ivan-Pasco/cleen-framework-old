@@ -8,9 +8,9 @@ start:
 	string out = renderCard("Hello")
 	boolean ok = out.contains("container") and out.contains("title") and out.contains("Hello")
 	if ok
-		printl("PASS: ui-html-class-attr")
+		print("PASS: ui-html-class-attr")
 	else
-		printl("FAIL: ui-html-class-attr")
+		print("FAIL: ui-html-class-attr")
 
 functions:
 	string renderCard(string title)

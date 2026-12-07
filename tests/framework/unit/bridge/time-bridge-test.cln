@@ -14,6 +14,6 @@ start:
 	boolean ok_range = t1 > 1577836800
 
 	if ok_positive and ok_monotonic and ok_range
-		printl("PASS: bridge-time")
+		print("PASS: bridge-time")
 	else
-		printl("FAIL: bridge-time")
+		print("FAIL: bridge-time")

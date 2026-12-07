@@ -34,7 +34,7 @@ data Note:
 		string title required
 
 start:
-	printl("[boot] integration-full-stack server ready")
+	print("[boot] integration-full-stack server ready")
 
 endpoints:
 	GET "/test":
@@ -60,7 +60,7 @@ endpoints:
 		boolean ok_read = n.title == "my note"
 
 		if ok_auth and ok_insert and ok_read
-			printl("PASS: integration-full-stack")
+			print("PASS: integration-full-stack")
 		else
-			printl("FAIL: integration-full-stack")
+			print("FAIL: integration-full-stack")
 		return json({noteId: nid, title: n.title})

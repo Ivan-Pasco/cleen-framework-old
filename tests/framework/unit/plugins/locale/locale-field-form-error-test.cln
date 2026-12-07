@@ -12,4 +12,4 @@ locale:
 	default: "fr"
 
 start:
-	print(t("common.save", "{}"))
+	print(t("common.save", "\{\}"))

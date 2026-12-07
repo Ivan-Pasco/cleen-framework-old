@@ -9,9 +9,9 @@ start:
 	boolean ok_value = html_out.contains("5")
 
 	if ok_title and ok_value
-		printl("PASS: ui-component-props-state")
+		print("PASS: ui-component-props-state")
 	else
-		printl("FAIL: ui-component-props-state")
+		print("FAIL: ui-component-props-state")
 
 functions:
 	string renderCounter(string label, string value)

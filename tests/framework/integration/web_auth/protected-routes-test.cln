@@ -20,7 +20,7 @@ roles:
 	admin: ["*"]
 
 start:
-	printl("PASS: integration-protected-routes")
+	print("PASS: integration-protected-routes")
 
 endpoints:
 	GET "/test" [admin]:

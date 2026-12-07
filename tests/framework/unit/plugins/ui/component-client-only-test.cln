@@ -22,8 +22,8 @@ start:
 	string out = page.render()
 	string want = "<div><div data-island='live-chat' data-client='only'></div><div data-island='live-chat' data-client='on'><p class='chat'>0</p></div></div>"
 	if out == want
-		printl("PASS: ui-component-client-only")
+		print("PASS: ui-component-client-only")
 	else
-		printl("FAIL: ui-component-client-only")
-		printl("  Expected: " + want)
-		printl("  Actual:   " + out)
+		print("FAIL: ui-component-client-only")
+		print("  Expected: " + want)
+		print("  Actual:   " + out)

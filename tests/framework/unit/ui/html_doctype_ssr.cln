@@ -10,9 +10,9 @@ start:
 	boolean ok_no_close = not page.contains("</!DOCTYPE>")
 	boolean ok_body = page.contains("Hello")
 	if ok_doctype and ok_no_close and ok_body
-		printl("PASS: ui-html-doctype-ssr")
+		print("PASS: ui-html-doctype-ssr")
 	else
-		printl("FAIL: ui-html-doctype-ssr")
+		print("FAIL: ui-html-doctype-ssr")
 
 functions:
 	string buildPage()

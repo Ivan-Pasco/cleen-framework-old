@@ -11,9 +11,9 @@ start:
 	boolean ok_password = login.contains("password")
 
 	if ok_form and ok_email and ok_password
-		printl("PASS: ui-form-helpers")
+		print("PASS: ui-form-helpers")
 	else
-		printl("FAIL: ui-form-helpers")
+		print("FAIL: ui-form-helpers")
 
 functions:
 	string renderLoginForm()

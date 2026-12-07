@@ -34,7 +34,7 @@ jobs:
 			// job runs again after the backoff wait; after attempt 5 it is
 			// failed for good.
 			string receipt = http.postJson("https://payments.example.com/charges", args)
-			printl("ChargeOrder " + orderId + " charged on attempt " + job.attempt().toString())
+			print("ChargeOrder " + orderId + " charged on attempt " + job.attempt().toString())
 			job.succeed(receipt)
 
 endpoints:

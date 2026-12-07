@@ -55,10 +55,10 @@ endpoints:
 		boolean ok_access_rejected = auth.jwt.refresh(auth.jwt.sign("{\"sub\":\"user1\"}")) == ""
 
 		if ok_minted and ok_not_access and ok_access and ok_typ and ok_claims and ok_ttl and ok_replay_rejected and ok_access_rejected
-			printl("PASS: auth-jwt-refresh")
+			print("PASS: auth-jwt-refresh")
 		else
-			printl("FAIL: auth-jwt-refresh minted=" + ok_minted.toString() + " not_access=" + ok_not_access.toString() + " access=" + ok_access.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " ttl=" + ok_ttl.toString() + " replay=" + ok_replay_rejected.toString() + " access_rejected=" + ok_access_rejected.toString())
+			print("FAIL: auth-jwt-refresh minted=" + ok_minted.toString() + " not_access=" + ok_not_access.toString() + " access=" + ok_access.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " ttl=" + ok_ttl.toString() + " replay=" + ok_replay_rejected.toString() + " access_rejected=" + ok_access_rejected.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-jwt-refresh server ready")
+	print("[boot] auth-jwt-refresh server ready")

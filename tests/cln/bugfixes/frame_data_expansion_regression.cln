@@ -26,4 +26,4 @@ data User:
 		email: string unique
 
 start:
-	printl("PASS: frame_data_expansion_regression")
+	print("PASS: frame_data_expansion_regression")

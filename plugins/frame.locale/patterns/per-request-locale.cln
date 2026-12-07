@@ -33,9 +33,9 @@ endpoints:
 		list<string> tasks = []   // ... fetch real tasks ...
 		integer count = tasks.length()
 
-		string heading = tc("tasks.count", count, "{}")
+		string heading = tc("tasks.count", count, "\{\}")
 		if count == 0
-			heading = t("tasks.empty", "{}")
+			heading = t("tasks.empty", "\{\}")
 
 		return json({count: count, heading: heading, locale: locale.current()})
 

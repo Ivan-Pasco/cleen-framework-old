@@ -13,17 +13,17 @@ server:
 
 endpoints:
 	GET "/test" middleware(First, Second):
-		printl("PASS: server-middleware-pass-through")
+		print("PASS: server-middleware-pass-through")
 		return json({ok: true})
 
 start:
-	printl("[boot] server-middleware-pass-through server ready")
+	print("[boot] server-middleware-pass-through server ready")
 
 functions:
 	string First()
-		printl("[mw] First ran")
+		print("[mw] First ran")
 		return ""
 
 	string Second()
-		printl("[mw] Second ran")
+		print("[mw] Second ran")
 		return ""

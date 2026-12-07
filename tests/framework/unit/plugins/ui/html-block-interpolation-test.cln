@@ -10,9 +10,9 @@ start:
 	boolean ok_class = card.contains("card")
 
 	if ok_interp and ok_class
-		printl("PASS: ui-html-block-interpolation")
+		print("PASS: ui-html-block-interpolation")
 	else
-		printl("FAIL: ui-html-block-interpolation")
+		print("FAIL: ui-html-block-interpolation")
 
 functions:
 	string renderCard(string title, string body)

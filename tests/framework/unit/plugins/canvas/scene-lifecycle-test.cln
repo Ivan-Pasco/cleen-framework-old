@@ -22,7 +22,7 @@ plugins:
 	frame.canvas
 
 start:
-	printl("canvas lifecycle: start")
+	print("canvas lifecycle: start")
 
 state:
 	integer failures = 0
@@ -136,34 +136,34 @@ functions:
 		expectEqualInt(lifecycleCalls, 111, "onPause, onResume and onExit each ran once")
 
 		if failures == 0
-			printl("PASS: canvas-scene-lifecycle")
+			print("PASS: canvas-scene-lifecycle")
 		else
-			printl("FAIL: canvas-scene-lifecycle (" + failures.toString() + " assertion(s) failed)")
+			print("FAIL: canvas-scene-lifecycle (" + failures.toString() + " assertion(s) failed)")
 
 	// Assertion helpers — same contract as tests/framework/utils/assertions.cln
 	// (copied: there is no module import system yet; renamed because the
 	// compiler reserves assertEqual).
 	boolean expectEqual(string actual, string expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected)
-			printl("  Actual:   " + actual)
+			print("FAIL: " + message)
+			print("  Expected: " + expected)
+			print("  Actual:   " + actual)
 			failures = failures + 1
 			return false
 		return true
 
 	boolean expectEqualInt(integer actual, integer expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected.toString())
-			printl("  Actual:   " + actual.toString())
+			print("FAIL: " + message)
+			print("  Expected: " + expected.toString())
+			print("  Actual:   " + actual.toString())
 			failures = failures + 1
 			return false
 		return true
 
 	boolean expectTrue(boolean condition, string message)
 		if condition == false
-			printl("FAIL: " + message)
+			print("FAIL: " + message)
 			failures = failures + 1
 			return false
 		return true

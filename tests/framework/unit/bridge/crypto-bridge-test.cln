@@ -19,6 +19,6 @@ start:
 	boolean ok_hmac = h1.length() > 0 and h1 == h2
 
 	if ok_hash and ok_verify_right and ok_verify_wrong and ok_random and ok_hmac
-		printl("PASS: bridge-crypto")
+		print("PASS: bridge-crypto")
 	else
-		printl("FAIL: bridge-crypto")
+		print("FAIL: bridge-crypto")

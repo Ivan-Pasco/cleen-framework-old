@@ -32,7 +32,7 @@ data Page:
 					is_active == true
 
 start:
-	printl("[boot] data-queries-subblock-first-shorthand server ready")
+	print("[boot] data-queries-subblock-first-shorthand server ready")
 
 // Fixed: was `Page.data.bySlug(...)` on the data class itself, frame-data.ebnf
 // v2.1.1 dispatches `.data.<method>` through an entity whose link field is
@@ -66,9 +66,9 @@ endpoints:
 		Page? found = pages.data.bySlug("hello")
 		Page? missing = pages.data.bySlug("gone")
 
-		boolean ok = found != null and missing == null
+		boolean ok = found isnt none and missing is none
 		if ok
-			printl("PASS: data-queries-subblock-first-shorthand")
+			print("PASS: data-queries-subblock-first-shorthand")
 		else
-			printl("FAIL: data-queries-subblock-first-shorthand")
+			print("FAIL: data-queries-subblock-first-shorthand")
 		return json({ok: ok})

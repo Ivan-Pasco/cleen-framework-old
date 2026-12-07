@@ -9,7 +9,7 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-retry-policy server ready")
+	print("[boot] jobs-retry-policy server ready")
 
 jobs:
 	FlakyTask:
@@ -25,10 +25,10 @@ jobs:
 
 endpoints:
 	GET "/test":
-		string jid = queue.enqueue("FlakyTask", "{}")
+		string jid = queue.enqueue("FlakyTask", "\{\}")
 		boolean ok_id = jid.length() > 0
 		if ok_id
-			printl("PASS: jobs-retry-policy")
+			print("PASS: jobs-retry-policy")
 		else
-			printl("FAIL: jobs-retry-policy")
+			print("FAIL: jobs-retry-policy")
 		return json({ok: true})

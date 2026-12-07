@@ -451,7 +451,7 @@ functions:
 	string clean_str(string s)
 		string r = s.replace("\\", "\\\\")
 		r = r.replace("\"", "\\\"")
-		r = r.replace("{", "\\{")
+		r = r.replace("\{", "\\\{")
 		r = r.replace("}", "\\}")
 		return "\"" + r + "\""
 
@@ -2098,7 +2098,7 @@ functions:
 				else
 					completes = completes + "," + entry
 			p = le + 1
-		string json = "{\"initial\":\"" + json_escape(initial) + "\",\"clips\":{" + clips + "},\"onComplete\":{" + completes + "}}"
+		string json = "{\"initial\":\"" + json_escape(initial) + "\",\"clips\":\{" + clips + "},\"onComplete\":\{" + completes + "}}"
 		_batch_arrayPush(ctx, arr, bcc2(ctx, "_animstate_define_json", sl(ctx, name), sl(ctx, json)))
 		return 0
 
@@ -3154,7 +3154,7 @@ functions:
 					if src.substring(i, i + 1) == "\\"
 						i = i + 1
 					i = i + 1
-			else if ch == "{"
+			else if ch == "\{"
 				depth = depth + 1
 			else if ch == "}"
 				depth = depth - 1
@@ -3171,7 +3171,7 @@ functions:
 		string diagnostics = ""
 		// Files seen so far, as "|file|" entries (CVS-S011).
 		string seen_files = "|"
-		integer scan = blocks_json.indexOf("{")
+		integer scan = blocks_json.indexOf("\{")
 		while scan != -1
 			integer obj_end = json_object_end(blocks_json, scan)
 			string entry = blocks_json.substring(scan, obj_end)
@@ -3205,7 +3205,7 @@ functions:
 					diagnostics = d
 				else
 					diagnostics = diagnostics + "," + d
-			scan = blocks_json.indexOf("{", obj_end)
+			scan = blocks_json.indexOf("\{", obj_end)
 		return "[" + diagnostics + "]"
 
 

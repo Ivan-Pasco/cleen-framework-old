@@ -17,7 +17,7 @@ data Item:
 		string name required
 
 start:
-	printl("[boot] integration-pagination-endpoint server ready")
+	print("[boot] integration-pagination-endpoint server ready")
 
 endpoints:
 	GET "/test":
@@ -36,7 +36,7 @@ endpoints:
 
 		boolean ok = page.items.length() == 10 and page.totalCount == 15 and page.hasNext
 		if ok
-			printl("PASS: integration-pagination-endpoint")
+			print("PASS: integration-pagination-endpoint")
 		else
-			printl("FAIL: integration-pagination-endpoint")
+			print("FAIL: integration-pagination-endpoint")
 		return json({ok: ok, total: page.totalCount})

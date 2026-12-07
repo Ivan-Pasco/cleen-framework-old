@@ -19,9 +19,9 @@ middleware Inspect
 			// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: req.query.page is converted before comparing).
 			string page = req.query.page.asString() onError "?"
 			if req.method != "GET" or req.path != "/test" or page != "" or who.loggedIn or who.userId != "" or req.response != ""
-				printl("FAIL: server-middleware-declaration (unexpected Request: method=" + req.method + " path=" + req.path + " page=" + page + " loggedIn=" + who.loggedIn.toString() + ")")
+				print("FAIL: server-middleware-declaration (unexpected Request: method=" + req.method + " path=" + req.path + " page=" + page + " loggedIn=" + who.loggedIn.toString() + ")")
 			else
-				printl("[mw] Inspect saw GET /test")
+				print("[mw] Inspect saw GET /test")
 			return req
 
 middleware Deny
@@ -29,22 +29,22 @@ middleware Deny
 		Request handle(Request req)
 			req.response = httpError(429, "slow down")
 			if req.response.contains("\"code\":\"HTTP_ERROR\"") and req.response.contains("slow down")
-				printl("PASS: server-middleware-declaration")
+				print("PASS: server-middleware-declaration")
 			else
-				printl("FAIL: server-middleware-declaration (unexpected envelope: " + req.response + ")")
+				print("FAIL: server-middleware-declaration (unexpected envelope: " + req.response + ")")
 			return req
 
 endpoints:
 	GET "/test":
 		middleware: [Inspect, Deny, Never]
 		handle:
-			printl("FAIL: server-middleware-declaration (handler ran after Deny ended the request)")
+			print("FAIL: server-middleware-declaration (handler ran after Deny ended the request)")
 			return json({ok: true})
 
 start:
-	printl("[boot] server-middleware-declaration server ready")
+	print("[boot] server-middleware-declaration server ready")
 
 functions:
 	string Never()
-		printl("FAIL: server-middleware-declaration (middleware after Deny ran)")
+		print("FAIL: server-middleware-declaration (middleware after Deny ran)")
 		return ""

@@ -122,12 +122,14 @@ functions:
 	// An HTML entry page calls its companion through the names assemble gives
 	// them: <module>_load(any) / <module>_guard(any).
 	void test_page_companion_calls()
+		// Updated: convergence decision 01-core-syntax 1.6 — generated code writes
+		// `none`, never `null`.
 		string body = page_render_body("", "html = html + \"x\"\n", "\{\"has_guard\":true,\"has_load\":true,\"module_name\":\"pages_index\"\}")
-		assert(body.contains("any guard_result = pages_index_guard(null)\n"))
+		assert(body.contains("any guard_result = pages_index_guard(none)\n"))
 		// Updated: convergence decision 01-core-syntax.md 1.3 (an `any` is
 		// tested for absence with `isnt none`, not `!= null`).
 		assert(body.contains("if guard_result isnt none\n\treturn \"\"\n"))
-		assert(body.contains("any data = pages_index_load(null)\n"))
+		assert(body.contains("any data = pages_index_load(none)\n"))
 		// The request-time render function returns a guard's answer as text.
 		string fn = page_render_fn("pages_admin", "/admin", "app/ui/web/pages/admin.html", false, true, "", "<p>x</p>")
 		assert(fn.contains("\tany __g = pages_admin_guard(__req)\n"))

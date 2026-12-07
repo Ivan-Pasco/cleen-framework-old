@@ -31,9 +31,9 @@ start:
 	boolean ok_page = page_out == "<div><p>cups:4:true:true:ann</p></div>"
 	boolean ok_block = block_out == "<p>dots:8:false:false:</p>"
 	if ok_page and ok_block
-		printl("PASS: ui-component-typed-props")
+		print("PASS: ui-component-typed-props")
 	else
-		printl("FAIL: ui-component-typed-props " + page_out + " / " + block_out)
+		print("FAIL: ui-component-typed-props " + page_out + " / " + block_out)
 
 functions:
 	string meterInBlock()

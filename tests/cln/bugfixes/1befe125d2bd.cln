@@ -16,4 +16,4 @@ data Widget:
 		boolean is_active
 
 start:
-	printl("PASS: 1befe125d2bd")
+	print("PASS: 1befe125d2bd")

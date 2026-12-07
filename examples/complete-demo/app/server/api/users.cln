@@ -54,7 +54,7 @@ endpoints:
 			where:
 				id == userId.toInteger()
 
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 
@@ -67,7 +67,7 @@ endpoints:
 		User? foundUser = User.first:
 			where:
 				id == userId.toInteger()
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		Database.delete(user)
@@ -95,7 +95,7 @@ endpoints:
 				is_active == true
 		onError:
 			return unauthorized()
-		if foundUser == none
+		if foundUser is none
 			return unauthorized()
 		User user = foundUser!
 

@@ -10,7 +10,7 @@
 #        a. Split the test file at the first `functions:` line.
 #           Head = comments + start: (anything before functions:)
 #           Tail = the test's functions: block
-#        b. Concatenate: head + a final `printl("PASS: ...")` line +
+#        b. Concatenate: head + a final `print("PASS: ...")` line +
 #           plugin/src/main.cln + assert helper + tail (section order
 #           required by Clean: start, then functions blocks).
 #        c. The plugin source declares the compiler's typed-emission bridges
@@ -200,7 +200,7 @@ for plugin_dir in "$PLUGINS_DIR"/*/; do
                 verdict="PASS: $plugin_name-$test_name"
                 {
                     cat "$TMP_DIR/head.cln"
-                    printf '\tprintl("%s")\n\n' "$verdict"
+                    printf '\tprint("%s")\n\n' "$verdict"
                     cat "$src_main"
                     printf '%s\n' "$ASSERT_HELPER"
                     cat "$TMP_DIR/tail.cln"

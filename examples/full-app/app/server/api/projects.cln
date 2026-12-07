@@ -28,7 +28,7 @@ endpoints:
 				id == projectId
 		onError:
 			return notFound()
-		if foundProject == none
+		if foundProject is none
 			return notFound()
 		Project project = foundProject!
 		project.name = body()
@@ -42,7 +42,7 @@ endpoints:
 				id == projectId
 		onError:
 			return notFound()
-		if foundProject == none
+		if foundProject is none
 			return notFound()
 		Project project = foundProject!
 		Database.delete(project)

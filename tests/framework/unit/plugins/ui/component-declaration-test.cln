@@ -41,6 +41,6 @@ start:
 	boolean ok_card = card_out == "<p>Real estate. : ann</p>"
 	boolean ok_page = page_out == "<div data-island='live-badge' data-client='on'><b>0</b></div>"
 	if ok_card and ok_page
-		printl("PASS: ui-component-declaration")
+		print("PASS: ui-component-declaration")
 	else
-		printl("FAIL: ui-component-declaration " + card_out + " | " + page_out)
+		print("FAIL: ui-component-declaration " + card_out + " | " + page_out)

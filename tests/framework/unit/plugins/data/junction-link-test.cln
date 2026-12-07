@@ -81,10 +81,10 @@ endpoints:
 		boolean ok_link = tagged.length() == 1 and tagged[0].title == "Book Two"
 
 		if ok_count and ok_titles and ok_link
-			printl("PASS: data-junction-link")
+			print("PASS: data-junction-link")
 		else
-			printl("FAIL: data-junction-link")
+			print("FAIL: data-junction-link")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-junction-link server ready")
+	print("[boot] data-junction-link server ready")

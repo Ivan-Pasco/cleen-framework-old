@@ -38,7 +38,7 @@ endpoints:
 		t.label = "first"
 		Database.save(t)
 		if t.id.length() != 36 or t.id.substring(8, 9) != "-" or t.id.substring(14, 15) != "4"
-			printl("FAIL: generated key is not a UUID v4: '" + t.id + "'")
+			print("FAIL: generated key is not a UUID v4: '" + t.id + "'")
 			failures = failures + 1
 		string first_id = t.id
 
@@ -46,43 +46,43 @@ endpoints:
 		t2.label = "second"
 		Database.save(t2)
 		if t2.id == first_id or t2.id.length() != 36
-			printl("FAIL: second generated key is not a fresh UUID")
+			print("FAIL: second generated key is not a fresh UUID")
 			failures = failures + 1
 
 		// find by the string key.
 		Token? foundRow = Token.first:
 			where:
 				id == first_id
-		if foundRow == null
-			printl("FAIL: first: by uuid key found nothing")
+		if foundRow is none
+			print("FAIL: first: by uuid key found nothing")
 			failures = failures + 1
 		else
 			Token found = foundRow!
 			if found.label != "first" or found.id != first_id
-				printl("FAIL: uuid row not hydrated")
+				print("FAIL: uuid row not hydrated")
 				failures = failures + 1
 			// save of a loaded row updates it, never inserts a copy.
 			found.label = "renamed"
 			Database.save(found)
 			if found.id != first_id
-				printl("FAIL: update changed the key")
+				print("FAIL: update changed the key")
 				failures = failures + 1
 		integer tokens = Token.count
 		if tokens != 2
-			printl("FAIL: expected 2 tokens after update, got " + tokens.toString())
+			print("FAIL: expected 2 tokens after update, got " + tokens.toString())
 			failures = failures + 1
 		Token reloaded = Token.findOrFail:
 			where:
 				id == first_id
 		if reloaded.label != "renamed"
-			printl("FAIL: update by uuid key not persisted")
+			print("FAIL: update by uuid key not persisted")
 			failures = failures + 1
 
 		// delete by the string key.
 		boolean removed = Database.delete(t2)
 		integer tokens_after = Token.count
 		if not removed or tokens_after != 1
-			printl("FAIL: delete by uuid key")
+			print("FAIL: delete by uuid key")
 			failures = failures + 1
 
 		// Caller-assigned string key: insert, then save again updates.
@@ -94,25 +94,25 @@ endpoints:
 		Database.save(nz)
 		integer countries = Country.count
 		if countries != 1
-			printl("FAIL: assigned key saved twice gave " + countries.toString() + " rows")
+			print("FAIL: assigned key saved twice gave " + countries.toString() + " rows")
 			failures = failures + 1
 		Country c = Country.findOrFail:
 			where:
 				code == "NZ"
 		if c.name != "Aotearoa New Zealand" or c.code != "NZ"
-			printl("FAIL: assigned key row not updated")
+			print("FAIL: assigned key row not updated")
 			failures = failures + 1
 		boolean c_removed = Database.delete(c)
 		integer countries_after = Country.count
 		if not c_removed or countries_after != 0
-			printl("FAIL: delete by assigned string key")
+			print("FAIL: delete by assigned string key")
 			failures = failures + 1
 
 		if failures == 0
-			printl("PASS: data-string-primary-key")
+			print("PASS: data-string-primary-key")
 		else
-			printl("FAIL: data-string-primary-key")
+			print("FAIL: data-string-primary-key")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-string-primary-key server ready")
+	print("[boot] data-string-primary-key server ready")

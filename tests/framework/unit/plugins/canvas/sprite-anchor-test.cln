@@ -18,7 +18,7 @@ plugins:
 	frame.canvas
 
 start:
-	printl("canvas sprite anchors: start")
+	print("canvas sprite anchors: start")
 
 state:
 	integer failures = 0
@@ -65,17 +65,17 @@ functions:
 		_frame_callback(0)
 		expectEqualInt(drawn, 2, "draw: with anchored sprites ran once per frame")
 		if failures == 0
-			printl("PASS: canvas-sprite-anchor")
+			print("PASS: canvas-sprite-anchor")
 		else
-			printl("FAIL: canvas-sprite-anchor (" + failures.toString() + " assertion(s) failed)")
+			print("FAIL: canvas-sprite-anchor (" + failures.toString() + " assertion(s) failed)")
 
 	// Assertion helper — same contract as assertEqualInt in
 	// tests/framework/utils/assertions.cln (copied: no module import system yet).
 	boolean expectEqualInt(integer actual, integer expected, string message)
 		if actual != expected
-			printl("FAIL: " + message)
-			printl("  Expected: " + expected.toString())
-			printl("  Actual:   " + actual.toString())
+			print("FAIL: " + message)
+			print("  Expected: " + expected.toString())
+			print("  Actual:   " + actual.toString())
 			failures = failures + 1
 			return false
 		return true

@@ -374,7 +374,7 @@ functions:
 					in_str = false
 			else if c == "\""
 				in_str = true
-			else if c == "(" or c == "[" or c == "{"
+			else if c == "(" or c == "[" or c == "\{"
 				depth = depth + 1
 			else if c == ")" or c == "]" or c == "}"
 				if depth == 0
@@ -687,7 +687,7 @@ functions:
 	// build the right binop tree without string concatenation in the output.
 	// If there are no placeholders, returns "static:URL".
 	string compile_send_url_segments(string url)
-		string open_brace = "{"
+		string open_brace = "\{"
 		if url.indexOf(open_brace) == -1
 			return "static:" + url
 
@@ -1799,7 +1799,7 @@ functions:
 			if with_fields.length() > 0
 				body_expr_s = build_form_json_body_expr(ctx, with_fields)
 			else
-				body_expr_s = _expr_string_lit(ctx, "{}")
+				body_expr_s = _expr_string_lit(ctx, "\{\}")
 			if body_expr_s == 0
 				_emit_error(ctx, 2, "FRAME-CLIENT-E119", "failed to build body expr for send:", "{\"source\":\"plugin\"}")
 				return 1

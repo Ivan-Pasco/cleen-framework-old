@@ -24,13 +24,13 @@ roles:
 
 endpoints:
 	GET "/test" [admin]:
-		printl("FAIL: server-middleware-global (handler ran)")
+		print("FAIL: server-middleware-global (handler ran)")
 		return json({ok: true})
 
 start:
-	printl("[boot] server-middleware-global server ready")
+	print("[boot] server-middleware-global server ready")
 
 functions:
 	string Gate()
-		printl("PASS: server-middleware-global")
+		print("PASS: server-middleware-global")
 		return httpError(503, "maintenance")

@@ -17,7 +17,7 @@ data Person:
 		string name required
 
 start:
-	printl("[boot] data-query-limit-integer server ready")
+	print("[boot] data-query-limit-integer server ready")
 
 functions:
 	integer limitedCount(string lim)
@@ -59,7 +59,7 @@ endpoints:
 		boolean ok_table = remaining == 3
 
 		if ok_digits and ok_limit and ok_offset and ok_fraction and ok_table
-			printl("PASS: data-query-limit-integer")
+			print("PASS: data-query-limit-integer")
 		else
-			printl("FAIL: data-query-limit-integer digits=" + ok_digits.toString() + " limit=" + ok_limit.toString() + " offset=" + ok_offset.toString() + " fraction=" + ok_fraction.toString() + " table=" + ok_table.toString())
+			print("FAIL: data-query-limit-integer digits=" + ok_digits.toString() + " limit=" + ok_limit.toString() + " offset=" + ok_offset.toString() + " fraction=" + ok_fraction.toString() + " table=" + ok_table.toString())
 		return json({ok: true})

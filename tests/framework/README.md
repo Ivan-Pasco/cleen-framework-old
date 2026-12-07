@@ -73,9 +73,9 @@ start:
 	boolean ok_missing = missing.length() == 0
 
 	if ok_missing
-		printl("PASS: bridge-env")
+		print("PASS: bridge-env")
 	else
-		printl("FAIL: bridge-env")
+		print("FAIL: bridge-env")
 ```
 
 A test that needs request context declares its plugins and a `"/test"`

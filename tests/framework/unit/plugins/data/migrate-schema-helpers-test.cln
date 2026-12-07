@@ -46,50 +46,50 @@ endpoints:
 
 		// createTable + addColumn + renameColumn + dropColumn: final columns.
 		if column_count("name IN ('id', 'name', 'weight', 'color')") != 4
-			printl("FAIL: gadgets columns are not id, name, weight, color")
+			print("FAIL: gadgets columns are not id, name, weight, color")
 			failures = failures + 1
 		if column_count("name IN ('size', 'temp')") != 0
-			printl("FAIL: renamed/dropped columns still present")
+			print("FAIL: renamed/dropped columns still present")
 			failures = failures + 1
 		// `required` is NOT NULL, `primary` is the primary key.
 		if column_count("name = 'name' AND not_null = 1") != 1
-			printl("FAIL: required column is nullable")
+			print("FAIL: required column is nullable")
 			failures = failures + 1
 		if column_count("name = 'id' AND pk = 1") != 1
-			printl("FAIL: id is not the primary key")
+			print("FAIL: id is not the primary key")
 			failures = failures + 1
 
 		// execute(...) and the string-literal statement both ran; the
 		// generated key auto-increments.
 		string rows = db.query("SELECT id, name FROM gadgets ORDER BY id", "[]")
 		if json.get(rows, "data.rows.0.id").asString() != "1" or json.get(rows, "data.rows.1.id").asString() != "2" or json.get(rows, "data.rows.1.name").asString() != "second"
-			printl("FAIL: rows/generated keys wrong: " + rows)
+			print("FAIL: rows/generated keys wrong: " + rows)
 			failures = failures + 1
 
 		// createTable + dropTable in one migration leaves no table.
 		if table_count("scratch") != 0
-			printl("FAIL: dropTable left the scratch table")
+			print("FAIL: dropTable left the scratch table")
 			failures = failures + 1
 
 		// createIndex / dropIndex.
 		if index_count("idx_gadgets_name_size") != 1
-			printl("FAIL: composite index missing")
+			print("FAIL: composite index missing")
 			failures = failures + 1
 		if index_count("idx_gadgets_weight") != 1
-			printl("FAIL: single-column index missing")
+			print("FAIL: single-column index missing")
 			failures = failures + 1
 		if index_count("uniq_gadgets_color") != 0
-			printl("FAIL: dropIndex left the unique index")
+			print("FAIL: dropIndex left the unique index")
 			failures = failures + 1
 
 		if failures == 0
-			printl("PASS: data-migrate-schema-helpers")
+			print("PASS: data-migrate-schema-helpers")
 		else
-			printl("FAIL: data-migrate-schema-helpers")
+			print("FAIL: data-migrate-schema-helpers")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-migrate-schema-helpers server ready")
+	print("[boot] data-migrate-schema-helpers server ready")
 
 functions:
 	integer count_of(string sql)

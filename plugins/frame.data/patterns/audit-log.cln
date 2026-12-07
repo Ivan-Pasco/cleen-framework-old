@@ -68,7 +68,7 @@ functions:
 				orderId == orderId
 				occurredAt <= pointInTime
 			order: occurredAt desc
-		if foundEvent == none
+		if foundEvent is none
 			return "unknown"
 		OrderEvent event = foundEvent!
 		return event.newStatus

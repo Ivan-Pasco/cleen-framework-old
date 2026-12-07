@@ -17,7 +17,7 @@ data Item:
 		string label required
 
 start:
-	printl("[boot] data-query-where-none server ready")
+	print("[boot] data-query-where-none server ready")
 
 endpoints:
 	GET "/test":
@@ -31,16 +31,16 @@ endpoints:
 
 		integer present = Item.count:
 			where:
-				id != none
+				id isnt none
 		integer absent = Item.count:
 			where:
-				id == none
+				id is none
 		integer presentAlias = Item.count:
 			where:
 				id != null
 		list<Item> listed = Item.find:
 			where:
-				id != none
+				id isnt none
 
 		boolean ok_present = present == 2
 		boolean ok_absent = absent == 0
@@ -48,7 +48,7 @@ endpoints:
 		boolean ok_find = listed.length() == 2
 
 		if ok_present and ok_absent and ok_alias and ok_find
-			printl("PASS: data-query-where-none")
+			print("PASS: data-query-where-none")
 		else
-			printl("FAIL: data-query-where-none present=" + present.toString() + " absent=" + absent.toString() + " alias=" + presentAlias.toString() + " find=" + listed.length().toString())
+			print("FAIL: data-query-where-none present=" + present.toString() + " absent=" + absent.toString() + " alias=" + presentAlias.toString() + " find=" + listed.length().toString())
 		return json({ok: true})

@@ -21,9 +21,9 @@ start:
 	boolean ok_counter = out.contains("<div id='screen-Counter' data-screen='Counter' data-client='on'><p class='count'>Count: 4</p></div>")
 	boolean ok_greeter = out.contains("<div id='screen-Greeter' data-screen='Greeter' data-client='off'><p class='greet'>Hello from Greeter</p></div>")
 	if ok_counter and ok_greeter
-		printl("PASS: ui-screen-placement")
+		print("PASS: ui-screen-placement")
 	else
-		printl("FAIL: ui-screen-placement " + out)
+		print("FAIL: ui-screen-placement " + out)
 
 screen Counter:
 	state:

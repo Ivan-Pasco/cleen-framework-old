@@ -12,7 +12,7 @@ endpoints:
 				email == loginEmail
 		onError:
 			return jsonResponse("{\"ok\": false, \"error\": \"invalid credentials\"}")
-		if foundUser == none
+		if foundUser is none
 			return jsonResponse("{\"ok\": false, \"error\": \"invalid credentials\"}")
 		User user = foundUser!
 		if not auth.verifyPassword(password, user.password_hash)

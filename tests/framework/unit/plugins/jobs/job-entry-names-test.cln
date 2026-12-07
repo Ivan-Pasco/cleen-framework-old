@@ -13,35 +13,35 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-entry-names server ready")
+	print("[boot] jobs-entry-names server ready")
 
 state:
 	integer counter = 0
 
 jobs:
 	retryPayments:
-		job.succeed("{}")
+		job.succeed("\{\}")
 
 	queueCleanup:
 		queue: "maintenance"
-		job.succeed("{}")
+		job.succeed("\{\}")
 
 	delayedMail:
-		job.succeed("{}")
+		job.succeed("\{\}")
 
 	timeoutWatch:
 		timeout: 5
-		job.succeed("{}")
+		job.succeed("\{\}")
 
 	backoffReport:
 		retry:
 			maxAttempts: 2
 			backoff: exponential
 			delay: 1
-		job.succeed("{}")
+		job.succeed("\{\}")
 
 	maxAttemptsProbe:
-		job.succeed("{}")
+		job.succeed("\{\}")
 
 	longBody:
 		counter = counter + 1
@@ -370,11 +370,11 @@ endpoints:
 		list<string> names = ["retryPayments", "queueCleanup", "delayedMail", "timeoutWatch", "backoffReport", "maxAttemptsProbe", "longBody"]
 		integer registered = 0
 		iterate n in names
-			string jid = queue.enqueue(n, "{}")
+			string jid = queue.enqueue(n, "\{\}")
 			if jid.length() > 0
 				registered = registered + 1
 			else
-				printl("not registered: " + n)
+				print("not registered: " + n)
 		boolean ok_names = registered == 7
 
 		// The handler runs all 320 statements of its body.
@@ -383,7 +383,7 @@ endpoints:
 		boolean ok_body = counter == 320
 
 		if ok_names and ok_body
-			printl("PASS: jobs-entry-names")
+			print("PASS: jobs-entry-names")
 		else
-			printl("FAIL: jobs-entry-names registered=" + registered.toString() + " body=" + counter.toString())
+			print("FAIL: jobs-entry-names registered=" + registered.toString() + " body=" + counter.toString())
 		return json({ok: true})

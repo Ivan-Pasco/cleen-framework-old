@@ -57,10 +57,10 @@ endpoints:
 		boolean ok_some = some.length() == 3
 
 		if ok_len and ok_order and ok_some
-			printl("PASS: data-query-where-order-limit")
+			print("PASS: data-query-where-order-limit")
 		else
-			printl("FAIL: data-query-where-order-limit")
+			print("FAIL: data-query-where-order-limit")
 		return json({ok: true})
 
 start:
-	printl("[boot] data-query-where-order-limit server ready")
+	print("[boot] data-query-where-order-limit server ready")

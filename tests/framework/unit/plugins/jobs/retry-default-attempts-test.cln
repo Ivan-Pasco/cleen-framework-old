@@ -16,13 +16,13 @@ server:
 	port: 3400
 
 start:
-	printl("[boot] jobs-retry-default-attempts server ready")
+	print("[boot] jobs-retry-default-attempts server ready")
 
 jobs:
 	Once:
 		integer attempt = job.attempt()
 		if attempt > 1
-			printl("FAIL: jobs-retry-default-attempts — Once ran attempt " + attempt.toString() + " without a retry: block")
+			print("FAIL: jobs-retry-default-attempts — Once ran attempt " + attempt.toString() + " without a retry: block")
 		else
 			integer at = time.now() + 2
 			queue.enqueueAt("Verify", job.id(), at.toNumber())
@@ -31,13 +31,13 @@ jobs:
 	Verify:
 		string status = queue.status(job.args())
 		if status.contains("failed")
-			printl("PASS: jobs-retry-default-attempts")
+			print("PASS: jobs-retry-default-attempts")
 		else
-			printl("FAIL: jobs-retry-default-attempts — Once is " + status + " after its only attempt failed, expected failed")
+			print("FAIL: jobs-retry-default-attempts — Once is " + status + " after its only attempt failed, expected failed")
 
 endpoints:
 	GET "/test":
-		string jid = queue.enqueue("Once", "{}")
+		string jid = queue.enqueue("Once", "\{\}")
 		if jid.length() == 0
-			printl("FAIL: jobs-retry-default-attempts — queue.enqueue returned no id")
+			print("FAIL: jobs-retry-default-attempts — queue.enqueue returned no id")
 		return json({ok: true, jobId: jid})

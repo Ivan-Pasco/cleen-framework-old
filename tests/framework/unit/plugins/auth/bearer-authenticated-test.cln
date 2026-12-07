@@ -23,10 +23,10 @@ endpoints:
 		boolean ok_authed = auth.isAuthenticated()
 		boolean ok_id = auth.userId() == 9
 		if ok_authed and ok_id
-			printl("PASS: auth-bearer-authenticated")
+			print("PASS: auth-bearer-authenticated")
 		else
-			printl("FAIL: auth-bearer-authenticated authed=" + ok_authed.toString() + " id=" + auth.userId().toString())
+			print("FAIL: auth-bearer-authenticated authed=" + ok_authed.toString() + " id=" + auth.userId().toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-bearer-authenticated server ready")
+	print("[boot] auth-bearer-authenticated server ready")

@@ -6,7 +6,7 @@ plugins:
 	frame.canvas
 
 start:
-	printl("boot")
+	print("boot")
 
 canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 

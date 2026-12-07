@@ -9,7 +9,7 @@ endpoints:
 		User? foundUser = User.first:
 			where:
 				id == userId
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		return jsonResponse("\{\"ok\": true, \"user\": " + json.dataToText(user) + "\}")
@@ -19,7 +19,7 @@ endpoints:
 		User? foundUser = User.first:
 			where:
 				id == userId
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		user.name = body()
@@ -31,7 +31,7 @@ endpoints:
 		User? foundUser = User.first:
 			where:
 				id == userId
-		if foundUser == none
+		if foundUser is none
 			return notFound()
 		User user = foundUser!
 		Database.delete(user)

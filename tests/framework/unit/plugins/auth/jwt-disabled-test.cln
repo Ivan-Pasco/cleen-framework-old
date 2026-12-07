@@ -28,10 +28,10 @@ endpoints:
 		boolean ok_sign_refresh = auth.jwt.signRefresh("{\"sub\":7}") == ""
 
 		if ok_minted and ok_sign and ok_verify and ok_refresh and ok_sign_refresh
-			printl("PASS: auth-jwt-disabled")
+			print("PASS: auth-jwt-disabled")
 		else
-			printl("FAIL: auth-jwt-disabled minted=" + ok_minted.toString() + " sign=" + ok_sign.toString() + " verify=" + ok_verify.toString() + " refresh=" + ok_refresh.toString() + " sign_refresh=" + ok_sign_refresh.toString())
+			print("FAIL: auth-jwt-disabled minted=" + ok_minted.toString() + " sign=" + ok_sign.toString() + " verify=" + ok_verify.toString() + " refresh=" + ok_refresh.toString() + " sign_refresh=" + ok_sign_refresh.toString())
 		return json({ok: true})
 
 start:
-	printl("[boot] auth-jwt-disabled server ready")
+	print("[boot] auth-jwt-disabled server ready")
