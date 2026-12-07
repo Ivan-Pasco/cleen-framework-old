@@ -8,6 +8,11 @@
 // SQLite :memory: (test default) or MySQL (FRAMEWORK_TEST_MYSQL_URL).
 // Fixed: the insert names the key — `INTEGER PRIMARY KEY` only fills itself
 // in on SQLite, and the test is about the migration, not key generation.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: server, data
 
@@ -25,13 +30,13 @@ endpoints:
 	GET "/test":
 		db.execute("INSERT INTO widgets (id, label) VALUES (1, 'a')", "[]")
 		string rows = db.query("SELECT COUNT(*) AS n FROM widgets", "[]")
-		boolean ok_table = json.get(rows, "data.rows.0.n").asString() == "1"
+		boolean ok_table = json.dataToText(json.textToData(rows).data.rows[0].n) == "1"
 		string idx_sql = "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'idx_widgets_label'"
 		string probe = db.query("SELECT sqlite_version() AS v", "[]")
-		if json.get(probe, "ok").asString() != "true"
+		if json.dataToText(json.textToData(probe).ok) != "true"
 			idx_sql = "SELECT COUNT(DISTINCT INDEX_NAME) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME = 'idx_widgets_label'"
 		string idx = db.query(idx_sql, "[]")
-		boolean ok_index = json.get(idx, "data.rows.0.n").asString() == "1"
+		boolean ok_index = json.dataToText(json.textToData(idx).data.rows[0].n) == "1"
 
 		if ok_table and ok_index
 			print("PASS: data-migrate-block")

@@ -4,6 +4,11 @@
 // declared fields") and logging through mcp.log never reaches the response.
 // Runs inside clean-server; start: calls the generated dispatcher. HTTP on an
 // ephemeral port (port: 0) keeps the transport loop off the runner's stdin.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: mcp
 
@@ -23,7 +28,7 @@ mcp "model-tools":
 
 start:
 	string resp = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_book\",\"arguments\":{\"title\":\"Dune\",\"pages\":412}}}")
-	string text = json.get(resp, "result.content.0.text").asString()
+	string text = json.textToData(resp).result.content[0].text.asString() onError ""
 	boolean ok_text = text == "{\"title\":\"Dune\",\"pages\":412}"
 	if not ok_text
 		print("FAIL: mcpJson(model) text")
@@ -31,7 +36,7 @@ start:
 		print("  Actual:   " + resp)
 	string init = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":\{\}}")
 	// MCP-D002: version defaults to 1.0.0; only tools are advertised (MCP-B005).
-	boolean ok_version = json.get(init, "result.serverInfo.version").asString() == "1.0.0"
+	boolean ok_version = (json.textToData(init).result.serverInfo.version.asString() onError "") == "1.0.0"
 	boolean ok_caps = init.indexOf("\"capabilities\":{\"tools\":{\"listChanged\":false}}") >= 0
 	if not ok_version or not ok_caps
 		print("FAIL: initialize defaults")

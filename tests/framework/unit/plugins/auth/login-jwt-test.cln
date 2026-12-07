@@ -8,6 +8,11 @@
 // Fixed: `first` returns `Model?` (frame-data DAT-Q001) and only a `T?` holds
 // none (type-system.md §8), so a `first` result is held in a `T?` and
 // unwrapped with `!` before its fields are used.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: server, data, auth
 
@@ -66,7 +71,7 @@ endpoints:
 		boolean ok_typ = payload.contains("\"typ\":\"access\"")
 		boolean ok_claims = payload.contains("\"claims\":\{\"sub\":\"42\",\"role\":\"user\"\}")
 		// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: the claim is converted).
-		integer exp = json.get(json.textToData(payload), "exp").asInteger() onError 0
+		integer exp = json.textToData(payload).exp.asInteger() onError 0
 		boolean ok_ttl = exp <= time.now() + 5 * 60 and exp > time.now() + 4 * 60
 		// No session: a JWT login does not set the session cookie.
 		boolean ok_no_session = not auth.isAuthenticated()

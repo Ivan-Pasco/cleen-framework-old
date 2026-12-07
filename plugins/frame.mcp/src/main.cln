@@ -879,12 +879,12 @@ functions:
 			return 1
 
 		// Message text of an mcpError result.
-		src = tpl("return __mcp_text(json.get(result, 'content.0.text'))\n")
+		src = tpl("return __mcp_text((json.textToData(result) onError none).content[0].text)\n")
 		if emit_src_function(ctx, "__mcp_error_text", p1(ctx, "result", "string"), "string", src) != 0
 			return 1
 
 		// JSON text of a value: "null" when absent.
-		src = tpl("any __value = json.get(data, key)\nreturn json.dataToText(__value)\n")
+		src = tpl("any __value = data[key]\nreturn json.dataToText(__value)\n")
 		if emit_src_function(ctx, "__mcp_value_json", p2(ctx, "data", "any", "key", "string"), "string", src) != 0
 			return 1
 
@@ -920,6 +920,21 @@ functions:
 			return typ
 		return "any"
 
+	// The starting value of an input class field (its type's zero value;
+	// none for `any`), so `McpInput_...()` builds the class with no
+	// arguments before the fields are set (automatic constructor, decision
+	// 2.10 of batch 2).
+	string input_field_start(string field_type)
+		if field_type == "integer"
+			return "0"
+		if field_type == "number"
+			return "0.0"
+		if field_type == "string"
+			return "\"\""
+		if field_type == "boolean"
+			return "false"
+		return "none"
+
 	// The input class of one tool (params) or prompt (args): one public
 	// field per declaration, so the handler reads `params.x` / `args.x`
 	// exactly as written.
@@ -931,7 +946,7 @@ functions:
 			if d != ""
 				if fields != ""
 					fields = fields + ","
-				fields = fields + "{\"name\":" + jstr(decl_field(d, 0)) + ",\"type\":" + jstr(input_field_type(decl_field(d, 1))) + ",\"visibility\":\"public\"}"
+				fields = fields + "{\"name\":" + jstr(decl_field(d, 0)) + ",\"type\":" + jstr(input_field_type(decl_field(d, 1))) + ",\"visibility\":\"public\",\"default\":" + jstr(input_field_start(input_field_type(decl_field(d, 1)))) + "}"
 			pos = next_line(decls, pos)
 		string specValue = "{\"name\":" + jstr(class_name) + ",\"parent\":null,\"fields\":[" + fields + "],\"methods\":[]}"
 		_emit_class_full(ctx, _batch_stringLit(ctx, specValue), 1)
@@ -963,7 +978,7 @@ functions:
 				else if typ == "boolean"
 					conv = raw + " == \"true\""
 				if input_field_type(typ) == "any"
-					string init = "json.get(__data, " + clit(name) + ")"
+					string init = "__data[" + clit(name) + "]"
 					if decl_field(d, 2) == "1"
 						src = src + field + " = " + decl_field(d, 3) + "\n"
 						src = src + "if __mcp_value_json(__data, " + clit(name) + ") != \"null\"\n"
@@ -973,10 +988,10 @@ functions:
 				else if decl_field(d, 2) == "1"
 					src = src + field + " = " + decl_field(d, 3) + "\n"
 					src = src + "if __mcp_value_json(__data, " + clit(name) + ") != \"null\"\n"
-					src = src + "\tstring " + raw + " = __mcp_text(json.get(__data, " + clit(name) + "))\n"
+					src = src + "\tstring " + raw + " = __mcp_text(__data[" + clit(name) + "])\n"
 					src = src + "\t" + field + " = " + conv + "\n"
 				else
-					src = src + "string " + raw + " = __mcp_text(json.get(__data, " + clit(name) + "))\n"
+					src = src + "string " + raw + " = __mcp_text(__data[" + clit(name) + "])\n"
 					src = src + field + " = " + conv + "\n"
 			pos = next_line(decls, pos)
 		return src
@@ -1042,7 +1057,7 @@ functions:
 		string body = "string __result = " + fn_name + "() onError:\n"
 		body = body + "\treturn __mcp_err(id, -32603, \"Internal error: \" + error)\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_err(id, -32603, __mcp_error_text(__result))\n"
-		body = body + "string __text = __mcp_text(json.get(__result, \"text\"))\n"
+		body = body + "string __text = __mcp_text((json.textToData(__result) onError none).text)\n"
 		string head = "{\"contents\":[{\"uri\":" + jstr(uri) + ",\"mimeType\":" + jstr(mime) + ",\"text\":"
 		body = body + "return __mcp_ok(id, " + clit(head) + " + json.dataToText(__text) + \"}]}\")\n"
 		return "if uri == " + clit(uri) + "\n" + indent1(body)
@@ -1193,25 +1208,25 @@ functions:
 		string src = "any __req = json.textToData(message) onError none\n"
 		src = src + "string __reqtext = json.dataToText(__req)\n"
 		src = src + tpl("if not __reqtext.startsWith('\\\{')\n\treturn __mcp_err('null', -32700, 'Parse error')\n")
-		src = src + "any __idv = json.get(__req, \"id\")\n"
+		src = src + "any __idv = __req.id\n"
 		src = src + "string __id = json.dataToText(__idv)\n"
-		src = src + "string __method = __mcp_text(json.get(__req, \"method\"))\n"
+		src = src + "string __method = __mcp_text(__req.method)\n"
 		src = src + tpl("if __id == 'null'\n\treturn ''\n")
 		src = src + tpl("if __method == ''\n\treturn __mcp_err(__id, -32600, 'Invalid Request')\n")
-		src = src + tpl("if __method == 'initialize'\n\tstring __pv = __mcp_text(json.get(__req, 'params.protocolVersion'))\n\tif __pv != '2024-11-05' and __pv != '2025-03-26' and __pv != '2025-06-18'\n\t\t__pv = '2024-11-05'\n")
+		src = src + tpl("if __method == 'initialize'\n\tstring __pv = __mcp_text(__req.params.protocolVersion)\n\tif __pv != '2024-11-05' and __pv != '2025-03-26' and __pv != '2025-06-18'\n\t\t__pv = '2024-11-05'\n")
 		src = src + "\treturn __mcp_ok(__id, " + tpl("'\{~protocolVersion~:~'") + " + __pv + " + clit(init_tail) + ")\n"
 		src = src + tpl("if __method == 'ping'\n\treturn __mcp_ok(__id, '\\\{\\\}')\n")
 		src = src + tpl("if __method == 'tools/list'\n\treturn __mcp_ok(__id, ") + clit("{\"tools\":" + tools_json + "}") + ")\n"
 		src = src + tpl("if __method == 'resources/list'\n\treturn __mcp_ok(__id, ") + clit("{\"resources\":" + resources_json + "}") + ")\n"
 		src = src + tpl("if __method == 'prompts/list'\n\treturn __mcp_ok(__id, ") + clit("{\"prompts\":" + prompts_json + "}") + ")\n"
 		src = src + tpl("if __method == 'tools/call' or __method == 'prompts/get'\n")
-		src = src + tpl("\tstring __name = __mcp_text(json.get(__req, 'params.name'))\n")
-		src = src + tpl("\tstring __args = __mcp_text(json.get(__req, 'params.arguments'))\n")
+		src = src + tpl("\tstring __name = __mcp_text(__req.params.name)\n")
+		src = src + tpl("\tstring __args = __mcp_text(__req.params.arguments)\n")
 		src = src + tpl("\tif __args == ''\n\t\t__args = '\\\{\\\}'\n")
 		src = src + tpl("\tif not __args.startsWith('\\\{')\n\t\treturn __mcp_err(__id, -32602, 'arguments must be an object')\n")
 		src = src + tpl("\tif __method == 'tools/call'\n\t\treturn __mcp_call_tool(__id, __name, __args)\n")
 		src = src + "\treturn __mcp_get_prompt(__id, __name, __args)\n"
-		src = src + tpl("if __method == 'resources/read'\n\tstring __uri = __mcp_text(json.get(__req, 'params.uri'))\n\treturn __mcp_read_resource(__id, __uri)\n")
+		src = src + tpl("if __method == 'resources/read'\n\tstring __uri = __mcp_text(__req.params.uri)\n\treturn __mcp_read_resource(__id, __uri)\n")
 		src = src + tpl("return __mcp_err(__id, -32601, 'Method not found: ' + __method)\n")
 		return emit_src_function(ctx, "__mcp_handle", p1(ctx, "message", "string"), "string", src)
 

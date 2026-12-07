@@ -40,7 +40,7 @@ endpoints:
 		item.priority = 0
 		item.owner_id = auth.userId()
 
-		any descField = json.get(bodyData, "description")
+		any descField = bodyData.description
 		if descField isnt none
 			item.details = descField.asString() onError ""
 

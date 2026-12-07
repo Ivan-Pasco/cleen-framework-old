@@ -124,11 +124,6 @@ functions = [
   { name = "_build_state_set", params = ["string", "string"], returns = "void", description = "Persist a key-value pair into the compiler-owned build_state keystore.", expand_strings = true, hosts = ["all"] },
   { name = "_build_state_get", params = ["string"], returns = "string", description = "Read a key from the compiler-owned build_state keystore. Returns the empty string when the key is absent.", expand_strings = true, hosts = ["all"] },
 
-  # JSON helpers (pure compute — portable Layer 2)
-  # Aligned with frame.server 2.8.4 / compiler 0.33.55 registry (any-in/any-out) so the
-  # host implementation accepts already-boxed values (e.g. SQL results) without double-boxing.
-  # First param is Any-boxed (typically a raw SQL result or already-boxed JSON string).
-  { name = "_json_get", params = ["any", "string"], returns = "any", description = "Get nested value from JSON: json (any-boxed), path (e.g., 'claims.role'). Aligned with frame.server 2.8.4 / compiler 0.33.55 registry.", expand_strings = false, hosts = ["all"] },
 ]
 
 [language]

@@ -9,6 +9,11 @@
 // which SQLite does not support, so they are not exercised here.
 // SQLite :memory: (test default) or MySQL (FRAMEWORK_TEST_MYSQL_URL): the
 // schema checks read the engine's catalog. Server-shaped: runner drives /test.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: server, data
 
@@ -60,7 +65,7 @@ endpoints:
 		// execute(...) and the string-literal statement both ran; the
 		// generated key auto-increments.
 		string rows = db.query("SELECT id, name FROM gadgets ORDER BY id", "[]")
-		if json.get(rows, "data.rows.0.id").asString() != "1" or json.get(rows, "data.rows.1.id").asString() != "2" or json.get(rows, "data.rows.1.name").asString() != "second"
+		if json.dataToText(json.textToData(rows).data.rows[0].id) != "1" or json.dataToText(json.textToData(rows).data.rows[1].id) != "2" or (json.textToData(rows).data.rows[1].name.asString() onError "") != "second"
 			print("FAIL: rows/generated keys wrong: " + rows)
 			failures = failures + 1
 
@@ -92,12 +97,12 @@ start:
 functions:
 	integer count_of(string sql)
 		string r = db.query(sql, "[]")
-		return json.get(r, "data.rows.0.n").asString().toInteger()
+		return json.textToData(r).data.rows[0].n.asInteger()
 
 	// True on SQLite; the catalog queries below differ per engine.
 	boolean on_sqlite()
 		string probe = db.query("SELECT sqlite_version() AS v", "[]")
-		return json.get(probe, "ok").asString() == "true"
+		return json.dataToText(json.textToData(probe).ok) == "true"
 
 	// Columns of gadgets matching `cond`, over the columns name, not_null
 	// (1 for NOT NULL) and pk (1 for the primary key).

@@ -194,7 +194,6 @@ functions = [
   # pair is not declared: no code emits it, and its registry shape
   # (_json_encode params = ["any"]) is not the (ptr, len) string the hosts
   # still implement for modules built before Delivery 2.
-  { name = "_json_get", params = ["any", "string"], returns = "any", description = "Extract value from JSON using dot-separated path (e.g., 'user.name'). First param is Any-boxed (typically a raw SQL result or already-boxed JSON string); second param is the path.", expand_strings = false, hosts = ["all"] },
   { name = "_json_encode_v2",        params = ["any"],    returns = "string", description = "Encode boxed-Any to compact JSON. Delivery 2 shape. Raises on invalid input.", expand_strings = false, hosts = ["all"] },
   { name = "_json_encode_pretty_v2", params = ["any"],    returns = "string", description = "Encode boxed-Any to 2-space indented JSON. Delivery 2 shape. Raises on invalid input.", expand_strings = false, hosts = ["all"] },
   { name = "_json_decode_v2",        params = ["string"], returns = "any",    description = "Decode JSON string to boxed-Any. Delivery 2 shape. Returns 0 sentinel on parse failure — caller must null-check.", expand_strings = true,  hosts = ["all"] },

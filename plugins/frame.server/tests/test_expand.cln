@@ -154,8 +154,11 @@ functions:
 		expectTrue(wrapper.contains("null\n") == false and wrapper.contains("== null") == false)
 		expectTrue(wrapper.contains(".toString()") == false)
 		// dev-capture reads the snapshot JSON text as strings.
-		expectTrue(dc_body_handler().contains("string request_log = _json_get(snapshot, \"request_log\").asString()\n"))
-		expectTrue(dc_body_countJsonArrayEntries().contains("_json_get(arr, idx + \".status\").asString()\n"))
+		// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+		// json path strings were removed: the snapshot is decoded and read
+		// with dots and brackets.
+		expectTrue(dc_body_handler().contains("string request_log = json.dataToText(data.request_log)\n"))
+		expectTrue(dc_body_countJsonArrayEntries().contains("\tif entries[i].status is none\n"))
 		expectTrue(middleware_read_names(body, "req", "params") == "id")
 		expectTrue(middleware_read_names(body, "req", "query") == "page")
 		expectTrue(middleware_read_names("myreq.params.x", "req", "params") == "")

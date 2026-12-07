@@ -17,6 +17,11 @@
 // port (port: 0); the 401 / 200 round trip over a real socket cannot be driven
 // from this runner, because start: never returns once the loop runs and the
 // runner only drives GET "/test" on the app's own listener.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: mcp
 
@@ -59,14 +64,14 @@ start:
 
 	// ── unauthorized answer is a JSON-RPC error ──────────────────────────
 	string denied = __mcp_unauthorized()
-	if not expectEqual(json.get(denied, "error.code").asString(), "-32001", "an unauthorized request gets error -32001")
+	if not expectEqual(json.dataToText(json.textToData(denied).error.code), "-32001", "an unauthorized request gets error -32001")
 		failures = failures + 1
-	if not expectEqual(json.get(denied, "error.message").asString(), "Unauthorized", "the error message is Unauthorized")
+	if not expectEqual(json.textToData(denied).error.message.asString() onError "", "Unauthorized", "the error message is Unauthorized")
 		failures = failures + 1
 
 	// ── the dispatcher still serves authorized requests ──────────────────
 	string call = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"message\":\"hi\"}}}")
-	if not expectEqual(json.get(call, "result.content.0.text").asString(), "hi", "tools/call works on an apiKey: server")
+	if not expectEqual(json.textToData(call).result.content[0].text.asString() onError "", "hi", "tools/call works on an apiKey: server")
 		failures = failures + 1
 
 	if failures == 0

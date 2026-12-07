@@ -9,7 +9,7 @@
  * global, the shape the compiler emits — so every value crosses real linear
  * memory. Covered:
  *   - the JSON bridges _json_encode_v2 / _json_encode_pretty_v2 /
- *     _json_decode_v2 / _json_get (function-registry.toml, BOXED_ANY_ABI.md)
+ *     _json_decode_v2 (function-registry.toml, BOXED_ANY_ABI.md)
  *   - stdlib imports the compiler emits (LP strings, i64 as BigInt,
  *     memory_runtime.mem_alloc, string_compare, string_matches)
  *   - the module-heap allocator shared by both files
@@ -229,25 +229,12 @@ test('_json_decode_v2: duplicate keys resolve last-wins (D2)', () => {
   eq(loader._jsonRead(env._json_decode_v2(p, n)), { k: 2 }, 'last value kept');
 });
 
-test('_json_get: dot path into JSON text, objects and arrays', () => {
-  const { loader, env } = freshLoader();
-  const source = loader._jsonWrite('{"user":{"tags":["a","b"],"age":30}}');
-  eq(loader._jsonRead(env._json_get(source, lp(loader, 'user.tags.1'))), 'b', 'array index');
-  eq(loader._jsonRead(env._json_get(source, lp(loader, 'user.age'))), 30, 'integer leaf');
-  const boxed = loader._jsonWrite({ list: [{ id: 7 }] });
-  eq(loader._jsonRead(env._json_get(boxed, lp(loader, 'list.0.id'))), 7, 'walks a box tree');
-});
-
-test('_json_get: unresolved path, non-JSON text and a 0 source give a null box', () => {
-  const { loader, env } = freshLoader();
-  const source = loader._jsonWrite('{"a":1}');
-  const missing = env._json_get(source, lp(loader, 'a.b'));
-  eq(view(loader).getInt32(missing, true), 0, 'missing path is null');
-  const notJson = env._json_get(loader._jsonWrite('not json'), lp(loader, 'a'));
-  eq(view(loader).getInt32(notJson, true), 0, 'unparsable text is null');
-  const fromZero = env._json_get(0, lp(loader, 'a'));
-  eq(view(loader).getInt32(fromZero, true), 0, 'source 0 is null');
-  eq(loader._jsonRead(env._json_get(loader._jsonWrite({ x: [1] }), lp(loader, 'x.y'))), null, 'named segment on an array');
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// json.get path strings were removed; JSON is read with dots and brackets
+// compiled into the module, so the loader no longer provides _json_get.
+test('_json_get is not provided (STD-40)', () => {
+  const { env } = freshLoader();
+  eq(typeof env._json_get, 'undefined', 'no _json_get bridge');
 });
 
 // ---------------------------------------------------------------------------

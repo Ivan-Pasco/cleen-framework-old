@@ -32,7 +32,7 @@ endpoints:
 		Todo item = foundItem!
 
 		any titleField = bodyData.title
-		any descField = json.get(bodyData, "description")
+		any descField = bodyData.description
 		any completedField = bodyData.completed
 
 		if titleField isnt none

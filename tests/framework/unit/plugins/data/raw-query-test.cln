@@ -5,6 +5,11 @@
 // The db.query: block form (frame-data.ebnf §8) is exercised from a
 // function; inside an endpoint handler, and for db.queryAs(Model):, the
 // compiler does not parse the block form yet.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: server, data
@@ -52,10 +57,10 @@ endpoints:
 		string result = db.query("SELECT COUNT(*) as cnt FROM items WHERE qty > 6", "")
 		// Fixed: only checked that some text came back (a failed query also
 		// answers with JSON text); the count must be 2 (apple, cherry).
-		boolean ok_shape = json.get(result, "data.rows.0.cnt").asString() == "2"
+		boolean ok_shape = json.dataToText(json.textToData(result).data.rows[0].cnt) == "2"
 
 		string names = namesAbove(6)
-		boolean ok_block = json.get(names, "data.rows.1.name").asString() == "cherry"
+		boolean ok_block = (json.textToData(names).data.rows[1].name.asString() onError "") == "cherry"
 
 		if ok_shape and ok_block
 			print("PASS: data-raw-query")

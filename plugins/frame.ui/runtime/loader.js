@@ -1,6 +1,9 @@
 // Frame UI Runtime Loader
 // WASM loader with full browser API bridge
-// Version: 2.8.0
+// Version: 2.9.0
+// 2.9.0 (2026-12-07): _json_get removed — JSON is read with dots and
+//   brackets on an `any`, compiled into the module (STD-40); no module
+//   imports _json_get any more.
 // 2.8.0 (2026-12-06): 64-bit integers — a Clean `integer` is a WASM i64
 //   (BigInt in JavaScript). createI64Boundary converts every i64 crossing
 //   (imports, companion registerEnv bridges, exports, table functions) from
@@ -1546,7 +1549,7 @@
 	}
 
 	// --- Boxed-Any JSON values (BOXED_ANY_ABI.md §1–§3) ---
-	// Shared by the _json_*_v2 bridges and _json_get. A box is 12 bytes:
+	// Shared by the _json_*_v2 bridges. A box is 12 bytes:
 	// [tag:i32][payload:8 bytes]. Arrays and objects point at JSON-tree
 	// fragments — [count][elem_ptr × count] and [count][(key_ptr, val_ptr) ×
 	// count] — NOT Clean list<any> / pairs<string,any>. Every access
@@ -1683,23 +1686,6 @@
 			dv.setInt32(ptr + 8, 0, true);
 		}
 		return ptr;
-	}
-
-	// Follows a dot-separated path. A segment selects an object member by
-	// name, or an array element when it is a decimal index. undefined on a miss.
-	function jsonGetPath(value, path) {
-		let node = value;
-		for (const segment of path.split('.')) {
-			if (Array.isArray(node)) {
-				node = /^[0-9]+$/.test(segment) ? node[Number(segment)] : undefined;
-			} else if (node !== null && typeof node === 'object') {
-				node = Object.prototype.hasOwnProperty.call(node, segment) ? node[segment] : undefined;
-			} else {
-				return undefined;
-			}
-			if (node === undefined) return undefined;
-		}
-		return node;
 	}
 
 	// --- Bridge Object ---
@@ -2479,7 +2465,7 @@
 					return writeString(JSON.stringify({ error: e.message || 'parse failure' }));
 				}
 			},
-			// ========== _json_*_v2 bridges and _json_get ==========
+			// ========== _json_*_v2 bridges ==========
 			// The boxed-Any layout of BOXED_ANY_ABI.md (12-byte tag+payload
 			// boxes, JSON-tree array/object fragments) — see readBoxedAny /
 			// writeBoxedAny. They co-exist with the legacy _json_encode /
@@ -2504,24 +2490,6 @@
 					return 0;
 				}
 				return writeBoxedAny(parsed);
-			},
-
-			// _json_get(source: any, path: LP string) -> any. A string source
-			// holds JSON text and is parsed; any other box is walked as it is.
-			// Returns the leaf as a typed box, or a null-tag box when the path
-			// does not resolve (runtime-abi/v1.toml).
-			_json_get: (sourcePtr, pathPtr) => {
-				const path = readLPString(pathPtr);
-				let source = sourcePtr === 0 ? null : readBoxedAny(sourcePtr);
-				if (typeof source === 'string') {
-					try {
-						source = JSON.parse(source);
-					} catch (_) {
-						source = null;
-					}
-				}
-				const leaf = source === null ? undefined : jsonGetPath(source, path);
-				return writeBoxedAny(leaf === undefined ? null : leaf);
 			},
 
 			// List operations — layout: [length:i32][capacity:i32][type_id:i32][pad:i32][elements...]
@@ -2559,7 +2527,7 @@
 			// ========== §FEXT-1: Extended Event Data Accessor ==========
 			// Returns a JSON string with all fields for the current event.
 			// Covers drag, pointer, wheel, and scroll event families.
-			// Handlers access event fields via ui.eventDataJson() then json.get().
+			// Handlers read event fields from json.textToData(ui.eventDataJson()).
 
 			_ui_event_data_json: () => {
 				if (!currentEvent) return writeString('{}');

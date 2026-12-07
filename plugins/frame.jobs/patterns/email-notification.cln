@@ -22,9 +22,9 @@ jobs:
 			backoff: exponential
 			delay: 5
 		timeout: 30
-		string args = job.args()
-		string to_email = json.get(args, "email")
-		string to_name = json.get(args, "name")
+		any args = json.textToData(job.args())
+		string to_email = args.email.asString() onError ""
+		string to_name = args.name.asString() onError ""
 		string subject = "Welcome to the platform, " + to_name + "!"
 		string html_body = "<h1>Hi " + to_name + ",</h1><p>Your account is ready. <a href=\"https://app.example.com/login\">Log in now</a>.</p>"
 		string text_body = "Hi " + to_name + ", your account is ready. Log in at https://app.example.com/login"

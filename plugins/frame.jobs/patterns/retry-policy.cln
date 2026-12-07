@@ -21,8 +21,8 @@ jobs:
 			backoff: exponential
 			delay: 10
 		timeout: 30
-		string args = job.args()
-		string orderId = json.get(args, "orderId")
+		any args = json.textToData(job.args())
+		string orderId = args.orderId.asString() onError ""
 		if orderId.length() == 0
 			// Bad input never becomes good: fail now, no retries.
 			job.fail("ChargeOrder needs an orderId")

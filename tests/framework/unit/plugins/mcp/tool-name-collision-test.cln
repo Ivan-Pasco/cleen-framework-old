@@ -5,6 +5,11 @@
 // Regression: handler names replaced every non-alphanumeric character with
 // `_`, so "get-user" and "get_user" got one handler and one tool answered
 // with the other's code.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: mcp
 
@@ -31,9 +36,9 @@ start:
 	string dash = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get-user\",\"arguments\":\{\}}}")
 	string under = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_user\",\"arguments\":\{\}}}")
 	string dot = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"get.user\",\"arguments\":\{\}}}")
-	boolean ok_dash = json.get(dash, "result.content.0.text").asString() == "dash"
-	boolean ok_under = json.get(under, "result.content.0.text").asString() == "underscore"
-	boolean ok_dot = json.get(dot, "result.content.0.text").asString() == "dot"
+	boolean ok_dash = (json.textToData(dash).result.content[0].text.asString() onError "") == "dash"
+	boolean ok_under = (json.textToData(under).result.content[0].text.asString() onError "") == "underscore"
+	boolean ok_dot = (json.textToData(dot).result.content[0].text.asString() onError "") == "dot"
 	if ok_dash and ok_under and ok_dot
 		print("PASS: mcp-tool-name-collision")
 	else

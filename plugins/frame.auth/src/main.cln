@@ -324,6 +324,13 @@ functions:
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_verifyPassword failed")
 
+		fn_h = build_text_helper(ctx)
+		if fn_h == 0
+			return plugin_error(ctx, "FRAME-AUTH-E002", "build_text_helper failed")
+		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		if err != 0
+			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_text failed")
+
 		fn_h = build_can(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_can failed")
@@ -495,36 +502,6 @@ functions:
 			return 0
 		return _batch_call(ctx, callee, args)
 
-	// Build a call-expression: callee(ident, str_lit)
-	integer call2_ident_str(integer ctx, string callee, string ident_name, string str_val)
-		integer e1 = _batch_ident(ctx, ident_name)
-		if e1 == 0
-			return 0
-		integer e2 = _batch_stringLit(ctx, str_val)
-		if e2 == 0
-			return 0
-		integer args = _batch_arrayNew(ctx)
-		if args == 0
-			return 0
-		integer push1 = _batch_arrayPush(ctx, args, e1)
-		if push1 != 0
-			return 0
-		integer push2 = _batch_arrayPush(ctx, args, e2)
-		if push2 != 0
-			return 0
-		return _batch_call(ctx, callee, args)
-
-	// expr.asString() — the `any` that _json_get answers, as a string. The
-	// session/user JSON is text, so the host answers a string ("" for a
-	// missing path) and the conversion never fails.
-	integer as_string(integer ctx, integer expr)
-		if expr == 0
-			return 0
-		integer args = _batch_arrayNew(ctx)
-		if args == 0
-			return 0
-		return _batch_methodCall(ctx, expr, "asString", args)
-
 	// stmtReturn an ident
 	integer ret_ident(integer ctx, string name)
 		integer e = _batch_ident(ctx, name)
@@ -582,10 +559,6 @@ functions:
 		if r == 0
 			return 0
 		return _batch_binop(ctx, "!=", l, r)
-
-	// Add: expr + expr (both already built handles)
-	integer add_exprs(integer ctx, integer lhs_h, integer rhs_h)
-		return _batch_binop(ctx, "+", lhs_h, rhs_h)
 
 	// Logical AND: lhs and rhs (both already built handles). The operator
 	// table in typed-emission.md uses the Clean spelling `and`.
@@ -790,7 +763,7 @@ functions:
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
 		src = src + "string payload = _jwt_verify(token, __jwt_secret, __jwt_alg)\n"
 		src = src + "if payload == \"\"\n\treturn \"\"\n"
-		src = src + "string typ = json.get(json.textToData(payload), \"typ\").asString() onError \"\"\n"
+		src = src + "string typ = json.textToData(payload).typ.asString() onError \"\"\n"
 		src = src + "if typ == \"refresh\"\n\treturn \"\"\n"
 		src = src + "return payload\n"
 		return source_helper(ctx, "__auth_jwt_verify", "token:string", "string", src)
@@ -805,12 +778,12 @@ functions:
 		src = src + "string payload = _jwt_verify(refreshToken, __jwt_secret, __jwt_alg)\n"
 		src = src + "if payload == \"\"\n\treturn \"\"\n"
 		src = src + "any data = json.textToData(payload)\n"
-		src = src + "string typ = json.get(data, \"typ\").asString() onError \"\"\n"
+		src = src + "string typ = data.typ.asString() onError \"\"\n"
 		src = src + "if typ != \"refresh\"\n\treturn \"\"\n"
 		src = src + "string rotated = _jwt_refresh_and_rotate(refreshToken, __jwt_secret, __jwt_alg, __jwt_refresh_ttl * 60)\n"
 		src = src + "if rotated == \"\"\n\treturn \"\"\n"
 		src = src + "_http_set_header(\"Set-Cookie\", __auth_build_refresh_cookie_header(rotated))\n"
-		src = src + "return __auth_jwt_issue(json.dataToText(json.get(data, \"claims\")), \"access\", __jwt_ttl)\n"
+		src = src + "return __auth_jwt_issue(json.dataToText(data.claims), \"access\", __jwt_ttl)\n"
 		return source_helper(ctx, "__auth_jwt_refresh", "refreshToken:string", "string", src)
 
 	// 7a. __auth_jwt_signRefresh(claims: string) -> string — a refresh token (typ
@@ -946,132 +919,24 @@ functions:
 	// the user/session JSON (e.g. from auth.getCurrentUser()); the check uses
 	// that user's role, not the current request session.
 	integer build_can(integer ctx)
-		integer params = two_params(ctx, "user", "string", "permission", "string")
-		if params == 0
-			return 0
-		integer body_arr = _batch_arrayNew(ctx)
-		if body_arr == 0
-			return 0
-
-		// if user == "" { return false }
-		integer cond1 = eq_ident_str(ctx, "user", "")
-		if cond1 == 0
-			return 0
-		integer ret_f = ret_bool(ctx, false)
-		if ret_f == 0
-			return 0
-		integer then1 = body1(ctx, ret_f)
-		if then1 == 0
-			return 0
-		integer if1 = if_no_else(ctx, cond1, then1)
-		if if1 == 0
-			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, if1)
-		if p2 != 0
-			return 0
-
-		// string role = _json_get(user, "claims.role").asString()
-		integer jg_e = as_string(ctx, call2_ident_str(ctx, "_json_get", "user", "claims.role"))
-		if jg_e == 0
-			return 0
-		integer s3 = _batch_stmtVarDecl(ctx, "role", "string", jg_e)
-		if s3 == 0
-			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, s3)
-		if p3 != 0
-			return 0
-
-		// Sessions made by auth.setSession keep the role at the top level
-		// ({"role": ...}); sessions made by __auth_session_create keep it in claims.
-		// if role == "" { role = _json_get(user, "role").asString() }
-		integer cond_r = eq_ident_str(ctx, "role", "")
-		integer top_role = _batch_stmtAssign(ctx, "role", as_string(ctx, call2_ident_str(ctx, "_json_get", "user", "role")))
-		integer if_r = if_no_else(ctx, cond_r, body1(ctx, top_role))
-		if if_r == 0 or _batch_arrayPush(ctx, body_arr, if_r) != 0
-			return 0
-
-		// return _role_has_permission(role, permission)
-		integer rhp_e = call2_idents(ctx, "_role_has_permission", "role", "permission")
-		if rhp_e == 0
-			return 0
-		integer ret_s = _batch_stmtReturn(ctx, rhp_e)
-		if ret_s == 0
-			return 0
-		integer p4 = _batch_arrayPush(ctx, body_arr, ret_s)
-		if p4 != 0
-			return 0
-
-		return _batch_func(ctx, "__auth_can", params, "boolean", body_arr)
+		// A role reads as text: claims.role, else the top-level role
+		// (sessions made by auth.setSession keep it there).
+		string src = "if user == \"\"\n\treturn false\n"
+		src = src + "any __user = json.textToData(user) onError none\n"
+		src = src + "string role = __auth_text(__user.claims.role)\n"
+		src = src + "if role == \"\"\n\trole = __auth_text(__user.role)\n"
+		src = src + "return _role_has_permission(role, permission)\n"
+		return source_helper(ctx, "__auth_can", "user:string,permission:string", "boolean", src)
 
 	// 11. __auth_hasRole(requiredRole: string) -> boolean
 	integer build_has_role(integer ctx)
-		integer params = one_param(ctx, "requiredRole", "string")
-		if params == 0
-			return 0
-		integer body_arr = _batch_arrayNew(ctx)
-		if body_arr == 0
-			return 0
-
-		// string session = __auth_session_get()
-		integer sg_e = call0(ctx, "__auth_session_get")
-		if sg_e == 0
-			return 0
-		integer s1 = _batch_stmtVarDecl(ctx, "session", "string", sg_e)
-		if s1 == 0
-			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, s1)
-		if p1 != 0
-			return 0
-
-		// if session == "" { return false }
-		integer cond1 = eq_ident_str(ctx, "session", "")
-		if cond1 == 0
-			return 0
-		integer ret_f = ret_bool(ctx, false)
-		if ret_f == 0
-			return 0
-		integer then1 = body1(ctx, ret_f)
-		if then1 == 0
-			return 0
-		integer if1 = if_no_else(ctx, cond1, then1)
-		if if1 == 0
-			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, if1)
-		if p2 != 0
-			return 0
-
-		// string role = _json_get(session, "claims.role").asString()
-		integer jg_e = as_string(ctx, call2_ident_str(ctx, "_json_get", "session", "claims.role"))
-		if jg_e == 0
-			return 0
-		integer s3 = _batch_stmtVarDecl(ctx, "role", "string", jg_e)
-		if s3 == 0
-			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, s3)
-		if p3 != 0
-			return 0
-
-		// Sessions made by auth.setSession keep the role at the top level
-		// ({"role": ...}); sessions made by __auth_session_create keep it in claims.
-		// if role == "" { role = _json_get(session, "role").asString() }
-		integer cond_r = eq_ident_str(ctx, "role", "")
-		integer top_role = _batch_stmtAssign(ctx, "role", as_string(ctx, call2_ident_str(ctx, "_json_get", "session", "role")))
-		integer if_r = if_no_else(ctx, cond_r, body1(ctx, top_role))
-		if if_r == 0 or _batch_arrayPush(ctx, body_arr, if_r) != 0
-			return 0
-
-		// return role == requiredRole
-		integer eq_e = eq_idents(ctx, "role", "requiredRole")
-		if eq_e == 0
-			return 0
-		integer ret_s = _batch_stmtReturn(ctx, eq_e)
-		if ret_s == 0
-			return 0
-		integer p4 = _batch_arrayPush(ctx, body_arr, ret_s)
-		if p4 != 0
-			return 0
-
-		return _batch_func(ctx, "__auth_hasRole", params, "boolean", body_arr)
+		string src = "string session = __auth_session_get()\n"
+		src = src + "if session == \"\"\n\treturn false\n"
+		src = src + "any __session = json.textToData(session) onError none\n"
+		src = src + "string role = __auth_text(__session.claims.role)\n"
+		src = src + "if role == \"\"\n\trole = __auth_text(__session.role)\n"
+		src = src + "return role == requiredRole\n"
+		return source_helper(ctx, "__auth_hasRole", "requiredRole:string", "boolean", src)
 
 	// 12. jwt_verify(token) -> string — the host contract name (AUTH-I013):
 	// clean-server calls this export by name to authenticate a bearer
@@ -1227,58 +1092,20 @@ functions:
 
 	// 16. __auth_tenant_getId() -> string
 	integer build_tenant_get_id(integer ctx)
-		integer params = no_params(ctx)
-		if params == 0
-			return 0
-		integer body_arr = _batch_arrayNew(ctx)
-		if body_arr == 0
-			return 0
+		// The claim the tenant: block names (default tenantId), as text.
+		string src = "string session = __auth_session_get()\n"
+		src = src + "if session == \"\"\n\treturn \"\"\n"
+		src = src + "return __auth_text((json.textToData(session) onError none).claims[__tenant_field])\n"
+		return source_helper(ctx, "__auth_tenant_getId", "", "string", src)
 
-		integer sg_e = call0(ctx, "__auth_session_get")
-		if sg_e == 0
-			return 0
-		integer s1 = _batch_stmtVarDecl(ctx, "session", "string", sg_e)
-		if s1 == 0
-			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, s1)
-		if p1 != 0
-			return 0
-
-		integer cond1 = eq_ident_str(ctx, "session", "")
-		if cond1 == 0
-			return 0
-		integer ret_es = ret_empty_str(ctx)
-		if ret_es == 0
-			return 0
-		integer then1 = body1(ctx, ret_es)
-		if then1 == 0
-			return 0
-		integer if1 = if_no_else(ctx, cond1, then1)
-		if if1 == 0
-			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, if1)
-		if p2 != 0
-			return 0
-
-		// return _json_get(session, "claims." + __tenant_field).asString()
-		// (tenant: field = ... names the claim; default tenantId)
-		integer path_e = add_exprs(ctx, _batch_stringLit(ctx, "claims."), _batch_ident(ctx, "__tenant_field"))
-		integer jg_args = _batch_arrayNew(ctx)
-		if path_e == 0 or jg_args == 0
-			return 0
-		if _batch_arrayPush(ctx, jg_args, _batch_ident(ctx, "session")) != 0 or _batch_arrayPush(ctx, jg_args, path_e) != 0
-			return 0
-		integer jg_e = as_string(ctx, _batch_call(ctx, "_json_get", jg_args))
-		if jg_e == 0
-			return 0
-		integer ret_s = _batch_stmtReturn(ctx, jg_e)
-		if ret_s == 0
-			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, ret_s)
-		if p3 != 0
-			return 0
-
-		return _batch_func(ctx, "__auth_tenant_getId", params, "string", body_arr)
+	// __auth_text(value: any) -> string — a session or user value as text:
+	// a string as it is, none (missing, or JSON null) as "", any other
+	// value as its JSON text.
+	integer build_text_helper(integer ctx)
+		string src = "if value is string\n\treturn value\n"
+		src = src + "if value is none\n\treturn \"\"\n"
+		src = src + "return json.dataToText(value)\n"
+		return source_helper(ctx, "__auth_text", "value:any", "string", src)
 
 	// 17. __auth_tenant_require() -> string
 	integer build_tenant_require(integer ctx)

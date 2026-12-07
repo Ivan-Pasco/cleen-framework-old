@@ -1,6 +1,7 @@
 /**
- * test_json_v2.mjs — Unit tests for the _json_encode_v2, _json_encode_pretty_v2, _json_get,
- * and _json_decode_v2 browser-runtime bridge functions.
+ * test_json_v2.mjs — Unit tests for the _json_encode_v2, _json_encode_pretty_v2
+ * and _json_decode_v2 browser-runtime bridge functions. (_json_get was removed
+ * with json.get path strings — convergence decision STD-40.)
  *
  * This file ports the algorithm from runtime/loader.js into a hermetic Node.js
  * harness backed by a real WebAssembly.Memory instance. No compiler, no WASM
@@ -8,8 +9,8 @@
  * under test here.
  *
  * IMPORTANT MAINTENANCE NOTE: Any change to the _json_encode_v2,
- * _json_encode_pretty_v2, _json_decode_v2 or _json_get implementations (and
- * the readBoxedAny / writeBoxedAny / jsonGetPath helpers they share) in
+ * _json_encode_pretty_v2 or _json_decode_v2 implementations (and
+ * the readBoxedAny / writeBoxedAny helpers they share) in
  * runtime/loader.js MUST be mirrored here. This duplication is intentional
  * and will be eliminated in [P4b] when we have a real WASM harness and the
  * canary runner (run_canaries.mjs) covers these bridges end-to-end.
@@ -197,23 +198,6 @@ function writeBoxedAny(value) {
 	return ptr;
 }
 
-// Follows a dot-separated path. A segment selects an object member by
-// name, or an array element when it is a decimal index. undefined on a miss.
-function jsonGetPath(value, path) {
-	let node = value;
-	for (const segment of path.split('.')) {
-		if (Array.isArray(node)) {
-			node = /^[0-9]+$/.test(segment) ? node[Number(segment)] : undefined;
-		} else if (node !== null && typeof node === 'object') {
-			node = Object.prototype.hasOwnProperty.call(node, segment) ? node[segment] : undefined;
-		} else {
-			return undefined;
-		}
-		if (node === undefined) return undefined;
-	}
-	return node;
-}
-
 function _json_encode_v2(boxedAnyPtr) {
 	return writeString(JSON.stringify(readBoxedAny(boxedAnyPtr)));
 }
@@ -232,24 +216,6 @@ function _json_decode_v2(bytesPtr, len) {
 		return 0;
 	}
 	return writeBoxedAny(parsed);
-}
-
-// _json_get(source: any, path: LP string) -> any. A string source
-// holds JSON text and is parsed; any other box is walked as it is.
-// Returns the leaf as a typed box, or a null-tag box when the path
-// does not resolve (runtime-abi/v1.toml).
-function _json_get(sourcePtr, pathPtr) {
-	const path = readLPString(pathPtr);
-	let source = sourcePtr === 0 ? null : readBoxedAny(sourcePtr);
-	if (typeof source === 'string') {
-		try {
-			source = JSON.parse(source);
-		} catch (_) {
-			source = null;
-		}
-	}
-	const leaf = source === null ? undefined : jsonGetPath(source, path);
-	return writeBoxedAny(leaf === undefined ? null : leaf);
 }
 
 // ---------------------------------------------------------------------------
@@ -555,51 +521,6 @@ assertEq('decode empty string returns 0',      decode(''), 0);
     const result = readResultString(resultLp);
     assertEq('compiler-format tag-5 Array fragment ([1,2,3]) encodes bit-for-bit',
         result, '[1,2,3]');
-}
-
-// ---------------------------------------------------------------------------
-// Tests — _json_get(source: any, path: LP string) -> any
-// (runtime-abi/v1.toml: typed leaf, null-tag box on a miss)
-// ---------------------------------------------------------------------------
-
-function lpPath(path) {
-    return writeString(path);
-}
-
-{
-    const doc = '{"data":{"rows":[{"name":"Welcome","n":7},{"name":"Two"}]},"ok":true}';
-    const tree = decode(doc);
-    const text = writeBoxedAny(doc); // String-tagged box holding JSON text
-
-    for (const [label, source] of [['tree', tree], ['text', text]]) {
-        const name = _json_get(source, lpPath('data.rows.1.name'));
-        assertEq(label + ': _json_get string leaf tag', readTag(name), 4);
-        assertEq(label + ': _json_get string leaf value', readValueString(name), 'Two');
-
-        const n = _json_get(source, lpPath('data.rows.0.n'));
-        assertEq(label + ': _json_get integer leaf tag', readTag(n), 1);
-        assertEq(label + ': _json_get integer leaf value', readValueI64(n), 7);
-
-        const ok = _json_get(source, lpPath('ok'));
-        assertEq(label + ': _json_get boolean leaf tag', readTag(ok), 2);
-
-        const row = _json_get(source, lpPath('data.rows.0'));
-        assertEq(label + ': _json_get object leaf encodes', readResultString(_json_encode_v2(row)),
-            '{"name":"Welcome","n":7}');
-
-        for (const missing of ['data.rows.9.name', 'data.missing', 'ok.child', 'data.rows.x']) {
-            const miss = _json_get(source, lpPath(missing));
-            assert(label + ': _json_get miss "' + missing + '" returns a box', miss !== 0);
-            assertEq(label + ': _json_get miss "' + missing + '" is null-tag', readTag(miss), 0);
-        }
-    }
-
-    assertEq('_json_get on a null source is null-tag', readTag(_json_get(0, lpPath('a'))), 0);
-    const invalid = writeBoxedAny('not json');
-    assertEq('_json_get on invalid JSON text is null-tag', readTag(_json_get(invalid, lpPath('a'))), 0);
-    const numericKey = decode('{"0":"zero"}');
-    assertEq('_json_get numeric segment on an object is a member name',
-        readValueString(_json_get(numericKey, lpPath('0'))), 'zero');
 }
 
 // ---------------------------------------------------------------------------

@@ -6,6 +6,11 @@
 // token. Only refresh tokens (typ "refresh") are refreshable; the test
 // mints one with the configured secret, so the rotation is checked on its
 // own (auth.jwt.signRefresh has its own test, jwt-sign-refresh-test).
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: server, auth
@@ -43,7 +48,7 @@ endpoints:
 		boolean ok_claims = payload.contains("\"sub\":\"user1\"")
 		// Signed for ttlMinutes (5), not refreshTtlMinutes (60).
 		// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: the claim is converted).
-		integer exp = json.get(json.textToData(payload), "exp").asInteger() onError 0
+		integer exp = json.textToData(payload).exp.asInteger() onError 0
 		boolean ok_ttl = exp <= time.now() + 5 * 60 and exp > time.now() + 4 * 60
 
 		// Replay: the same refresh token cannot be used twice (jti single-use).

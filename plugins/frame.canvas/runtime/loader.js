@@ -1,6 +1,10 @@
 /**
  * Clean Canvas WASM Loader
- * Version: 2.3.0
+ * Version: 2.4.0
+ *
+ * 2.4.0 (2026-12-07): _json_get removed — JSON is read with dots and
+ *   brackets on an `any`, compiled into the module (STD-40); no module
+ *   imports _json_get any more.
  *
  * 2.3.0 (2026-12-06): 64-bit integers — a Clean `integer` is a WASM i64
  *   (BigInt in JavaScript). createI64Boundary converts every i64 crossing
@@ -13,7 +17,7 @@
  *   and _time_diff on Unix seconds with IANA zones through Intl.
  *
  * 2.1.0 (2026-11-04): JSON bridges — _json_encode_v2, _json_encode_pretty_v2,
- *   _json_decode_v2 and _json_get (stdlib-reference §8). Every json.* call,
+ *   _json_decode_v2 (and _json_get, removed in 2.4.0) (stdlib-reference §8). Every json.* call,
  *   and the text of an `any` array or object, goes through them.
  *
  * Loads and runs Clean Language WASM modules with canvas bridge support.
@@ -851,23 +855,6 @@
           return self._jsonWrite(parsed);
         },
 
-        // (source: any, path: LP string) -> any. A string source holds JSON
-        // text; any other box is walked as it is. Typed leaf, or a null-tag
-        // box when the path does not resolve (runtime-abi/v1.toml).
-        _json_get(sourcePtr, pathPtr) {
-          const path = self._readLP(pathPtr);
-          let source = sourcePtr === 0 ? null : self._jsonRead(sourcePtr);
-          if (typeof source === 'string') {
-            try {
-              source = JSON.parse(source);
-            } catch (_) {
-              source = null;
-            }
-          }
-          const leaf = source === null ? undefined : self._jsonGetPath(source, path);
-          return self._jsonWrite(leaf === undefined ? null : leaf);
-        },
-
         // ================================================================
         // CONSOLE / PRINT
         // ================================================================
@@ -1632,22 +1619,6 @@
         dv.setInt32(ptr + 8, 0, true);
       }
       return ptr;
-    }
-
-    // Dot-separated path: a member name, or a decimal index into an array.
-    _jsonGetPath(value, path) {
-      let node = value;
-      for (const segment of path.split('.')) {
-        if (Array.isArray(node)) {
-          node = /^[0-9]+$/.test(segment) ? node[Number(segment)] : undefined;
-        } else if (node !== null && typeof node === 'object') {
-          node = Object.prototype.hasOwnProperty.call(node, segment) ? node[segment] : undefined;
-        } else {
-          return undefined;
-        }
-        if (node === undefined) return undefined;
-      }
-      return node;
     }
 
     // ======================================================================

@@ -6,6 +6,11 @@
 // Regression: without a session tenant, tenant_getId() is "" and the
 // generated tenant fill and tenant filter converted it with toInteger(),
 // which raises on "" (compiler 0.33.184). The integer tenant is 0 then.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: server, auth, data
 
@@ -46,7 +51,7 @@ endpoints:
 		boolean ok_hidden = not theirs
 
 		string raw = db.query("SELECT COUNT(*) AS n FROM tickets", "[]")
-		boolean ok_stored = json.get(raw, "data.rows.0.n").asString() == "2"
+		boolean ok_stored = json.dataToText(json.textToData(raw).data.rows[0].n) == "2"
 
 		if ok_insert and ok_scope and ok_hidden and ok_stored
 			print("PASS: data-tenant-scope-integer")

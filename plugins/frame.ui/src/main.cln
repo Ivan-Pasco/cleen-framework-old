@@ -1350,9 +1350,32 @@ functions:
 			if input_line.trim() == wanted
 				visibility = ",\"visibility\":\"public\""
 		string result = "{\"name\":\"" + spec_esc_json(name) + "\",\"type\":\"" + spec_esc_json(type_name) + "\"" + visibility
-		if default_src.length() > 0
-			result = result + ",\"default\":\"" + spec_esc_json(default_src) + "\""
+		// A field without a written starting value starts at its type's
+		// zero value, so `Comp()` builds the class with no arguments before
+		// the page sets its inputs (automatic constructor, decision 2.10 of
+		// batch 2).
+		string start_src = default_src
+		if start_src.length() == 0
+			start_src = zero_value_source(type_name)
+		if start_src.length() > 0
+			result = result + ",\"default\":\"" + spec_esc_json(start_src) + "\""
 		return result + "}"
+
+	// The zero value of a core type as Clean source ("" for a type without
+	// one: a class, `any`).
+	string zero_value_source(string type_name)
+		string t = type_name.trim()
+		if t == "integer"
+			return "0"
+		if t == "number"
+			return "0.0"
+		if t == "string"
+			return "\"\""
+		if t == "boolean"
+			return "false"
+		if t.startsWith("list<")
+			return "[]"
+		return ""
 
 	// The class-spec entry for one state: / inputs: line, or "" for a line
 	// that declares nothing. Forms (frame-ui.ebnf §1.1, §1.2):

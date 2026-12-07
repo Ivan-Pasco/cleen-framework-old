@@ -23,8 +23,10 @@ start:
 	// Arguments are read from the decoded object through __mcp_text (strict
 	// any, decision TYP-13): a string as it is, other values as JSON text.
 	string bound = binding_source(parse_decl("integer n") + "\n" + parse_decl("list<string> tags") + "\n", "params", "In")
-	failures = failures + check(bound.contains("string __raw_n = __mcp_text(json.get(__data, \"n\"))\nparams.n = __raw_n.toInteger()\n"), "binding: scalar read as text")
-	failures = failures + check(bound.contains("params.tags = json.get(__data, \"tags\")\n"), "binding: any field keeps the value")
+	// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+	// json.get path strings were removed: the field is read with brackets.
+	failures = failures + check(bound.contains("string __raw_n = __mcp_text(__data[\"n\"])\nparams.n = __raw_n.toInteger()\n"), "binding: scalar read as text")
+	failures = failures + check(bound.contains("params.tags = __data[\"tags\"]\n"), "binding: any field keeps the value")
 
 	// Response helpers are recognised only when the whole name fits.
 	failures = failures + check(helper_at("return mcpText(x)", 7) == "mcpText", "helper_at: call")

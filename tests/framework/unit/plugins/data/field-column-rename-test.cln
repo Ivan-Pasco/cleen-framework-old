@@ -10,6 +10,11 @@
 // Fixed: `first` returns `Model?` (frame-data DAT-Q001) and only a `T?` holds
 // none (type-system.md §8), so a `first` result is held in a `T?` and
 // unwrapped with `!` before its fields are used.
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: server, data
 
@@ -43,7 +48,7 @@ endpoints:
 		if not on_sqlite()
 			idx_sql = "SELECT COUNT(DISTINCT INDEX_NAME) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'password_hash'"
 		string idx = db.query(idx_sql, "[]")
-		if json.get(idx, "data.rows.0.n").asString() != "1"
+		if json.dataToText(json.textToData(idx).data.rows[0].n) != "1"
 			print("FAIL: indexes: entry not created on the renamed column")
 			failures = failures + 1
 
@@ -61,7 +66,7 @@ endpoints:
 		b.loginCount = 0
 		Database.save(b)
 		string raw = db.query("SELECT password_hash, display_name, login_count FROM accounts WHERE email = 'a@example.com'", "[]")
-		if json.get(raw, "data.rows.0.password_hash").asString() != "h1" or json.get(raw, "data.rows.0.display_name").asString() != "Alpha" or json.get(raw, "data.rows.0.login_count").asString() != "3"
+		if (json.textToData(raw).data.rows[0].password_hash.asString() onError "") != "h1" or (json.textToData(raw).data.rows[0].display_name.asString() onError "") != "Alpha" or json.dataToText(json.textToData(raw).data.rows[0].login_count) != "3"
 			print("FAIL: insert did not write the renamed columns: " + raw)
 			failures = failures + 1
 
@@ -83,7 +88,7 @@ endpoints:
 			found.loginCount = 4
 			Database.save(found)
 			string raw2 = db.query("SELECT display_name, login_count FROM accounts WHERE email = 'a@example.com'", "[]")
-			if json.get(raw2, "data.rows.0.display_name").asString() != "Alpha Prime" or json.get(raw2, "data.rows.0.login_count").asString() != "4"
+			if (json.textToData(raw2).data.rows[0].display_name.asString() onError "") != "Alpha Prime" or json.dataToText(json.textToData(raw2).data.rows[0].login_count) != "4"
 				print("FAIL: update did not write the renamed columns: " + raw2)
 				failures = failures + 1
 
@@ -167,7 +172,7 @@ functions:
 	// True on SQLite; the catalog queries below differ per engine.
 	boolean on_sqlite()
 		string probe = db.query("SELECT sqlite_version() AS v", "[]")
-		return json.get(probe, "ok").asString() == "true"
+		return json.dataToText(json.textToData(probe).ok) == "true"
 
 	// 1 when the accounts table has a column named `col`, else 0.
 	integer column_count(string col)
@@ -175,4 +180,4 @@ functions:
 		if not on_sqlite()
 			sql = "SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = '" + col + "'"
 		string r = db.query(sql, "[]")
-		return json.get(r, "data.rows.0.n").asString().toInteger()
+		return json.textToData(r).data.rows[0].n.asInteger()

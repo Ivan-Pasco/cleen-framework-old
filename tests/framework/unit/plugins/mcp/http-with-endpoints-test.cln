@@ -13,6 +13,11 @@
 // dispatcher behind POST /mcp answers. (A POST round trip over the socket
 // cannot be made from here: clean-server refuses HTTP client requests to
 // private addresses, its own included.)
+//
+// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
+// `json.get` path strings were removed: the results are read with dots and
+// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
+// for the text of a number or boolean).
 
 libraries: mcp, server
 
@@ -34,11 +39,11 @@ endpoints:
 			print("FAIL: the MCP server is mounted on the app's server, not given its own accept loop")
 			failures = failures + 1
 		string call = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"message\":\"hi\"}}}")
-		if json.get(call, "result.content.0.text").asString() != "hi"
+		if (json.textToData(call).result.content[0].text.asString() onError "") != "hi"
 			print("FAIL: tools/call answers inside a request (got: " + call + ")")
 			failures = failures + 1
 		string listed = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\"}")
-		if json.get(listed, "result.tools.0.name").asString() != "echo"
+		if (json.textToData(listed).result.tools[0].name.asString() onError "") != "echo"
 			print("FAIL: tools/list answers inside a request (got: " + listed + ")")
 			failures = failures + 1
 		if failures == 0

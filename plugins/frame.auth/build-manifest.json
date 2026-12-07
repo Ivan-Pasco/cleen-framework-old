@@ -10,8 +10,8 @@
       "purpose": "main_module",
       "public": false,
       "content_type": "application/wasm",
-      "size_bytes": 71494,
-      "sha256": "bd80c4c85d7e08dd0c29020214019bc043b1d631806e5a1e1cedbc5ca19c32af",
+      "size_bytes": 67150,
+      "sha256": "a8df01401590a6a98f6dc83c580bd485b26fbf2de04e0b4040b2c5c6e52a1db2",
       "source_plugin": null
     }
   ],

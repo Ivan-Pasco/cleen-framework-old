@@ -46,22 +46,20 @@ functions:
 		integer count = __dc_countJsonArrayEntries(request_log)
 		if count == 0
 			return 0
+		any entries = json.textToData(request_log) onError none
 		integer i = count - 1
 		while i >= 0
-			string idx = i.toString()
-			string status_str = _json_get(request_log, idx + ".status")
-			integer status = status_str.toInteger() onError 0
+			integer status = entries[i].status.asInteger() onError 0
 			if status >= 500
 				return status
 			i = i - 1
 		return 0
 
 	integer __dc_countJsonArrayEntries(string arr)
+		any entries = json.textToData(arr) onError none
 		integer i = 0
 		while i < 200
-			string idx = i.toString()
-			string probe = _json_get(arr, idx + ".status")
-			if probe.length() == 0
+			if entries[i].status is none
 				return i
 			i = i + 1
 		return 200
