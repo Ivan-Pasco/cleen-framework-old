@@ -2,4 +2,4 @@
 
 endpoints:
 	GET "/api/admin/dashboard" [admin]:
-		return jsonResponse("{\"message\": \"Admin dashboard\"}")
+		return server.json(json.textToData("{\"message\": \"Admin dashboard\"}"))

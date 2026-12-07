@@ -11,4 +11,4 @@ server:
 endpoints:
 	GET "/test" cache(300) :
 		print("PASS: server-cache-max-age-header")
-		return json({ ok: true })
+		return server.json({ ok: true })

@@ -61,7 +61,7 @@ endpoints:
 			print("PASS: data-query-value-quoting")
 		else
 			print("FAIL: data-query-value-quoting var=" + ok_var.toString() + " lit=" + ok_lit.toString() + " inject=" + ok_inject.toString() + " update=" + ok_update.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-query-value-quoting server ready")

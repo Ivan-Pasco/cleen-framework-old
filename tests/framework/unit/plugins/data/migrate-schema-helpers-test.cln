@@ -89,7 +89,7 @@ endpoints:
 			print("PASS: data-migrate-schema-helpers")
 		else
 			print("FAIL: data-migrate-schema-helpers")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-migrate-schema-helpers server ready")

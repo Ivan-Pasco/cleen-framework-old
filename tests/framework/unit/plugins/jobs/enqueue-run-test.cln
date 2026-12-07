@@ -23,4 +23,4 @@ endpoints:
 			print("PASS: jobs-enqueue-run")
 		else
 			print("FAIL: jobs-enqueue-run")
-		return json({ok: true, jobId: jid})
+		return server.json({ok: true, jobId: jid})

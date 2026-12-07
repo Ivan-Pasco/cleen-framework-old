@@ -29,4 +29,4 @@ endpoints:
 			print("PASS: jobs-retry-policy")
 		else
 			print("FAIL: jobs-retry-policy")
-		return json({ok: true})
+		return server.json({ok: true})

@@ -3,13 +3,15 @@
 // Grammar: frame-server.ebnf §2 http_method, route_path
 // Semantic: cleen-framework-old #56 (such a route used to compile and
 // register nothing)
-// test-expect-compile-error: unknown method STREAM — use GET, POST, PUT, PATCH, DELETE, FEED or LIVE
+// Updated: convergence decision 04-libraries SRV-28 — STREAM is a method
+// now (FEED was renamed), so the unknown word is FETCH.
+// test-expect-compile-error: unknown method FETCH — use GET, POST, PUT, PATCH, DELETE, STREAM or LIVE
 
 libraries: server
 
 endpoints:
 	GET "/ok":
-		return json({a: 1})
+		return server.json({a: 1})
 
-	STREAM "/s" :
-		return json({a: 1})
+	FETCH "/s" :
+		return server.json({a: 1})

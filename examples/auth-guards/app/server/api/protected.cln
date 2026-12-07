@@ -2,4 +2,4 @@
 
 endpoints:
 	GET "/api/protected" [user]:
-		return jsonResponse("{\"message\": \"This is protected\"}")
+		return server.json(json.textToData("{\"message\": \"This is protected\"}"))

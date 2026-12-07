@@ -5,4 +5,4 @@ libraries: server
 
 endpoints:
 	GET "/health":
-		return json({ status: "ok", timestamp: _time_now() })
+		return server.json({ status: "ok", timestamp: _time_now() })

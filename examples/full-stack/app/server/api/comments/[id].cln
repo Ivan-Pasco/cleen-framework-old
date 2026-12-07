@@ -2,14 +2,14 @@
 
 endpoints:
 	DELETE "/api/comments/:id" [user, admin]:
-		integer commentId = param("id").toInteger()
+		integer commentId = req.params.id.toInteger()
 		Comment? foundComment = Comment.first:
 			where:
 				id == commentId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundComment is none
-			return notFound()
+			return server.notFound()
 		Comment comment = foundComment!
 		Database.delete(comment)
-		return jsonResponse("{\"ok\": true, \"message\": \"comment deleted\", \"id\": " + commentId.toString() + "}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"comment deleted\", \"id\": " + commentId.toString() + "}"))

@@ -29,4 +29,4 @@ endpoints:
 			print("PASS: locale-format-helpers")
 		else
 			print("FAIL: locale-format-helpers")
-		return json({n: n, c: c, d: d})
+		return server.json({n: n, c: c, d: d})

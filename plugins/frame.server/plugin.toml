@@ -1,12 +1,12 @@
 [plugin]
 name = "frame.server"
-version = "2.9.9"
+version = "2.10.0"
 description = "HTTP endpoints, routing, middleware, and request/response helpers for Clean Language server-side applications. See CHANGELOG.md for release history."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.33.71"
+min_compiler_version = "0.33.215"
 requires = "clean-server"
 # Plugin Contracts v2 — foundation/spec/plugins/contracts/runtime-abi.md.
 # Compiler stamps plugin.wasm with this value in the `clean.abi_version`
@@ -83,6 +83,7 @@ functions = [
 
   # HTTP Server - Server-config bridges (server-only; populate runtime config before _http_listen)
   { name = "_cors_configure", params = ["string", "string", "string", "integer", "boolean"], returns = "i32", description = "Configure CORS: origins, methods, headers (comma-separated; '' = Any), max_age_secs, allow_credentials", expand_strings = true, hosts = ["server"] },
+  { name = "_security_configure", params = ["string"], returns = "i32", description = "Content-Security-Policy added to every text/html response (server: security: csp:); empty turns it off", expand_strings = true, hosts = ["server"] },
   { name = "_rate_limit_configure", params = ["integer", "integer", "string"], returns = "i32", description = "Configure fixed-window rate limiting: per_window, window_secs, strategy ('ip' or 'user')", expand_strings = true, hosts = ["server"] },
   { name = "_http_set_global_error_handler", params = ["string"], returns = "i32", description = "Register the WASM export name invoked when a route handler errors; server forwards error message in X-Clean-Error request header", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 0 },
 
@@ -101,15 +102,16 @@ functions = [
   # §15: WebSocket route registration — upgrades connection and invokes named handler functions
   { name = "_http_ws_route", params = ["string", "string", "string", "string", "string"], returns = "void", description = "Register WebSocket route: method, path, onConnect handler, onMessage handler, onClose handler", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
 
-  # §15: WebSocket bridge functions (server-only; used inside LIVE endpoint handlers)
-  { name = "_ws_send", params = ["i64", "string"], returns = "void", description = "Send message to a specific WebSocket client by ID", expand_strings = true, hosts = ["server"] },
-  { name = "_ws_broadcast", params = ["string", "string"], returns = "void", description = "Broadcast message to all clients in a room: room, message", expand_strings = true, hosts = ["server"] },
-  { name = "_ws_close", params = ["i64"], returns = "void", description = "Close WebSocket connection for a specific client ID", hosts = ["server"] },
-  { name = "_ws_client_id", params = [], returns = "i64", description = "Get the current WebSocket client ID", hosts = ["server"] },
+  # §15: WebSocket bridge functions (server-only; LIVE handlers). A
+  # connection id is UUIDv4 text (SRV-31); the plugin's conn.* and
+  # live.server.* helpers raise an error on a negative result.
+  { name = "_ws_conn_id", params = [], returns = "string", description = "Id (UUIDv4 text) of the connection whose LIVE handler is running; empty outside one", hosts = ["server"] },
+  { name = "_ws_send_to", params = ["string", "string"], returns = "i32", description = "Send a text message to the connection with this id: 0 sent, -1 unknown or closed connection", expand_strings = true, hosts = ["server"] },
+  { name = "_ws_close_client", params = ["string", "integer", "string"], returns = "i32", description = "Close the connection with this id with a close code (1000 or 3000-4999) and reason (at most 123 bytes): 0 closed, -1 unknown id, -2 invalid code or reason", expand_strings = true, hosts = ["server"] },
+  { name = "_ws_room_add", params = ["string", "string"], returns = "i32", description = "Add the connection with this id to a room: 0 added, -1 unknown id, -2 empty room name", expand_strings = true, hosts = ["server"] },
+  { name = "_ws_room_remove", params = ["string", "string"], returns = "i32", description = "Remove the connection with this id from a room: 1 it was in the room, 0 it was not, -1 unknown id", expand_strings = true, hosts = ["server"] },
+  { name = "_ws_broadcast", params = ["string", "string"], returns = "void", description = "Send a text message to every connection in a room: room, message", expand_strings = true, hosts = ["server"] },
   { name = "_ws_message", params = [], returns = "string", description = "Get the current incoming WebSocket message payload", hosts = ["server"] },
-  { name = "_ws_room_join", params = ["i64", "string"], returns = "void", description = "Add a client to a named room: clientId, room", expand_strings = true, hosts = ["server"] },
-  { name = "_ws_room_leave", params = ["i64", "string"], returns = "void", description = "Remove a client from a named room: clientId, room", expand_strings = true, hosts = ["server"] },
-  { name = "_ws_room_broadcast", params = ["string", "string"], returns = "void", description = "Broadcast message to all clients in a room: room, message", expand_strings = true, hosts = ["server"] },
 
   # §FEXT-4: Server-Sent Events bridge functions (server-only; emits to the active SSE stream)
   { name = "_sse_emit", params = ["string"], returns = "i32", description = "Send data: event to SSE client on current connection", expand_strings = true, hosts = ["server"] },
@@ -127,10 +129,14 @@ functions = [
 
   # Request Context - Query Parameters (server-only)
   { name = "_req_query", params = ["string"], returns = "string", description = "Get query parameter by name", expand_strings = true, hosts = ["server"] },
+  { name = "_req_has_query", params = ["string"], returns = "boolean", description = "Whether the URL carries the query parameter", expand_strings = true, hosts = ["server"] },
 
   # Request Context - Headers (server-only)
   { name = "_req_header", params = ["string"], returns = "string", description = "Get request header by name", expand_strings = true, hosts = ["server"] },
   { name = "_req_headers", params = [], returns = "string", description = "Get all request headers as JSON object", hosts = ["server"] },
+  { name = "_req_header_names", params = [], returns = "string", description = "Names of the request headers, joined by new lines", hosts = ["server"] },
+  { name = "_req_cookie_names", params = [], returns = "string", description = "Names of the request cookies, joined by new lines", hosts = ["server"] },
+  { name = "_req_form_names", params = [], returns = "string", description = "Names of the form fields of the request body, joined by new lines", hosts = ["server"] },
 
   # Request Context - Body (server-only)
   { name = "_req_body", params = [], returns = "string", description = "Get request body as string", hosts = ["server"] },
@@ -276,7 +282,7 @@ functions = [
 
   # Email - SMTP (server-only; reaches out to an SMTP relay)
   { name = "_email_configure", params = ["string", "i64", "boolean", "string", "string", "string"], returns = "void", description = "Configure SMTP connection: host, port, secure, username, password, from address. Called once during startup from a mail: config block.", expand_strings = true, hosts = ["server"] },
-  { name = "_email_send", params = ["string", "string", "string", "string", "string"], returns = "boolean", description = "Send email: to, subject, html body, plain-text body, from override (empty string uses configured default). Returns true on success.", expand_strings = true, hosts = ["server"] },
+  { name = "_email_send", params = ["string", "string", "string", "string", "string"], returns = "string", description = "Send email: to, subject, html body, plain-text body, from override (empty string uses configured default). Returns the Message-ID it set, or empty text on failure (reason in _email_last_error).", expand_strings = true, hosts = ["server"] },
   { name = "_email_last_error", params = [], returns = "string", description = "Return the error message from the last failed _email_send call; returns empty string when the last send succeeded.", hosts = ["server"] },
 ]
 
@@ -291,60 +297,59 @@ keywords = [
   { name = "PUT", description = "HTTP PUT endpoint", context = "block" },
   { name = "PATCH", description = "HTTP PATCH endpoint", context = "block" },
   { name = "DELETE", description = "HTTP DELETE endpoint", context = "block" },
-  { name = "cache", description = "Cache hint modifier: cache(seconds) or cache(\"5m\"|\"2h\"|\"1d\"|\"no-store\"|\"no-cache\")", context = "route_header" },
-  { name = "middleware", description = "Middleware definition block", context = "block" },
-  { name = "guard", description = "Route sub-block: clauses checked before the handler (role in [...], role == \"x\", authenticated, or a boolean expression); a failing clause answers 401", context = "endpoints" },
-  { name = "handle", description = "Route sub-block holding the handler statements when the route declares sub-blocks", context = "endpoints" },
-  { name = "returns", description = "Route sub-block naming the response type (documentation only)", context = "endpoints" },
-  { name = "body", description = "Request body parameter declaration", context = "block" },
-  { name = "params", description = "Route parameter declaration", context = "block" },
+  { name = "STREAM", description = "Server-Sent Events endpoint: the handler sends with stream.emit(data)", context = "endpoints" },
+  { name = "LIVE", description = "WebSocket endpoint: conn is the connection; onMessage: and onClose: sub-blocks", context = "endpoints" },
+  { name = "onMessage", description = "LIVE sub-block run for each message; message.text() is the message", context = "endpoints" },
+  { name = "onClose", description = "LIVE sub-block run once when the connection closes", context = "endpoints" },
+  { name = "cache", description = "Cache hint modifier: cache(seconds) or cache(\"5m\"|\"2h\"|\"1d\"|\"no-store\"|\"no-cache\"|\"public\"|\"private\")", context = "route_header" },
+  { name = "middleware", description = "Middleware declaration (Response? handle(Request req)) or the middleware(A, B) route modifier", context = "block" },
   { name = "port", description = "Server port configuration", context = "config" },
   { name = "host", description = "Server host configuration", context = "config" },
-  { name = "static", description = "Static file directory to serve (e.g. static: \"public/\")", context = "config" },
-  { name = "cors", description = "CORS configuration", context = "config" },
+  { name = "cors", description = "CORS configuration (closed when absent)", context = "config" },
   { name = "rateLimit", description = "Rate limiting configuration", context = "config" },
+  { name = "security", description = "security: csp: \"policy\" — Content-Security-Policy for every HTML response", context = "config" },
   { name = "mail", description = "SMTP mail configuration block — host, port, secure, username, password, from", context = "config" },
-  { name = "LIVE", description = "WebSocket route declaration", context = "endpoints" },
 ]
 
 # Custom types provided by the plugin
 types = [
   { name = "RequestAuth", description = "Authentication context attached to a Request", fields = [{name="loggedIn", type="boolean", description="True when a valid session or JWT is present"}, {name="userId", type="string", description="Authenticated user ID (empty when not logged in)"}, {name="role", type="string", description="Primary role of the authenticated user"}, {name="roles", type="string", description="JSON array of all roles held by the user"}] },
-  { name = "Request", description = "HTTP request context — available as a parameter in guard/load functions and endpoint handlers", fields = [{name="auth", type="RequestAuth", description="Authentication context (loggedIn, userId, role, roles)"}, {name="query", type="any", description="Query-string parameters object"}, {name="body", type="any", description="Parsed request body (JSON object or raw string)"}, {name="params", type="any", description="URL path parameters object"}, {name="headers", type="any", description="Request headers object"}, {name="method", type="string", description="HTTP method (GET, POST, etc.)"}, {name="path", type="string", description="Request URL path"}, {name="ip", type="string", description="Client IP address"}, {name="response", type="string", description="Set by a middleware's handle() to end the request: the response to send (for example httpError(429, \"slow down\")); empty to let the request continue"}] },
-  { name = "Response", description = "HTTP response object" },
+  { name = "Request", description = "HTTP request context passed to a page companion's guard()/load()", fields = [{name="auth", type="RequestAuth", description="Authentication context (loggedIn, userId, role, roles)"}, {name="query", type="any", description="Query-string parameters object"}, {name="body", type="any", description="Parsed request body (JSON object or raw string)"}, {name="params", type="any", description="URL path parameters object"}, {name="headers", type="any", description="Request headers object"}, {name="method", type="string", description="HTTP method (GET, POST, etc.)"}, {name="path", type="string", description="Request URL path"}, {name="ip", type="string", description="Client IP address"}] },
+  { name = "Response", description = "HTTP response (the type a middleware's handle returns)" },
 ]
 
-# Built-in functions/expressions
+# Built-in functions/expressions. One name per operation (decisions 4.1,
+# SRV-03 to SRV-17): responses carry the library name, request data are
+# fields of req, response changes are statements on res.
 functions = [
-  # Response helpers — generated as Clean Language wrapper functions via preamble injection.
-  # maps_to entries allow the compiler to register them as externals for type-checking
-  # when they are referenced before the preamble is expanded (e.g. in functions: blocks).
-  # render() and renderWith() moved to frame.ui (SSR is frame.ui's responsibility).
-  { name = "json", signature = "json(data)", description = "Encode data as JSON and return it with Content-Type: application/json; pass data, not JSON text (a string is sent as a JSON string, SRV-B005a)", maps_to = "_res_json", params = ["string"], returns = "void" },
-  { name = "html", signature = "html(content)", description = "Return HTML response" },
-  { name = "redirect", signature = "redirect(url, status?)", description = "Redirect to URL (default 302)", maps_to = "_res_redirect", params = ["string", "integer"], returns = "void" },
-  { name = "notFound", signature = "notFound(message?)", description = "Return 404 Not Found response" },
-  { name = "badRequest", signature = "badRequest(message?)", description = "Return 400 Bad Request response" },
-  { name = "unauthorized", signature = "unauthorized()", description = "Return 401 Unauthorized response" },
-  { name = "forbidden", signature = "forbidden()", description = "Return 403 Forbidden response" },
-  { name = "httpError", signature = "httpError(status, message)", description = "Return an error envelope with the given HTTP status (error is a reserved word, frame-server.ebnf §4)" },
-  { name = "status", signature = "status(code, body)", description = "Return response with specific HTTP status code" },
-  # Request accessors
-  { name = "req.param", signature = "req.param(name)", description = "Get path parameter by name", maps_to = "_req_param", params = ["string"], returns = "string" },
-  { name = "req.params", signature = "req.params.fieldName", description = "Access path parameters as object fields" },
-  { name = "req.query", signature = "req.query.fieldName", description = "Access query parameters as object fields" },
-  { name = "req.header", signature = "req.header(name)", description = "Get request header by name", maps_to = "_req_header", params = ["string"], returns = "string" },
-  { name = "req.headers", signature = "req.headers", description = "Get all request headers as JSON", maps_to = "_req_headers", params = [], returns = "string" },
-  { name = "req.body", signature = "req.body()", description = "Get request body as string", maps_to = "_req_body", params = [], returns = "string" },
-  # req.body_bytes → integer handle per spec/type-system.md §9b. Additive to req.body;
-  # forward the returned integer to a handle-consumer like fs.write_bytes.
+  # Responses — return one of these from a handler (decision 4.1).
+  { name = "server.json", signature = "server.json(data, status = 200)", description = "Answer with data encoded as JSON (application/json), status 200 unless given", maps_to_helper = "__server_json", json_args = [0], params = ["string", "integer"], returns = "string", param_defaults = ["", "200"] },
+  { name = "server.html", signature = "server.html(text, status = 200)", description = "Answer with HTML text (text/html), status 200 unless given", maps_to_helper = "__server_html", params = ["string", "integer"], returns = "string", param_defaults = ["", "200"] },
+  { name = "server.redirect", signature = "server.redirect(url, status = 302)", description = "Redirect to url (Location header), status 302 unless given (301, 303, 307, 308)", maps_to_helper = "__server_redirect", params = ["string", "integer"], returns = "string", param_defaults = ["", "302"] },
+  { name = "server.error", signature = "server.error(status, message)", description = "Answer with the standard error envelope {ok:false, err:{code:\"HTTP_ERROR\", message}} and this status", maps_to_helper = "__server_error", params = ["integer", "string"], returns = "string" },
+  { name = "server.notFound", signature = "server.notFound(message = \"Resource not found\")", description = "404 with the NOT_FOUND error envelope", maps_to_helper = "__server_notFound", params = ["string"], returns = "string", param_defaults = ["\"Resource not found\""] },
+  { name = "server.badRequest", signature = "server.badRequest(message = \"Invalid request\")", description = "400 with the VALIDATION_ERROR error envelope", maps_to_helper = "__server_badRequest", params = ["string"], returns = "string", param_defaults = ["\"Invalid request\""] },
+  { name = "server.unauthorized", signature = "server.unauthorized()", description = "401 with the AUTH_ERROR error envelope", maps_to_helper = "__server_unauthorized", params = [], returns = "string" },
+  { name = "server.forbidden", signature = "server.forbidden()", description = "403 with the PERMISSION_DENIED error envelope", maps_to_helper = "__server_forbidden", params = [], returns = "string" },
+  # Response changes before the return (SRV-14, SRV-19)
+  { name = "res.header", signature = "res.header(name, value)", description = "Set a response header before the return", maps_to = "_http_set_header", params = ["string", "string"], returns = "void" },
+  { name = "res.text", signature = "res.text(text, contentType, status = 200)", description = "Answer with text of the given content type, status 200 unless given", maps_to_helper = "__res_text", params = ["string", "string", "integer"], returns = "string", param_defaults = ["", "", "200"] },
+  { name = "res.download", signature = "res.download(filename)", description = "Make the response a download named filename (Content-Disposition: attachment, RFC 6266); an empty name or one holding /, \\ or a control character raises an error", maps_to_helper = "__res_download", params = ["string"], returns = "void" },
+  # Request data — fields of req (SRV-04 to SRV-12)
+  { name = "req.params", signature = "req.params.<name>", description = "A path parameter, string: req.params.id for the segment :id", maps_to = "_req_param", params = ["string"], returns = "string", field = "keyed" },
+  { name = "req.query", signature = "req.query.<name>", description = "A query parameter, string?: none when the URL does not carry it", maps_to_helper = "__server_query", params = ["string"], returns = "string?", field = "keyed" },
+  { name = "req.headers", signature = "req.headers", description = "The request headers, pairs<string, string>", maps_to_helper = "__server_headers", params = [], returns = "pairs<string, string>", field = "value" },
+  { name = "req.cookies", signature = "req.cookies", description = "The request cookies, pairs<string, string>", maps_to_helper = "__server_cookies", params = [], returns = "pairs<string, string>", field = "value" },
+  { name = "req.form", signature = "req.form", description = "The form fields of the body, pairs<string, string>", maps_to_helper = "__server_form", params = [], returns = "pairs<string, string>", field = "value" },
+  { name = "req.body", signature = "req.body", description = "The request body as text", maps_to = "_req_body", params = [], returns = "string", field = "value" },
+  { name = "req.method", signature = "req.method", description = "The HTTP method (GET, POST, ...)", maps_to = "_req_method", params = [], returns = "string", field = "value" },
+  { name = "req.path", signature = "req.path", description = "The request path", maps_to = "_req_path", params = [], returns = "string", field = "value" },
+  { name = "req.ip", signature = "req.ip", description = "The client address (X-Forwarded-For, X-Real-IP or the connection)", maps_to = "_req_ip", params = [], returns = "string", field = "value" },
+  { name = "req.header", signature = "req.header(name)", description = "One request header, \"\" when absent", maps_to = "_req_header", params = ["string"], returns = "string" },
+  { name = "req.json", signature = "req.json(Type)", description = "The JSON body read as the class Type: Type.fromData(json.textToData(req.body)) (route handlers)" },
+  # req.body_bytes → integer handle per spec/type-system.md §9b (bytes is
+  # not ported yet, TYP-02); forward it to a handle consumer like fs.write_bytes.
   { name = "req.body_bytes", signature = "req.body_bytes()", description = "Get raw request body as opaque byte handle (integer). Pass to fs.write_bytes / crypto.sha256_bytes; do NOT dereference. See type-system.md §9b.", maps_to = "_req_body_bytes", params = [], returns = "integer" },
-  { name = "req.form", signature = "req.form()", description = "Get form data as JSON", maps_to = "_req_form", params = [], returns = "string" },
-  { name = "req.json", signature = "req.json(Type)", description = "Deserialize request body as typed struct" },
-  { name = "req.method", signature = "req.method()", description = "Get HTTP method (GET, POST, etc.)", maps_to = "_req_method", params = [], returns = "string" },
-  { name = "req.path", signature = "req.path()", description = "Get request URL path", maps_to = "_req_path", params = [], returns = "string" },
-  { name = "req.ip", signature = "req.ip", description = "Get client IP address", maps_to = "_req_ip", params = [], returns = "string" },
-  { name = "req.cookie", signature = "req.cookie(name)", description = "Get cookie value by name", maps_to = "_req_cookie", params = ["string"], returns = "string" },
   # Authentication — spec-canonical aliases (foundation/spec/stdlib-reference.md §14)
   # backed by server-owned bridges (_auth_get_session, _auth_require_auth, etc.).
   # The richer auth.session.*, auth.jwt.* wrappers live in frame.auth, and so does
@@ -354,9 +359,6 @@ functions = [
   { name = "auth.requireRole", signature = "auth.requireRole(role)", description = "Check if user has given role", maps_to = "_auth_require_role", params = ["string"], returns = "boolean" },
   { name = "auth.hasAnyRole", signature = "auth.hasAnyRole(roles)", description = "Check if user has any of the roles (JSON array of role names)", maps_to = "_auth_has_any_role", params = ["string"], returns = "boolean" },
   # fs namespace — binary-safe filesystem writes (Layer 2 server-host).
-  # fs.write_bytes takes an opaque byte handle (integer per spec/type-system.md §9b),
-  # not a Clean string. Pass req.body_bytes() straight through — no UTF-8 detour.
-  # Returns integer error code (0 = success; see HOST_BRIDGE.md §File I/O).
   { name = "fs.write_bytes", signature = "fs.write_bytes(path, handle)", description = "Write opaque byte handle to path atomically (tmp+rename). Handle is the integer returned by req.body_bytes() or similar producer. Returns 0 on success, non-zero error code (1=perm, 2=disk full, 3=invalid path, 4=parent not directory, 5=I/O error). Path allowlist enforced by host.", maps_to = "_fs_write_bytes", params = ["string", "integer"], returns = "integer" },
   # Async — Sleep (Layer 3 server-only)
   { name = "server.sleep", signature = "server.sleep(milliseconds)", description = "Sleep for the given number of milliseconds (yields to the server scheduler)", maps_to = "_server_sleep", params = ["integer"], returns = "void" },
@@ -377,39 +379,91 @@ functions = [
   # Response cache headers (server-only)
   { name = "http.setCache", signature = "http.setCache(seconds)", description = "Set Cache-Control max-age in seconds; 0 or negative sets no-cache headers", maps_to = "_http_set_cache", params = ["integer"], returns = "boolean" },
   { name = "http.noCache",  signature = "http.noCache()",         description = "Set Cache-Control, Pragma, and Expires headers to disable all caching",     maps_to = "_http_no_cache",  params = [],          returns = "boolean" },
-  # §FEXT-4: Server-Sent Events helpers (usable inside FEED endpoint handlers)
-  { name = "feed.emit", signature = "feed.emit(data)", description = "Send data: event to the SSE client", maps_to = "_sse_emit", params = ["string"], returns = "integer" },
-  { name = "feed.emitEvent", signature = "feed.emitEvent(name, data)", description = "Send named event+data to the SSE client", maps_to = "_sse_emit_event", params = ["string", "string"], returns = "integer" },
-  { name = "feed.close", signature = "feed.close()", description = "Close the SSE stream and terminate the connection", maps_to = "_sse_close", params = [], returns = "integer" },
-  { name = "feed.retry", signature = "feed.retry(ms)", description = "Set the client reconnect interval in milliseconds", maps_to = "_sse_retry", params = ["integer"], returns = "integer" },
-  { name = "feed.isConnected", signature = "feed.isConnected() -> boolean", description = "Returns true if the SSE client is still connected", maps_to = "_sse_is_connected", params = [], returns = "boolean" },
-  # §15: WebSocket helpers (usable inside LIVE endpoint handlers)
-  { name = "live.send", signature = "live.send(clientId, message)", description = "Send message to a specific WebSocket client", maps_to = "_ws_send", params = ["i64", "string"], returns = "void" },
-  { name = "live.broadcast", signature = "live.broadcast(room, message)", description = "Broadcast message to all clients in a room", maps_to = "_ws_broadcast", params = ["string", "string"], returns = "void" },
-  { name = "live.close", signature = "live.close(clientId)", description = "Close a WebSocket connection by client ID", maps_to = "_ws_close", params = ["i64"], returns = "void" },
-  { name = "live.clientId", signature = "live.clientId() -> i64", description = "Get the current WebSocket client ID", maps_to = "_ws_client_id", params = [], returns = "i64" },
-  { name = "live.message", signature = "live.message() -> string", description = "Get the current incoming WebSocket message payload", maps_to = "_ws_message", params = [], returns = "string" },
-  { name = "live.roomJoin", signature = "live.roomJoin(clientId, room)", description = "Add a client to a named room", maps_to = "_ws_room_join", params = ["i64", "string"], returns = "void" },
-  { name = "live.roomLeave", signature = "live.roomLeave(clientId, room)", description = "Remove a client from a named room", maps_to = "_ws_room_leave", params = ["i64", "string"], returns = "void" },
-  { name = "live.roomBroadcast", signature = "live.roomBroadcast(room, message)", description = "Broadcast message to all clients in a named room", maps_to = "_ws_room_broadcast", params = ["string", "string"], returns = "void" },
-  # File download
-  { name = "res.download", signature = "res.download(filename)", description = "Set Content-Disposition: attachment header so the browser downloads the response as a file named filename", maps_to = "_res_download", params = ["string"], returns = "void" },
-  # Email helpers
-  { name = "email.send", signature = "email.send(to, subject, html, text)", description = "Send email with HTML and plain-text body; uses configured SMTP server. Returns true on success.", maps_to = "_email_send", params = ["string", "string", "string", "string", "string"], returns = "boolean", param_defaults = ["", "", "", "", "\"\""] },
-  { name = "email.sendFrom", signature = "email.sendFrom(to, subject, html, text, from)", description = "Send email with explicit from address override. Returns true on success.", maps_to = "_email_send", params = ["string", "string", "string", "string", "string"], returns = "boolean" },
-  { name = "email.lastError", signature = "email.lastError()", description = "Return error message from the last failed email.send call; empty string when last send succeeded", maps_to = "_email_last_error", params = [], returns = "string" },
+  # STREAM and LIVE: stream, conn and message are the values a STREAM or
+  # LIVE handler holds (SRV-28, SRV-30); their methods are listed for
+  # tools. live.server.* act on any connection by id (SRV-32).
+  { name = "stream.emit", signature = "stream.emit(data)", description = "Send data: {data} to the client (STREAM handlers); raises an error when the client is gone" },
+  { name = "stream.emitEvent", signature = "stream.emitEvent(name, data)", description = "Send event: {name} with data: {data} (STREAM handlers); raises an error when the client is gone" },
+  { name = "stream.close", signature = "stream.close()", description = "Close the stream (STREAM handlers)" },
+  { name = "stream.retry", signature = "stream.retry(milliseconds)", description = "Tell the client to reconnect after this many milliseconds (STREAM handlers)" },
+  { name = "stream.isConnected", signature = "stream.isConnected() -> boolean", description = "false when the client has gone (STREAM handlers)" },
+  { name = "conn.id", signature = "conn.id() -> string", description = "Id (UUIDv4 text) of this connection (LIVE handlers)" },
+  { name = "conn.reply", signature = "conn.reply(text)", description = "Send a text message on this connection (LIVE handlers); raises an error when it is closed" },
+  { name = "conn.close", signature = "conn.close(code, reason)", description = "Close this connection; code 1000 or 3000-4999 (LIVE handlers)" },
+  { name = "conn.join", signature = "conn.join(room)", description = "Add this connection to a room (LIVE handlers)" },
+  { name = "conn.leave", signature = "conn.leave(room) -> boolean", description = "Remove this connection from a room; true when it was in it (LIVE handlers)" },
+  { name = "message.text", signature = "message.text() -> string", description = "Text of the received message (onMessage:)" },
+  { name = "message.isText", signature = "message.isText() -> boolean", description = "true for a text message (onMessage:)" },
+  { name = "live.server.send", signature = "live.server.send(id, message)", description = "Send a text message to the connection with this id", maps_to_helper = "__live_server_send", params = ["string", "string"], returns = "void" },
+  { name = "live.server.closeClient", signature = "live.server.closeClient(id, code, reason)", description = "Close the connection with this id", maps_to_helper = "__live_server_closeClient", params = ["string", "integer", "string"], returns = "void" },
+  { name = "live.server.roomAdd", signature = "live.server.roomAdd(id, room)", description = "Add the connection with this id to a room", maps_to_helper = "__live_server_roomAdd", params = ["string", "string"], returns = "void" },
+  { name = "live.server.roomRemove", signature = "live.server.roomRemove(id, room) -> boolean", description = "Remove the connection with this id from a room; true when it was in it", maps_to_helper = "__live_server_roomRemove", params = ["string", "string"], returns = "boolean" },
+  { name = "live.broadcast", signature = "live.broadcast(room, message)", description = "Send a text message to every connection in a room", maps_to = "_ws_broadcast", params = ["string", "string"], returns = "void" },
+  # Email (SRV-36, SRV-37): the Message-ID; a failed send raises an error.
+  { name = "email.send", signature = "email.send(to, subject, html, text) -> string", description = "Send an email from the configured sender; returns its Message-ID, raises an error when the send fails", maps_to_helper = "__email_send", params = ["string", "string", "string", "string"], returns = "string" },
+  { name = "email.sendFrom", signature = "email.sendFrom(sender, to, subject, html, text) -> string", description = "Send an email from sender; returns its Message-ID, raises an error when the send fails", maps_to_helper = "__email_sendFrom", params = ["string", "string", "string", "string", "string"], returns = "string" },
+  # Removed forms (decisions 4.1, SRV-04 to SRV-37): a call names the form to write.
+  { name = "json", signature = "json", description = "Removed: write server.json(data, status)", removed = "server.json(data, status)" },
+  { name = "html", signature = "html", description = "Removed: write server.html(text, status)", removed = "server.html(text, status)" },
+  { name = "jsonResponse", signature = "jsonResponse", description = "Removed: write server.json(data)", removed = "server.json(data)" },
+  { name = "jsonResponseStatus", signature = "jsonResponseStatus", description = "Removed: write server.json(data, status)", removed = "server.json(data, status)" },
+  { name = "htmlResponse", signature = "htmlResponse", description = "Removed: write server.html(text)", removed = "server.html(text)" },
+  { name = "status", signature = "status", description = "Removed: write server.json(data, status)", removed = "server.json(data, status)" },
+  { name = "httpStatus", signature = "httpStatus", description = "Removed: write server.json(data, status)", removed = "server.json(data, status)" },
+  { name = "httpError", signature = "httpError", description = "Removed: write server.error(status, message)", removed = "server.error(status, message)" },
+  { name = "redirect", signature = "redirect", description = "Removed: write server.redirect(url, status)", removed = "server.redirect(url, status)" },
+  { name = "redirectTo", signature = "redirectTo", description = "Removed: write server.redirect(url)", removed = "server.redirect(url)" },
+  { name = "redirectToStatus", signature = "redirectToStatus", description = "Removed: write server.redirect(url, status)", removed = "server.redirect(url, status)" },
+  { name = "notFound", signature = "notFound", description = "Removed: write server.notFound(message)", removed = "server.notFound(message)" },
+  { name = "notFoundMsg", signature = "notFoundMsg", description = "Removed: write server.notFound(message)", removed = "server.notFound(message)" },
+  { name = "badRequest", signature = "badRequest", description = "Removed: write server.badRequest(message)", removed = "server.badRequest(message)" },
+  { name = "unauthorized", signature = "unauthorized", description = "Removed: write server.unauthorized()", removed = "server.unauthorized()" },
+  { name = "forbidden", signature = "forbidden", description = "Removed: write server.forbidden()", removed = "server.forbidden()" },
+  { name = "httpHeader", signature = "httpHeader", description = "Removed: write res.header(name, value)", removed = "res.header(name, value)" },
+  { name = "resDownload", signature = "resDownload", description = "Removed: write res.download(filename)", removed = "res.download(filename)" },
+  { name = "emailSend", signature = "emailSend", description = "Removed: write email.send(to, subject, html, text)", removed = "email.send(to, subject, html, text)" },
+  { name = "emailSendFrom", signature = "emailSendFrom", description = "Removed: write email.sendFrom(sender, to, subject, html, text)", removed = "email.sendFrom(sender, to, subject, html, text)" },
+  { name = "emailLastError", signature = "emailLastError", description = "Removed: write onError around email.send (a failed send raises an error)", removed = "onError around email.send (a failed send raises an error)" },
+  { name = "param", signature = "param", description = "Removed: write req.params.<name>", removed = "req.params.<name>" },
+  { name = "body", signature = "body", description = "Removed: write req.body", removed = "req.body" },
+  { name = "header", signature = "header", description = "Removed: write req.header(name)", removed = "req.header(name)" },
+  { name = "method", signature = "method", description = "Removed: write req.method", removed = "req.method" },
+  { name = "req.param", signature = "req.param", description = "Removed: write req.params.<name>", removed = "req.params.<name>" },
+  { name = "req.paramInt", signature = "req.paramInt", description = "Removed: write req.params.<name>.toInteger()", removed = "req.params.<name>.toInteger()" },
+  { name = "req.param_int", signature = "req.param_int", description = "Removed: write req.params.<name>.toInteger()", removed = "req.params.<name>.toInteger()" },
+  { name = "req.cookie", signature = "req.cookie", description = "Removed: write req.cookies[\"name\"]", removed = "req.cookies[\"name\"]" },
+  { name = "req.bodyField", signature = "req.bodyField", description = "Removed: write req.form[\"name\"]", removed = "req.form[\"name\"]" },
+  { name = "req.body_field", signature = "req.body_field", description = "Removed: write req.form[\"name\"]", removed = "req.form[\"name\"]" },
+  { name = "email.lastError", signature = "email.lastError", description = "Removed: write onError around email.send (a failed send raises an error)", removed = "onError around email.send (a failed send raises an error)" },
+  { name = "res.json", signature = "res.json", description = "Removed: write server.json(data, status)", removed = "server.json(data, status)" },
+  { name = "res.body", signature = "res.body", description = "Removed: write res.text(text, contentType)", removed = "res.text(text, contentType)" },
+  { name = "res.status", signature = "res.status", description = "Removed: write server.json(data, status)", removed = "server.json(data, status)" },
+  { name = "res.redirect", signature = "res.redirect", description = "Removed: write server.redirect(url, status)", removed = "server.redirect(url, status)" },
+  { name = "res.setHeader", signature = "res.setHeader", description = "Removed: write res.header(name, value)", removed = "res.header(name, value)" },
+  { name = "res.set_header", signature = "res.set_header", description = "Removed: write res.header(name, value)", removed = "res.header(name, value)" },
+  { name = "http.setHeader", signature = "http.setHeader", description = "Removed: write res.header(name, value)", removed = "res.header(name, value)" },
+  { name = "http.respond", signature = "http.respond", description = "Removed: write res.text(body, contentType, status)", removed = "res.text(body, contentType, status), server.json(data, status) or server.html(text, status)" },
+  { name = "http.redirect", signature = "http.redirect", description = "Removed: write server.redirect(url, status)", removed = "server.redirect(url, status)" },
+  { name = "http.set_header", signature = "http.set_header", description = "Removed: write res.header(name, value)", removed = "res.header(name, value)" },
+  { name = "live.send", signature = "live.send", description = "Removed: write conn.reply(text) or live.server.send(id, text)", removed = "conn.reply(text) or live.server.send(id, text)" },
+  { name = "live.close", signature = "live.close", description = "Removed: write conn.close(code, reason) or live.server.closeClient(id, code, reason)", removed = "conn.close(code, reason) or live.server.closeClient(id, code, reason)" },
+  { name = "live.clientId", signature = "live.clientId", description = "Removed: write conn.id()", removed = "conn.id()" },
+  { name = "live.message", signature = "live.message", description = "Removed: write message.text()", removed = "message.text()" },
+  { name = "live.roomJoin", signature = "live.roomJoin", description = "Removed: write conn.join(room) or live.server.roomAdd(id, room)", removed = "conn.join(room) or live.server.roomAdd(id, room)" },
+  { name = "live.roomLeave", signature = "live.roomLeave", description = "Removed: write conn.leave(room) or live.server.roomRemove(id, room)", removed = "conn.leave(room) or live.server.roomRemove(id, room)" },
+  { name = "live.roomBroadcast", signature = "live.roomBroadcast", description = "Removed: write live.broadcast(room, message)", removed = "live.broadcast(room, message)" },
 ]
 
 # Auto-completion suggestions
 completions = [
-  { trigger = "server:", insert = "server:\n\tport: ${1:3000}\n\tstatic: \"${2:public/}\"" },
-  { trigger = "endpoints:", insert = "endpoints:\n\t${1:GET} \"${2:/path}\" :\n\t\treturn json({ ${3:data} })" },
-  { trigger = "GET ", insert = "GET \"${1:/path}\" :\n\treturn json({ ${2:data} })" },
-  { trigger = "POST ", insert = "POST \"${1:/path}\" :\n\t${2:Type} body = req.json(${2:Type})\n\treturn json({ ${3:data} })" },
-  { trigger = "FEED ", insert = "FEED \"${1:/api/events}\" :\n\tfeed.emit(\"started\")\n\tfeed.close()" },
-  { trigger = "LIVE", insert = "LIVE \"${1:/path}\" :\n\t\t${2:// handler}" },
+  { trigger = "server:", insert = "server:\n\tport: ${1:3000}" },
+  { trigger = "endpoints:", insert = "endpoints:\n\t${1:GET} \"${2:/path}\" :\n\t\treturn server.json({ ${3:data} })" },
+  { trigger = "GET ", insert = "GET \"${1:/path}\" :\n\treturn server.json({ ${2:data} })" },
+  { trigger = "POST ", insert = "POST \"${1:/path}\" :\n\t${2:Type} body = req.json(${2:Type})\n\treturn server.json({ ${3:data} }, 201)" },
+  { trigger = "STREAM ", insert = "STREAM \"${1:/api/events}\" :\n\tstream.emit(\"started\")\n\tstream.close()" },
+  { trigger = "LIVE", insert = "LIVE \"${1:/path}\" :\n\tconn.join(\"${2:room}\")\n\n\tonMessage:\n\t\tlive.broadcast(\"${2:room}\", message.text())" },
   { trigger = "[", insert = "[${1:role}]", context = "route_header" },
-  { trigger = "middleware ", insert = "middleware ${1:Name}\n\tfunctions:\n\t\tRequest handle(Request req)\n\t\t\t${2:// inspect or modify request}\n\t\t\treturn req" },
+  { trigger = "middleware ", insert = "middleware ${1:Name}\n\tfunctions:\n\t\tResponse? handle(Request req)\n\t\t\t${2:// inspect the request}\n\t\t\treturn none" },
   { trigger = "email.", insert = "email.send(${1:to}, ${2:subject}, ${3:html}, ${4:text})" },
 ]
 
@@ -432,18 +486,6 @@ files = [
   { path = "app/server/api/health.cln", template = "health.cln" },
 ]
 
-[aliases]
-functions = [
-  { clean_name = "live.send", bridge_name = "_ws_send" },
-  { clean_name = "live.broadcast", bridge_name = "_ws_broadcast" },
-  { clean_name = "live.close", bridge_name = "_ws_close" },
-  { clean_name = "live.clientId", bridge_name = "_ws_client_id" },
-  { clean_name = "live.message", bridge_name = "_ws_message" },
-  { clean_name = "live.roomJoin", bridge_name = "_ws_room_join" },
-  { clean_name = "live.roomLeave", bridge_name = "_ws_room_leave" },
-  { clean_name = "live.roomBroadcast", bridge_name = "_ws_room_broadcast" },
-]
-
 [enforcement]
 severity = "warn"
 
@@ -461,15 +503,15 @@ block_folder_rules = [
   { block = "endpoints", allowed_in = ["app/server/"], message = "endpoints: block should be in app/server/" },
   { block = "middleware", allowed_in = ["app/server/middleware/", "app/server/"], message = "middleware: block should be in app/server/middleware/" },
   { block = "server", allowed_in = ["app/server/", "app/"], message = "server: block should be in app/server/ or app root" },
-  { block = "routes", allowed_in = ["app/ui/web/"], message = "routes: block must be in app/ui/web/routes.cln" },
+  { block = "routes", allowed_in = ["app/server/"], message = "routes: block belongs in app/server/routes.cln" },
 ]
 
 [ai]
-description = "HTTP server plugin. Define all routes inside endpoints: blocks. Apply auth checks with the inline [role] route modifier (e.g. GET \"/path\" [admin]:) — guard: sub-blocks are not supported. Use response helpers (json, html, redirect) — never call _http_respond or _http_route directly."
+description = "HTTP server plugin. Define all routes inside endpoints: blocks. Apply auth checks with the inline [role] route modifier (e.g. GET \"/path\" [admin]:). Answer with the server.* helpers (server.json(data, status), server.html, server.redirect, server.error(status, message), server.notFound) and read the request through req fields (req.params.id, req.query.q, req.headers, req.body) — never call _http_respond or _http_route directly."
 constraints = [
   "All routes must be declared inside endpoints: blocks — never call _http_route() directly",
   "Protected routes must use [role] inline guard on the route header line — e.g. GET \"/path\" [admin] :",
-  "Always return a response helper (json, html, redirect, notFound) — never leave a handler without a return",
+  "Always return a response helper (server.json, server.html, server.redirect, server.notFound) — never leave a handler without a return",
   "Validate request body at the endpoint boundary before passing to service functions",
 ]
 

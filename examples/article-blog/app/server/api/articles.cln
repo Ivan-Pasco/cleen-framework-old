@@ -4,13 +4,13 @@ endpoints:
 	GET "/api/articles":
 		list<Article> articles = Article.find:
 			order: created_at desc
-		return json({ok: true, articles: articles})
+		return server.json({ok: true, articles: articles})
 
 	GET "/api/articles/:slug":
-		string articleSlug = param("slug")
+		string articleSlug = req.params.slug
 		Article? article = Article.first:
 			where:
 				slug == articleSlug
 		onError:
-			return notFound()
-		return json({ok: true, article: article})
+			return server.notFound()
+		return server.json({ok: true, article: article})

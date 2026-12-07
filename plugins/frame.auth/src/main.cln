@@ -1230,6 +1230,7 @@ functions:
 		string lines = body
 		integer line_start = 0
 		boolean first = true
+		string role_names = ""
 
 		while line_start < lines.length()
 			integer line_end = indexFrom(lines, "\n", line_start)
@@ -1247,10 +1248,15 @@ functions:
 				first = false
 
 				jsonValue = jsonValue + "\"" + escape_string_literal(role_name) + "\":" + permissions
+				role_names = role_names + "," + role_name
 
 			line_start = line_end + 1
 
 		jsonValue = jsonValue + "}"
+		// The declared role names, for frame.server's check that every
+		// guard names a declared role (gap SRV-27).
+		if role_names.length() > 0
+			_build_state_set("frame.auth:role-names", role_names.substring(1, role_names.length()))
 
 		// Emit: string __roles_config = "<escaped json>"
 		// stringLit carries the string value itself (an AST literal, not

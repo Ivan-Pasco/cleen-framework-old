@@ -4,7 +4,20 @@ Extracted from plugin.toml description on 2026-07-19. Each entry below was previ
 
 > Intro (pre-versioned): Server plugin for Clean Language - provides routing, request context, response helpers, and authentication guards.
 
-## Unreleased
+## v2.10.0
+
+Phase 5 slice 5.1 (convergence decisions 04-libraries 4.1, 4.2 and the SRV-* recommendations of gaps/lib-server.md). Needs compiler 0.33.215 and clean-server 1.9.139. `cln migrate` rewrites the removed forms.
+
+- Responses carry the library name: `server.json(data, status)`, `server.html(text, status)`, `server.redirect(url, status)`, `server.error(status, message)`, `server.notFound`, `server.badRequest`, `server.unauthorized`, `server.forbidden`; `res.header(name, value)`, `res.download(name)` (name checked, RFC 6266), `res.text(text, type)`. Removed: `json`/`html` responses, `status`, `httpStatus`, `httpError`, `jsonResponse*`, `htmlResponse`, `redirect*`, `notFound*`, `badRequest`, `unauthorized`, `forbidden`, `httpHeader`, `resDownload`, `param`, `body`, `header`, `method`, `emailSend*`, `emailLastError` (framework #58).
+- Request data are fields of `req`: `req.params.id` (checked against the path, FRAME-SERVER-E007), `req.query.q` (`string?`), `req.headers` / `req.cookies` / `req.form` (`pairs<string, string>`), `req.body`, `req.method`, `req.path`, `req.ip`; `req.json(Type)` reads the body as a class (framework #59). `req.param`, `req.cookie`, `req.body_field`, `req.param_int` removed.
+- Route sub-blocks removed; metadata only on the header. Guard roles must be declared in auth `roles:` (FRAME-SERVER-E009). A route without a handler is FRAME-SERVER-E008.
+- Middleware: `Response? handle(Request req)` returns `none` or a response; only declared middleware is middleware (FRAME-SERVER-E010). `server: middleware:` may sit anywhere (FRAME-SERVER-E023 removed).
+- `STREAM` replaces `FEED`, with the bound `stream` value; failed sends raise.
+- `LIVE`: `onMessage:` / `onClose:`, bound `conn` and `message`, `live.server.*`, UUID connection ids, close code and reason.
+- `email.send` returns the Message-ID and raises on failure; `email.sendFrom(sender, to, subject, html, text)`.
+- `server:` gains `security: csp:`; `static:` removed. `routes:` uses `to` and belongs in `app/server/routes.cln`.
+
+## Earlier unreleased changes
 
 - A failed role guard (inline `[roles]`, `guard:` role or expression clause, `routes:` page guard) answers 403 `PERMISSION_DENIED` for a signed-in user; 401 `AUTH_ERROR` stays for requests without an identity (cleen-framework-old #31).
 - A handler that can end without a return is a compile error (`FUNC004`); `FEED` handlers are exempt (#61).

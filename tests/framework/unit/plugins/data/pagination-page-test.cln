@@ -46,7 +46,7 @@ endpoints:
 			print("PASS: data-pagination-page")
 		else
 			print("FAIL: data-pagination-page")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-pagination-page server ready")

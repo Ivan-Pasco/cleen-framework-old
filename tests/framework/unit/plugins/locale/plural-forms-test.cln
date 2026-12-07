@@ -27,4 +27,4 @@ endpoints:
 			print("PASS: locale-plural-forms")
 		else
 			print("FAIL: locale-plural-forms")
-		return json({one: one, many: many})
+		return server.json({one: one, many: many})

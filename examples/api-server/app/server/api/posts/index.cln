@@ -6,12 +6,12 @@ endpoints:
 			where:
 				published == true
 			order: created_at desc
-		return json({ok: true, posts: posts})
+		return server.json({ok: true, posts: posts})
 
 	POST "/api/posts" [user, admin]:
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 		Post post = Post()
 		post.user_id = auth.userId()
 		post.title = data.title.asString() onError ""
@@ -19,4 +19,4 @@ endpoints:
 		post.slug = data.slug.asString() onError ""
 		post.published = false
 		Database.save(post)
-		return jsonResponse("{\"ok\": true, \"message\": \"post created\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"post created\"}"))

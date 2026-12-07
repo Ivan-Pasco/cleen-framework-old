@@ -29,37 +29,37 @@ data Project:
 
 endpoints:
 	POST "/auth/login":
-		any data = json.textToData(req.body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none or data.email is none or data.password is none
-			return badRequest("email and password are required")
+			return server.badRequest("email and password are required")
 		string address = data.email.toString()
 		User? foundUser = User.first:
 			where:
 				email == address
 		onError:
-			return unauthorized()
+			return server.unauthorized()
 		if foundUser is none
-			return unauthorized()
+			return server.unauthorized()
 		User user = foundUser!
 		if not auth.verifyPassword(data.password.toString(), user.password_hash)
-			return unauthorized()
+			return server.unauthorized()
 		// The tenant id goes into the session claims — never trusted from the
 		// client again.
 		string sid = auth.session.create(user.id, "{\"role\":\"" + user.role + "\",\"tenantId\":\"" + user.organisation + "\"}")
-		return auth.session.setCookie(sid, json({message: "Logged in"}))
+		return auth.session.setCookie(sid, server.json({message: "Logged in"}))
 
 	// The tenant comes from the session; frame.data adds it to the query.
 	GET "/projects" [user, admin]:
 		list<Project> projects = Project.find:
 			order: name asc
-		return json({tenant: auth.tenant.getId(), count: projects.length()})
+		return server.json({tenant: auth.tenant.getId(), count: projects.length()})
 
 	// tenantId is filled from the session on insert, whatever the request says.
 	POST "/projects" [user, admin]:
-		any data = json.textToData(req.body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none or data.name is none
-			return badRequest("name is required")
+			return server.badRequest("name is required")
 		Project project = Project()
 		project.name = data.name.toString()
 		Database.save(project)
-		return json({id: project.id, name: project.name})
+		return server.json({id: project.id, name: project.name})

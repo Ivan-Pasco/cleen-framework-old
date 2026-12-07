@@ -39,4 +39,4 @@ endpoints:
 		string jid = queue.enqueue("DefaultDelay", time.now().toString())
 		if jid.length() == 0
 			print("FAIL: jobs-retry-default-delay — queue.enqueue returned no id")
-		return json({ok: true, jobId: jid})
+		return server.json({ok: true, jobId: jid})

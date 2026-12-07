@@ -74,7 +74,7 @@ endpoints:
 			print("PASS: data-joins")
 		else
 			print("FAIL: data-joins")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-joins server ready")

@@ -73,4 +73,4 @@ endpoints:
 			print("PASS: e2e-auth-flow")
 		else
 			print("FAIL: e2e-auth-flow")
-		return json({ok: true})
+		return server.json({ok: true})

@@ -27,4 +27,4 @@ endpoints:
 			print("PASS: jobs-job-context")
 		else
 			print("FAIL: jobs-job-context")
-		return json({ok: true})
+		return server.json({ok: true})

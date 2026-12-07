@@ -18,22 +18,22 @@ endpoints:
 	GET "/test":
 		integer failures = 0
 
-		string nf = notFound("order 7 is gone")
+		string nf = server.notFound("order 7 is gone")
 		if nf.contains("\"code\":\"NOT_FOUND\"") == false or nf.contains("order 7 is gone") == false
 			print("FAIL: server-response-helper-defaults (notFound(message): " + nf + ")")
 			failures = failures + 1
 
-		string nf_default = notFound()
+		string nf_default = server.notFound()
 		if nf_default.contains("Resource not found") == false
 			print("FAIL: server-response-helper-defaults (notFound(): " + nf_default + ")")
 			failures = failures + 1
 
-		string br_default = badRequest()
+		string br_default = server.badRequest()
 		if br_default.contains("\"code\":\"VALIDATION_ERROR\"") == false
 			print("FAIL: server-response-helper-defaults (badRequest(): " + br_default + ")")
 			failures = failures + 1
 
-		string br = badRequest("line one\nline \"two\"\tend")
+		string br = server.badRequest("line one\nline \"two\"\tend")
 		if br.contains("\n") or br.contains("\t")
 			print("FAIL: server-response-helper-defaults (control characters not escaped: " + br + ")")
 			failures = failures + 1
@@ -41,14 +41,14 @@ endpoints:
 			print("FAIL: server-response-helper-defaults (escaped message missing: " + br + ")")
 			failures = failures + 1
 
-		redirect("/elsewhere", 301)
-		redirect("/elsewhere")
+		server.redirect("/elsewhere", 301)
+		server.redirect("/elsewhere")
 
 		if failures == 0
 			print("PASS: server-response-helper-defaults")
 		else
 			print("FAIL: server-response-helper-defaults")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-response-helper-defaults server ready")

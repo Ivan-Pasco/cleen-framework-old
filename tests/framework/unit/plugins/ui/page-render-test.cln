@@ -20,7 +20,7 @@ endpoints:
 			print("PASS: ui-page-render")
 		else
 			print("FAIL: ui-page-render")
-		return http.respond(200, "text/html", body)
+		return server.html(body)
 
 functions:
 	string renderPage(string title, string userName)

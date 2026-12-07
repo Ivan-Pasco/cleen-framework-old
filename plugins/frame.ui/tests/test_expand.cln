@@ -258,22 +258,23 @@ functions:
 		string fn = page_render_fn("pages_admin_panel", "/admin/panel", "app/ui/web/pages/admin/panel.html", false, false, table, "")
 		// Fixed: the auth bridges return boolean, so generated guards test the call itself (`== 1` / `== 0` is SEM001 since compiler 0.33.197, spec 06; cleen-framework-old #30)
 		expectTrue(fn.contains("\t\tif _auth_require_role(\"ops\")\n"))
-		expectTrue(fn.contains("\t\t\treturn unauthorized()\n"))
+		// Updated: convergence decision 04-libraries 4.1 — generated guards answer with server.* helpers.
+		expectTrue(fn.contains("\t\t\treturn server.unauthorized()\n"))
 
 	// <page auth / roles> checks (UI-B015 / UI-B016) and their validation.
 	void test_page_access()
 		string required = emit_page_access_check("required", "")
-		expectTrue(required == "\tif not _auth_require_auth()\n\t\treturn redirect(\"/login\")\n")
+		expectTrue(required == "\tif not _auth_require_auth()\n\t\treturn server.redirect(\"/login\")\n")
 		string guest = emit_page_access_check("guest", "")
-		expectTrue(guest == "\tif _auth_require_auth()\n\t\treturn redirect(\"/\")\n")
+		expectTrue(guest == "\tif _auth_require_auth()\n\t\treturn server.redirect(\"/\")\n")
 		string roles = emit_page_access_check("", "editor, admin")
 		expectTrue(roles.contains("\tif _auth_require_role(\"editor\")\n\t\t__page_role_ok = true\n"))
 		expectTrue(roles.contains("\tif _auth_require_role(\"admin\")\n"))
-		expectTrue(roles.endsWith("\tif __page_role_ok == false\n\t\treturn redirect(\"/forbidden\")\n"))
+		expectTrue(roles.endsWith("\tif __page_role_ok == false\n\t\treturn server.redirect(\"/forbidden\")\n"))
 		expectTrue(emit_page_access_check("none", "") == "")
 		string page = "<page auth=\"required\" roles=\"admin\" /><html><body>x</body></html>"
 		string fn = page_render_fn("pages_secret", "/secret", "app/ui/web/pages/secret.html", false, false, "", page)
-		expectTrue(fn.indexOf("redirect(\"/login\")") != -1 and fn.indexOf("redirect(\"/login\")") < fn.indexOf("_ui_render_page"))
+		expectTrue(fn.indexOf("server.redirect(\"/login\")") != -1 and fn.indexOf("server.redirect(\"/login\")") < fn.indexOf("_ui_render_page"))
 		expectTrue(page_access_error(page, true) == "")
 		expectTrue(page_access_error(page, false).contains("needs frame.server"))
 		expectTrue(page_access_error("<page auth=\"maybe\" />", true).contains("auth must be required, guest or none"))

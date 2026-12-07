@@ -66,4 +66,4 @@ endpoints:
 			print("PASS: data-query-where-operators")
 		else
 			print("FAIL: data-query-where-operators like=" + ok_like.toString() + " in=" + ok_in.toString() + " or=" + ok_or.toString() + " findOrFail=" + ok_fof.toString())
-		return json({ok: true})
+		return server.json({ok: true})

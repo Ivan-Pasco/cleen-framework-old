@@ -63,4 +63,4 @@ endpoints:
 			print("PASS: integration-crud-endpoints")
 		else
 			print("FAIL: integration-crud-endpoints")
-		return json({ok: true})
+		return server.json({ok: true})

@@ -29,7 +29,7 @@ endpoints:
 			print("PASS: auth-jwt-disabled")
 		else
 			print("FAIL: auth-jwt-disabled minted=" + ok_minted.toString() + " sign=" + ok_sign.toString() + " verify=" + ok_verify.toString() + " refresh=" + ok_refresh.toString() + " sign_refresh=" + ok_sign_refresh.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-jwt-disabled server ready")

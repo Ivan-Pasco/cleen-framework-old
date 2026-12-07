@@ -33,7 +33,7 @@ endpoints:
 			print("PASS: auth-session-lifecycle")
 		else
 			print("FAIL: auth-session-lifecycle")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-session-lifecycle server ready")

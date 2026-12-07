@@ -11,7 +11,7 @@ endpoints:
 	// Liveness probe — is the process alive?
 	// Returns 200 immediately. If this fails, restart the container.
 	GET "/health":
-		return jsonResponse("{\"status\": \"ok\", \"service\": \"api\", \"version\": \"1.0.0\"}")
+		return server.json(json.textToData("{\"status\": \"ok\", \"service\": \"api\", \"version\": \"1.0.0\"}"))
 
 	// Readiness probe — is the service ready to handle traffic?
 	// Checks dependencies (DB, cache). If this fails, remove from load balancer.
@@ -26,11 +26,11 @@ endpoints:
 			db_error = "database unreachable"
 
 		if db_ok == false
-			return httpStatus(503, "{\"status\": \"not_ready\", \"checks\": {\"database\": {\"ok\": false, \"error\": \"" + db_error + "\"}}}")
+			return server.json(json.textToData("{\"status\": \"not_ready\", \"checks\": {\"database\": {\"ok\": false, \"error\": \"" + db_error + "\"}}}"), 503)
 
-		return jsonResponse("{\"status\": \"ready\", \"checks\": {\"database\": {\"ok\": true}}}")
+		return server.json(json.textToData("{\"status\": \"ready\", \"checks\": {\"database\": {\"ok\": true}}}"))
 
 	// Startup probe — has the service completed initialization?
 	// Used by orchestrators that support a separate startup check.
 	GET "/health/startup":
-		return jsonResponse("{\"status\": \"started\", \"uptime_seconds\": 0}")
+		return server.json(json.textToData("{\"status\": \"started\", \"uptime_seconds\": 0}"))

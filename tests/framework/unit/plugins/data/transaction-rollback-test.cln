@@ -69,7 +69,7 @@ endpoints:
 			print("PASS: data-transaction")
 		else
 			print("FAIL: data-transaction")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-transaction server ready")

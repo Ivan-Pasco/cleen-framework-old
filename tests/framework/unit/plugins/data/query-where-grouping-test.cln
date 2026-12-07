@@ -70,4 +70,4 @@ endpoints:
 			print("PASS: data-query-where-grouping")
 		else
 			print("FAIL: data-query-where-grouping either=" + ok_either.toString() + " grouped=" + ok_grouped.toString() + " nested=" + ok_nested.toString() + " quoted=" + ok_quoted.toString() + " mixed=" + ok_mixed.toString())
-		return json({ok: true})
+		return server.json({ok: true})

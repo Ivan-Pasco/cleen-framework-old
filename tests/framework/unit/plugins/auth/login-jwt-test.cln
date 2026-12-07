@@ -80,4 +80,4 @@ endpoints:
 			print("PASS: auth-login-jwt")
 		else
 			print("FAIL: auth-login-jwt wrong=" + ok_wrong.toString() + " token=" + ok_token.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " ttl=" + ok_ttl.toString() + " no_session=" + ok_no_session.toString() + " payload=" + payload)
-		return json({ok: true})
+		return server.json({ok: true})

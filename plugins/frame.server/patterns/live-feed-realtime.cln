@@ -27,18 +27,18 @@ libraries: server, auth
 endpoints:
 	LIVE "/chat/:room" [member]:
 		// The route body runs on connect: join the room named in the URL.
-		live.roomJoin(live.clientId(), req.param("room"))
-		live.onMessage:
+		conn.join(req.params.room)
+		onMessage:
 			// Each handler is its own function, so a message carries its room:
 			// {"room": ..., "user": ..., "text": ...}
-			any msg = json.textToData(live.message()) onError none
+			any msg = json.textToData(message.text()) onError none
 			string room = msg.room.toString()
 			string reply = "{\"user\":\"" + msg.user.toString() + "\",\"text\":\"" + msg.text.toString() + "\"}"
 			// Broadcast to every client in the room, including the sender
-			live.roomBroadcast(room, reply)
-		live.onClose:
+			live.broadcast(room, reply)
+		onClose:
 			// The server drops a closed client from its rooms; log the departure.
-			print("chat client " + live.clientId().toString() + " left")
+			print("chat client " + conn.id().toString() + " left")
 
 	// ── FEED endpoint — one-way SSE push (notification stream) ───────────────────────────
 	//
@@ -52,11 +52,11 @@ endpoints:
 	//
 	// [member] guard: only authenticated users may subscribe.
 
-	FEED "/api/events/notifications" [member]:
+	STREAM "/api/events/notifications" [member]:
 		any session = json.textToData(auth.getSession()) onError none
 		string user_id = session.userId.toString()
 		// Emit a connected confirmation so the client knows the stream is live
-		feed.emit("{\"type\":\"connected\",\"userId\":\"" + user_id + "\"}")
+		stream.emit("{\"type\":\"connected\",\"userId\":\"" + user_id + "\"}")
 		// Handler returns here; the server holds the connection open.
 		// Use feed.emitEvent(name, data) from any job or endpoint handler
 		// to push named events to this client by user ID.

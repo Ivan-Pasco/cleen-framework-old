@@ -16,4 +16,4 @@ auth:
 
 endpoints:
 	GET "/x":
-		return json({ok: hasRole("editor")})
+		return server.json({ok: hasRole("editor")})

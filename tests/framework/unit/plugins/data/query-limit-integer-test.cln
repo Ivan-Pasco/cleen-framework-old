@@ -60,4 +60,4 @@ endpoints:
 			print("PASS: data-query-limit-integer")
 		else
 			print("FAIL: data-query-limit-integer digits=" + ok_digits.toString() + " limit=" + ok_limit.toString() + " offset=" + ok_offset.toString() + " fraction=" + ok_fraction.toString() + " table=" + ok_table.toString())
-		return json({ok: true})
+		return server.json({ok: true})

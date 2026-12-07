@@ -2,17 +2,17 @@
 
 endpoints:
 	POST "/api/auth/register":
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 		if data.email is none or data.password is none or data.name is none
-			return badRequest("Email, password, and name are required")
+			return server.badRequest("Email, password, and name are required")
 		string newEmail = data.email.asString() onError ""
 		boolean taken = User.exists:
 			where:
 				email == newEmail
 		if taken
-			return badRequest("An account with that email already exists")
+			return server.badRequest("An account with that email already exists")
 		User user = User()
 		user.email = newEmail
 		string plainPassword = data.password.asString() onError ""
@@ -22,4 +22,4 @@ endpoints:
 		Database.save(user)
 		// auth.setSession stores the session and sets the session cookie.
 		auth.setSession("{\"user_id\":" + user.id.toString() + ",\"role\":\"user\"}")
-		return jsonResponse("{\"ok\": true}")
+		return server.json(json.textToData("{\"ok\": true}"))

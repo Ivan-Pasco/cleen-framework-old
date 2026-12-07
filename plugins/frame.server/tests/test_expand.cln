@@ -14,8 +14,7 @@ start:
 	test_validation()
 	test_return_wrapping()
 	test_reindent()
-	test_sub_block_parsing()
-	test_sub_block_validation()
+	test_sub_blocks_rejected()
 	test_middleware_declaration()
 
 functions:
@@ -59,37 +58,49 @@ functions:
 		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\" [admin:\n").contains("closed with ]"))
 		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\" cache(\"xm\"):\n").contains("invalid cache()"))
 		expectTrue(validate_block("endpoints", "\{\}", "\tLIVE \"/ws\"\n").contains("must end with ':'"))
-		expectTrue(validate_block("routes", "\{\}", "\tredirect: \"/old\" → \"/new\"\n") == "")
-		expectTrue(validate_block("routes", "\{\}", "\tredirect: \"/old\" \"/new\"\n").contains("separator"))
+		// Updated: convergence decision 04-libraries SRV-49 — the separator is `to`.
+		expectTrue(validate_block("routes", "\{\}", "\tredirect: \"/old\" to \"/new\"\n") == "")
+		expectTrue(validate_block("routes", "\{\}", "\tredirect: \"/old\" → \"/new\"\n").contains("write `to` between the paths"))
+		expectTrue(validate_block("routes", "\{\}", "\tredirect: \"/old\" \"/new\"\n").contains("redirect: \"/from\" to \"/to\""))
 		// Unknown method words and unquoted paths are compile errors, not
 		// silently dropped routes (cleen-framework-old #56).
-		expectTrue(validate_block("endpoints", "\{\}", "\tSTREAM \"/s\" :\n\t\treturn json(x)\n").contains("unknown method STREAM"))
+		// Updated: convergence decision 04-libraries SRV-28 — STREAM is a method; FEED names it.
+		expectTrue(validate_block("endpoints", "\{\}", "\tSTREAM \"/s\" :\n\t\tstream.emit(\"x\")\n") == "")
+		expectTrue(validate_block("endpoints", "\{\}", "\tFEED \"/s\" :\n\t\treturn \"x\"\n").contains("FEED was renamed STREAM"))
 		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\treturn \"a\"\n\tFETCH \"/s\":\n\t\treturn \"b\"\n").contains("unknown method FETCH"))
 		expectTrue(validate_block("endpoints", "\{\}", "\tGET /x :\n\t\treturn \"a\"\n").contains("must be a quoted string"))
 		expectTrue(validate_block("endpoints", "\{\}", "\tget \"/x\":\n\t\treturn \"a\"\n").contains("is not a route declaration"))
 		expectTrue(validate_block("endpoints", "\{\}", "\t// a comment\n\tGET \"/a\":\n\t\treturn \"a\"\n") == "")
 		// routes: error: and rewrite: are rejected, not ignored
 		// (cleen-framework-old #57, gap SRV-50).
-		expectTrue(validate_block("routes", "\{\}", "\terror: 404 → \"pages/not-found.cln\"\n").contains("error: pages are not supported"))
-		expectTrue(validate_block("routes", "\{\}", "\trewrite: \"/:u\" → \"pages/p.cln\"\n\t\tresolve: u → User.first(x)\n").contains("rewrite: rules are not supported"))
-		expectTrue(validate_block("routes", "\{\}", "\tguard: \"/admin/*\" [admin]\n\tredirect: \"/a\" → \"/b\"\n") == "")
+		expectTrue(validate_block("routes", "\{\}", "\terror: 404 to \"pages/not-found.cln\"\n").contains("error: pages are not supported"))
+		expectTrue(validate_block("routes", "\{\}", "\trewrite: \"/:u\" to \"pages/p.cln\"\n\t\tresolve: u to User.first(x)\n").contains("rewrite: rules are not supported"))
+		expectTrue(validate_block("routes", "\{\}", "\tguard: \"/admin/*\" [admin]\n\tredirect: \"/a\" to \"/b\"\n") == "")
 		expectTrue(validate_block("routes", "\{\}", "\tforward: \"/a\"\n").contains("is not a routes: rule"))
 
 	void test_return_wrapping()
 		expectTrue(wrap_returns_with_json("return \"hi\"\n", false) == "return __route_default_body(\"hi\")\n")
-		expectTrue(wrap_returns_with_json("return json(x)\n", false) == "return json(x)\n")
+		expectTrue(wrap_returns_with_json("return server.json(x)\n", false) == "return server.json(x)\n")
 		expectTrue(wrap_returns_with_json("return value\n", true) == "return value\n")
 		expectTrue(wrap_returns_with_json("return \"plain\"\n", true) == "return __route_default_body(\"plain\")\n")
-		expectTrue(handler_streams("feed.emit(\"x\")\n"))
+		// Updated: convergence decision 04-libraries SRV-28/SRV-30 — the stream,
+		// conn and message values are read in their handlers.
+		expectTrue(stream_forms("stream.emit(\"x\")\nstream.close()\n") == "__stream_emit(\"x\")\n__stream_close()\n")
+		expectTrue(stream_forms("mystream.emit(\"x\")\nprint(\"stream.emit(\")\n") == "mystream.emit(\"x\")\nprint(\"stream.emit(\")\n")
+		expectTrue(live_forms("conn.join(r)\nstring t = message.text()\n") == "__live_join(r)\nstring t = __live_message()\n")
+		expectTrue(request_forms("string i = req.params.id\n", "/u/:id") == "string i = req.params.id\n")
+		expectTrue(request_forms("string i = req.params.idd\n", "/u/:id").startsWith("!req.params.idd"))
+		expectTrue(request_forms("User u = req.json(User)\n", "/u") == "User u = User.fromData(json.textToData(req.body))\n")
 		// Response helpers are matched as whole identifiers.
 		expectTrue(contains_response_call("string s = user_status(u)\n") == false)
 		expectTrue(contains_response_call("string j = parse_json(x)\n") == false)
 		expectTrue(contains_response_call("log_error(x)\n") == false)
 		expectTrue(contains_response_call("string p = prerender(x)\n") == false)
 		expectTrue(contains_response_call("string p = obj.render(x)\n") == false)
-		expectTrue(contains_response_call("return status(201)\n"))
-		expectTrue(contains_response_call("x = json(\{a: 1\})\n"))
-		expectTrue(contains_response_call("http.respond(200, \"text/plain\", b)\n"))
+		expectTrue(contains_response_call("return server.error(429, \"x\")\n"))
+		expectTrue(contains_response_call("x = server.json(\{a: 1\})\n"))
+		expectTrue(contains_response_call("res.header(\"a\", \"b\")\n"))
+		expectTrue(contains_response_call("res.text(b, \"text/plain\", 404)\n"))
 		expectTrue(contains_response_call("printl(\"call json( later\")\n") == false)
 		expectTrue(wrap_returns_with_json("string s = user_status(u)\nreturn s\n", contains_response_call("string s = user_status(u)\nreturn s\n")) == "string s = user_status(u)\nreturn __route_default_body(s)\n")
 
@@ -97,72 +108,39 @@ functions:
 		expectTrue(reindent_block("\t\t// note\n\t\tstring a = \"x\"\n\t\t\tprintl(a)\n") == "string a = \"x\"\n\tprintl(a)\n")
 		expectTrue(reindent_block("\t\t// only a comment\n") == "")
 
-	void test_sub_block_parsing()
-		string region = "\n\t\tguard:\n\t\t\trole in [\"admin\", \"editor\"]\n\t\t\tauthenticated // signed in\n\t\tcache: \"5m\" // five minutes\n\t\tmiddleware: [RateLimit, Audit]\n\t\treturns: User\n\t\thandle:\n\t\t\tstring who = \"x\"\n\t\t\treturn json(who)\n"
+	// Updated: convergence decision 04-libraries SRV-24 — route sub-blocks
+	// were removed: a body holding one is a plugin error naming the header
+	// modifiers.
+	void test_sub_blocks_rejected()
+		string region = "\n\t\tguard:\n\t\t\trole in [\"admin\"]\n\t\tcache: \"5m\"\n\t\thandle:\n\t\t\treturn server.json(1)\n"
 		expectTrue(route_has_sub_blocks(region))
 		expectTrue(route_has_sub_blocks("\n\t\tstring cache = \"x\"\n\t\treturn cache\n") == false)
 		expectTrue(route_has_sub_blocks("\n\t\tstring handler = \"x\"\n\t\treturn handler\n") == false)
-		expectTrue(route_sub_inline(region, "cache") == "\"5m\"")
-		expectTrue(route_sub_inline(region, "returns") == "User")
-		expectTrue(route_sub_middleware(region) == "RateLimit,Audit")
-		expectTrue(reindent_block(route_sub_body(region, "handle")) == "string who = \"x\"\nreturn json(who)\n")
-		list<string> clauses = route_guard_clauses(region)
-		expectTrue(clauses.length() == 2)
-		expectTrue(clauses[0] == "role in [\"admin\", \"editor\"]")
-		expectTrue(clauses[1] == "authenticated")
-		expectTrue(route_guard_clauses("\n\t\tguard: role == \"admin\"\n\t\thandle:\n\t\t\treturn \"x\"\n")[0] == "role == \"admin\"")
-		expectTrue(guard_clause_kind("role in [\"admin\", \"editor\"]") == "roles")
-		expectTrue(guard_clause_roles("role in [\"admin\", \"editor\"]") == "admin,editor")
-		expectTrue(guard_clause_kind("role == \"admin\"") == "roles")
-		expectTrue(guard_clause_roles("role == \"admin\"") == "admin")
-		expectTrue(guard_clause_kind("authenticated") == "auth")
-		expectTrue(guard_clause_kind("roleAllowed()") == "expr")
-		expectTrue(guard_clause_kind("auth.hasRole(\"editor\")") == "expr")
-		expectTrue(guard_clause_roles("role in [admin]") == "")
+		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\tguard: authenticated\n\t\thandle:\n\t\t\treturn \"a\"\n").contains("route sub-blocks"))
+		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\treturn \"a\"\n\tGET \"/b\":\n\t\tcache: 30\n").contains("GET \"/b\""))
+		expectTrue(validate_block("endpoints", "\{\}", "\tLIVE \"/ws\":\n\t\tconn.join(\"r\")\n\n\t\tlive.onMessage:\n\t\t\tconn.reply(\"x\")\n").contains("onMessage: and onClose:"))
 		expectTrue(strip_line_comment("cache: 300 // seconds") == "cache: 300")
 		expectTrue(strip_line_comment("x == \"a//b\"") == "x == \"a//b\"")
 
-	void test_sub_block_validation()
-		string ok = "\tGET \"/a\" [admin] middleware(First):\n\t\tguard: role == \"editor\"\n\t\tmiddleware: [Second]\n\t\thandle:\n\t\t\treturn \"a\"\n"
-		expectTrue(validate_block("endpoints", "\{\}", ok) == "")
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\tguard: authenticated\n\t\treturn \"a\"\n").contains("outside handle:"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\tguard: authenticated\n").contains("needs a handle: block"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\thandle:\n\t\t\treturn \"a\"\n\t\thandle:\n\t\t\treturn \"b\"\n").contains("more than once"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\" cache(60):\n\t\tcache: 30\n\t\thandle:\n\t\t\treturn \"a\"\n").contains("declared twice"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\tcache: \"soon\"\n\t\thandle:\n\t\t\treturn \"a\"\n").contains("invalid cache:"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\tmiddleware: RateLimit\n\t\thandle:\n\t\t\treturn \"a\"\n").contains("list of middleware names"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\tguard: role in [admin]\n\t\thandle:\n\t\t\treturn \"a\"\n").contains("role names in quotes"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\tguard:\n\t\thandle:\n\t\t\treturn \"a\"\n").contains("guard: is empty"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\treturns:\n\t\thandle:\n\t\t\treturn \"a\"\n").contains("returns: takes"))
-		expectTrue(validate_block("endpoints", "\{\}", "\tLIVE \"/ws\":\n\t\tguard: authenticated\n\t\thandle:\n\t\t\tws.send(1, \"x\")\n").contains("LIVE route takes no sub-blocks"))
-		// A second route's sub-blocks are checked too.
-		expectTrue(validate_block("endpoints", "\{\}", "\tGET \"/a\":\n\t\treturn \"a\"\n\tGET \"/b\":\n\t\tguard: authenticated\n").contains("GET \"/b\""))
-
+	// Updated: convergence decision 04-libraries SRV-21/SRV-22 — handle returns
+	// Response? (none goes on, a response stops) and reads the ambient req.
 	void test_middleware_declaration()
-		string body = "\tfunctions:\n\t\tRequest handle(Request req)\n\t\t\tif req.params.id == \"0\" or req.query.page == \"x\"\n\t\t\t\treq.response = httpError(400, \"bad\")\n\t\t\treturn req\n"
+		string body = "\tfunctions:\n\t\tResponse? handle(Request req)\n\t\t\tif req.params.id == \"0\" or req.query.page == \"x\"\n\t\t\t\treturn server.error(400, \"bad\")\n\t\t\treturn none\n"
 		expectTrue(attrs_model_name("{\"model_name\":\"RateLimit\"}") == "RateLimit")
 		expectTrue(validate_block("middleware", "{\"model_name\":\"RateLimit\"}", body) == "")
-		expectTrue(middleware_handle_param("Request handle(Request req)") == "req")
-		expectTrue(middleware_handle_param("Request  handle ( Request r )") == "r")
-		expectTrue(middleware_handle_param("string handle(Request req)") == "")
-		// The generated wrapper tests the request body and session claims
-		// with is / isnt none (strict any) instead of == null.
-		string wrapper = middleware_wrapper_source("__mw_RateLimit_handle", "\t\t\treturn req\n", "req")
-		expectTrue(wrapper.contains("if __mw_body is none\n\t__mw_body = __mw_raw\n"))
-		expectTrue(wrapper.contains("\tif __mw_uid is string\n\t\t__mw_auth.userId = __mw_uid\n"))
-		expectTrue(wrapper.contains("\telse if __mw_rv isnt none\n\t\t__mw_role = json.dataToText(__mw_rv)\n"))
-		expectTrue(wrapper.contains("null\n") == false and wrapper.contains("== null") == false)
-		expectTrue(wrapper.contains(".toString()") == false)
+		expectTrue(middleware_handle_param("Response? handle(Request req)") == "req")
+		expectTrue(middleware_handle_param("Response?  handle ( Request r )") == "r")
+		expectTrue(middleware_handle_param("Request handle(Request req)") == "")
+		expectTrue(validate_block("middleware", "{\"model_name\":\"M\"}", "\tfunctions:\n\t\tRequest handle(Request req)\n\t\t\treturn req\n").contains("handle returns Response?"))
 		// dev-capture reads the snapshot JSON text as strings.
 		// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
 		// json path strings were removed: the snapshot is decoded and read
 		// with dots and brackets.
 		expectTrue(dc_body_handler().contains("string request_log = json.dataToText(data.request_log)\n"))
 		expectTrue(dc_body_countJsonArrayEntries().contains("\tif entries[i].status is none\n"))
-		expectTrue(middleware_read_names(body, "req", "params") == "id")
-		expectTrue(middleware_read_names(body, "req", "query") == "page")
-		expectTrue(middleware_read_names("myreq.params.x", "req", "params") == "")
+		expectTrue(middleware_chain_source("A, B", "__g") == "string? __g0 = __middleware_A()\nif __g0 isnt none\n\treturn __g0\nstring? __g1 = __middleware_B()\nif __g1 isnt none\n\treturn __g1\nreturn none\n")
+		expectTrue(middleware_chain_source("", "__g") == "return none\n")
 		expectTrue(validate_block("middleware", "\{\}", body).contains("needs a name"))
-		expectTrue(validate_block("middleware", "{\"model_name\":\"M\"}", "\tfunctions:\n\t\tRequest handle(Request req)\n\t\t\treturn req\n\t\tstring helper()\n\t\t\treturn \"\"\n").contains("exactly one function"))
+		expectTrue(validate_block("middleware", "{\"model_name\":\"M\"}", "\tfunctions:\n\t\tResponse? handle(Request req)\n\t\t\treturn none\n\t\tstring helper()\n\t\t\treturn \"\"\n").contains("exactly one function"))
 		expectTrue(validate_block("middleware", "{\"model_name\":\"M\"}", "\tfunctions:\n\t\tvoid handle()\n\t\t\treturn\n").contains("exactly one function"))
 		expectTrue(validate_block("middleware", "{\"model_name\":\"M\"}", "\tstring x = \"1\"\n").contains("functions: block"))

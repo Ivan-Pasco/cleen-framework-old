@@ -61,7 +61,7 @@ endpoints:
 			print("PASS: auth-jwt-refresh")
 		else
 			print("FAIL: auth-jwt-refresh minted=" + ok_minted.toString() + " not_access=" + ok_not_access.toString() + " access=" + ok_access.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " ttl=" + ok_ttl.toString() + " replay=" + ok_replay_rejected.toString() + " access_rejected=" + ok_access_rejected.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-jwt-refresh server ready")

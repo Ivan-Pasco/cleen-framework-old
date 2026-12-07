@@ -61,7 +61,7 @@ endpoints:
 			print("PASS: auth-jwt-sign-refresh")
 		else
 			print("FAIL: auth-jwt-sign-refresh issued=" + ok_issued.toString() + " signed=" + ok_signed.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " jti=" + ok_jti.toString() + " ttl=" + ok_ttl.toString() + " not_access=" + ok_not_access.toString() + " refreshed=" + ok_refreshed.toString() + " replay=" + ok_replay_rejected.toString() + " distinct=" + ok_distinct.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-jwt-sign-refresh server ready")

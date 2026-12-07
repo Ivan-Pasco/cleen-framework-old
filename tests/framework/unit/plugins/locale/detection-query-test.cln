@@ -32,4 +32,4 @@ endpoints:
 			print("PASS: locale-detection-query")
 		else
 			print("FAIL: locale-detection-query")
-		return json({locale: locale.current()})
+		return server.json({locale: locale.current()})

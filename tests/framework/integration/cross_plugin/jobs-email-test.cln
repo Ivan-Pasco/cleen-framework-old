@@ -21,10 +21,14 @@ jobs:
 		// Fixed: was a variable named `to`, spec reserves `to` as a keyword
 		// (grammar.ebnf keyword list).
 		string recipient = job.args()
-		if email.send(recipient, "Welcome", "<b>hi</b>", "hi")
+		// Updated: convergence decision 04-libraries SRV-36 — email.send
+		// returns the Message-ID and raises an error when the send fails.
+		boolean sent = true
+		email.send(recipient, "Welcome", "<b>hi</b>", "hi") onError:
+			sent = false
+			job.fail(error)
+		if sent
 			job.succeed("{\"sent\":true}")
-		else
-			job.fail(email.lastError())
 
 endpoints:
 	GET "/test":
@@ -34,4 +38,4 @@ endpoints:
 			print("PASS: integration-jobs-email")
 		else
 			print("FAIL: integration-jobs-email")
-		return json({jobId: jid})
+		return server.json({jobId: jid})

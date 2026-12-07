@@ -38,4 +38,4 @@ endpoints:
 		string jid = queue.enqueue("Once", "\{\}")
 		if jid.length() == 0
 			print("FAIL: jobs-retry-default-attempts — queue.enqueue returned no id")
-		return json({ok: true, jobId: jid})
+		return server.json({ok: true, jobId: jid})

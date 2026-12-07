@@ -22,9 +22,13 @@ server:
 
 endpoints:
 	GET "/test":
-		boolean sent = email.send("dest@example.com", "hello", "<b>hi</b>", "hi")
-		string err = email.lastError()
-		boolean ok_failed = sent == false
+		// Updated: convergence decision 04-libraries SRV-36 — a failed send
+		// raises an error carrying the reason.
+		string err = ""
+		string sent = ""
+		sent = email.send("dest@example.com", "hello", "<b>hi</b>", "hi") onError:
+			err = error
+		boolean ok_failed = sent.length() == 0
 		boolean ok_connect = err.contains("Connection error")
 		boolean ok_from = err.contains("Invalid from address") == false
 		boolean ok_plain = err.contains("tls") == false and err.contains("TLS") == false
@@ -32,7 +36,7 @@ endpoints:
 			print("PASS: server-mail-config-plain-smtp")
 		else
 			print("FAIL: server-mail-config-plain-smtp " + err)
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-mail-config-plain-smtp ready")

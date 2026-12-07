@@ -31,7 +31,7 @@ endpoints:
 			print("PASS: auth-reset-token")
 		else
 			print("FAIL: auth-reset-token")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-reset-token server ready")

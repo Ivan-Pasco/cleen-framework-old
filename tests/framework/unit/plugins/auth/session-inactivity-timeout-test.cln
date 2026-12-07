@@ -32,7 +32,7 @@ endpoints:
 			print("PASS: auth-session-inactivity-timeout")
 		else
 			print("FAIL: auth-session-inactivity-timeout created=" + ok_created.toString() + " data=" + ok_data.toString() + " no_expiry=" + ok_no_absolute_expiry.toString() + " auth=" + ok_authenticated.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-session-inactivity-timeout server ready")

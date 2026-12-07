@@ -61,7 +61,7 @@ endpoints:
 			print("PASS: data-model-crud")
 		else
 			print("FAIL: data-model-crud")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-model-crud server ready")

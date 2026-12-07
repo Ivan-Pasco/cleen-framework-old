@@ -300,7 +300,7 @@ run_test() {
     # server-shaped tests (auth session, role guards, endpoint routing, ...)
     # get their handler bodies executed.
     if [ -n "$source_file" ] && [ -f "$source_file" ] && \
-       grep -qE '(GET|POST|PUT|PATCH|DELETE|FEED)[[:space:]]+"/test"' "$source_file"; then
+       grep -qE '(GET|POST|PUT|PATCH|DELETE|STREAM)[[:space:]]+"/test"' "$source_file"; then
         # A test can shape that request with header lines:
         #   // test-request-header: Accept-Language: de   (repeatable)
         #   // test-request-query: locale=es
@@ -322,7 +322,7 @@ run_test() {
         query=$(sed -n 's|^// test-request-query: ||p' "$source_file" | head -1)
         local test_url="http://127.0.0.1:$test_port/test"
         [ -n "$query" ] && test_url="$test_url?$query"
-        # FEED (server-sent events) is a GET whose response may stay open.
+        # STREAM (server-sent events) is a GET whose response may stay open.
         #   // test-expect-response-header: Cache-Control: no-cache   (repeatable)
         # the response must carry that exact header line (name and value,
         # case-insensitive); a missing one is reported as a FAIL: line.

@@ -82,4 +82,4 @@ endpoints:
 			print("PASS: data-queries-subblock-verbs")
 		else
 			print("FAIL: data-queries-subblock-verbs find=" + ok_find.toString() + " count=" + ok_count.toString() + " exists=" + ok_exists.toString() + " findOrFail=" + ok_fof.toString() + " first=" + ok_first.toString())
-		return json({ok: true})
+		return server.json({ok: true})

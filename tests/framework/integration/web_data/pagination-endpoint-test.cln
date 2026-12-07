@@ -37,4 +37,4 @@ endpoints:
 			print("PASS: integration-pagination-endpoint")
 		else
 			print("FAIL: integration-pagination-endpoint")
-		return json({ok: ok, total: page.totalCount})
+		return server.json({ok: ok, total: page.totalCount})

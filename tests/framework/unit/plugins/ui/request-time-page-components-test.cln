@@ -40,7 +40,7 @@ endpoints:
 			print("PASS: ui-request-time-page-components")
 		else
 			print("FAIL: ui-request-time-page-components " + body + " / " + empty_body)
-		return http.respond(200, "text/html", body)
+		return server.html(body)
 
 start:
 	print("[boot] ui-request-time-page-components ready")

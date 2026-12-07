@@ -40,4 +40,4 @@ endpoints:
 			print("PASS: integration-jwt-flow")
 		else
 			print("FAIL: integration-jwt-flow")
-		return json({ok: true})
+		return server.json({ok: true})

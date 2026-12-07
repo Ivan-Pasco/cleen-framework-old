@@ -56,7 +56,7 @@ endpoints:
 			print("PASS: data-table-name")
 		else
 			print("FAIL: data-table-name override=" + ok_override.toString() + " default=" + ok_default.toString() + " query=" + ok_query.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-table-name server ready")

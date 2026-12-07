@@ -3,4 +3,4 @@
 
 endpoints:
 	GET "/api/hello":
-		return jsonResponse("{\"message\": \"Hello from Clean Framework!\"}")
+		return server.json(json.textToData("{\"message\": \"Hello from Clean Framework!\"}"))

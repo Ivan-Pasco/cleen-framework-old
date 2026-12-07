@@ -25,7 +25,7 @@ endpoints:
 			print("PASS: jobs-scheduled-cron")
 		else
 			print("FAIL: jobs-scheduled-cron")
-		return json({ok: true})
+		return server.json({ok: true})
 
 functions:
 	void nightlyReport()

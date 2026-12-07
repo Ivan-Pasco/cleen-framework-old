@@ -2,4 +2,4 @@
 
 endpoints:
 	GET "/api/hello":
-		return jsonResponse("{\"message\":\"Hello World\"}")
+		return server.json(json.textToData("{\"message\":\"Hello World\"}"))

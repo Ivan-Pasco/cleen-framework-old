@@ -10,9 +10,9 @@ server:
 	port: 3400
 	handle:
 		NotFound:
-			return json({error: "not_found"})
+			return server.json({error: "not_found"})
 		_:
-			return json({error: "internal"})
+			return server.json({error: "internal"})
 
 // Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
 // `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
@@ -60,4 +60,4 @@ endpoints:
 			print("PASS: e2e-api-server")
 		else
 			print("FAIL: e2e-api-server")
-		return json({sku: w.sku, qty: updated.qty})
+		return server.json({sku: w.sku, qty: updated.qty})

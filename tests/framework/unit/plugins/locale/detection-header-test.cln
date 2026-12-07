@@ -41,4 +41,4 @@ endpoints:
 			print("PASS: locale-detection-header")
 		else
 			print("FAIL: locale-detection-header")
-		return json({locale: locale.current()})
+		return server.json({locale: locale.current()})

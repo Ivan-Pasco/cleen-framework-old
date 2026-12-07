@@ -2,12 +2,12 @@
 
 endpoints:
 	GET "/api/users":
-		return jsonResponse("{\"users\":[]}")
+		return server.json(json.textToData("{\"users\":[]}"))
 
 	POST "/api/users":
-		string body = body()
+		string body = req.body
 		any bodyData = json.textToData(body) onError none
 		if bodyData is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 
-		return jsonResponse("{\"ok\":true,\"message\":\"User created\"}")
+		return server.json(json.textToData("{\"ok\":true,\"message\":\"User created\"}"))

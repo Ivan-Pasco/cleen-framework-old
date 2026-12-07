@@ -52,4 +52,4 @@ endpoints:
 			print("PASS: data-transaction-rollback-undoes-writes")
 		else
 			print("FAIL: data-transaction-rollback-undoes-writes raised=" + ok_raised.toString() + " gone=" + ok_gone.toString() + " kept=" + ok_kept.toString())
-		return json({ok: true})
+		return server.json({ok: true})

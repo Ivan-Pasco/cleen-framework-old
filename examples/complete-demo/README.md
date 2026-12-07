@@ -92,7 +92,7 @@ user.username = username
 user.password_hash = auth.hashPassword(password)
 user.is_active = true
 if not Database.save(user)
-	return badRequest("Insert failed")
+	return server.badRequest("Insert failed")
 ```
 
 ### Canvas scene

@@ -2,4 +2,4 @@
 
 endpoints:
 	GET "/api/health":
-		return jsonResponse("{\"status\":\"ok\"}")
+		return server.json(json.textToData("{\"status\":\"ok\"}"))

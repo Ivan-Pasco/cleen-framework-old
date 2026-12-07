@@ -11,20 +11,25 @@ server:
 endpoints:
 	GET "/test" middleware(Deny, Never):
 		print("FAIL: server-middleware-short-circuit (handler ran after a short-circuit)")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-middleware-short-circuit server ready")
 
-functions:
-	string Deny()
-		string body = httpError(429, "slow down")
-		if body.contains("\"code\":\"HTTP_ERROR\"") and body.contains("slow down")
-			print("PASS: server-middleware-short-circuit")
-		else
-			print("FAIL: server-middleware-short-circuit (unexpected envelope: " + body + ")")
-		return body
+// Updated: convergence decision 04-libraries SRV-22 — a middleware is a
+// declaration whose handle returns the response (or none to go on).
+middleware Deny
+	functions:
+		Response? handle(Request req)
+			string body = server.error(429, "slow down")
+			if body.contains("\"code\":\"HTTP_ERROR\"") and body.contains("slow down")
+				print("PASS: server-middleware-short-circuit")
+			else
+				print("FAIL: server-middleware-short-circuit (unexpected envelope: " + body + ")")
+			return body
 
-	string Never()
-		print("FAIL: server-middleware-short-circuit (later middleware ran after a short-circuit)")
-		return ""
+middleware Never
+	functions:
+		Response? handle(Request req)
+			print("FAIL: server-middleware-short-circuit (later middleware ran after a short-circuit)")
+			return none

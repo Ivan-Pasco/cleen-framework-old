@@ -45,19 +45,16 @@ page RegisterPage:
 endpoints:
 	GET "/register":
 		RegisterPage page = RegisterPage()
-		return html(page.render())
+		return server.html(page.render())
 
 	POST "/register":
-		any form = json.textToData(req.form()) onError none
-		if form isnt none
-			if form.name isnt none
-				name = form.name.toString().trim()
-			if form.email isnt none
-				email = form.email.toString().trim()
+		pairs<string, string> form = req.form
+		name = (form["name"] default "").trim()
+		email = (form["email"] default "").trim()
 		boolean emailOk = email.indexOf("@") > 0 and email.indexOf(".") != -1
 		if name.length() == 0 or emailOk == false
 			submitted = true
 			RegisterPage page = RegisterPage()
-			return http.respond(422, "text/html", page.render())
+			return server.html(page.render(), 422)
 		// Valid: create the account here, then leave the form.
-		return redirect("/welcome")
+		return server.redirect("/welcome")

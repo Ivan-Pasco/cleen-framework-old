@@ -1,0 +1,18 @@
+// Test: frame.server — `server: security: csp:` sends the policy as the
+// Content-Security-Policy header of an HTML response.
+// test-expect-response-header: Content-Security-Policy: default-src 'self'
+// Grammar: frame-server.ebnf §1 server_config_field
+// Semantic: gap SRV-45 (decided New: the policy is sent as
+// Content-Security-Policy with every text/html response).
+
+libraries: server
+
+server:
+	port: 3400
+	security:
+		csp: "default-src 'self'"
+
+endpoints:
+	GET "/test" :
+		print("PASS: server-security-csp")
+		return server.html("<p>ok</p>")

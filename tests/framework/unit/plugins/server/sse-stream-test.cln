@@ -1,4 +1,8 @@
-// Test: frame.server — Server-Sent Events endpoint (FEED method).
+// Test: frame.server — Server-Sent Events endpoint (STREAM method, the
+// stream value's emit / emitEvent / close).
+// Updated: convergence decision 04-libraries SRV-28 — FEED became STREAM and
+// feed.* the methods of the bound stream value. The PASS line is printed
+// before stream.close(): the runner reads the log as soon as the stream ends.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: server
@@ -7,12 +11,11 @@ server:
 	port: 3400
 
 endpoints:
-	FEED "/test":
-		feed.emit("{\"tick\":1}")
-		feed.emitEvent("hello", "{\"msg\":\"hi\"}")
-		feed.close()
+	STREAM "/test":
+		stream.emit("{\"tick\":1}")
+		stream.emitEvent("hello", "{\"msg\":\"hi\"}")
 		print("PASS: server-sse-stream")
-		return json({ok: true})
+		stream.close()
 
 start:
 	print("[boot] server-sse-stream server ready")

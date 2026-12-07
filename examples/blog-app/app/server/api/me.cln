@@ -3,24 +3,24 @@
 endpoints:
 	GET "/api/me" [user, admin]:
 		string session = auth.getCurrentUser()
-		return jsonResponse("{\"ok\": true, \"user\": " + session + "}")
+		return server.json(json.textToData("{\"ok\": true, \"user\": " + session + "}"))
 
 	PUT "/api/me" [user, admin]:
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 		integer userId = auth.userId()
 		User? foundUser = User.first:
 			where:
 				id == userId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
 		if data.name isnt none
 			user.name = data.name.asString() onError ""
 		if data.bio isnt none
 			user.bio = data.bio.asString() onError ""
 		Database.save(user)
-		return json({ok: true, user: {id: user.id, email: user.email, name: user.name, bio: user.bio, role: user.role}})
+		return server.json({ok: true, user: {id: user.id, email: user.email, name: user.name, bio: user.bio, role: user.role}})

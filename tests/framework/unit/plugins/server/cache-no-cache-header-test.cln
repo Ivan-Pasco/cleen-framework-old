@@ -13,4 +13,4 @@ server:
 endpoints:
 	GET "/test" cache("no-cache") :
 		print("PASS: server-cache-no-cache-header")
-		return json({ ok: true })
+		return server.json({ ok: true })

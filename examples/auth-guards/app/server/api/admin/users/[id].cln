@@ -2,5 +2,5 @@
 
 endpoints:
 	GET "/api/admin/users/:id" [admin]:
-		string userId = param("id")
-		return jsonResponse("{\"message\": \"User details\", \"id\": \"" + userId + "\"}")
+		string userId = req.params.id
+		return server.json(json.textToData("{\"message\": \"User details\", \"id\": \"" + userId + "\"}"))

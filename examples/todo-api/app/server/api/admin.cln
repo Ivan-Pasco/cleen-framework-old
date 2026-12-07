@@ -8,20 +8,20 @@ endpoints:
 			select: id, email, name, role, created_at
 			order: created_at desc
 
-		return json({ok: true, data: results})
+		return server.json({ok: true, data: results})
 
 	DELETE "/admin/users/:id" [admin]:
-		integer userId = param("id").toInteger()
+		integer userId = req.params.id.toInteger()
 		if userId <= 0
-			return badRequest("User ID required")
+			return server.badRequest("User ID required")
 
 		User? foundUser = User.first:
 			where:
 				id == userId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
 
 		// Delete the user's todos first, then the user
@@ -31,4 +31,4 @@ endpoints:
 		Database.deleteAll(owned)
 		Database.delete(user)
 
-		return jsonResponse("{\"ok\":true,\"message\":\"User deleted\"}")
+		return server.json(json.textToData("{\"ok\":true,\"message\":\"User deleted\"}"))

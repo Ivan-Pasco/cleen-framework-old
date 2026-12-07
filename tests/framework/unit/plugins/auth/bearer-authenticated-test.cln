@@ -24,7 +24,7 @@ endpoints:
 			print("PASS: auth-bearer-authenticated")
 		else
 			print("FAIL: auth-bearer-authenticated authed=" + ok_authed.toString() + " id=" + auth.userId().toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-bearer-authenticated server ready")

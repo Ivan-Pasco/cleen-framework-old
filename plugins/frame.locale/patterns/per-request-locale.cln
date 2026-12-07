@@ -35,7 +35,7 @@ endpoints:
 		if count == 0
 			heading = t("tasks.empty", "\{\}")
 
-		return json({count: count, heading: heading, locale: locale.current()})
+		return server.json({count: count, heading: heading, locale: locale.current()})
 
 	// GET /api/greeting — a stored user preference overrides the detected locale
 	GET "/api/greeting":
@@ -45,4 +45,4 @@ endpoints:
 		locale.set(preferred_locale)         // this request only
 		string params_json = json.dataToText({name: user_name})
 		string greeting = t("user.greeting", params_json)
-		return json({greeting: greeting})
+		return server.json({greeting: greeting})

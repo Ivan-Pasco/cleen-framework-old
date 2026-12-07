@@ -22,24 +22,24 @@ roles:
 endpoints:
 	// Public — no role modifier
 	GET "/":
-		return json({message: "Welcome"})
+		return server.json({message: "Welcome"})
 
 	// Any signed-in role
 	GET "/profile" [viewer, editor, admin]:
-		return json({user_id: auth.userId(), role: auth.userRole()})
+		return server.json({user_id: auth.userId(), role: auth.userRole()})
 
 	// Editor or admin — the listed roles are an OR check
 	GET "/reports" [editor, admin]:
-		return json({reports: "[]"})
+		return server.json({reports: "[]"})
 
 	// Admin only
 	GET "/admin/users" [admin]:
-		return json({users: "[]"})
+		return server.json({users: "[]"})
 
 	// A permission check inside the handler, for a decision the route header
 	// cannot express: auth.can(user, permission) reads the user's role.
 	DELETE "/admin/users/:id" [admin]:
 		string user = auth.getCurrentUser()
 		if not auth.can(user, "users.delete")
-			return forbidden()
-		return json({deleted: req.param("id")})
+			return server.forbidden()
+		return server.json({deleted: req.params.id})

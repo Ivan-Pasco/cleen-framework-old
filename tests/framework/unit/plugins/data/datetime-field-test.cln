@@ -72,7 +72,7 @@ endpoints:
 			print("PASS: data-datetime-field")
 		else
 			print("FAIL: data-datetime-field (" + failures.toString() + " assertion(s) failed)")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-datetime-field server ready")

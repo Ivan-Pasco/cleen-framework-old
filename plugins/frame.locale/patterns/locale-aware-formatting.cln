@@ -45,7 +45,7 @@ endpoints:
 
 	// GET /api/products/:id — returns product detail with locale-formatted price and dates.
 	GET "/api/products/:id":
-		string product_id = req.param("id")
+		string product_id = req.params.id
 		// ... load product from DB ...
 		number price = 49.99
 		number created_ts = 1748822400.0     // Unix timestamp from DB

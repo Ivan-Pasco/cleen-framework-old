@@ -2,9 +2,9 @@
 
 endpoints:
 	POST "/api/login":
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 		string loginEmail = data.email.asString() onError ""
 		string password = data.password.asString() onError ""
 
@@ -12,13 +12,13 @@ endpoints:
 			where:
 				email == loginEmail
 		onError:
-			return unauthorized()
+			return server.unauthorized()
 		if foundUser is none
-			return unauthorized()
+			return server.unauthorized()
 		User user = foundUser!
 
 		if not auth.verifyPassword(password, user.password_hash)
-			return unauthorized()
+			return server.unauthorized()
 
 		string token = auth.jwt.sign("{\"sub\": " + user.id.toString() + ", \"role\": \"" + user.role + "\"}")
-		return jsonResponse("{\"ok\": true, \"token\": \"" + token + "\"}")
+		return server.json(json.textToData("{\"ok\": true, \"token\": \"" + token + "\"}"))

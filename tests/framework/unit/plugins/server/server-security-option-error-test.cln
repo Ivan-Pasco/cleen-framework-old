@@ -1,0 +1,18 @@
+// Test: frame.server — `security:` takes csp: only; another option is a
+// compile error, and csp: takes the policy as quoted text.
+// Grammar: frame-server.ebnf §1 server_config_field
+// Semantic: gap SRV-45 (decided New: security: csp: sends a
+// Content-Security-Policy header with every HTML response).
+// Updated: convergence decision 04-libraries SRV-45 — security: is a field
+// now; this test was "security: is an unknown field".
+// test-expect-compile-error: server: security: unknown option `frameAncestors:`
+
+libraries: server
+
+server:
+	security:
+		frameAncestors: "none"
+
+endpoints:
+	GET "/x" :
+		return server.json({ ok: true })

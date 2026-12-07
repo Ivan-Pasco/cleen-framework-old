@@ -17,7 +17,7 @@ endpoints:
 			print("PASS: auth-get-current-user")
 		else
 			print("FAIL: auth-get-current-user anon={ok_anon} user={user}")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-get-current-user server ready")

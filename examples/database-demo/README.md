@@ -60,12 +60,12 @@ endpoints:
 	GET "/api/users":
 		list<User> users = User.find:
 			order: name asc
-		return jsonResponse("\{\"ok\": true, \"users\": " + json.dataToText(users) + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"users\": " + json.dataToText(users) + "\}"))
 
 	POST "/api/users":
 		User user = User()
-		user.name = body()
+		user.name = req.body
 		user.active = true
 		Database.save(user)
-		return jsonResponse("\{\"ok\": true, \"message\": \"user created\", \"id\": " + user.id.toString() + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"message\": \"user created\", \"id\": " + user.id.toString() + "\}"))
 ```

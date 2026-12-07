@@ -2,4 +2,4 @@
 
 endpoints:
 	GET "/api/editor/posts" [editor]:
-		return jsonResponse("{\"message\": \"Editor posts\"}")
+		return server.json(json.textToData("{\"message\": \"Editor posts\"}"))

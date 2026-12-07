@@ -13,4 +13,4 @@ server:
 endpoints:
 	GET "/test" cache("no-store") :
 		print("PASS: server-cache-no-store-header")
-		return json({ ok: true })
+		return server.json({ ok: true })

@@ -23,7 +23,7 @@ endpoints:
 			print("PASS: auth-helper-names-app-function")
 		else
 			print("FAIL: auth-helper-names-app-function")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-helper-names-app-function server ready")

@@ -11,11 +11,13 @@ server:
 	port: 3401
 
 endpoints:
-	POST "/users":
-		string name = param("name")
+	// Updated: convergence decision 04-libraries SRV-04 — param("name")
+	// became req.params.name, which must name a :segment of the path.
+	POST "/users/:name":
+		string name = req.params.name
 		if name.length() == 0
-			return badRequest("name is required")
-		return jsonResponse("{\"ok\": true}")
+			return server.badRequest("name is required")
+		return server.json(json.textToData("{\"ok\": true}"))
 
 start:
 	print("[boot] param-helper-test server ready")

@@ -141,4 +141,4 @@ endpoints:
 			print("PASS: data-pagination-bound-where")
 		else
 			print("FAIL: data-pagination-bound-where inject=" + ok_inject.toString() + " values=" + ok_values.toString() + " typed=" + ok_typed.toString() + " cursor=" + ok_cursor.toString() + " tenant=" + ok_tenant.toString())
-		return json({ok: true})
+		return server.json({ok: true})

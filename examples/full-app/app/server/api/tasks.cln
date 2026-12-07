@@ -4,48 +4,48 @@ endpoints:
 	GET "/api/tasks" [user, admin]:
 		list<Task> tasks = Task.find:
 			order: status asc
-		return json({ok: true, tasks: tasks})
+		return server.json({ok: true, tasks: tasks})
 
 	POST "/api/tasks" [user, admin]:
 		Task task = Task()
 		task.status = "pending"
 		task.assignee_id = auth.userId()
-		task.title = body()
+		task.title = req.body
 		Database.save(task)
-		return jsonResponse("{\"ok\": true, \"message\": \"task created\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"task created\"}"))
 
 	GET "/api/tasks/:id" [user, admin]:
-		integer taskId = param("id").toInteger()
+		integer taskId = req.params.id.toInteger()
 		Task? task = Task.first:
 			where:
 				id == taskId
 		onError:
-			return notFound()
-		return json({ok: true, task: task})
+			return server.notFound()
+		return server.json({ok: true, task: task})
 
 	PUT "/api/tasks/:id" [user, admin]:
-		integer taskId = param("id").toInteger()
+		integer taskId = req.params.id.toInteger()
 		Task? foundTask = Task.first:
 			where:
 				id == taskId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundTask is none
-			return notFound()
+			return server.notFound()
 		Task task = foundTask!
-		task.status = body()
+		task.status = req.body
 		Database.save(task)
-		return jsonResponse("{\"ok\": true, \"message\": \"task updated\", \"id\": " + taskId.toString() + "}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"task updated\", \"id\": " + taskId.toString() + "}"))
 
 	DELETE "/api/tasks/:id" [user, admin]:
-		integer taskId = param("id").toInteger()
+		integer taskId = req.params.id.toInteger()
 		Task? foundTask = Task.first:
 			where:
 				id == taskId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundTask is none
-			return notFound()
+			return server.notFound()
 		Task task = foundTask!
 		Database.delete(task)
-		return jsonResponse("{\"ok\": true, \"message\": \"task deleted\", \"id\": " + taskId.toString() + "}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"task deleted\", \"id\": " + taskId.toString() + "}"))

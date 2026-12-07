@@ -41,10 +41,10 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 
 ```clean
 if name.length() < 2
-	return badRequest("Name must be at least 2 characters")
+	return server.badRequest("Name must be at least 2 characters")
 
 if email.indexOf("@") < 0
-	return badRequest("Invalid email address")
+	return server.badRequest("Invalid email address")
 ```
 
 ## Component

@@ -79,4 +79,4 @@ endpoints:
 			print("PASS: data-save-failure-raises")
 		else
 			print("FAIL: data-save-failure-raises first=" + ok_first.toString() + " dup=" + ok_dup.toString() + " update=" + ok_update.toString() + " raised=" + ok_raised.toString() + " anas=" + anas.toString() + " total=" + total.toString())
-		return json({ok: true})
+		return server.json({ok: true})

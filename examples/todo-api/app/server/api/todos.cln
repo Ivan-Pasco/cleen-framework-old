@@ -10,10 +10,10 @@ endpoints:
 				owner_id == userId
 			order: created_at desc
 
-		return json({ok: true, data: results})
+		return server.json({ok: true, data: results})
 
 	GET "/todos/:id" [user, admin]:
-		integer todoId = param("id").toInteger()
+		integer todoId = req.params.id.toInteger()
 		integer userId = auth.userId()
 
 		Todo? item = Todo.first:
@@ -21,18 +21,18 @@ endpoints:
 				id == todoId
 				owner_id == userId
 		onError:
-			return notFound()
+			return server.notFound()
 
-		return json({ok: true, data: item})
+		return server.json({ok: true, data: item})
 
 	POST "/todos" [user, admin]:
-		any bodyData = json.textToData(body()) onError none
+		any bodyData = json.textToData(req.body) onError none
 		if bodyData is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 
 		any titleField = bodyData.title
 		if titleField is none
-			return badRequest("Title is required")
+			return server.badRequest("Title is required")
 
 		Todo item = Todo()
 		item.title = titleField.asString() onError ""
@@ -46,14 +46,14 @@ endpoints:
 
 		any prioField = bodyData.priority
 		if prioField isnt none
-			item.priority = prioField.asInteger() onError return badRequest("priority must be a whole number")
+			item.priority = prioField.asInteger() onError return server.badRequest("priority must be a whole number")
 
 		Database.save(item)
 
-		return jsonResponse("{\"ok\":true,\"id\":" + item.id.toString() + "}")
+		return server.json(json.textToData("{\"ok\":true,\"id\":" + item.id.toString() + "}"))
 
 	DELETE "/todos/:id" [user, admin]:
-		integer todoId = param("id").toInteger()
+		integer todoId = req.params.id.toInteger()
 		integer userId = auth.userId()
 
 		Todo? foundItem = Todo.first:
@@ -61,17 +61,17 @@ endpoints:
 				id == todoId
 				owner_id == userId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundItem is none
-			return notFound()
+			return server.notFound()
 		Todo item = foundItem!
 
 		Database.delete(item)
 
-		return jsonResponse("{\"ok\":true}")
+		return server.json(json.textToData("{\"ok\":true}"))
 
 	PATCH "/todos/:id/toggle" [user, admin]:
-		integer todoId = param("id").toInteger()
+		integer todoId = req.params.id.toInteger()
 		integer userId = auth.userId()
 
 		Todo? foundItem = Todo.first:
@@ -79,9 +79,9 @@ endpoints:
 				id == todoId
 				owner_id == userId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundItem is none
-			return notFound()
+			return server.notFound()
 		Todo item = foundItem!
 
 		if item.completed == 1
@@ -90,4 +90,4 @@ endpoints:
 			item.completed = 1
 		Database.save(item)
 
-		return jsonResponse("{\"ok\":true}")
+		return server.json(json.textToData("{\"ok\":true}"))

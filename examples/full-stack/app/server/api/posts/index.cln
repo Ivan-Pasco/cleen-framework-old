@@ -6,12 +6,12 @@ endpoints:
 			where:
 				published == true
 			order: created_at desc
-		return json({ok: true, posts: posts})
+		return server.json({ok: true, posts: posts})
 
 	POST "/api/posts" [user, admin]:
 		Post post = Post()
 		post.user_id = auth.userId()
-		post.content = body()
+		post.content = req.body
 		post.published = false
 		Database.save(post)
-		return jsonResponse("{\"ok\": true, \"message\": \"post created\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"post created\"}"))

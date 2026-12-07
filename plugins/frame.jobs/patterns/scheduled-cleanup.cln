@@ -56,6 +56,5 @@ jobs:
 		print("sendDigest attempt " + attempt.toString())
 		any args = json.textToData(job.args())
 		string recipient = args.email.asString() onError ""
-		boolean ok = email.send(recipient, "Your weekly digest", "<p>Here is what happened this week.</p>", "Here is what happened this week.")
-		if ok == false
-			job.fail("SMTP rejected: " + email.lastError())
+		email.send(recipient, "Your weekly digest", "<p>Here is what happened this week.</p>", "Here is what happened this week.") onError:
+			job.fail("SMTP rejected: " + error)

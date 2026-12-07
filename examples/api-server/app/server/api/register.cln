@@ -2,9 +2,9 @@
 
 endpoints:
 	POST "/api/register":
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 
 		User user = User()
 		user.email = data.email.asString() onError ""
@@ -14,4 +14,4 @@ endpoints:
 		user.role = "user"
 		user.active = true
 		Database.save(user)
-		return jsonResponse("{\"ok\": true, \"message\": \"registered\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"registered\"}"))

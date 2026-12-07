@@ -26,4 +26,4 @@ endpoints:
 			print("PASS: jobs-queue-inspect")
 		else
 			print("FAIL: jobs-queue-inspect")
-		return json({ok: true, status: status})
+		return server.json({ok: true, status: status})

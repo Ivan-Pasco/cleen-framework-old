@@ -7,14 +7,14 @@ server:
 	port: 3400
 	handle:
 		NotFound:
-			return json({handled: "404"})
+			return server.json({handled: "404"})
 		_:
-			return json({handled: "fallback"})
+			return server.json({handled: "fallback"})
 
 endpoints:
 	GET "/test":
 		print("PASS: server-error-handler")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-error-handler server ready")

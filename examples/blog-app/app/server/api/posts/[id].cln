@@ -2,43 +2,43 @@
 
 endpoints:
 	GET "/api/posts/:id":
-		integer postId = param("id").toInteger()
+		integer postId = req.params.id.toInteger()
 		Post? post = Post.first:
 			where:
 				id == postId
 		onError:
-			return notFound()
-		return json({ok: true, post: post})
+			return server.notFound()
+		return server.json({ok: true, post: post})
 
 	PUT "/api/posts/:id" [user, admin, editor]:
-		integer postId = param("id").toInteger()
+		integer postId = req.params.id.toInteger()
 		Post? foundPost = Post.first:
 			where:
 				id == postId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundPost is none
-			return notFound()
+			return server.notFound()
 		Post post = foundPost!
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 		if data.title isnt none
 			post.title = data.title.asString() onError ""
 		if data.content isnt none
 			post.content = data.content.asString() onError ""
 		Database.save(post)
-		return jsonResponse("{\"ok\": true}")
+		return server.json(json.textToData("{\"ok\": true}"))
 
 	DELETE "/api/posts/:id" [user, admin, editor]:
-		integer postId = param("id").toInteger()
+		integer postId = req.params.id.toInteger()
 		Post? foundPost = Post.first:
 			where:
 				id == postId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundPost is none
-			return notFound()
+			return server.notFound()
 		Post post = foundPost!
 		Database.delete(post)
-		return jsonResponse("{\"ok\": true}")
+		return server.json(json.textToData("{\"ok\": true}"))

@@ -13,4 +13,4 @@ server:
 
 endpoints:
 	GET "/x" :
-		return json({ ok: true })
+		return server.json({ ok: true })

@@ -58,7 +58,7 @@ endpoints:
 			print("PASS: data-query-where-order-limit")
 		else
 			print("FAIL: data-query-where-order-limit")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-query-where-order-limit server ready")

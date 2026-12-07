@@ -41,7 +41,7 @@ endpoints:
 			print("PASS: csrf-form-token")
 		else
 			print("FAIL: csrf-form-token token=" + ok_token.toString() + " both=" + ok_both.toString() + " valid=" + ok_still_valid.toString() + " html=" + html)
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] csrf-form-token server ready")

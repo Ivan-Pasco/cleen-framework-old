@@ -27,13 +27,13 @@ functions:
 	string __debug_capture_handler()
 		string dev_flag = env.get("CLEAN_DEV")
 		if dev_flag != "1"
-			return http.respond(404, "text/plain", "")
+			return _http_respond(404, "text/plain", "")
 
 		string snapshot = _dev_snapshot()
 		if snapshot.length() == 0
-			return http.respond(404, "text/plain", "")
+			return _http_respond(404, "text/plain", "")
 
-		string hint = req.query("wrong_output_hint")
+		string hint = req.query.wrong_output_hint default ""
 		any data = json.textToData(snapshot) onError none
 		string request_log = json.dataToText(data.request_log)
 		any lines = data.last_log_lines
@@ -50,7 +50,7 @@ functions:
 		if pc.length() > 0
 			body = __dc_mergePassCriteriaIntoSnapshot(snapshot, pc)
 
-		return http.respond(200, "application/json", body)
+		return _http_respond(200, "application/json", body)
 
 	// Splice `"pass_criteria":<json>,` immediately after the top-level `{`.
 	// The snapshot is produced by clean-server's snapshot_json() and starts

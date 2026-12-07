@@ -7,25 +7,25 @@ endpoints:
 			where:
 				id == userId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
-		return json({ok: true, user: {id: user.id, email: user.email, name: user.name, role: user.role}})
+		return server.json({ok: true, user: {id: user.id, email: user.email, name: user.name, role: user.role}})
 
 	PUT "/api/profile" [user, admin]:
 		integer userId = auth.userId()
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 		User? foundUser = User.first:
 			where:
 				id == userId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
 		user.name = data.name.asString() onError ""
 		Database.save(user)
-		return jsonResponse("{\"ok\": true, \"message\": \"profile updated\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"profile updated\"}"))

@@ -46,7 +46,7 @@ endpoints:
 			print("PASS: data-pagination-cursor")
 		else
 			print("FAIL: data-pagination-cursor")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-pagination-cursor server ready")

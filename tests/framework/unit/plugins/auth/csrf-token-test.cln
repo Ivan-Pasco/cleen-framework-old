@@ -30,7 +30,7 @@ endpoints:
 			print("PASS: auth-csrf-token")
 		else
 			print("FAIL: auth-csrf-token")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-csrf-token server ready")

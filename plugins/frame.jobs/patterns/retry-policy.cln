@@ -37,8 +37,8 @@ jobs:
 
 endpoints:
 	POST "/orders/charge":
-		string orderId = req.body_field("orderId")
+		string orderId = req.form["orderId"] default ""
 		if orderId.length() == 0
-			return badRequest("orderId is required")
+			return server.badRequest("orderId is required")
 		string jobId = queue.enqueue("ChargeOrder", json.dataToText({orderId: orderId}))
-		return json({status: "queued", jobId: jobId})
+		return server.json({status: "queued", jobId: jobId})

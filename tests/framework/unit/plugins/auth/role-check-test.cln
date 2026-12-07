@@ -47,7 +47,7 @@ endpoints:
 			print("PASS: auth-role-check")
 		else
 			print("FAIL: auth-role-check")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-role-check server ready")

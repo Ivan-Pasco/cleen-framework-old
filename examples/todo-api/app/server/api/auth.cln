@@ -3,18 +3,18 @@
 
 endpoints:
 	POST "/auth/register":
-		any bodyData = json.textToData(body()) onError none
+		any bodyData = json.textToData(req.body) onError none
 		if bodyData is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 
 		any emailField = bodyData.email
 		any passwordField = bodyData.password
 		any nameField = bodyData.name
 
 		if emailField is none
-			return badRequest("Email required")
+			return server.badRequest("Email required")
 		if passwordField is none
-			return badRequest("Password required")
+			return server.badRequest("Password required")
 
 		User user = User()
 		user.email = emailField.asString() onError ""
@@ -26,19 +26,19 @@ endpoints:
 		user.role = "user"
 		Database.save(user)
 
-		return jsonResponse("{\"ok\":true,\"message\":\"User registered\",\"id\":" + user.id.toString() + "}")
+		return server.json(json.textToData("{\"ok\":true,\"message\":\"User registered\",\"id\":" + user.id.toString() + "}"))
 
 	// The login: block in app/auth/auth.cln reads the credentials and
 	// checks them; auth.login() returns "" when they are wrong.
 	POST "/auth/login":
 		if auth.login() == ""
-			return unauthorized()
-		return jsonResponse("{\"ok\":true,\"user\":" + auth.getCurrentUser() + "}")
+			return server.unauthorized()
+		return server.json(json.textToData("{\"ok\":true,\"user\":" + auth.getCurrentUser() + "}"))
 
 	POST "/auth/logout" [user, admin]:
 		auth.session.destroy()
-		return jsonResponse("{\"ok\":true,\"message\":\"Logged out\"}")
+		return server.json(json.textToData("{\"ok\":true,\"message\":\"Logged out\"}"))
 
 	GET "/auth/me" [user, admin]:
 		string session = auth.getCurrentUser()
-		return jsonResponse("{\"ok\":true,\"user\":" + session + "}")
+		return server.json(json.textToData("{\"ok\":true,\"user\":" + session + "}"))

@@ -50,4 +50,4 @@ endpoints:
 			print("PASS: e2e-todo-app")
 		else
 			print("FAIL: e2e-todo-app")
-		return json({ok: true})
+		return server.json({ok: true})

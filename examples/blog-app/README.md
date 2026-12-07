@@ -114,27 +114,27 @@ Reads use the query DSL; writes load an entity and go through `Database.save` / 
 // app/server/api/posts/[id].cln
 endpoints:
 	GET "/api/posts/:id":
-		integer postId = param("id").toInteger()
+		integer postId = req.params.id.toInteger()
 		Post? post = Post.first:
 			where:
 				id == postId
 		onError:
-			return notFound()
+			return server.notFound()
 		if post is none
-			return notFound()
-		return json({ok: true, post: post})
+			return server.notFound()
+		return server.json({ok: true, post: post})
 
 	DELETE "/api/posts/:id" [user, admin, editor]:
-		integer postId = param("id").toInteger()
+		integer postId = req.params.id.toInteger()
 		Post? post = Post.first:
 			where:
 				id == postId
 		onError:
-			return notFound()
+			return server.notFound()
 		if post is none
-			return notFound()
+			return server.notFound()
 		Database.delete(post!)
-		return jsonResponse("{\"ok\": true}")
+		return server.json(json.textToData("{\"ok\": true}"))
 ```
 
 ### Component

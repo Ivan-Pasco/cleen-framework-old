@@ -23,29 +23,26 @@ roles:
 	editor: ["post.edit"]
 
 endpoints:
-	GET "/anyrole":
-		guard:
-			role in ["admin", "editor"]
-		handle:
-			return json({route: "anyrole"})
+	GET "/anyrole" [admin, editor] :
+		return server.json({route: "anyrole"})
 
-	GET "/onlyadmin":
-		guard: role == "admin"
-		handle:
-			print("FAIL: server-route-guard-subblock (onlyadmin handler ran for a non-admin)")
-			return json({route: "onlyadmin"})
+	GET "/onlyadmin" [admin] :
+		print("FAIL: server-route-guard-subblock (onlyadmin handler ran for a non-admin)")
+		return server.json({route: "onlyadmin"})
 
-	GET "/signedin":
-		guard: authenticated
-		handle:
-			return json({route: "signedin"})
+	GET "/signedin" :
+		if not auth.requireAuth()
+			return server.unauthorized()
+		return server.json({route: "signedin"})
 
-	GET "/expression":
-		guard:
-			authenticated
-			auth.hasRole("editor")
-		handle:
-			return json({route: "expression"})
+	GET "/expression" :
+		if not auth.requireAuth()
+			return server.unauthorized()
+		if not (auth.hasRole("editor"))
+			if auth.requireAuth()
+				return server.forbidden()
+			return server.unauthorized()
+		return server.json({route: "expression"})
 
 	GET "/test":
 		// No session yet: every guard refuses.
@@ -68,7 +65,7 @@ endpoints:
 			print("PASS: server-route-guard-subblock")
 		else
 			print("FAIL: server-route-guard-subblock anon=" + ok_anon.toString() + " anyrole=" + anyrole + " onlyadmin=" + onlyadmin + " signedin=" + signedin + " expression=" + expression)
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-route-guard-subblock server ready")

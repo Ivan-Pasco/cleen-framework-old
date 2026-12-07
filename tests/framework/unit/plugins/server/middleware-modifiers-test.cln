@@ -21,7 +21,7 @@ roles:
 
 endpoints:
 	GET "/test" [admin]:
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("PASS: server-middleware-modifiers")

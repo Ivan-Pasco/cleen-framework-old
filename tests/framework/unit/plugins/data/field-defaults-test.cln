@@ -77,4 +77,4 @@ endpoints:
 			print("PASS: data-field-defaults")
 		else
 			print("FAIL: data-field-defaults (" + failures.toString() + " failure(s))")
-		return http.respond(200, "text/plain", "done")
+		return res.text("done", "text/plain")

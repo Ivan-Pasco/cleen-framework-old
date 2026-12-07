@@ -2,5 +2,5 @@
 
 endpoints:
 	GET "/api/users/:id":
-		string userId = param("id")
-		return jsonResponse("{\"id\":\"" + userId + "\"}")
+		string userId = req.params.id
+		return server.json(json.textToData("{\"id\":\"" + userId + "\"}"))

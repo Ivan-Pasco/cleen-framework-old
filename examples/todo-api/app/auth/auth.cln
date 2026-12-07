@@ -23,7 +23,7 @@ auth:
 // such user), the user id and the session claims. auth.login() verifies the
 // password and, when it matches, starts a new session and sets its cookie.
 login:
-	any bodyData = json.textToData(body()) onError none
+	any bodyData = json.textToData(req.body) onError none
 	string loginEmail = ""
 	string submitted = ""
 	if bodyData isnt none

@@ -35,4 +35,4 @@ endpoints:
 			print("PASS: jobs-enqueue-unknown-name")
 		else
 			print("FAIL: jobs-enqueue-unknown-name known=" + known + " unknown=" + unknown + " scheduled=" + scheduled)
-		return json({ok: true})
+		return server.json({ok: true})

@@ -2,4 +2,4 @@
 
 endpoints:
 	GET "/api/public":
-		return jsonResponse("{\"message\": \"This is public\"}")
+		return server.json(json.textToData("{\"message\": \"This is public\"}"))

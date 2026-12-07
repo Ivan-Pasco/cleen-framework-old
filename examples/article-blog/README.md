@@ -81,9 +81,9 @@ Article? article = Article.first:
 	where:
 		slug == articleSlug
 onError:
-	return notFound()
+	return server.notFound()
 if article is none
-	return notFound()
+	return server.notFound()
 ```
 
 Writes go through `Database.save(entity)`:

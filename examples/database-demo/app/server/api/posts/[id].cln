@@ -5,34 +5,34 @@
 
 endpoints:
 	GET "/api/posts/:id":
-		integer postId = param("id").toInteger()
+		integer postId = req.params.id.toInteger()
 		Post? foundPost = Post.first:
 			where:
 				id == postId
 		if foundPost is none
-			return notFound()
+			return server.notFound()
 		Post post = foundPost!
-		return jsonResponse("\{\"ok\": true, \"post\": " + json.dataToText(post) + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"post\": " + json.dataToText(post) + "\}"))
 
 	PUT "/api/posts/:id":
-		integer postId = param("id").toInteger()
+		integer postId = req.params.id.toInteger()
 		Post? foundPost = Post.first:
 			where:
 				id == postId
 		if foundPost is none
-			return notFound()
+			return server.notFound()
 		Post post = foundPost!
-		post.title = body()
+		post.title = req.body
 		Database.save(post)
-		return jsonResponse("\{\"ok\": true, \"message\": \"post updated\", \"id\": " + postId.toString() + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"message\": \"post updated\", \"id\": " + postId.toString() + "\}"))
 
 	DELETE "/api/posts/:id":
-		integer postId = param("id").toInteger()
+		integer postId = req.params.id.toInteger()
 		Post? foundPost = Post.first:
 			where:
 				id == postId
 		if foundPost is none
-			return notFound()
+			return server.notFound()
 		Post post = foundPost!
 		Database.delete(post)
-		return jsonResponse("\{\"ok\": true, \"message\": \"post deleted\", \"id\": " + postId.toString() + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"message\": \"post deleted\", \"id\": " + postId.toString() + "\}"))

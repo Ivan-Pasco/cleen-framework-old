@@ -4,46 +4,46 @@ endpoints:
 	GET "/api/projects" [user, admin]:
 		list<Project> projects = Project.find:
 			order: name asc
-		return json({ok: true, projects: projects})
+		return server.json({ok: true, projects: projects})
 
 	POST "/api/projects" [user, admin]:
 		Project project = Project()
-		project.name = body()
+		project.name = req.body
 		Database.save(project)
-		return jsonResponse("{\"ok\": true, \"message\": \"project created\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"project created\"}"))
 
 	GET "/api/projects/:id" [user, admin]:
-		integer projectId = param("id").toInteger()
+		integer projectId = req.params.id.toInteger()
 		Project? project = Project.first:
 			where:
 				id == projectId
 		onError:
-			return notFound()
-		return json({ok: true, project: project})
+			return server.notFound()
+		return server.json({ok: true, project: project})
 
 	PUT "/api/projects/:id" [user, admin]:
-		integer projectId = param("id").toInteger()
+		integer projectId = req.params.id.toInteger()
 		Project? foundProject = Project.first:
 			where:
 				id == projectId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundProject is none
-			return notFound()
+			return server.notFound()
 		Project project = foundProject!
-		project.name = body()
+		project.name = req.body
 		Database.save(project)
-		return jsonResponse("{\"ok\": true, \"message\": \"project updated\", \"id\": " + projectId.toString() + "}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"project updated\", \"id\": " + projectId.toString() + "}"))
 
 	DELETE "/api/projects/:id" [user, admin]:
-		integer projectId = param("id").toInteger()
+		integer projectId = req.params.id.toInteger()
 		Project? foundProject = Project.first:
 			where:
 				id == projectId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundProject is none
-			return notFound()
+			return server.notFound()
 		Project project = foundProject!
 		Database.delete(project)
-		return jsonResponse("{\"ok\": true, \"message\": \"project deleted\", \"id\": " + projectId.toString() + "}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"project deleted\", \"id\": " + projectId.toString() + "}"))

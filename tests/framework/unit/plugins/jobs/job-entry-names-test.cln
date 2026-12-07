@@ -384,4 +384,4 @@ endpoints:
 			print("PASS: jobs-entry-names")
 		else
 			print("FAIL: jobs-entry-names registered=" + registered.toString() + " body=" + counter.toString())
-		return json({ok: true})
+		return server.json({ok: true})

@@ -64,7 +64,7 @@ functions:
 endpoints:
 	// Example: queue a webhook when an order is completed
 	POST "/orders/:id/complete":
-		string order_id = req.param("id")
+		string order_id = req.params.id
 
 		// ... complete the order ...
 
@@ -75,4 +75,4 @@ endpoints:
 			"{\"order_id\":\"" + order_id + "\",\"status\":\"completed\"}"
 		)
 
-		return jsonResponse("{\"order_id\": \"" + order_id + "\", \"status\": \"completed\"}")
+		return server.json(json.textToData("{\"order_id\": \"" + order_id + "\", \"status\": \"completed\"}"))

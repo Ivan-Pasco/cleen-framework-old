@@ -49,4 +49,4 @@ endpoints:
 			print("PASS: data-query-where-none")
 		else
 			print("FAIL: data-query-where-none present=" + present.toString() + " absent=" + absent.toString() + " alias=" + presentAlias.toString() + " find=" + listed.length().toString())
-		return json({ok: true})
+		return server.json({ok: true})

@@ -4,11 +4,11 @@ endpoints:
 	GET "/api/comments":
 		list<Comment> comments = Comment.find:
 			order: created_at desc
-		return json({ok: true, comments: comments})
+		return server.json({ok: true, comments: comments})
 
 	POST "/api/comments" [user, admin]:
 		Comment comment = Comment()
 		comment.user_id = auth.userId()
-		comment.content = body()
+		comment.content = req.body
 		Database.save(comment)
-		return jsonResponse("{\"ok\": true, \"message\": \"comment created\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"comment created\"}"))

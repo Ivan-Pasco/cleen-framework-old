@@ -27,4 +27,4 @@ jobs:
 endpoints:
 	GET "/test":
 		print("PASS: jobs-schedule-cron-forms")
-		return json({ok: true})
+		return server.json({ok: true})

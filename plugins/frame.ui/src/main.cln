@@ -4568,10 +4568,10 @@ functions:
 		string b = ""
 		if auth == "required"
 			b = b + "\tif not _auth_require_auth()\n"
-			b = b + "\t\treturn redirect(\"/login\")\n"
+			b = b + "\t\treturn server.redirect(\"/login\")\n"
 		if auth == "guest"
 			b = b + "\tif _auth_require_auth()\n"
-			b = b + "\t\treturn redirect(\"/\")\n"
+			b = b + "\t\treturn server.redirect(\"/\")\n"
 		string role_checks = ""
 		list<string> role_list = roles.split(",")
 		integer i = 0
@@ -4584,7 +4584,7 @@ functions:
 		if role_checks.length() > 0
 			b = b + "\tboolean __page_role_ok = false\n" + role_checks
 			b = b + "\tif __page_role_ok == false\n"
-			b = b + "\t\treturn redirect(\"/forbidden\")\n"
+			b = b + "\t\treturn server.redirect(\"/forbidden\")\n"
 		return b
 
 	string lookup_routes_guard(string url, string table)
@@ -4634,8 +4634,8 @@ functions:
 		// identity 401 (gap AUT-34, cleen-framework-old #31).
 		result = result + "\tif not __routes_auth_ok\n"
 		result = result + "\t\tif _auth_require_auth()\n"
-		result = result + "\t\t\treturn forbidden()\n"
-		result = result + "\t\treturn unauthorized()\n"
+		result = result + "\t\t\treturn server.forbidden()\n"
+		result = result + "\t\treturn server.unauthorized()\n"
 		return result
 
 // ============================================================================

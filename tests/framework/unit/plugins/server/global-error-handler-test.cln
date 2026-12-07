@@ -16,8 +16,8 @@ server:
 	port: 3400
 	handle:
 		any e:
-			string path = req.path()
-			string body = httpError(500, "caught: " + e.message)
+			string path = req.path
+			string body = server.error(500, "caught: " + e.message)
 			integer failures = 0
 			if path != "/test"
 				print("FAIL: server-global-error-handler (req.path() = " + path + ")")
@@ -38,7 +38,7 @@ server:
 endpoints:
 	GET "/test":
 		error("boom")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-global-error-handler server ready")

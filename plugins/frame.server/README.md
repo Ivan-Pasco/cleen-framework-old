@@ -50,59 +50,54 @@ Defines an HTTP route handler.
 **Example:**
 ```clean
 route: method="GET" path="/users/:id"
-    id = _req_param("id")
+    id = req.params.id
     return getUserById(id)
 ```
 
-#### Route sub-blocks
+#### Route metadata
 
-Instead of (or as well as) the inline `[roles] cache() middleware()`
-modifiers, a route can hold sub-blocks; its statements then go in `handle:`
-(frame-server.ebnf §3.4, frame-server-semantics.md SRV-B014 / SRV-B015):
+Route metadata sits on the header line only, in this order:
+`[roles] cache() middleware()`. The route sub-blocks (`guard:`, `cache:`,
+`middleware:`, `returns:`, `handle:`) were removed (convergence decision
+04-libraries SRV-24); an expression check goes in the handler:
 
 ```clean
 endpoints:
-    GET "/api/reports":
-        guard:
-            role in ["admin", "analyst"]
-            auth.can(auth.getCurrentUser(), "report.read")
-        cache: "5m"
-        middleware: [RateLimit]
-        returns: Report
-        handle:
-            return json(buildReport())
+    GET "/api/reports" [admin, analyst] cache("5m") middleware(RateLimit):
+        if not auth.can(auth.getSession(), "report.read")
+            return server.forbidden()
+        return server.json(buildReport())
 ```
 
-- `guard:` — one clause per line (or one on the `guard:` line), all must
-  hold: `role in ["a", "b"]`, `role == "a"`, `authenticated`, or any boolean
-  expression. A failing clause answers 401 (no signed-in user) or 403 (a
-  signed-in user who fails it) and the handler does not run.
-- `cache:` — the same values as `cache()`. Declaring both is an error.
-- `middleware: [A, B]` — runs after the inline `middleware()` list.
-- `returns:` — the response type, for documentation only.
+Every role a guard names must be declared in the auth `roles:` block.
 
-With both forms on one route, the request passes through: `server:
-middleware:`, the inline `[roles]`, the `guard:` clauses, the cache, the
-inline `middleware()` list, the `middleware:` list, then the handler.
+### Requests and responses
+
+The request is read through the fields of `req` (`req.params.id`,
+`req.query.q` — a `string?` —, `req.headers`, `req.cookies`, `req.form`,
+`req.body`, `req.method`, `req.path`, `req.ip`, `req.header(name)`,
+`req.json(Type)`). A handler answers with `server.json(data, status)`,
+`server.html(text, status)`, `server.redirect(url, status)`,
+`server.error(status, message)`, `server.notFound()`, `server.badRequest()`,
+`server.unauthorized()`, `server.forbidden()` or `res.text(text, type)`;
+`res.header(name, value)` and `res.download(name)` change the response before
+the return (decision 4.1). `cln migrate` rewrites the old forms.
 
 ### middleware
 
-A middleware is either a zero-argument function returning `string` (`""` to
-continue, a response to end the request), or a declaration:
+A middleware is a declaration whose one function returns `none` to let the
+request go on or a response to answer it:
 
 ```clean
 middleware RateLimit
     functions:
-        Request handle(Request req)
+        Response? handle(Request req)
             if tooMany(req.ip)
-                req.response = httpError(429, "Too many requests")
-            return req
+                return server.error(429, "Too many requests")
+            return none
 ```
 
-`handle` receives the request being handled as a `Request` (`method`,
-`path`, `ip`, `headers`, `body`, `params`, `query`, `auth`) and returns it;
-setting `req.response` ends the request with that response. Use either kind
-by name in `middleware()`, `middleware:` or `server: middleware: [...]` (every
+Use it by name in `middleware()` or `server: middleware: [...]` (every
 route). See frame-server-semantics.md SRV-B007..SRV-B009.
 
 ## Bridge Functions

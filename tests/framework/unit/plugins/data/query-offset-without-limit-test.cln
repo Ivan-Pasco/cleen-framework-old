@@ -51,7 +51,7 @@ endpoints:
 			print("PASS: data-query-offset-without-limit")
 		else
 			print("FAIL: data-query-offset-without-limit")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-query-offset-without-limit server ready")

@@ -13,16 +13,21 @@ server:
 endpoints:
 	GET "/test" middleware(First, Second):
 		print("PASS: server-middleware-pass-through")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-middleware-pass-through server ready")
 
-functions:
-	string First()
-		print("[mw] First ran")
-		return ""
+// Updated: convergence decision 04-libraries SRV-22 — a middleware is a
+// declaration whose handle returns the response (or none to go on).
+middleware First
+	functions:
+		Response? handle(Request req)
+			print("[mw] First ran")
+			return none
 
-	string Second()
-		print("[mw] Second ran")
-		return ""
+middleware Second
+	functions:
+		Response? handle(Request req)
+			print("[mw] Second ran")
+			return none

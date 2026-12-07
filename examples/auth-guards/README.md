@@ -8,6 +8,7 @@ Shows role guards at every level: each endpoint lists the roles allowed to call 
 auth-guards/
 ├── main.cln                           # Package manifest (target: server)
 ├── app/
+│   ├── server/routes.cln              # guard: "/admin/*" [admin]
 │   ├── server/api/
 │   │   ├── public.cln                 # GET /api/public
 │   │   ├── protected.cln              # GET /api/protected [user]
@@ -18,7 +19,6 @@ auth-guards/
 │   │       └── users/[id].cln         # GET /api/admin/users/:id [admin]
 │   ├── auth/auth.cln                  # JWT bearer tokens + role permissions
 │   └── ui/web/
-│       ├── routes.cln                 # guard: "/admin/*" [admin]
 │       └── pages/
 │           ├── index.html             # /
 │           ├── account.html           # /account    <page auth="required">
@@ -59,18 +59,18 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 // app/server/api/public.cln
 endpoints:
 	GET "/api/public":
-		return jsonResponse("{\"message\": \"This is public\"}")
+		return server.json(json.textToData("{\"message\": \"This is public\"}"))
 
 // app/server/api/protected.cln
 endpoints:
 	GET "/api/protected" [user]:
-		return jsonResponse("{\"message\": \"This is protected\"}")
+		return server.json(json.textToData("{\"message\": \"This is protected\"}"))
 ```
 
 ## Page Guards
 
 ```clean
-// app/ui/web/routes.cln — every page under /admin/ needs the admin role (401 when not signed in, 403 for a signed-in user without it)
+// app/server/routes.cln — every page under /admin/ needs the admin role (401 when not signed in, 403 for a signed-in user without it)
 routes:
 	guard: "/admin/*" [admin]
 ```

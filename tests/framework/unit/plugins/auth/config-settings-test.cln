@@ -42,7 +42,7 @@ endpoints:
 			print("PASS: auth-config-settings")
 		else
 			print("FAIL: auth-config-settings session=" + ok_session.toString() + " tenant=" + ok_tenant.toString() + " matches=" + ok_matches.toString() + " jwt=" + ok_jwt.toString() + " csrf_off=" + ok_csrf_off.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] auth-config-settings server ready")

@@ -11,4 +11,4 @@ routes:
 
 endpoints:
 	GET "/about" :
-		return html("<p>about</p>")
+		return server.html("<p>about</p>")

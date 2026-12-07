@@ -10,39 +10,39 @@ libraries: server
 // v1 — original contract, must never change shape while clients depend on it
 endpoints:
 	GET "/v1/users/:id":
-		string id = param("id")
-		return jsonResponse("{\"id\": \"" + id + "\", \"name\": \"Alice\", \"email\": \"alice@example.com\"}")
+		string id = req.params.id
+		return server.json(json.textToData("{\"id\": \"" + id + "\", \"name\": \"Alice\", \"email\": \"alice@example.com\"}"))
 
 	POST "/v1/users":
-		string bodyRaw = body()
+		string bodyRaw = req.body
 		any body = json.textToData(bodyRaw) onError none
 		// v1 only has name + email
 		any nameField = body.name
 		any emailField = body.email
-		return jsonResponse("{\"id\": \"new-123\", \"name\": \"" + nameField.toString() + "\", \"email\": \"" + emailField.toString() + "\"}")
+		return server.json(json.textToData("{\"id\": \"new-123\", \"name\": \"" + nameField.toString() + "\", \"email\": \"" + emailField.toString() + "\"}"))
 
 // v2 — breaking change: profile_url added, name split into first_name/last_name
 // v1 stays untouched so existing clients keep working
 endpoints:
 	GET "/v2/users/:id":
-		string id = param("id")
-		return jsonResponse("{\"id\": \"" + id + "\", \"first_name\": \"Alice\", \"last_name\": \"Smith\", \"email\": \"alice@example.com\", \"profile_url\": \"/profiles/alice\"}")
+		string id = req.params.id
+		return server.json(json.textToData("{\"id\": \"" + id + "\", \"first_name\": \"Alice\", \"last_name\": \"Smith\", \"email\": \"alice@example.com\", \"profile_url\": \"/profiles/alice\"}"))
 
 	POST "/v2/users":
-		string bodyRaw = body()
+		string bodyRaw = req.body
 		any body = json.textToData(bodyRaw) onError none
 		any firstNameField = body.first_name
 		any lastNameField = body.last_name
 		any emailField = body.email
-		return jsonResponse("{\"id\": \"new-124\", \"first_name\": \"" + firstNameField.toString() + "\", \"last_name\": \"" + lastNameField.toString() + "\", \"email\": \"" + emailField.toString() + "\"}")
+		return server.json(json.textToData("{\"id\": \"new-124\", \"first_name\": \"" + firstNameField.toString() + "\", \"last_name\": \"" + lastNameField.toString() + "\", \"email\": \"" + emailField.toString() + "\"}"))
 
 // Deprecation pattern: v1 still works but sends a header warning clients to upgrade
 middleware DeprecationWarning
 	functions:
-		Request handle(Request req)
+		Response? handle(Request req)
 			string path = _req_path()
 			if path.startsWith("/v1/")
 				_http_set_header("Deprecation", "true")
 				_http_set_header("Sunset", "2027-01-01")
 				_http_set_header("Link", "</v2/docs>; rel=successor-version")
-			return req
+			return none

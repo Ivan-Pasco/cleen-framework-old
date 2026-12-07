@@ -110,7 +110,7 @@ endpoints:
 			print("PASS: data-string-primary-key")
 		else
 			print("FAIL: data-string-primary-key")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-string-primary-key server ready")

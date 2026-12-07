@@ -2,33 +2,33 @@
 
 endpoints:
 	GET "/api/todos/:id":
-		integer todoId = param("id").toInteger()
+		integer todoId = req.params.id.toInteger()
 
 		Todo? foundItem = Todo.first:
 			where:
 				id == todoId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundItem is none
-			return notFound()
+			return server.notFound()
 		Todo item = foundItem!
 
-		return json(item)
+		return server.json(item)
 
 	PUT "/api/todos/:id":
-		integer todoId = param("id").toInteger()
+		integer todoId = req.params.id.toInteger()
 
-		any bodyData = json.textToData(body()) onError none
+		any bodyData = json.textToData(req.body) onError none
 		if bodyData is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 
 		Todo? foundItem = Todo.first:
 			where:
 				id == todoId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundItem is none
-			return notFound()
+			return server.notFound()
 		Todo item = foundItem!
 
 		any titleField = bodyData.title
@@ -40,24 +40,24 @@ endpoints:
 		if descField isnt none
 			item.details = descField.asString() onError ""
 		if completedField isnt none
-			item.completed = completedField.asInteger() onError return badRequest("completed must be a whole number")
+			item.completed = completedField.asInteger() onError return server.badRequest("completed must be a whole number")
 
 		Database.save(item)
 
-		return jsonResponse("{\"ok\":true}")
+		return server.json(json.textToData("{\"ok\":true}"))
 
 	DELETE "/api/todos/:id":
-		integer todoId = param("id").toInteger()
+		integer todoId = req.params.id.toInteger()
 
 		Todo? foundItem = Todo.first:
 			where:
 				id == todoId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundItem is none
-			return notFound()
+			return server.notFound()
 		Todo item = foundItem!
 
 		Database.delete(item)
 
-		return jsonResponse("{\"ok\":true}")
+		return server.json(json.textToData("{\"ok\":true}"))

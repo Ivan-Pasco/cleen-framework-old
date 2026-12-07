@@ -8,4 +8,4 @@ libraries: server
 
 endpoints:
 	GET "/files/*" :
-		return json({a: 1})
+		return server.json({a: 1})

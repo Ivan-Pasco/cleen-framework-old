@@ -80,7 +80,7 @@ endpoints:
 			print("PASS: data-upsert-insertid")
 		else
 			print("FAIL: data-upsert-insertid")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-upsert-insertid server ready")

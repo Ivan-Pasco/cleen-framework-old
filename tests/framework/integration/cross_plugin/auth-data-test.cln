@@ -57,4 +57,4 @@ endpoints:
 			print("PASS: integration-auth-data")
 		else
 			print("FAIL: integration-auth-data")
-		return json({bio: p.bio})
+		return server.json({bio: p.bio})

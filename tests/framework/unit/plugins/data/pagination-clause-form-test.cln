@@ -53,7 +53,7 @@ endpoints:
 			print("PASS: data-pagination-clause-form")
 		else
 			print("FAIL: data-pagination-clause-form page=" + ok_page.toString() + " flags=" + ok_flags.toString() + " cursor=" + ok_cursor.toString() + " second=" + ok_second.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-pagination-clause-form server ready")

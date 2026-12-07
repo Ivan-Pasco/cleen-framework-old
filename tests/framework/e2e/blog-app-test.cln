@@ -73,4 +73,4 @@ endpoints:
 			print("PASS: e2e-blog-app")
 		else
 			print("FAIL: e2e-blog-app")
-		return json({postId: pid, comments: comments.length()})
+		return server.json({postId: pid, comments: comments.length()})

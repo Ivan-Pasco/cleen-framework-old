@@ -60,4 +60,4 @@ endpoints:
 			print("PASS: integration-full-stack")
 		else
 			print("FAIL: integration-full-stack")
-		return json({noteId: nid, title: n.title})
+		return server.json({noteId: nid, title: n.title})

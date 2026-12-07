@@ -3,4 +3,4 @@
 endpoints:
 	GET "/api/user" [user, admin]:
 		string session = auth.getCurrentUser()
-		return jsonResponse("{\"ok\": true, \"user\": " + session + "}")
+		return server.json(json.textToData("{\"ok\": true, \"user\": " + session + "}"))

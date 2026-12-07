@@ -82,7 +82,7 @@ endpoints:
 			print("PASS: data-junction-link")
 		else
 			print("FAIL: data-junction-link")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-junction-link server ready")

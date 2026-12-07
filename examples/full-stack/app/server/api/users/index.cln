@@ -6,12 +6,12 @@ endpoints:
 		list<User> users = User.find:
 			select: id, name, email, role, active, created_at
 			order: created_at desc
-		return json({ok: true, users: users})
+		return server.json({ok: true, users: users})
 
 	POST "/api/users" [admin]:
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 		User user = User()
 		user.name = data.name.asString() onError ""
 		user.email = data.email.asString() onError ""
@@ -20,4 +20,4 @@ endpoints:
 		user.role = "user"
 		user.active = true
 		Database.save(user)
-		return jsonResponse("{\"ok\": true, \"message\": \"user created\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"user created\"}"))

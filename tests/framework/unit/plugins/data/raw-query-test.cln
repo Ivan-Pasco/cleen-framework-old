@@ -66,4 +66,4 @@ endpoints:
 			print("PASS: data-raw-query")
 		else
 			print("FAIL: data-raw-query")
-		return json({ok: true})
+		return server.json({ok: true})

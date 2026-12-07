@@ -2,4 +2,4 @@
 
 endpoints:
 	POST "/api/posts/publish" [editor, admin]:
-		return jsonResponse("{\"message\": \"Post published\"}")
+		return server.json(json.textToData("{\"message\": \"Post published\"}"))

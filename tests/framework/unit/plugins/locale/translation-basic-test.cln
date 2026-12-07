@@ -27,4 +27,4 @@ endpoints:
 			print("PASS: locale-translation-basic")
 		else
 			print("FAIL: locale-translation-basic")
-		return json({ok: true, out: s})
+		return server.json({ok: true, out: s})

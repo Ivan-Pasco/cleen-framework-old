@@ -11,23 +11,23 @@ endpoints:
 		list<any> rows = []
 		iterate u in users
 			rows.add({ id: u.id, email: u.email, username: u.username, is_active: u.is_active })
-		return json(rows)
+		return server.json(rows)
 
 	POST "/api/users":
-		any body = json.textToData(body()) onError none
+		any body = json.textToData(req.body) onError none
 		if body is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 
 		any emailField = body.email
 		any usernameField = body.username
 		any passwordField = body.password
 
 		if emailField is none
-			return badRequest("Email is required")
+			return server.badRequest("Email is required")
 		if usernameField is none
-			return badRequest("Username is required")
+			return server.badRequest("Username is required")
 		if passwordField is none
-			return badRequest("Password is required")
+			return server.badRequest("Password is required")
 
 		string email = emailField.asString() onError ""
 		string username = usernameField.asString() onError ""
@@ -41,50 +41,50 @@ endpoints:
 		user.password_hash = auth.hashPassword(password)
 		user.is_active = true
 		if not Database.save(user)
-			return badRequest("Insert failed")
+			return server.badRequest("Insert failed")
 
-		return json({ ok: true, id: user.id, email: email, username: username })
+		return server.json({ ok: true, id: user.id, email: email, username: username })
 
 	GET "/api/users/:id":
-		string userId = param("id")
+		string userId = req.params.id
 		if userId == ""
-			return badRequest("User ID required")
+			return server.badRequest("User ID required")
 
 		User? foundUser = User.first:
 			where:
 				id == userId.toInteger()
 
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
 
-		return json({ id: user.id, email: user.email, username: user.username, is_active: user.is_active })
+		return server.json({ id: user.id, email: user.email, username: user.username, is_active: user.is_active })
 
 	DELETE "/api/users/:id":
-		string userId = param("id")
+		string userId = req.params.id
 		// Fixed: was a `User.delete:` block; frame-data v2 deletes a loaded
 		// entity with `Database.delete(entity)` (DAT-S001).
 		User? foundUser = User.first:
 			where:
 				id == userId.toInteger()
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
 		Database.delete(user)
-		return json({ ok: true, message: "User deleted" })
+		return server.json({ ok: true, message: "User deleted" })
 
 	POST "/api/users/login":
-		any body = json.textToData(body()) onError none
+		any body = json.textToData(req.body) onError none
 		if body is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 
 		any emailField = body.email
 		any passwordField = body.password
 
 		if emailField is none
-			return badRequest("Email required")
+			return server.badRequest("Email required")
 		if passwordField is none
-			return badRequest("Password required")
+			return server.badRequest("Password required")
 
 		string loginEmail = emailField.asString() onError ""
 		string password = passwordField.asString() onError ""
@@ -94,12 +94,12 @@ endpoints:
 				email == loginEmail
 				is_active == true
 		onError:
-			return unauthorized()
+			return server.unauthorized()
 		if foundUser is none
-			return unauthorized()
+			return server.unauthorized()
 		User user = foundUser!
 
 		if not auth.verifyPassword(password, user.password_hash)
-			return unauthorized()
+			return server.unauthorized()
 
-		return json({ ok: true, user: { id: user.id, email: user.email, username: user.username } })
+		return server.json({ ok: true, user: { id: user.id, email: user.email, username: user.username } })

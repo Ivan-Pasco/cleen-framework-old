@@ -49,7 +49,7 @@ endpoints:
 			print("PASS: data-query-order-limit-expr")
 		else
 			print("FAIL: data-query-order-limit-expr order=" + ok_order.toString() + " limit=" + ok_limit.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-query-order-limit-expr server ready")

@@ -14,19 +14,19 @@ server:
 
 endpoints:
 	GET "/user-settings":
-		return json({which: "dash"})
+		return server.json({which: "dash"})
 
 	GET "/user/settings":
-		return json({which: "slash"})
+		return server.json({which: "slash"})
 
 	GET "/user_settings":
-		return json({which: "underscore"})
+		return server.json({which: "underscore"})
 
 	GET "/inline":
 		string m = "x"
 		print("handled GET " + m)
 		string note = "see POST \"/elsewhere\": for that"
-		return json({which: "inline", note: note})
+		return server.json({which: "inline", note: note})
 
 	GET "/test":
 		// clean-server's HTTP client refuses loopback addresses, so the test
@@ -45,7 +45,7 @@ endpoints:
 			print("PASS: server-endpoint-route-names")
 		else
 			print("FAIL: server-endpoint-route-names dash=" + dash + " slash=" + slash + " under=" + under + " inline=" + inline)
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-endpoint-route-names server ready")

@@ -6,4 +6,4 @@ endpoints:
 			order: status asc
 		list<Project> projects = Project.find:
 			order: name asc
-		return json({ok: true, tasks: tasks, projects: projects})
+		return server.json({ok: true, tasks: tasks, projects: projects})

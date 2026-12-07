@@ -22,12 +22,12 @@ endpoints:
 	POST "/api/v1/artifacts":
 		// 1. Request body; the same string is hashed and written, so the
 		//    stored bytes are exactly the bytes that were hashed.
-		string body = req.body()
+		string body = req.body
 
 		// 2. Reject empty uploads at the app layer. The host also enforces a
 		//    per-call write size cap (STORAGE-H003).
 		if body.length() == 0
-			return badRequest("empty upload")
+			return server.badRequest("empty upload")
 
 		// 3. Hash the content. The same lowercase hex hash is both the
 		//    storage path and the receipt returned to the client.
@@ -40,13 +40,13 @@ endpoints:
 		// 5. Identical bytes always land at the same path, so a duplicate
 		//    upload is a no-op (STORAGE-F003).
 		if storage.exists(dest)
-			return json({sha256: hash, deduplicated: true})
+			return server.json({sha256: hash, deduplicated: true})
 
 		// 6. Persist. 0 = success; 1=permission, 2=disk full, 3=invalid path,
 		//    4=parent not a directory, 5=I/O (STORAGE-F001). The host writes
 		//    atomically (tmp + rename), so readers never see a partial file.
 		integer rc = storage.write(dest, body)
 		if rc != 0
-			return status(500, "storage failed with code " + rc.toString())
+			return server.json(json.textToData("storage failed with code " + rc.toString()), 500)
 
-		return json({sha256: hash, deduplicated: false})
+		return server.json({sha256: hash, deduplicated: false})

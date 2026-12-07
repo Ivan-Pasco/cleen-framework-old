@@ -2,4 +2,4 @@
 
 endpoints:
 	GET "/api/main":
-		return jsonResponse("{\"ok\": true, \"name\": \"TaskFlow API\", \"version\": \"1.0.0\", \"status\": \"ready\"}")
+		return server.json(json.textToData("{\"ok\": true, \"name\": \"TaskFlow API\", \"version\": \"1.0.0\", \"status\": \"ready\"}"))

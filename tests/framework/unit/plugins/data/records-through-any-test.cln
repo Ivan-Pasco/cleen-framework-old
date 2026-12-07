@@ -95,4 +95,4 @@ endpoints:
 			print("PASS: data-records-through-any")
 		else
 			print("FAIL: data-records-through-any one=" + one + " list=" + many + " back=" + ok_back.toString() + " null=" + ok_null.toString())
-		return json({ok: true})
+		return server.json({ok: true})

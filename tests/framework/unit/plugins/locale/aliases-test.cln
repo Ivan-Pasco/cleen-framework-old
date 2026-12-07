@@ -39,4 +39,4 @@ endpoints:
 			print("PASS: locale-aliases")
 		else
 			print("FAIL: locale-aliases")
-		return json({ok: failures == 0})
+		return server.json({ok: failures == 0})

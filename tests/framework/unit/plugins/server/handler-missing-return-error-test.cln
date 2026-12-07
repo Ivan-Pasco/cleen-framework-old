@@ -12,7 +12,7 @@ libraries: server
 
 endpoints:
 	GET "/ok":
-		return json({a: 1})
+		return server.json({a: 1})
 
 	GET "/bodyless":
 		integer x = 1
@@ -21,4 +21,4 @@ endpoints:
 	GET "/branch":
 		integer y = 2
 		if y > 1
-			return json({b: 1})
+			return server.json({b: 1})

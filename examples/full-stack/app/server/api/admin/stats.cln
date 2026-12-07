@@ -11,4 +11,4 @@ endpoints:
 				published == true
 		list<Comment> comments = Comment.find:
 			order: created_at desc
-		return json({ok: true, users: users, posts: posts, comments: comments})
+		return server.json({ok: true, users: users, posts: posts, comments: comments})

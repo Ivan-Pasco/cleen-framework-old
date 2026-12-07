@@ -12,42 +12,42 @@ libraries: server
 
 endpoints:
 	POST "/users":
-		string name = req.body_field("name")
-		string email = req.body_field("email")
-		string age = req.body_field("age")
+		string name = req.form["name"] default ""
+		string email = req.form["email"] default ""
+		string age = req.form["age"] default ""
 
 		// Validate required fields at the boundary — fail fast with 400
 		if name.length() == 0
-			return httpStatus(400, "{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"name is required\",\"field\":\"name\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"name is required\",\"field\":\"name\"}}"), 400)
 
 		if email.length() == 0
-			return httpStatus(400, "{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"email is required\",\"field\":\"email\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"email is required\",\"field\":\"email\"}}"), 400)
 
 		// Email format check
 		if email.indexOf("@") == -1
-			return httpStatus(400, "{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"email must contain @\",\"field\":\"email\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"email must contain @\",\"field\":\"email\"}}"), 400)
 
 		// Type coercion check — age must be a positive integer
 		integer age_int = age.toInteger() onError 0
 		if age_int <= 0
-			return httpStatus(400, "{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"age must be a positive integer\",\"field\":\"age\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"age must be a positive integer\",\"field\":\"age\"}}"), 400)
 
 		if age_int > 150
-			return httpStatus(400, "{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"age must be 150 or less\",\"field\":\"age\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"age must be 150 or less\",\"field\":\"age\"}}"), 400)
 
 		// Only reach service logic once all inputs are validated
-		return jsonResponse("{\"id\": \"new-user-id\", \"name\": \"" + name + "\", \"email\": \"" + email + "\", \"age\": " + age_int.toString() + "}")
+		return server.json(json.textToData("{\"id\": \"new-user-id\", \"name\": \"" + name + "\", \"email\": \"" + email + "\", \"age\": " + age_int.toString() + "}"))
 
 	PUT "/users/:id":
-		string id = req.param("id")
+		string id = req.params.id
 
 		// Path param must be a positive integer
 		integer id_int = id.toInteger() onError 0
 		if id_int <= 0
-			return httpStatus(400, "{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"id must be a positive integer\",\"field\":\"id\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"id must be a positive integer\",\"field\":\"id\"}}"), 400)
 
-		string name = req.body_field("name")
+		string name = req.form["name"] default ""
 		if name.length() == 0
-			return httpStatus(400, "{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"name is required\",\"field\":\"name\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"name is required\",\"field\":\"name\"}}"), 400)
 
-		return jsonResponse("{\"id\": " + id_int.toString() + ", \"name\": \"" + name + "\", \"updated\": true}")
+		return server.json(json.textToData("{\"id\": " + id_int.toString() + ", \"name\": \"" + name + "\", \"updated\": true}"))

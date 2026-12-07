@@ -42,7 +42,7 @@ endpoints:
 			print("PASS: data-migrate-block")
 		else
 			print("FAIL: data-migrate-block table=" + ok_table.toString() + " index=" + ok_index.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-migrate-block server ready")

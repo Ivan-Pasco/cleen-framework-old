@@ -127,4 +127,4 @@ endpoints:
 			print("PASS: data-query-bound-params")
 		else
 			print("FAIL: data-query-bound-params marks=" + ok_marks.toString() + " mix=" + ok_mix.toString() + " typed=" + ok_typed.toString() + " in=" + ok_in.toString() + " having_var=" + ok_having_var.toString() + " having_lit=" + ok_having_lit.toString() + " having_inject=" + ok_having_inject.toString() + " tenant=" + ok_tenant.toString())
-		return json({ok: true})
+		return server.json({ok: true})

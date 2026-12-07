@@ -1,10 +1,14 @@
-// Test: frame.server — `middleware Name` declarations (Request handle(Request req)).
-// Grammar: frame-server.ebnf §7 middleware_declaration, §3.4 middleware_sub_block
-// Semantic: SRV-B007 — handle() receives the request being handled as a
-// Request and returns it; setting req.response ends the request with that
-// response, so later middleware and the handler do not run.
-// Inspect checks the Request it is given and passes the request on; Deny
-// ends it; Never (a zero-argument middleware) and the handler must not run.
+// Test: frame.server — `middleware Name` declarations (Response? handle(Request req)).
+// Grammar: frame-server.ebnf §7 middleware_declaration
+// Semantic: SRV-21 — handle() reads the request being handled through req
+// and returns none to let it go on, or a response to answer it; then later
+// middleware and the handler do not run.
+// Updated: convergence decision 04-libraries SRV-21/SRV-22 — handle returns
+// Response? instead of the Request with req.response set, the request has no
+// auth field (the auth library reads the user), and middleware is always a
+// declaration (no zero-argument string functions).
+// Inspect checks the request and lets it go on; Deny answers; Never and the
+// handler must not run.
 
 libraries: server
 
@@ -13,37 +17,34 @@ server:
 
 middleware Inspect
 	functions:
-		Request handle(Request req)
-			RequestAuth who = req.auth
-			// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: req.query.page is converted before comparing).
-			string page = req.query.page.asString() onError "?"
-			if req.method != "GET" or req.path != "/test" or page != "" or who.loggedIn or who.userId != "" or req.response != ""
-				print("FAIL: server-middleware-declaration (unexpected Request: method=" + req.method + " path=" + req.path + " page=" + page + " loggedIn=" + who.loggedIn.toString() + ")")
+		Response? handle(Request req)
+			string page = req.query.page default ""
+			if req.method != "GET" or req.path != "/test" or page != ""
+				print("FAIL: server-middleware-declaration (unexpected request: method={req.method} path={req.path} page={page})")
 			else
 				print("[mw] Inspect saw GET /test")
-			return req
+			return none
 
 middleware Deny
 	functions:
-		Request handle(Request req)
-			req.response = httpError(429, "slow down")
-			if req.response.contains("\"code\":\"HTTP_ERROR\"") and req.response.contains("slow down")
+		Response? handle(Request req)
+			string answer = server.error(429, "slow down")
+			if answer.contains("\"code\":\"HTTP_ERROR\"") and answer.contains("slow down")
 				print("PASS: server-middleware-declaration")
 			else
-				print("FAIL: server-middleware-declaration (unexpected envelope: " + req.response + ")")
-			return req
+				print("FAIL: server-middleware-declaration (unexpected envelope: {answer})")
+			return answer
+
+middleware Never
+	functions:
+		Response? handle(Request req)
+			print("FAIL: server-middleware-declaration (middleware after Deny ran)")
+			return none
 
 endpoints:
-	GET "/test":
-		middleware: [Inspect, Deny, Never]
-		handle:
-			print("FAIL: server-middleware-declaration (handler ran after Deny ended the request)")
-			return json({ok: true})
+	GET "/test" middleware(Inspect, Deny, Never) :
+		print("FAIL: server-middleware-declaration (handler ran after Deny ended the request)")
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-middleware-declaration server ready")
-
-functions:
-	string Never()
-		print("FAIL: server-middleware-declaration (middleware after Deny ran)")
-		return ""

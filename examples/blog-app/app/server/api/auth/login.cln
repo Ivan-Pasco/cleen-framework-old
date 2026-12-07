@@ -2,23 +2,23 @@
 
 endpoints:
 	POST "/api/auth/login":
-		any data = json.textToData(body()) onError none
+		any data = json.textToData(req.body) onError none
 		if data is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 		if data.email is none or data.password is none
-			return badRequest("Email and password are required")
+			return server.badRequest("Email and password are required")
 		string loginEmail = data.email.asString() onError ""
 		string password = data.password.asString() onError ""
 		User? foundUser = User.first:
 			where:
 				email == loginEmail
 		onError:
-			return unauthorized()
+			return server.unauthorized()
 		if foundUser is none
-			return unauthorized()
+			return server.unauthorized()
 		User user = foundUser!
 		if not auth.verifyPassword(password, user.password_hash)
-			return unauthorized()
+			return server.unauthorized()
 		// auth.setSession stores the session and sets the session cookie.
 		auth.setSession("{\"user_id\":" + user.id.toString() + ",\"role\":\"" + user.role + "\"}")
-		return jsonResponse("{\"ok\": true}")
+		return server.json(json.textToData("{\"ok\": true}"))

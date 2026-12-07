@@ -23,12 +23,15 @@ roles:
 endpoints:
 	GET "/test" [admin]:
 		print("FAIL: server-middleware-global (handler ran)")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] server-middleware-global server ready")
 
-functions:
-	string Gate()
-		print("PASS: server-middleware-global")
-		return httpError(503, "maintenance")
+// Updated: convergence decision 04-libraries SRV-22 — a middleware is a
+// declaration whose handle returns the response (or none to go on).
+middleware Gate
+	functions:
+		Response? handle(Request req)
+			print("PASS: server-middleware-global")
+			return server.error(503, "maintenance")

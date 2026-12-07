@@ -12,6 +12,12 @@ auth:
 		alg = "HS256"
 		ttlMinutes = 60
 
+// Every role a route guard names is declared here (gap SRV-27: an
+// undeclared guard role is a compile error).
+roles:
+	admin: ["*"]
+	user: ["post.write", "comment.write", "profile.edit"]
+
 start:
 	User userSchema = User()
 	userSchema.migrate()

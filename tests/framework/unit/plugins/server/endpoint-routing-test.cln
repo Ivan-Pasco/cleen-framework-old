@@ -8,15 +8,15 @@ server:
 
 endpoints:
 	GET "/test":
-		string method = req.method()
-		string path = req.path()
+		string method = req.method
+		string path = req.path
 		boolean ok_method = method == "GET"
 		boolean ok_path = path == "/test"
 		if ok_method and ok_path
 			print("PASS: server-endpoint-routing")
 		else
 			print("FAIL: server-endpoint-routing")
-		return json({method: method, path: path})
+		return server.json({method: method, path: path})
 
 start:
 	print("[boot] server-endpoint-routing server ready")

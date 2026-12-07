@@ -1,4 +1,4 @@
-// Cross-cutting page guards (frame-server.ebnf §10.2): every page under
+// app/server/routes.cln — cross-cutting page guards (frame-server.ebnf §10.2): every page under
 // /admin/ needs the admin role; a request without a signed-in user gets
 // 401, a signed-in user without the role 403.
 

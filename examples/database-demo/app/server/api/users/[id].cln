@@ -5,34 +5,34 @@
 
 endpoints:
 	GET "/api/users/:id":
-		integer userId = param("id").toInteger()
+		integer userId = req.params.id.toInteger()
 		User? foundUser = User.first:
 			where:
 				id == userId
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
-		return jsonResponse("\{\"ok\": true, \"user\": " + json.dataToText(user) + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"user\": " + json.dataToText(user) + "\}"))
 
 	PUT "/api/users/:id":
-		integer userId = param("id").toInteger()
+		integer userId = req.params.id.toInteger()
 		User? foundUser = User.first:
 			where:
 				id == userId
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
-		user.name = body()
+		user.name = req.body
 		Database.save(user)
-		return jsonResponse("\{\"ok\": true, \"message\": \"user updated\", \"id\": " + userId.toString() + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"message\": \"user updated\", \"id\": " + userId.toString() + "\}"))
 
 	DELETE "/api/users/:id":
-		integer userId = param("id").toInteger()
+		integer userId = req.params.id.toInteger()
 		User? foundUser = User.first:
 			where:
 				id == userId
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
 		Database.delete(user)
-		return jsonResponse("\{\"ok\": true, \"message\": \"user deleted\", \"id\": " + userId.toString() + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"message\": \"user deleted\", \"id\": " + userId.toString() + "\}"))

@@ -46,6 +46,10 @@ external:
 	integer:32 _type_void(integer:32 ctx)
 	// A named class (the plugin's Request type), resolved during type-check.
 	integer:32 _type_class_ref(integer:32 ctx, string name)
+	// T?, pairs<K, V> and any (typed-emission.md §3.10).
+	integer:32 _type_optional(integer:32 ctx, integer:32 inner)
+	integer:32 _type_pairs(integer:32 ctx, integer:32 key, integer:32 value)
+	integer:32 _type_any(integer:32 ctx)
 	// Declaration emitters (typed-emission.md §3.1–3.7)
 	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
 	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
@@ -70,110 +74,105 @@ functions:
 		if emit_json_escape(ctx) != 0
 			return 1
 
-		// ── JSON / HTML / status responses ──
-		integer p1 = _type_string(ctx)
-		integer v = respond_expr(ctx, _expr_int_lit(ctx, 200, 0), "application/json", _expr_ident(ctx, "data"))
-		if emit_return_helper(ctx, "jsonResponse", "[" + param_entry("data", p1) + "]", _type_string(ctx), v) != 0
+		// ── Responses: server.json / server.html / server.redirect /
+		// server.error and the named error helpers (decision 4.1). Each
+		// returns the body it sent. server.json(data, status) reaches
+		// __server_json with the data already JSON text (plugin.toml
+		// json_args).
+		integer v = respond_expr(ctx, _expr_ident(ctx, "status"), "application/json", _expr_ident(ctx, "body"))
+		if emit_return_helper(ctx, "__server_json", "[" + param_entry("body", _type_string(ctx)) + "," + param_entry_default("status", _type_integer(ctx), _expr_int_lit(ctx, 200, 0)) + "]", _type_string(ctx), v) != 0
 			return 1
-
-		p1 = _type_string(ctx)
-		integer p2 = _type_integer(ctx)
-		v = respond_expr(ctx, _expr_ident(ctx, "status_code"), "application/json", _expr_ident(ctx, "data"))
-		if emit_return_helper(ctx, "jsonResponseStatus", "[" + param_entry("data", p1) + "," + param_entry("status_code", p2) + "]", _type_string(ctx), v) != 0
+		v = respond_expr(ctx, _expr_ident(ctx, "status"), "text/html", _expr_ident(ctx, "content"))
+		if emit_return_helper(ctx, "__server_html", "[" + param_entry("content", _type_string(ctx)) + "," + param_entry_default("status", _type_integer(ctx), _expr_int_lit(ctx, 200, 0)) + "]", _type_string(ctx), v) != 0
 			return 1
-
-		p1 = _type_string(ctx)
-		v = respond_expr(ctx, _expr_int_lit(ctx, 200, 0), "text/html", _expr_ident(ctx, "content"))
-		if emit_return_helper(ctx, "htmlResponse", "[" + param_entry("content", p1) + "]", _type_string(ctx), v) != 0
-			return 1
-
-		// httpStatus(code, body) and its spec name status(code, body)
-		// (frame-server.ebnf §4 status_response).
-		p1 = _type_integer(ctx)
-		p2 = _type_string(ctx)
-		v = respond_expr(ctx, _expr_ident(ctx, "code"), "application/json", _expr_ident(ctx, "body"))
-		if emit_return_helper(ctx, "httpStatus", "[" + param_entry("code", p1) + "," + param_entry("body", p2) + "]", _type_string(ctx), v) != 0
-			return 1
-		p1 = _type_integer(ctx)
-		p2 = _type_string(ctx)
-		v = respond_expr(ctx, _expr_ident(ctx, "code"), "application/json", _expr_ident(ctx, "body"))
-		if emit_return_helper(ctx, "status", "[" + param_entry("code", p1) + "," + param_entry("body", p2) + "]", _type_string(ctx), v) != 0
-			return 1
-
-		// ── Redirects ──
-		// redirect(url, status = 302) — frame-server.ebnf §4 redirect_response
-		// takes an optional status code.
-		p1 = _type_string(ctx)
-		p2 = _type_integer(ctx)
-		integer dflt = _expr_int_lit(ctx, 302, 0)
 		v = redirect_expr(ctx, _expr_ident(ctx, "status"))
-		if emit_return_helper(ctx, "redirect", "[" + param_entry("url", p1) + "," + param_entry_default("status", p2, dflt) + "]", _type_string(ctx), v) != 0
+		if emit_return_helper(ctx, "__server_redirect", "[" + param_entry("url", _type_string(ctx)) + "," + param_entry_default("status", _type_integer(ctx), _expr_int_lit(ctx, 302, 0)) + "]", _type_string(ctx), v) != 0
 			return 1
-		p1 = _type_string(ctx)
-		v = redirect_expr(ctx, _expr_int_lit(ctx, 302, 0))
-		if emit_return_helper(ctx, "redirectTo", "[" + param_entry("url", p1) + "]", _type_string(ctx), v) != 0
+		v = respond_expr(ctx, _expr_ident(ctx, "status"), "application/json", envelope_expr(ctx, "HTTP_ERROR", _expr_ident(ctx, "message")))
+		if emit_return_helper(ctx, "__server_error", "[" + param_entry("status", _type_integer(ctx)) + "," + param_entry("message", _type_string(ctx)) + "]", _type_string(ctx), v) != 0
 			return 1
-		p1 = _type_string(ctx)
-		p2 = _type_integer(ctx)
-		v = redirect_expr(ctx, _expr_ident(ctx, "status"))
-		if emit_return_helper(ctx, "redirectToStatus", "[" + param_entry("url", p1) + "," + param_entry("status", p2) + "]", _type_string(ctx), v) != 0
+		if emit_envelope_helper(ctx, "__server_notFound", 404, "NOT_FOUND", true, "Resource not found") != 0
 			return 1
-
-		// ── Error envelopes (frame-server-semantics.md SRV-I002 / SRV-I003) ──
-		// notFound / badRequest take an optional message
-		// (frame-server.ebnf §4 not_found_response, bad_request_response).
-		if emit_envelope_helper(ctx, "notFound", 404, "NOT_FOUND", true, "Resource not found") != 0
+		if emit_envelope_helper(ctx, "__server_badRequest", 400, "VALIDATION_ERROR", true, "Invalid request") != 0
 			return 1
-		if emit_envelope_helper(ctx, "notFoundMsg", 404, "NOT_FOUND", true, "") != 0
+		if emit_envelope_helper(ctx, "__server_unauthorized", 401, "AUTH_ERROR", false, "Authentication required") != 0
 			return 1
-		if emit_envelope_helper(ctx, "badRequest", 400, "VALIDATION_ERROR", true, "Invalid request") != 0
-			return 1
-		if emit_envelope_helper(ctx, "unauthorized", 401, "AUTH_ERROR", false, "Authentication required") != 0
-			return 1
-		if emit_envelope_helper(ctx, "forbidden", 403, "PERMISSION_DENIED", false, "Access denied") != 0
+		if emit_envelope_helper(ctx, "__server_forbidden", 403, "PERMISSION_DENIED", false, "Access denied") != 0
 			return 1
 
-		// httpError(status_code, message) — HTTP_ERROR envelope with any status.
-		p1 = _type_integer(ctx)
-		p2 = _type_string(ctx)
-		v = respond_expr(ctx, _expr_ident(ctx, "status_code"), "application/json", envelope_expr(ctx, "HTTP_ERROR", _expr_ident(ctx, "message")))
-		if emit_return_helper(ctx, "httpError", "[" + param_entry("status_code", p1) + "," + param_entry("message", p2) + "]", _type_string(ctx), v) != 0
+		// ── res.text(text, contentType) and res.download(name) (SRV-19) ──
+		if emit_source_helper(ctx, "__res_text", "[" + param_entry("text", _type_string(ctx)) + "," + param_entry("contentType", _type_string(ctx)) + "," + param_entry_default("status", _type_integer(ctx), _expr_int_lit(ctx, 200, 0)) + "]", _type_string(ctx), "return _http_respond(status, contentType, text)\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__res_download", "[" + param_entry("filename", _type_string(ctx)) + "]", _type_void(ctx), res_download_source()) != 0
 			return 1
 
-		// ── Response headers ──
-		p1 = _type_string(ctx)
-		p2 = _type_string(ctx)
-		if emit_void_helper(ctx, "httpHeader", "[" + param_entry("name", p1) + "," + param_entry("value", p2) + "]", "_http_set_header", "[" + _expr_ident(ctx, "name").toString() + "," + _expr_ident(ctx, "value").toString() + "]") != 0
+		// ── Request fields (SRV-04 to SRV-12): req.query.q is string?,
+		// req.headers / req.cookies / req.form are pairs<string, string>.
+		if emit_source_helper(ctx, "__server_query", "[" + param_entry("name", _type_string(ctx)) + "]", _type_optional(ctx, _type_string(ctx)), "if _req_has_query(name)\n\treturn _req_query(name)\nreturn none\n") != 0
 			return 1
-		p1 = _type_string(ctx)
-		if emit_void_helper(ctx, "resDownload", "[" + param_entry("filename", p1) + "]", "_res_download", "[" + _expr_ident(ctx, "filename").toString() + "]") != 0
+		if emit_source_helper(ctx, "__server_headers", "[]", _type_pairs(ctx, _type_string(ctx), _type_string(ctx)), request_pairs_source("_req_header_names", "_req_header")) != 0
 			return 1
-
-		// ── Request accessors ──
-		p1 = _type_string(ctx)
-		v = _expr_call(ctx, "_req_param", "[" + _expr_ident(ctx, "name").toString() + "]")
-		if emit_return_helper(ctx, "param", "[" + param_entry("name", p1) + "]", _type_string(ctx), v) != 0
+		if emit_source_helper(ctx, "__server_cookies", "[]", _type_pairs(ctx, _type_string(ctx), _type_string(ctx)), request_pairs_source("_req_cookie_names", "_req_cookie")) != 0
 			return 1
-		if emit_return_helper(ctx, "body", "[]", _type_string(ctx), _expr_call(ctx, "_req_body", "[]")) != 0
-			return 1
-		p1 = _type_string(ctx)
-		v = _expr_call(ctx, "_req_header", "[" + _expr_ident(ctx, "name").toString() + "]")
-		if emit_return_helper(ctx, "header", "[" + param_entry("name", p1) + "]", _type_string(ctx), v) != 0
-			return 1
-		if emit_return_helper(ctx, "method", "[]", _type_string(ctx), _expr_call(ctx, "_req_method", "[]")) != 0
+		if emit_source_helper(ctx, "__server_form", "[]", _type_pairs(ctx, _type_string(ctx), _type_string(ctx)), request_pairs_source("_req_form_names", "_req_body_field")) != 0
 			return 1
 
-		// ── Email ──
-		// emailSend: an empty from-override uses the configured default sender.
-		string mail_params = "[" + param_entry("to", _type_string(ctx)) + "," + param_entry("subject", _type_string(ctx)) + "," + param_entry("html", _type_string(ctx)) + "," + param_entry("text", _type_string(ctx)) + "]"
-		v = _expr_call(ctx, "_email_send", "[" + mail_args(ctx) + "," + _expr_string_lit(ctx, "").toString() + "]")
-		if emit_return_helper(ctx, "emailSend", mail_params, _type_boolean(ctx), v) != 0
+		// ── STREAM: the stream value's methods (SRV-28, SRV-29). A send to
+		// a client that is gone raises an error.
+		if emit_source_helper(ctx, "__stream_emit", "[" + param_entry("data", _type_string(ctx)) + "]", _type_void(ctx), "if _sse_emit(data) != 0\n\terror(\"stream.emit: the client is gone\")\n") != 0
 			return 1
-		mail_params = "[" + param_entry("to", _type_string(ctx)) + "," + param_entry("subject", _type_string(ctx)) + "," + param_entry("html", _type_string(ctx)) + "," + param_entry("text", _type_string(ctx)) + "," + param_entry("from", _type_string(ctx)) + "]"
-		v = _expr_call(ctx, "_email_send", "[" + mail_args(ctx) + "," + _expr_ident(ctx, "from").toString() + "]")
-		if emit_return_helper(ctx, "emailSendFrom", mail_params, _type_boolean(ctx), v) != 0
+		if emit_source_helper(ctx, "__stream_emitEvent", "[" + param_entry("name", _type_string(ctx)) + "," + param_entry("data", _type_string(ctx)) + "]", _type_void(ctx), "if _sse_emit_event(name, data) != 0\n\terror(\"stream.emitEvent: the client is gone\")\n") != 0
 			return 1
-		if emit_return_helper(ctx, "emailLastError", "[]", _type_string(ctx), _expr_call(ctx, "_email_last_error", "[]")) != 0
+		if emit_source_helper(ctx, "__stream_retry", "[" + param_entry("milliseconds", _type_integer(ctx)) + "]", _type_void(ctx), "if _sse_retry(milliseconds) != 0\n\terror(\"stream.retry: the client is gone\")\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__stream_close", "[]", _type_void(ctx), "_sse_close()\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__stream_isConnected", "[]", _type_boolean(ctx), "return _sse_is_connected() == 1\n") != 0
+			return 1
+
+		// ── LIVE: the conn and message values (SRV-30 to SRV-33) and
+		// live.server.* for any connection. Ids are UUID text.
+		if emit_source_helper(ctx, "__live_id", "[]", _type_string(ctx), "return _ws_conn_id()\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_message", "[]", _type_string(ctx), "return _ws_message()\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_server_send", "[" + param_entry("id", _type_string(ctx)) + "," + param_entry("message", _type_string(ctx)) + "]", _type_void(ctx), "if _ws_send_to(id, message) != 0\n\terror(\"live: no open connection \" + id)\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_server_closeClient", "[" + param_entry("id", _type_string(ctx)) + "," + param_entry("code", _type_integer(ctx)) + "," + param_entry("reason", _type_string(ctx)) + "]", _type_void(ctx), live_close_source()) != 0
+			return 1
+		if emit_source_helper(ctx, "__live_server_roomAdd", "[" + param_entry("id", _type_string(ctx)) + "," + param_entry("room", _type_string(ctx)) + "]", _type_void(ctx), live_room_add_source()) != 0
+			return 1
+		if emit_source_helper(ctx, "__live_server_roomRemove", "[" + param_entry("id", _type_string(ctx)) + "," + param_entry("room", _type_string(ctx)) + "]", _type_boolean(ctx), "integer removed = _ws_room_remove(id, room)\nif removed < 0\n\terror(\"live: no open connection \" + id)\nreturn removed == 1\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_reply", "[" + param_entry("text", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_send(_ws_conn_id(), text)\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_close", "[" + param_entry("code", _type_integer(ctx)) + "," + param_entry("reason", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_closeClient(_ws_conn_id(), code, reason)\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_join", "[" + param_entry("room", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_roomAdd(_ws_conn_id(), room)\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_leave", "[" + param_entry("room", _type_string(ctx)) + "]", _type_boolean(ctx), "return __live_server_roomRemove(_ws_conn_id(), room)\n") != 0
+			return 1
+
+		// ── Email (SRV-36, SRV-37): the Message-ID, or an error. ──
+		string send_params = "[" + param_entry("recipient", _type_string(ctx)) + "," + param_entry("subject", _type_string(ctx)) + "," + param_entry("html", _type_string(ctx)) + "," + param_entry("text", _type_string(ctx)) + "]"
+		if emit_source_helper(ctx, "__email_send", send_params, _type_string(ctx), email_send_source("\"\"")) != 0
+			return 1
+		send_params = "[" + param_entry("sender", _type_string(ctx)) + "," + param_entry("recipient", _type_string(ctx)) + "," + param_entry("subject", _type_string(ctx)) + "," + param_entry("html", _type_string(ctx)) + "," + param_entry("text", _type_string(ctx)) + "]"
+		if emit_source_helper(ctx, "__email_sendFrom", send_params, _type_string(ctx), email_send_source("sender")) != 0
+			return 1
+
+		// ── server: middleware: [A, B] — every route calls this first
+		// (decision 4.2). The entry module's helpers are emitted after every
+		// block of the program is expanded, so the list is complete here
+		// wherever the server: block sits.
+		if emit_source_helper(ctx, "__server_global_middleware", "[]", _type_optional(ctx, _type_string(ctx)), middleware_chain_source(_build_state_get("frame.server:middleware"), "__g")) != 0
+			return 1
+
+		// Every role a guard names must be declared in auth: roles: (SRV-27),
+		// and every middleware a route or server: lists must be declared.
+		if check_guard_roles(ctx) != 0
+			return 1
+		if check_middleware_names(ctx) != 0
 			return 1
 
 		// ── __route_default_body(body) -> string ──
@@ -186,11 +185,136 @@ functions:
 		integer set_body = _stmt_call(ctx, "_res_body", "[" + _expr_ident(ctx, "body").toString() + "]")
 		integer ret_body = _stmt_return(ctx, _expr_ident(ctx, "body"))
 		integer rdb_block = _stmt_block(ctx, "[" + set_hdr.toString() + "," + set_body.toString() + "," + ret_body.toString() + "]")
-		p1 = _type_string(ctx)
+		integer p1 = _type_string(ctx)
 		if _emit_function(ctx, "__route_default_body", "[" + param_entry("body", p1) + "]", _type_string(ctx), rdb_block.toInteger(), 2) != 0
 			return 1
 
 		return 0
+
+	// `<name>(<params>) -> <ret>` whose body is Clean source the plugin
+	// wrote (no user text in it).
+	integer emit_source_helper(integer:32 ctx, string name, string params_json, integer return_type, string src)
+		integer body = _emit_stmt_from_source(ctx, src, 0)
+		if body == 0
+			_emit_error(ctx, 2, "FRAME-SERVER-E002", "failed to build the helper " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
+			return 1
+		return _emit_function(ctx, name, params_json, return_type.toInteger(), _stmt_block(ctx, "[" + body.toString() + "]"), 2)
+
+	// res.download(name): an empty name, or one holding `/`, `\` or a
+	// control character, raises an error (SRV-19).
+	string res_download_source()
+		string src = "if filename.length() == 0\n\terror(\"res.download: the file name is empty\")\n"
+		src = src + "iterate at in 0 to filename.length() - 1\n"
+		src = src + "\tinteger c = filename.charCodeAt(at)\n"
+		src = src + "\tif c < 32 or c == 127 or c == 47 or c == 92\n"
+		src = src + "\t\terror(\"res.download: the file name may not hold a slash, a backslash or a control character\")\n"
+		src = src + "_res_download(filename)\n"
+		return src
+
+	// A pairs<string, string> of the request's names (names_bridge, joined
+	// by new lines) and their values (value_bridge).
+	string request_pairs_source(string names_bridge, string value_bridge)
+		string src = "pairs<string, string> found = \{\}\n"
+		src = src + "string names = " + names_bridge + "()\n"
+		src = src + "if names.length() > 0\n"
+		src = src + "\titerate name in names.split(\"\\n\")\n"
+		src = src + "\t\tfound[name] = " + value_bridge + "(name)\n"
+		src = src + "return found\n"
+		return src
+
+	string live_close_source()
+		string src = "integer closed = _ws_close_client(id, code, reason)\n"
+		src = src + "if closed == -2\n\terror(\"live: a close code is 1000 or 3000 to 4999, with a reason of at most 123 bytes\")\n"
+		src = src + "if closed != 0\n\terror(\"live: no open connection \" + id)\n"
+		return src
+
+	string live_room_add_source()
+		string src = "integer added = _ws_room_add(id, room)\n"
+		src = src + "if added == -2\n\terror(\"live: a room name is not empty\")\n"
+		src = src + "if added != 0\n\terror(\"live: no open connection \" + id)\n"
+		return src
+
+	// email.send / email.sendFrom: the Message-ID of the sent message; a
+	// failed send raises an error with the reason (SRV-36).
+	string email_send_source(string sender)
+		string src = "string sent = _email_send(recipient, subject, html, text, " + sender + ")\n"
+		src = src + "if sent.length() == 0\n\terror(\"email: \" + _email_last_error())\n"
+		src = src + "return sent\n"
+		return src
+
+	// Calls each middleware of a comma-separated list in order; the first
+	// one that answers ends the chain with its response (SRV-21):
+	//   string? <prefix>0 = __middleware_A()
+	//   if <prefix>0 isnt none
+	//       return <prefix>0
+	//   ...
+	//   return none
+	string middleware_chain_source(string names, string prefix)
+		string src = ""
+		if names.length() > 0
+			list<string> parts = names.split(",")
+			iterate i in 0 to parts.length() - 1
+				string name = parts[i].trim()
+				if name.length() > 0
+					string var_name = prefix + i.toString()
+					src = src + "string? " + var_name + " = __middleware_" + name + "()\n"
+					src = src + "if " + var_name + " isnt none\n\treturn " + var_name + "\n"
+		return src + "return none\n"
+
+	// Every role a route guard or a routes: guard names must be one the
+	// auth: roles: block declares (SRV-27). frame.auth records the names
+	// it declares; the guards record theirs as they expand.
+	integer check_guard_roles(integer:32 ctx)
+		string used = _build_state_get("frame.server:guard-roles")
+		if used.length() == 0
+			return 0
+		string declared = "," + _build_state_get("frame.auth:role-names") + ","
+		list<string> roles = used.split(",")
+		iterate i in 0 to roles.length() - 1
+			string role = roles[i]
+			if role.length() > 0 and declared.indexOf("," + role + ",") == -1
+				_emit_error(ctx, 2, "FRAME-SERVER-E009", "the guard role `" + role + "` is not declared in auth: roles: — declare it there or fix its spelling", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+				return 1
+		return 0
+
+	// Every middleware name a route's middleware() or server: middleware:
+	// lists is a `middleware` declaration (SRV-22).
+	integer check_middleware_names(integer:32 ctx)
+		string used = _build_state_get("frame.server:middleware-used") + "," + _build_state_get("frame.server:middleware")
+		string declared = "," + _build_state_get("frame.server:middleware-declared") + ","
+		list<string> names = used.split(",")
+		iterate i in 0 to names.length() - 1
+			string name = names[i].trim()
+			if name.length() > 0 and declared.indexOf("," + name + ",") == -1
+				_emit_error(ctx, 2, "FRAME-SERVER-E010", "middleware " + name + " is not declared — declare it with `middleware " + name + "` holding Response? handle(Request req) (a plain function is not middleware)", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+				return 1
+		return 0
+
+	// Add the names of a comma-separated list to a build_state list.
+	void record_names(string key, string names)
+		string seen = _build_state_get(key)
+		list<string> parts = names.split(",")
+		iterate i in 0 to parts.length() - 1
+			string name = parts[i].trim()
+			if name.length() > 0 and ("," + seen + ",").indexOf("," + name + ",") == -1
+				if seen.length() == 0
+					seen = name
+				else
+					seen = seen + "," + name
+		_build_state_set(key, seen)
+
+	// Remember the roles a guard names, for check_guard_roles.
+	void record_guard_roles(string roles)
+		string seen = _build_state_get("frame.server:guard-roles")
+		list<string> parts = roles.split(",")
+		iterate i in 0 to parts.length() - 1
+			string role = parts[i].trim()
+			if role.length() > 0 and ("," + seen + ",").indexOf("," + role + ",") == -1
+				if seen.length() == 0
+					seen = role
+				else
+					seen = seen + "," + role
+		_build_state_set("frame.server:guard-roles", seen)
 
 	// ── Typed-emission building blocks for the module helpers ──
 
@@ -321,7 +445,7 @@ functions:
 
 functions:
 	string get_keywords()
-		return "[\"endpoints\", \"routes\", \"cache\", \"handle\", \"guard\", \"returns\", \"authenticated\", \"jsonResponse\", \"htmlResponse\", \"redirect\", \"redirectTo\", \"notFound\", \"notFoundMsg\", \"badRequest\", \"unauthorized\", \"forbidden\", \"httpStatus\", \"status\", \"httpHeader\", \"httpError\", \"middleware\", \"param\", \"body\", \"header\", \"method\", \"mail\", \"resDownload\", \"emailSend\", \"emailSendFrom\", \"emailLastError\", \"res.download\", \"email.send\", \"email.sendFrom\", \"email.lastError\", \"LIVE\", \"FEED\", \"live.send\", \"live.broadcast\", \"live.close\", \"live.clientId\", \"live.message\", \"live.roomJoin\", \"live.roomLeave\", \"live.roomBroadcast\", \"live.onMessage\", \"live.onClose\", \"jsonResponseStatus\", \"redirectToStatus\"]"
+		return "[\"endpoints\", \"routes\", \"cache\", \"middleware\", \"mail\", \"security\", \"server.json\", \"server.html\", \"server.redirect\", \"server.error\", \"server.notFound\", \"server.badRequest\", \"server.unauthorized\", \"server.forbidden\", \"res.header\", \"res.text\", \"res.download\", \"email.send\", \"email.sendFrom\", \"STREAM\", \"LIVE\", \"stream\", \"conn\", \"message\", \"onMessage\", \"onClose\", \"live.server.send\", \"live.server.closeClient\", \"live.server.roomAdd\", \"live.server.roomRemove\", \"live.broadcast\"]"
 
 // ============================================================================
 // VALIDATION EXPORT (not a lifecycle slot)
@@ -366,15 +490,17 @@ functions:
 				section = ""
 				if colon == -1 or not is_identifier(name)
 					return "server: `" + trimmed + "` is not a field — write name: value"
-				if name == "mail" or name == "cors" or name == "rateLimit" or name == "handle"
+				if name == "mail" or name == "cors" or name == "rateLimit" or name == "handle" or name == "security"
 					if value.length() > 0
 						return "server: " + name + ": takes its options on the lines below it, indented"
 					section = name
 				else if name == "port"
 					if not all_digits(value) or value.length() == 0
 						return "server: port: `" + value + "` must be a whole number, e.g. port: 3000"
-				else if name != "host" and name != "static" and name != "middleware"
-					return "server: unknown field `" + name + ":` — server: takes port:, host:, static:, mail:, cors:, rateLimit:, middleware: and handle:"
+				else if name == "static"
+					return "server: static: was removed — the files in public/ are served at /public/ (gap SRV-43)"
+				else if name != "host" and name != "middleware"
+					return "server: unknown field `" + name + ":` — server: takes port:, host:, mail:, cors:, rateLimit:, security:, middleware: and handle:"
 				continue
 			if section == "handle" or section == ""
 				continue
@@ -397,6 +523,11 @@ functions:
 				rate_windows = rate_windows + 1
 				if rate_windows > 1
 					return "server: rateLimit: takes one of perSecond:, perMinute: or perHour: — `" + name + ":` is a second limit"
+			if section == "security"
+				if name != "csp"
+					return "server: security: unknown option `" + name + ":` — security: takes csp:"
+				if value.length() < 2 or not value.startsWith("\"") or not value.endsWith("\"")
+					return "server: security: csp: takes the policy as quoted text, e.g. csp: \"default-src 'self'\""
 			if section == "mail"
 				if name == "port"
 					if not all_digits(value) or value.length() == 0
@@ -477,71 +608,59 @@ functions:
 			_build_state_set("frame.server:routes", seen + "\n" + key)
 		return true
 
-	// GET/POST/PUT/PATCH/DELETE and FEED (SSE) routes: one string-returning
+	// GET/POST/PUT/PATCH/DELETE and STREAM (SSE) routes: one string-returning
 	// handler plus its registration.
 	integer emit_http_route(integer:32 ctx, string method, string path, string route_id, string region, string guard_roles, string cache_arg, string mw_list)
 		string handler_name = "__route_handler_" + method + "_" + route_id
+		string where = method + " \"" + path + "\""
 
 		// A handler ending in an `html:` block returns that page as text/html
 		// (frame-ui.ebnf html_block; SRV-R003). Raw `return X` becomes
 		// `return __route_default_body(X)` so `return "hello"` answers JSON;
 		// see wrap_returns_with_json for which returns are rewritten.
-		// With route sub-blocks (frame-server.ebnf §3.4) the handler is the
-		// handle: body; validate_endpoints has already checked their shape.
-		boolean subs = route_has_sub_blocks(region)
-		string handler_src = region
-		if subs
-			handler_src = route_sub_body(region, "handle")
-		string handler_code = trailing_html_block_to_response(reindent_block(handler_src))
-		if handler_streams(handler_code) == false
+		string handler_code = trailing_html_block_to_response(reindent_block(region))
+		if handler_code.length() == 0
+			_emit_error(ctx, 2, "FRAME-SERVER-E008", "route " + where + " has no handler: write the statements that answer the request below the route", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+			return 1
+		string checked = request_forms(handler_code, path)
+		if checked.startsWith("!")
+			_emit_error(ctx, 2, "FRAME-SERVER-E007", "route " + where + ": " + checked.substring(1, checked.length()), "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+			return 1
+		handler_code = checked
+		if method == "STREAM"
+			handler_code = stream_forms(handler_code)
+		else
 			handler_code = wrap_returns_with_json(handler_code, contains_response_call(handler_code))
 
-		// Preamble, in the order frame-server-semantics.md SRV-B014 fixes:
-		// global middleware (server: middleware:), the inline [roles] guard,
-		// the guard: clauses, the cache (inline cache() or cache:), the
-		// inline middleware() list, then the middleware: list.
+		// Preamble, in this order: global middleware (server: middleware:),
+		// the inline [roles] guard, the cache, the inline middleware() list.
 		string stmts = ""
-		string global_mw = _build_state_get("frame.server:middleware")
-		if global_mw.length() > 0
-			stmts = join_handles(stmts, build_middleware_stmts(ctx, global_mw, "__mw_g"))
+		integer global_mw = _emit_stmt_from_source(ctx, "string? __mwg = __server_global_middleware()\nif __mwg isnt none\n\treturn __mwg\n", 0)
+		if global_mw == 0
+			return 1
+		stmts = global_mw.toString()
 		if guard_roles.length() > 0
+			record_guard_roles(guard_roles)
 			stmts = join_handles(stmts, build_guard_stmts(ctx, guard_roles, false, "__auth_ok"))
-		string route_mw = mw_list
-		if subs
-			string guard_stmts = build_guard_clause_stmts(ctx, region, method, path)
-			if guard_stmts == "!"
-				return 1
-			stmts = join_handles(stmts, guard_stmts)
-			string sub_cache = route_sub_inline(region, "cache")
-			if sub_cache.length() > 0
-				cache_arg = sub_cache
-			string sub_mw = route_sub_middleware(region)
-			if sub_mw.length() > 0
-				if route_mw.length() > 0
-					route_mw = route_mw + "," + sub_mw
-				else
-					route_mw = sub_mw
 		if cache_arg.length() > 0
 			stmts = join_handles(stmts, build_cache_stmt(ctx, cache_arg).toString())
-		if route_mw.length() > 0
-			stmts = join_handles(stmts, build_middleware_stmts(ctx, route_mw, "__mw_"))
-
-		if handler_code.length() > 0
-			integer body_stmt = _emit_stmt_from_source(ctx, handler_code, 0)
-			if body_stmt == 0
-				_emit_error(ctx, 2, "FRAME-SERVER-E001", "syntax error in handler body for " + method + " " + path, "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+		if mw_list.length() > 0
+			record_names("frame.server:middleware-used", mw_list)
+			integer route_mw = _emit_stmt_from_source(ctx, middleware_calls_source(mw_list), 0)
+			if route_mw == 0
 				return 1
-			stmts = join_handles(stmts, body_stmt.toString())
-			// A FEED stream ends by returning (or feed.close()); its body
-			// need not return a response, so it answers an empty body.
-			if method == "FEED"
-				integer end_return = _stmt_return(ctx, _expr_string_lit(ctx, ""))
-				stmts = join_handles(stmts, end_return.toString())
+			stmts = join_handles(stmts, route_mw.toString())
 
-		if stmts.length() == 0
-			// No user code and no preamble: answer with the route name.
-			integer def_call = _expr_call(ctx, "jsonResponse", "[" + _expr_string_lit(ctx, method + " " + path).toString() + "]")
-			stmts = _stmt_return(ctx, def_call.toInteger()).toString()
+		integer body_stmt = _emit_stmt_from_source(ctx, handler_code, 0)
+		if body_stmt == 0
+			_emit_error(ctx, 2, "FRAME-SERVER-E001", "syntax error in handler body for " + where, "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+			return 1
+		stmts = join_handles(stmts, body_stmt.toString())
+		// A STREAM ends by returning (or stream.close()); its body need not
+		// return a response, so it answers an empty body.
+		if method == "STREAM"
+			integer end_return = _stmt_return(ctx, _expr_string_lit(ctx, ""))
+			stmts = join_handles(stmts, end_return.toString())
 
 		// The registration names the handler with a string literal: the
 		// _emit_route sugar emits it as a variable, which the checker resolves
@@ -549,12 +668,12 @@ functions:
 		// parameter of _http_route (function-registry.toml).
 		integer h_err = _emit_function(ctx, handler_name, "[]", _type_string(ctx), _stmt_block(ctx, "[" + stmts + "]"), 2)
 		if h_err != 0
-			_emit_error(ctx, 2, "FRAME-SERVER-E002", "failed to emit handler function for " + method + " " + path, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
+			_emit_error(ctx, 2, "FRAME-SERVER-E002", "failed to emit handler function for " + where, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 			return 1
 
 		string register = "_http_route"
 		string reg_method = method
-		if method == "FEED"
+		if method == "STREAM"
 			// SSE: an HTTP GET whose connection stays open (§FEXT-4.2).
 			register = "_http_sse_route"
 			reg_method = "GET"
@@ -566,8 +685,33 @@ functions:
 			return 1
 		return 0
 
-	// LIVE (WebSocket) routes: the route body is the onConnect handler; the
-	// live.onMessage: / live.onClose: sub-blocks are the other two handlers
+	// The middleware() list of a route: each middleware in order; the first
+	// that answers ends the request with its response.
+	string middleware_calls_source(string mw_list)
+		string src = ""
+		list<string> names = mw_list.split(",")
+		iterate i in 0 to names.length() - 1
+			string name = names[i].trim()
+			if name.length() > 0
+				string var_name = "__mw" + i.toString()
+				src = src + "string? " + var_name + " = __middleware_" + name + "()\n"
+				src = src + "if " + var_name + " isnt none\n\treturn " + var_name + "\n"
+		return src
+
+	// Position of a LIVE sub-block label that starts a line of region, -1
+	// when there is none.
+	integer live_label_at(string region, string label)
+		list<string> lines = region.split("\n")
+		integer offset = 0
+		iterate i in 0 to lines.length() - 1
+			string ln = lines[i]
+			if strip_line_comment(ln) == label
+				return offset + ln.indexOf(label)
+			offset = offset + ln.length() + 1
+		return -1
+
+	// LIVE (WebSocket) routes: the route body is the connect handler; the
+	// onMessage: / onClose: sub-blocks are the other two handlers
 	// (frame-server.ebnf §3a). The guard runs on connect only.
 	integer emit_live_route(integer:32 ctx, string path, string route_id, string region, string guard_roles)
 		string connect_name = "__ws_connect_" + route_id
@@ -575,18 +719,20 @@ functions:
 		string close_name = "__ws_close_" + route_id
 
 		integer connect_end = region.length()
-		integer msg_label = region.indexOf("live.onMessage:")
-		integer close_label = region.indexOf("live.onClose:")
+		integer msg_label = live_label_at(region, "onMessage:")
+		integer close_label = live_label_at(region, "onClose:")
 		if msg_label >= 0 and msg_label < connect_end
 			connect_end = msg_label
 		if close_label >= 0 and close_label < connect_end
 			connect_end = close_label
 
-		if emit_ws_handler_typed(ctx, connect_name, reindent_block(region.substring(0, connect_end)), guard_roles) != 0
+		if guard_roles.length() > 0
+			record_guard_roles(guard_roles)
+		if emit_live_handler(ctx, path, connect_name, reindent_block(region.substring(0, connect_end)), guard_roles) != 0
 			return 1
-		if emit_ws_handler_typed(ctx, message_name, live_section(region, "live.onMessage:", "live.onClose:"), "") != 0
+		if emit_live_handler(ctx, path, message_name, live_section(region, "onMessage:", "onClose:"), "") != 0
 			return 1
-		if emit_ws_handler_typed(ctx, close_name, live_section(region, "live.onClose:", "live.onMessage:"), "") != 0
+		if emit_live_handler(ctx, path, close_name, live_section(region, "onClose:", "onMessage:"), "") != 0
 			return 1
 
 		integer m_expr = _expr_string_lit(ctx, "GET")
@@ -598,6 +744,14 @@ functions:
 		if _emit_statement_into_start(ctx, reg.toInteger()) != 0
 			return 1
 		return 0
+
+	// One LIVE handler: its request forms checked, conn and message read.
+	integer emit_live_handler(integer:32 ctx, string path, string name, string code, string guard_roles)
+		string checked = request_forms(code, path)
+		if checked.startsWith("!")
+			_emit_error(ctx, 2, "FRAME-SERVER-E007", "route LIVE \"" + path + "\": " + checked.substring(1, checked.length()), "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+			return 1
+		return emit_ws_handler_typed(ctx, name, live_forms(checked), guard_roles)
 
 	// Append a comma-separated handle list to another.
 	string join_handles(string acc, string more)
@@ -613,7 +767,7 @@ functions:
 	//   if _auth_require_role("<role>"): <ok_var> = true     (per role)
 	//   if <ok_var> == false: <deny>            (see build_deny_stmts)
 	// For void WebSocket handlers (is_void) the failure branch closes the
-	// connection instead: _ws_close(_ws_client_id()); return.
+	// connection instead: _ws_close_client(_ws_conn_id(), 1000, ""); return.
 	string build_guard_stmts(integer:32 ctx, string roles, boolean is_void, string ok_var)
 		integer auth_ok_decl = _stmt_var_decl(ctx, ok_var, "boolean", _expr_bool_lit(ctx, 0))
 		string result = auth_ok_decl.toString()
@@ -632,8 +786,8 @@ functions:
 		integer not_auth = _expr_binop(ctx, "==", _expr_ident(ctx, ok_var), _expr_bool_lit(ctx, 0))
 		string fail_stmts = ""
 		if is_void
-			integer ws_id_call = _expr_call(ctx, "_ws_client_id", "[]")
-			integer ws_close_call = _stmt_call(ctx, "_ws_close", "[" + ws_id_call.toString() + "]")
+			integer ws_id_call = _expr_call(ctx, "_ws_conn_id", "[]")
+			integer ws_close_call = _stmt_call(ctx, "_ws_close_client", "[" + ws_id_call.toString() + "," + _expr_int_lit(ctx, 1000, 0).toString() + "," + _expr_string_lit(ctx, "").toString() + "]")
 			fail_stmts = ws_close_call.toString() + "," + _stmt_return(ctx, 0).toString()
 		else
 			fail_stmts = build_deny_stmts(ctx)
@@ -644,12 +798,12 @@ functions:
 	// signed-in user (session or bearer token) who fails a role or
 	// expression check gets 403 forbidden(); a request without an identity
 	// gets 401 unauthorized() (SRV-B015, gap AUT-34):
-	//   if _auth_require_auth(): return forbidden()
-	//   return unauthorized()
+	//   if _auth_require_auth(): return __server_forbidden()
+	//   return __server_unauthorized()
 	string build_deny_stmts(integer:32 ctx)
-		integer forbid = _stmt_return(ctx, _expr_call(ctx, "forbidden", "[]"))
+		integer forbid = _stmt_return(ctx, _expr_call(ctx, "__server_forbidden", "[]"))
 		integer signed_in_if = _stmt_if(ctx, _expr_call(ctx, "_auth_require_auth", "[]"), _stmt_block(ctx, "[" + forbid.toString() + "]"), 0)
-		integer deny = _stmt_return(ctx, _expr_call(ctx, "unauthorized", "[]"))
+		integer deny = _stmt_return(ctx, _expr_call(ctx, "__server_unauthorized", "[]"))
 		return signed_in_if.toString() + "," + deny.toString()
 
 	// The cache() modifier as one statement handle (frame-server.ebnf §3.2).
@@ -671,28 +825,6 @@ functions:
 		integer hdr_name = _expr_string_lit(ctx, "Cache-Control")
 		integer hdr_val = _expr_string_lit(ctx, header_value)
 		return _stmt_call(ctx, "_http_set_header", "[" + hdr_name.toString() + "," + hdr_val.toString() + "]")
-
-	// A middleware list (the middleware() modifier, frame-server.ebnf §3.3;
-	// the middleware: sub-block, §3.4; server: middleware:, §1): each listed
-	// function is called in order; a non-empty result short-circuits the
-	// request and becomes the response. A `middleware Name` declaration
-	// (§7) defines the zero-argument Name() these calls reach.
-	//   string <prefix>N = <Name>()
-	//   if <prefix>N.length() > 0: return <prefix>N
-	string build_middleware_stmts(integer:32 ctx, string mw_list, string prefix)
-		string result = ""
-		list<string> names = mw_list.split(",")
-		iterate i in 0 to names.length() - 1
-			string name = names[i].trim()
-			if name.length() > 0
-				string var_name = prefix + i.toString()
-				integer decl = _stmt_var_decl(ctx, var_name, "string", _expr_call(ctx, name, "[]"))
-				integer len_call = _expr_method_call(ctx, _expr_ident(ctx, var_name), "length", "[]")
-				integer cond = _expr_binop(ctx, ">", len_call.toInteger(), _expr_int_lit(ctx, 0, 0))
-				integer ret_stmt = _stmt_return(ctx, _expr_ident(ctx, var_name))
-				integer mw_if = _stmt_if(ctx, cond.toInteger(), _stmt_block(ctx, "[" + ret_stmt.toString() + "]"), 0)
-				result = join_handles(result, decl.toString() + "," + mw_if.toString())
-		return result
 
 	// Emit a void WebSocket handler; a non-empty guard_roles adds the guard.
 	integer emit_ws_handler_typed(integer:32 ctx, string name, string ws_body, string guard_roles)
@@ -786,119 +918,6 @@ functions:
 			i = i + 1
 		return false
 
-	// The value written on a sub-block's own line (`cache: 300` -> "300"),
-	// "" when the label is absent or has nothing after its ':'.
-	string route_sub_inline(string region, string label)
-		integer baseValue = region_base_tabs(region)
-		list<string> lines = region.split("\n")
-		integer i = 0
-		while i < lines.length()
-			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) == baseValue
-				string t = line.trim()
-				if route_sub_label(t) == label
-					string afterValue = t.substring(label.length(), t.length()).trim()
-					return strip_line_comment(afterValue.substring(1, afterValue.length()))
-			i = i + 1
-		return ""
-
-	// The lines nested under a sub-block's label, as written (up to the next
-	// top-level line); "" when the label is absent or has no nested lines.
-	string route_sub_body(string region, string label)
-		integer baseValue = region_base_tabs(region)
-		list<string> lines = region.split("\n")
-		string result = ""
-		boolean inside = false
-		integer i = 0
-		while i < lines.length()
-			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) <= baseValue
-				inside = route_sub_label(line.trim()) == label
-			else if inside
-				result = result + line + "\n"
-			i = i + 1
-		return result
-
-	// How many top-level lines open `label`.
-	integer route_sub_count(string region, string label)
-		integer baseValue = region_base_tabs(region)
-		list<string> lines = region.split("\n")
-		integer n = 0
-		integer i = 0
-		while i < lines.length()
-			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) == baseValue and route_sub_label(line.trim()) == label
-				n = n + 1
-			i = i + 1
-		return n
-
-	// The middleware: sub-block's names as "A,B" ("" when absent).
-	string route_sub_middleware(string region)
-		string v = route_sub_inline(region, "middleware")
-		if v.startsWith("[") and v.endsWith("]") and v.length() >= 2
-			return v.substring(1, v.length() - 1).replace(" ", "").replace("\t", "")
-		return ""
-
-	// The guard: clauses, one per line: the clause on guard:'s own line, or
-	// each nested line.
-	list<string> route_guard_clauses(string region)
-		string joined = route_sub_inline(region, "guard")
-		list<string> lines = route_sub_body(region, "guard").split("\n")
-		integer i = 0
-		while i < lines.length()
-			if is_code_line(lines[i])
-				string c = strip_line_comment(lines[i])
-				if joined.length() > 0
-					joined = joined + "\n" + c
-				else
-					joined = c
-			i = i + 1
-		if joined.length() == 0
-			list<string> empty = []
-			return empty
-		return joined.split("\n")
-
-	// What a guard clause checks: "roles" (`role in [...]`, `role == "x"`),
-	// "auth" (`authenticated`) or "expr" (any boolean expression).
-	string guard_clause_kind(string c)
-		if c == "authenticated"
-			return "auth"
-		if c.startsWith("role") and c.length() > 4
-			string next = c.substring(4, 5)
-			if next == " " or next == "\t" or next == "="
-				string rest = c.substring(4, c.length()).trim()
-				if rest.startsWith("==") or rest.startsWith("in ") or rest.startsWith("in[")
-					return "roles"
-		return "expr"
-
-	// The roles a "roles" clause allows, as "a,b"; "" when the clause is
-	// malformed (validate_endpoints reports why).
-	string guard_clause_roles(string c)
-		string rest = c.substring(4, c.length()).trim()
-		string items = ""
-		if rest.startsWith("==")
-			items = rest.substring(2, rest.length()).trim()
-		else
-			string list_part = rest.substring(2, rest.length()).trim()
-			if list_part.length() < 2 or list_part.startsWith("[") == false or list_part.endsWith("]") == false
-				return ""
-			items = list_part.substring(1, list_part.length() - 1)
-		list<string> parts = items.split(",")
-		string roles = ""
-		integer i = 0
-		while i < parts.length()
-			string q = parts[i].trim()
-			if q.length() < 3 or q.startsWith("\"") == false or q.endsWith("\"") == false
-				return ""
-			string role = q.substring(1, q.length() - 1)
-			if is_identifier(role) == false
-				return ""
-			if roles.length() > 0
-				roles = roles + ","
-			roles = roles + role
-			i = i + 1
-		return roles
-
 	// True when s is a non-empty run of letters, digits and underscores.
 	boolean is_identifier(string s)
 		if s.length() == 0
@@ -911,141 +930,6 @@ functions:
 				return false
 			i = i + 1
 		return true
-
-	// The guard: clauses as statement handles, in order; a failing clause
-	// answers unauthorized() (401) without an identity, forbidden() (403)
-	// for a signed-in user, and the handler body does not run (SRV-B001,
-	// SRV-B015). "!" after reporting an error.
-	string build_guard_clause_stmts(integer:32 ctx, string region, string method, string path)
-		list<string> clauses = route_guard_clauses(region)
-		string result = ""
-		integer n = 0
-		while n < clauses.length()
-			string c = clauses[n]
-			string kind = guard_clause_kind(c)
-			if kind == "roles"
-				result = join_handles(result, build_guard_stmts(ctx, guard_clause_roles(c), false, "__guard_ok_" + n.toString()))
-			else
-				integer cond = 0
-				string deny = ""
-				if kind == "auth"
-					// The bridge returns boolean: compare it with `false`, not `0`.
-					cond = _expr_binop(ctx, "==", _expr_call(ctx, "_auth_require_auth", "[]"), _expr_bool_lit(ctx, 0))
-					deny = _stmt_return(ctx, _expr_call(ctx, "unauthorized", "[]")).toString()
-				else
-					integer check = _emit_expr_from_source(ctx, c, 0)
-					if check == 0
-						_emit_error(ctx, 2, "FRAME-SERVER-E021", "route " + method + " \"" + path + "\": guard: clause `" + c + "` is not a valid expression", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
-						return "!"
-					cond = _expr_binop(ctx, "==", check.toInteger(), _expr_bool_lit(ctx, 0))
-					deny = build_deny_stmts(ctx)
-				integer clause_if = _stmt_if(ctx, cond.toInteger(), _stmt_block(ctx, "[" + deny + "]"), 0)
-				result = join_handles(result, clause_if.toString())
-			n = n + 1
-		return result
-
-	// "" when a route's sub-blocks are well formed, else the error
-	// (frame-server-semantics.md SRV-C007). modifiers is the route header
-	// between the path and the ':'.
-	string check_route_sub_blocks(string method, string path, string region, string modifiers)
-		if route_has_sub_blocks(region) == false
-			return ""
-		string where = "endpoints: " + method + " \"" + path + "\": "
-		if method == "LIVE"
-			return where + "a LIVE route takes no sub-blocks; use the inline [roles] guard and the live.onMessage: / live.onClose: blocks"
-		integer baseValue = region_base_tabs(region)
-		list<string> lines = region.split("\n")
-		integer i = 0
-		while i < lines.length()
-			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) == baseValue
-				if route_sub_label(line.trim()).length() == 0
-					return where + "`" + line.trim() + "` is outside handle: — a route with sub-blocks keeps its statements in handle:"
-			i = i + 1
-		list<string> labels = route_sub_labels()
-		integer li = 0
-		while li < labels.length()
-			if route_sub_count(region, labels[li]) > 1
-				return where + labels[li] + ": is declared more than once"
-			li = li + 1
-
-		if route_sub_count(region, "handle") == 0
-			return where + "a route with sub-blocks needs a handle: block holding its statements"
-		if route_sub_inline(region, "handle").length() > 0
-			return where + "handle: takes its statements on the following, deeper lines"
-		if reindent_block(route_sub_body(region, "handle")).length() == 0
-			return where + "handle: is empty"
-
-		if route_sub_count(region, "guard") == 1
-			if route_sub_inline(region, "guard").length() > 0 and reindent_block(route_sub_body(region, "guard")).length() > 0
-				return where + "guard: takes one clause on its own line or one clause per nested line, not both"
-			list<string> clauses = route_guard_clauses(region)
-			if clauses.length() == 0
-				return where + "guard: is empty"
-			string gbody = route_sub_body(region, "guard")
-			list<string> glines = gbody.split("\n")
-			integer gbase = region_base_tabs(gbody)
-			integer gi = 0
-			while gi < glines.length()
-				if is_code_line(glines[gi]) and leading_tabs(glines[gi]) != gbase
-					return where + "guard: clauses are one per line, all at the same indentation"
-				gi = gi + 1
-			integer ci = 0
-			while ci < clauses.length()
-				string c = clauses[ci]
-				if guard_clause_kind(c) == "roles" and guard_clause_roles(c).length() == 0
-					return where + "guard: `" + c + "` — write role in [\"admin\", \"editor\"] or role == \"admin\" (role names in quotes: letters, digits, underscore)"
-				ci = ci + 1
-
-		if route_sub_count(region, "cache") == 1
-			if reindent_block(route_sub_body(region, "cache")).length() > 0
-				return where + "cache: takes its value on the same line"
-			if modifiers.indexOf("cache(") != -1
-				return where + "cache is declared twice (cache() on the route header and cache: in the body); keep one"
-			string cache_err = check_cache_arg(route_sub_inline(region, "cache"), "cache:")
-			if cache_err.length() > 0
-				return where + cache_err
-
-		if route_sub_count(region, "middleware") == 1
-			if reindent_block(route_sub_body(region, "middleware")).length() > 0
-				return where + "middleware: takes its list on the same line: middleware: [RateLimit, Audit]"
-			string mv = route_sub_inline(region, "middleware")
-			if mv.startsWith("[") == false or mv.endsWith("]") == false
-				return where + "middleware: takes a list of middleware names: middleware: [RateLimit, Audit]"
-			string mnames = route_sub_middleware(region)
-			if mnames.length() == 0
-				return where + "middleware: needs at least one middleware name"
-			list<string> mlist = mnames.split(",")
-			integer mi = 0
-			while mi < mlist.length()
-				if is_identifier(mlist[mi]) == false
-					return where + "middleware: `" + mlist[mi] + "` is not a middleware name"
-				mi = mi + 1
-
-		if route_sub_count(region, "returns") == 1
-			if reindent_block(route_sub_body(region, "returns")).length() > 0 or route_sub_inline(region, "returns").length() == 0
-				return where + "returns: takes the response type on the same line: returns: User"
-		return ""
-
-	// "" when a cache value (cache() argument or cache: value) is valid,
-	// else the error; form names the syntax in the message.
-	string check_cache_arg(string arg, string form)
-		if arg.length() == 0
-			return form + " requires a value — use an integer (seconds) or \"5m\"/\"2h\"/\"1d\"/\"no-store\""
-		boolean cache_ok = false
-		if arg.startsWith("\"") and arg.endsWith("\"") and arg.length() >= 2
-			string val = arg.substring(1, arg.length() - 1)
-			if val == "no-store" or val == "no-cache" or val == "public" or val == "private"
-				cache_ok = true
-			if not cache_ok and val.length() >= 2
-				string last = val.substring(val.length() - 1, val.length())
-				if (last == "m" or last == "h" or last == "d") and all_digits(val.substring(0, val.length() - 1))
-					cache_ok = true
-		if not arg.startsWith("\"") and all_digits(arg)
-			cache_ok = true
-		if not cache_ok
-			return "invalid " + form + " value — use integer seconds, or \"no-store\"/\"no-cache\"/\"public\"/\"private\"/\"5m\"/\"2h\"/\"1d\""
-		return ""
 
 // ============================================================================
 // MIDDLEWARE DECLARATIONS (frame-server.ebnf §7, SRV-B007)
@@ -1076,12 +960,12 @@ functions:
 			return ""
 		return attrs.substring(name_from, name_end)
 
-	// The parameter name of a `Request handle(Request <name>)` header line,
-	// "" when the line is not that header.
+	// The parameter name of a `Response? handle(Request <name>)` header
+	// line, "" when the line is not that header.
 	string middleware_handle_param(string trimmed)
-		if trimmed.startsWith("Request ") == false
+		if trimmed.startsWith("Response? ") == false
 			return ""
-		string rest = trimmed.substring(8, trimmed.length()).trim()
+		string rest = trimmed.substring(10, trimmed.length()).trim()
 		if rest.startsWith("handle") == false
 			return ""
 		rest = rest.substring(6, rest.length()).trim()
@@ -1141,120 +1025,35 @@ functions:
 			if is_code_line(line)
 				integer t = leading_tabs(line)
 				if t == baseValue and strip_line_comment(line) != "functions:"
-					return where + "the body is a functions: block holding Request handle(Request req)"
+					return where + "the body is a functions: block holding Response? handle(Request req)"
 			i = i + 1
 		string headers = middleware_function_headers(body)
 		if headers.length() == 0
-			return where + "functions: must declare Request handle(Request req)"
+			return where + "functions: must declare Response? handle(Request req)"
 		list<string> hl = headers.split("\n")
+		if hl[0].startsWith("Request handle")
+			return where + "handle returns Response?: return none to let the request go on, or a response to answer it (cln migrate rule middleware-response)"
 		if hl.length() > 1 or middleware_handle_param(hl[0]).length() == 0
-			return where + "functions: holds exactly one function, Request handle(Request req) — the middleware receives the request and returns it; declare helper functions in a top-level functions: block"
+			return where + "functions: holds exactly one function, Response? handle(Request req) — it returns none to let the request go on, or a response to answer it; declare helper functions in a top-level functions: block"
 		if reindent_block(middleware_handle_body(body)).length() == 0
 			return where + "handle() has no body"
 		return ""
 
-	// Body of the middleware function Name(): builds the Request the
-	// handle function receives from the current request, calls it and
-	// answers its response ("" passes the request on).
-	string middleware_wrapper_source(string handle_name, string handle_code, string pname)
-		string src = "Request __mw_req = Request()\n"
-		src = src + "__mw_req.method = _req_method()\n"
-		src = src + "__mw_req.path = _req_path()\n"
-		src = src + "__mw_req.ip = _req_ip()\n"
-		src = src + "string __mw_raw = _req_body()\n"
-		src = src + "any __mw_body = json.textToData(__mw_raw) onError none\n"
-		src = src + "if __mw_body is none\n\t__mw_body = __mw_raw\n"
-		src = src + "__mw_req.body = __mw_body\n"
-		src = src + "__mw_req.headers = json.textToData(_req_headers())\n"
-		src = src + "__mw_req.params = " + middleware_lookup_object(middleware_read_names(handle_code, pname, "params"), "_req_param") + "\n"
-		src = src + "__mw_req.query = " + middleware_lookup_object(middleware_read_names(handle_code, pname, "query"), "_req_query") + "\n"
-		src = src + "RequestAuth __mw_auth = RequestAuth()\n"
-		src = src + "__mw_auth.loggedIn = false\n"
-		src = src + "__mw_auth.userId = \"\"\n"
-		src = src + "__mw_auth.role = \"\"\n"
-		src = src + "__mw_auth.roles = \"[]\"\n"
-		src = src + "string __mw_session = _auth_get_session()\n"
-		src = src + "if __mw_session.length() > 0 and __mw_session != \"null\"\n"
-		src = src + "\tany __mw_who = json.textToData(__mw_session)\n"
-		src = src + "\t__mw_auth.loggedIn = true\n"
-		// A claim reads as text: a string as it is, any other value as its
-		// JSON text, "" when absent.
-		src = src + "\tany __mw_uid = __mw_who.user_id\n"
-		src = src + "\tif __mw_uid is string\n\t\t__mw_auth.userId = __mw_uid\n"
-		src = src + "\telse if __mw_uid isnt none\n\t\t__mw_auth.userId = json.dataToText(__mw_uid)\n"
-		src = src + "\tstring __mw_role = \"\"\n"
-		src = src + "\tany __mw_rv = __mw_who.role\n"
-		src = src + "\tif __mw_rv is string\n\t\t__mw_role = __mw_rv\n"
-		src = src + "\telse if __mw_rv isnt none\n\t\t__mw_role = json.dataToText(__mw_rv)\n"
-		src = src + "\t__mw_auth.role = __mw_role\n"
-		src = src + "\t__mw_auth.roles = \"[\\\"\" + __mw_role + \"\\\"]\"\n"
-		src = src + "__mw_req.auth = __mw_auth\n"
-		src = src + "__mw_req.response = \"\"\n"
-		src = src + "Request __mw_out = " + handle_name + "(__mw_req)\n"
-		src = src + "string __mw_response = __mw_out.response\n"
-		src = src + "return __mw_response\n"
-		return src
-
-	// The names <param>.<field>.<name> reads in code (field "params" or
-	// "query"), as a comma-separated list without duplicates.
-	string middleware_read_names(string code, string param, string field)
-		string needle = param + "." + field + "."
-		string names = ","
-		integer pos = code.indexOf(needle)
-		while pos >= 0
-			integer name_from = pos + needle.length()
-			integer name_end = name_from
-			while name_end < code.length() and is_identifier(code.substring(name_end, name_end + 1))
-				name_end = name_end + 1
-			string nm = code.substring(name_from, name_end)
-			boolean starts_token = pos == 0 or is_identifier(code.substring(pos - 1, pos)) == false
-			if starts_token and nm.length() > 0 and names.indexOf("," + nm + ",") == -1
-				names = names + nm + ","
-			pos = indexFrom(code, needle, name_end)
-		if names == ","
-			return ""
-		return names.substring(1, names.length() - 1)
-
-	// A Clean object literal reading each name with a request bridge:
-	// { id: _req_param("id") }. Names are identifiers (middleware_read_names).
-	string middleware_lookup_object(string names, string bridge)
-		if names.length() == 0
-			return "\{\}"
-		list<string> parts = names.split(",")
-		string result = ""
-		integer i = 0
-		while i < parts.length()
-			if result.length() > 0
-				result = result + ", "
-			result = result + parts[i] + ": " + bridge + "(\"" + parts[i] + "\")"
-			i = i + 1
-		return "\{ " + result + " \}"
-
+	// `middleware Name` becomes `string? __middleware_Name()`: the handle
+	// body as written, reading the request through req (decision SRV-21:
+	// none lets the request go on, a response ends it).
 	integer expand_middleware_typed(integer:32 ctx, string attrs_json, string body)
 		string name = attrs_model_name(attrs_json)
+		record_names("frame.server:middleware-declared", name)
 		string pname = middleware_handle_param(middleware_function_headers(body))
 		string handle_code = reindent_block(middleware_handle_body(body))
-
-		// The handle function, its body as written.
+		if pname != "req"
+			handle_code = replace_name(handle_code, pname + ".", "req.")
 		integer handle_body = _emit_stmt_from_source(ctx, handle_code, 0)
 		if handle_body == 0
 			_emit_error(ctx, 2, "FRAME-SERVER-E022", "syntax error in middleware " + name + " handle() body", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 			return 1
-		string handle_name = "__mw_" + name + "_handle"
-		string params = "[" + param_entry(pname, _type_class_ref(ctx, "Request")) + "]"
-		if _emit_function(ctx, handle_name, params, _type_class_ref(ctx, "Request"), _stmt_block(ctx, "[" + handle_body.toString() + "]"), 2) != 0
-			_emit_error(ctx, 2, "FRAME-SERVER-E022", "failed to emit middleware " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
-			return 1
-
-		// Name(): plugin-authored; the only names spliced in are the
-		// middleware name and the params / query names the body reads, all
-		// checked identifiers.
-		string src = middleware_wrapper_source(handle_name, handle_code, pname)
-		integer wrapper_body = _emit_stmt_from_source(ctx, src, 0)
-		if wrapper_body == 0
-			_emit_error(ctx, 2, "FRAME-SERVER-E022", "failed to build middleware " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
-			return 1
-		if _emit_function(ctx, name, "[]", _type_string(ctx), _stmt_block(ctx, "[" + wrapper_body.toString() + "]"), 2) != 0
+		if _emit_function(ctx, "__middleware_" + name, "[]", _type_optional(ctx, _type_string(ctx)), _stmt_block(ctx, "[" + handle_body.toString() + "]"), 2) != 0
 			_emit_error(ctx, 2, "FRAME-SERVER-E022", "failed to emit middleware " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 			return 1
 		return 0
@@ -1274,7 +1073,7 @@ functions:
 
 		string port_str = "3000"
 		string host_str = ""
-		string static_dir = ""
+		string csp = ""
 
 		string mail_host = "\"\""
 		string mail_port = "587"
@@ -1309,6 +1108,7 @@ functions:
 		boolean in_rate_limit_block = false
 		boolean in_handle_block = false
 		boolean in_handle_any_clause = false
+		boolean in_security_block = false
 
 		while line_start < lines.length()
 			integer line_end = indexFrom(lines, "\n", line_start)
@@ -1321,6 +1121,7 @@ functions:
 			if trimmed == "mail:"
 				has_mail = true
 				in_mail_block = true
+				in_security_block = false
 				in_cors_block = false
 				in_rate_limit_block = false
 				in_handle_block = false
@@ -1329,6 +1130,7 @@ functions:
 			if trimmed == "cors:"
 				has_cors = true
 				in_cors_block = true
+				in_security_block = false
 				in_mail_block = false
 				in_rate_limit_block = false
 				in_handle_block = false
@@ -1337,12 +1139,31 @@ functions:
 			if trimmed == "rateLimit:"
 				has_rate_limit = true
 				in_rate_limit_block = true
+				in_security_block = false
 				in_mail_block = false
 				in_cors_block = false
 				in_handle_block = false
 				line_start = line_end + 1
 				continue
+			if trimmed == "security:"
+				in_security_block = true
+				in_mail_block = false
+				in_cors_block = false
+				in_rate_limit_block = false
+				in_handle_block = false
+				line_start = line_end + 1
+				continue
+			if in_security_block
+				if trimmed.length() > 0 and not line.startsWith("\t") and not line.startsWith("  ")
+					in_security_block = false
+				else
+					if trimmed.startsWith("csp:")
+						string csp_value = trimmed.substring(4, trimmed.length()).trim()
+						csp = csp_value.substring(1, csp_value.length() - 1)
+					line_start = line_end + 1
+					continue
 			if trimmed == "handle:"
+				in_security_block = false
 				in_handle_block = true
 				in_mail_block = false
 				in_cors_block = false
@@ -1435,22 +1256,13 @@ functions:
 						_emit_error(ctx, 2, "FRAME-SERVER-E023", "server: middleware: takes a list of middleware names: middleware: [RateLimit, Audit]", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 						return 1
 					mwi = mwi + 1
-				// Routes read the list while they expand, so it must be
-				// known before any route is (SRV-B008).
-				if _build_state_get("frame.server:routes").length() > 0
-					_emit_error(ctx, 2, "FRAME-SERVER-E023", "server: middleware: applies to every route, so the server: block must come before every endpoints: block — declare it in the entry file (main.cln), above its endpoints:", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
-					return 1
+				// The entry module's helpers read the list after every block
+				// is expanded (__server_global_middleware), so the server:
+				// block may sit anywhere (decision 4.2).
 				_build_state_set("frame.server:middleware", mw_names)
 
 			if trimmed.startsWith("host:")
 				host_str = resolve_server_config_value(trimmed.substring(5, trimmed.length()).trim())
-
-			if trimmed.startsWith("static:")
-				string dir_val = trimmed.substring(7, trimmed.length()).trim()
-				if dir_val.startsWith("\"") and dir_val.length() > 1
-					if dir_val.endsWith("\"")
-						dir_val = dir_val.substring(1, dir_val.length() - 1)
-				static_dir = dir_val
 
 			line_start = line_end + 1
 
@@ -1539,13 +1351,11 @@ functions:
 		if dc_err != 0
 			return dc_err
 
-		// _http_serve_static when static: present
-		if static_dir.length() > 0
-			integer st_prefix = _expr_string_lit(ctx, "/")
-			integer st_dir = _expr_string_lit(ctx, static_dir)
-			integer st_stmt = _stmt_call(ctx, "_http_serve_static", "[" + st_prefix.toString() + "," + st_dir.toString() + "]")
-			integer st_err = _emit_statement_into_start(ctx, st_stmt.toInteger())
-			if st_err != 0
+		// _security_configure when security: csp: is present (SRV-45): the
+		// server adds the policy to every text/html response.
+		if csp.length() > 0
+			integer csp_stmt = _stmt_call(ctx, "_security_configure", "[" + _expr_string_lit(ctx, csp).toString() + "]")
+			if _emit_statement_into_start(ctx, csp_stmt.toInteger()) != 0
 				return 1
 
 		// _http_listen_on or _http_listen
@@ -1597,6 +1407,7 @@ functions:
 						if g_ob != -1 and g_cb != -1
 							string g_roles = g_rest.substring(g_ob + 1, g_cb).replace(" ", "")
 							if g_pattern.length() > 0 and g_roles.length() > 0
+								record_guard_roles(g_roles)
 								string g_record = g_pattern + "|" + g_roles
 								string g_existing = _build_state_get("frame.server:guards")
 								if g_existing.length() == 0
@@ -1614,13 +1425,11 @@ functions:
 					if q2 != -1
 						string from_path = afterValue.substring(q1 + 1, q2)
 
-						// frame-server.ebnf §10.1 writes the separator as `→`; `->`
-						// is accepted as its ASCII spelling.
+						// redirect: "/from" to "/to" (SRV-49; validate_routes
+						// checked the separator).
 						string rest = afterValue.substring(q2 + 1, afterValue.length()).trim()
-						if rest.startsWith("->")
-							rest = rest.substring(2, rest.length()).trim()
-						else if rest.startsWith("→")
-							rest = rest.substring(1, rest.length()).trim()
+						if rest.startsWith("to ")
+							rest = rest.substring(3, rest.length()).trim()
 
 						integer q3 = rest.indexOf("\"")
 						if q3 != -1
@@ -1687,7 +1496,7 @@ functions:
 
 	// Every route method keyword (frame-server.ebnf §2 http_method).
 	list<string> route_methods()
-		return "GET,POST,PUT,DELETE,PATCH,FEED,LIVE".split(",")
+		return "GET,POST,PUT,DELETE,PATCH,STREAM,LIVE".split(",")
 
 	// Leading whitespace of the first non-blank line of `body`: the
 	// indentation of its route headers.
@@ -1797,7 +1606,7 @@ functions:
 
 	// When the handler's last statement is an `html:` block, rewrite it to
 	// `html var="__route_page":` (assign, no return) and append
-	// `return htmlResponse(__route_page)`, so the page is sent as text/html.
+	// `return __server_html(__route_page)`, so the page is sent as text/html.
 	// Without this the block expands to a bare `return __html`, which no
 	// response helper wraps, and the route answers with an empty body.
 	string trailing_html_block_to_response(string code)
@@ -1835,12 +1644,12 @@ functions:
 			if q > 0
 				out = out + "\n"
 			out = out + lq
-		return out + "\n" + indent + "return htmlResponse(__route_page)"
+		return out + "\n" + indent + "return __server_html(__route_page)"
 
 	// True when code calls a response helper — a function that writes the
 	// HTTP response itself (status, headers, body).
 	boolean contains_response_call(string code)
-		list<string> helpers = "jsonResponse(,jsonResponseStatus(,htmlResponse(,redirect(,redirectTo(,redirectToStatus(,notFound(,notFoundMsg(,badRequest(,unauthorized(,forbidden(,httpStatus(,httpError(,httpHeader(,status(,json(,html(,error(,render(,renderWith(,resDownload(,__route_default_body(,_http_respond(,_http_redirect(,_http_set_header(,http.respond(,http.redirect(,http.setHeader(,_res_json(,_res_body(,_res_redirect(,_res_status(,_res_set_header(,_res_download(".split(",")
+		list<string> helpers = "server.json(,server.html(,server.redirect(,server.error(,server.notFound(,server.badRequest(,server.unauthorized(,server.forbidden(,res.text(,res.header(,res.download(,error(,render(,renderWith(,__route_default_body(,__server_json(,__server_html(,__server_redirect(,__server_error(,__server_notFound(,__server_badRequest(,__server_unauthorized(,__server_forbidden(,__res_text(,_http_respond(,_http_redirect(,_http_set_header(,http.respond(,http.redirect(,http.setHeader(,_res_json(,_res_body(,_res_redirect(,_res_status(,_res_set_header(,_res_download(".split(",")
 		string text = blank_string_literals(code)
 		iterate i in 0 to helpers.length() - 1
 			if has_call_to(text, helpers[i])
@@ -1888,11 +1697,6 @@ functions:
 				out = out + ch
 				i = i + 1
 		return out
-
-	// True when the handler drives a stream (FEED / LIVE): it has no single
-	// response body to wrap.
-	boolean handler_streams(string code)
-		return code.indexOf("feed.") >= 0 or code.indexOf("live.") >= 0 or code.indexOf("_sse_") >= 0 or code.indexOf("_ws_") >= 0
 
 	// Returns true when '(' and ')' counts match — skip wrap on continuation lines.
 	boolean parens_balanced(string s)
@@ -2201,11 +2005,11 @@ functions:
 		string s = ""
 		s = s + "string dev_flag = env.get(\"CLEAN_DEV\")\n"
 		s = s + "if dev_flag != \"1\"\n"
-		s = s + "\treturn http.respond(404, \"text/plain\", \"\")\n"
+		s = s + "\treturn _http_respond(404, \"text/plain\", \"\")\n"
 		s = s + "string snapshot = _dev_snapshot()\n"
 		s = s + "if snapshot.length() == 0\n"
-		s = s + "\treturn http.respond(404, \"text/plain\", \"\")\n"
-		s = s + "string hint = req.query(\"wrong_output_hint\")\n"
+		s = s + "\treturn _http_respond(404, \"text/plain\", \"\")\n"
+		s = s + "string hint = req.query.wrong_output_hint default \"\"\n"
 		s = s + "any data = json.textToData(snapshot) onError none\n"
 		s = s + "string request_log = json.dataToText(data.request_log)\n"
 		s = s + "any lines = data.last_log_lines\n"
@@ -2219,7 +2023,7 @@ functions:
 		s = s + "string body = snapshot\n"
 		s = s + "if pc.length() > 0\n"
 		s = s + "\tbody = __dc_mergePassCriteriaIntoSnapshot(snapshot, pc)\n"
-		s = s + "return http.respond(200, \"application/json\", body)\n"
+		s = s + "return _http_respond(200, \"application/json\", body)\n"
 		return s
 
 // ============================================================================
@@ -2348,7 +2152,7 @@ functions:
 			// `*` literally, so the route never answered (#60).
 			if path.indexOf("*") >= 0
 				return "endpoints: route " + method + " \"" + path + "\": `*` wildcards are not supported in endpoint paths — declare each path, or match one segment with :name"
-			string sub_err = check_route_sub_blocks(method, path, route_region(remaining, indent), route_modifiers)
+			string sub_err = check_route_body(method, path, route_region(remaining, indent))
 			if sub_err.length() > 0
 				return sub_err
 			method_pos = next_route_pos(remaining, indent)
@@ -2368,8 +2172,10 @@ functions:
 		iterate i in 0 to methods.length() - 1
 			if word == methods[i]
 				return "endpoints: `" + line + "`: the route path must be a quoted string, e.g. " + word + " \"/path\":"
+		if word == "FEED"
+			return "endpoints: `" + line + "`: FEED was renamed STREAM — write STREAM \"/path\": and send with stream.emit(data) (cln migrate rule stream-endpoint)"
 		if is_upper_word(word)
-			return "endpoints: `" + line + "`: unknown method " + word + " — use GET, POST, PUT, PATCH, DELETE, FEED or LIVE"
+			return "endpoints: `" + line + "`: unknown method " + word + " — use GET, POST, PUT, PATCH, DELETE, STREAM or LIVE"
 		return "endpoints: `" + line + "` is not a route declaration — write METHOD \"/path\": with the handler indented below it"
 
 	// True when s is a non-empty run of upper-case ASCII letters.
@@ -2407,8 +2213,11 @@ functions:
 				string afterValue = trimmed.substring(9, trimmed.length()).trim()
 				if afterValue.indexOf("\"") == -1
 					return "routes: redirect: directive must specify a quoted from-path"
-				if afterValue.indexOf("->") == -1 and afterValue.indexOf("→") == -1
-					return "routes: redirect: directive must use the '→' (or '->') separator: redirect: \"/from\" → \"/to\""
+				if afterValue.indexOf("->") != -1 or afterValue.indexOf("→") != -1
+					return "routes: `" + trimmed + "`: write `to` between the paths: redirect: \"/old\" to \"/new\" (cln migrate rule routes-to)"
+				integer to_at = afterValue.indexOf("\" to \"")
+				if to_at == -1
+					return "routes: redirect: directive is redirect: \"/from\" to \"/to\""
 				continue
 			if trimmed.startsWith("//")
 				continue
@@ -2443,3 +2252,89 @@ functions:
 				return i
 			i = i + 1
 		return -1
+
+	// True for a letter, digit or `_`.
+	boolean is_name_char(string ch)
+		return (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9") or ch == "_"
+
+	// code with every use of `old` (a name followed by `(`) that is not
+	// part of a longer name, a member of another value or text inside a
+	// string literal replaced by `replacement`.
+	string replace_name(string code, string old, string replacement)
+		string blank = blank_string_literals(code)
+		string out = ""
+		integer copied = 0
+		integer at = blank.indexOf(old)
+		while at >= 0
+			boolean whole = true
+			if at > 0
+				string b = blank.substring(at - 1, at)
+				whole = not (is_name_char(b) or b == ".")
+			if whole
+				out = out + code.substring(copied, at) + replacement
+				copied = at + old.length()
+			at = indexFrom(blank, old, at + old.length())
+		return out + code.substring(copied, code.length())
+
+	// The request forms of a handler: `req.params.<name>` must name a
+	// `:<name>` segment of the path (SRV-04), and `req.json(Type)` reads the
+	// body as that class, `Type.fromData(json.textToData(req.body))`
+	// (SRV-08). Returns the code, or "!" and the error.
+	string request_forms(string code, string path)
+		string blank = blank_string_literals(code)
+		integer at = blank.indexOf("req.params.")
+		while at >= 0
+			integer name_from = at + 11
+			integer name_end = name_from
+			while name_end < blank.length() and is_name_char(blank.substring(name_end, name_end + 1))
+				name_end = name_end + 1
+			string name = blank.substring(name_from, name_end)
+			if (path + "/").indexOf("/:" + name + "/") == -1
+				return "!req.params." + name + " — the path has no :" + name + " segment"
+			at = indexFrom(blank, "req.params.", name_end)
+		string out = ""
+		integer copied = 0
+		at = blank.indexOf("req.json(")
+		while at >= 0
+			integer open_at = at + 9
+			integer close_at = indexFrom(blank, ")", open_at)
+			if close_at == -1
+				return "!req.json( is not closed"
+			string type_name = blank.substring(open_at, close_at).trim()
+			if not is_identifier(type_name)
+				return "!req.json(" + type_name + ") — name the class the body is read as: req.json(CreateUser)"
+			out = out + code.substring(copied, at) + type_name + ".fromData(json.textToData(req.body))"
+			copied = close_at + 1
+			at = indexFrom(blank, "req.json(", copied)
+		return out + code.substring(copied, code.length())
+
+	// The stream value of a STREAM handler (SRV-28).
+	string stream_forms(string code)
+		string out = replace_name(code, "stream.emitEvent(", "__stream_emitEvent(")
+		out = replace_name(out, "stream.emit(", "__stream_emit(")
+		out = replace_name(out, "stream.close(", "__stream_close(")
+		out = replace_name(out, "stream.retry(", "__stream_retry(")
+		return replace_name(out, "stream.isConnected(", "__stream_isConnected(")
+
+	// The conn and message values of a LIVE handler (SRV-30). Text
+	// messages only, so message.isText() is true.
+	string live_forms(string code)
+		string out = replace_name(code, "conn.id(", "__live_id(")
+		out = replace_name(out, "conn.reply(", "__live_reply(")
+		out = replace_name(out, "conn.close(", "__live_close(")
+		out = replace_name(out, "conn.join(", "__live_join(")
+		out = replace_name(out, "conn.leave(", "__live_leave(")
+		out = replace_name(out, "message.text(", "__live_message(")
+		return replace_name(out, "message.isText()", "true")
+
+	// "" when a route body is well formed, else the error.
+	string check_route_body(string method, string path, string region)
+		string where = "endpoints: " + method + " \"" + path + "\": "
+		if route_has_sub_blocks(region)
+			return where + "route sub-blocks (guard:, cache:, middleware:, returns:, handle:) were removed — put [roles] cache() middleware() on the route header and write the handler below it (cln migrate rule route-sub-blocks)"
+		string blank = blank_string_literals(region)
+		if blank.indexOf("live.onMessage:") >= 0 or blank.indexOf("live.onClose:") >= 0
+			return where + "the LIVE sub-blocks are onMessage: and onClose: (cln migrate rule live-connection)"
+		if has_call_to(blank, "feed.emit(") or has_call_to(blank, "feed.emitEvent(") or has_call_to(blank, "feed.close(")
+			return where + "feed.* was replaced by the stream value of a STREAM route: stream.emit(data) (cln migrate rule stream-endpoint)"
+		return ""

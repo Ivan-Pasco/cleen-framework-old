@@ -18,10 +18,10 @@ data User:
 
 endpoints:
 	GET "/users":
-		string q = req.query("q")
-		string sort = req.query("sort")
-		string dir = req.query("dir")
-		integer page = req.query("page").toInteger() onError 1
+		string q = req.query.q default ""
+		string sort = req.query.sort default ""
+		string dir = req.query.dir default ""
+		integer page = (req.query.page default "").toInteger() onError 1
 		if sort != "email"
 			sort = "name"
 		if dir != "desc"
@@ -29,7 +29,7 @@ endpoints:
 		if page < 1
 			page = 1
 		PagedResult<User> result = usersPage("%" + q + "%", sort, dir, page)
-		return html(renderTable(result, q, sort, dir))
+		return server.html(renderTable(result, q, sort, dir))
 
 functions:
 	// order: takes a column name, not a value, so each allowed column and

@@ -103,4 +103,4 @@ endpoints:
 			print("PASS: data-include-relations")
 		else
 			print("FAIL: data-include-relations many=" + ok_many.toString() + " all=" + ok_all.toString() + " count=" + ok_count.toString() + " belongs=" + ok_belongs.toString() + " exists=" + ok_exists.toString())
-		return json({ok: true})
+		return server.json({ok: true})

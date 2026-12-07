@@ -14,14 +14,14 @@ server:
 
 endpoints:
 	LIVE "/test":
-		string path = req.path()
+		string path = req.path
 		if path == "/test"
 			print("PASS: server-websocket-request-context")
 		else
 			print("FAIL: server-websocket-request-context (req.path() = " + path + ")")
-		live.onMessage:
-			live.send(live.clientId(), live.message())
-		live.onClose:
+		onMessage:
+			conn.reply(message.text())
+		onClose:
 			// Nothing to clean up: rooms are not used by this endpoint.
 
 start:

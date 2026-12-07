@@ -5,16 +5,16 @@ endpoints:
 		list<Todo> results = Todo.find:
 			order: created_at desc
 
-		return json(results)
+		return server.json(results)
 
 	POST "/api/todos":
-		any bodyData = json.textToData(body()) onError none
+		any bodyData = json.textToData(req.body) onError none
 		if bodyData is none
-			return badRequest("Invalid JSON")
+			return server.badRequest("Invalid JSON")
 
 		any titleField = bodyData.title
 		if titleField is none
-			return badRequest("Title is required")
+			return server.badRequest("Title is required")
 
 		Todo item = Todo()
 		item.title = titleField.asString() onError ""
@@ -27,4 +27,4 @@ endpoints:
 
 		Database.save(item)
 
-		return jsonResponse("{\"ok\":true,\"id\":" + item.id.toString() + "}")
+		return server.json(json.textToData("{\"ok\":true,\"id\":" + item.id.toString() + "}"))

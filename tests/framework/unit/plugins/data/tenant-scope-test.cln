@@ -57,7 +57,7 @@ endpoints:
 			print("PASS: data-tenant-scope")
 		else
 			print("FAIL: data-tenant-scope insert=" + ok_insert.toString() + " scope=" + ok_scope.toString() + " hidden=" + ok_hidden.toString() + " stored=" + ok_stored.toString())
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-tenant-scope server ready")

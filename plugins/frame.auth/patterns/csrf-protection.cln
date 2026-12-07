@@ -34,16 +34,16 @@ endpoints:
 	// GET: render the form. frame.ui adds the hidden _csrf input.
 	GET "/settings":
 		if not auth.isAuthenticated()
-			return redirect("/login")
+			return server.redirect("/login")
 		SettingsPage page = SettingsPage()
-		return html(page.render())
+		return server.html(page.render())
 
 	// POST: runs only when the request carried the session's CSRF token.
 	POST "/settings":
 		if not auth.isAuthenticated()
-			return unauthorized()
-		any form = json.textToData(req.form()) onError none
-		if form is none or form.display_name is none
-			return badRequest("display_name is required")
-		string displayName = form.display_name.toString()
-		return json({saved: true, display_name: displayName})
+			return server.unauthorized()
+		pairs<string, string> form = req.form
+		if not form.has("display_name")
+			return server.badRequest("display_name is required")
+		string displayName = form["display_name"]
+		return server.json({saved: true, display_name: displayName})

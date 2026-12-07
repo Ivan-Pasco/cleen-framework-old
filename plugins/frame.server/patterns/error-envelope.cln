@@ -16,31 +16,31 @@ libraries: server
 
 endpoints:
 	POST "/orders":
-		string product_id = req.body_field("product_id")
-		string quantity = req.body_field("quantity")
+		string product_id = req.form["product_id"] default ""
+		string quantity = req.form["quantity"] default ""
 
 		// Validation error that names the failing field
 		if product_id.length() == 0
-			return httpStatus(400, "{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"product_id is required\",\"field\":\"product_id\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"product_id is required\",\"field\":\"product_id\"}}"), 400)
 
 		integer qty = quantity.toInteger() onError 0
 		if qty <= 0
-			return badRequest("quantity must be greater than zero")
+			return server.badRequest("quantity must be greater than zero")
 
 		// Business rule error — custom uppercase code, same envelope
 		if qty > 100
-			return httpStatus(422, "{\"ok\":false,\"err\":{\"code\":\"QUANTITY_LIMIT_EXCEEDED\",\"message\":\"Maximum order quantity is 100 units\"}}")
+			return server.json(json.textToData("{\"ok\":false,\"err\":{\"code\":\"QUANTITY_LIMIT_EXCEEDED\",\"message\":\"Maximum order quantity is 100 units\"}}"), 422)
 
 		// Resource not found — consistent 404 shape
 		boolean product_exists = false  // would normally query the database
 		if product_exists == false
-			return notFound("Product not found")
+			return server.notFound("Product not found")
 
 		// Success — {"ok": true, "data": {...}}
-		return jsonResponse("{\"ok\":true,\"data\":{\"order_id\":\"ord-123\",\"product_id\":\"" + product_id + "\",\"quantity\":" + qty.toString() + ",\"status\":\"pending\"}}")
+		return server.json(json.textToData("{\"ok\":true,\"data\":{\"order_id\":\"ord-123\",\"product_id\":\"" + product_id + "\",\"quantity\":" + qty.toString() + ",\"status\":\"pending\"}}"))
 
 	GET "/orders/:id":
-		string id = req.param("id")
+		string id = req.params.id
 		if id == "0"
-			return notFound("Order not found")
-		return jsonResponse("{\"ok\":true,\"data\":{\"order_id\":\"" + id + "\",\"status\":\"shipped\"}}")
+			return server.notFound("Order not found")
+		return server.json(json.textToData("{\"ok\":true,\"data\":{\"order_id\":\"" + id + "\",\"status\":\"shipped\"}}"))

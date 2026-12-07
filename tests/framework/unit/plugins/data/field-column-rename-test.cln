@@ -163,7 +163,7 @@ endpoints:
 			print("PASS: data-field-column-rename")
 		else
 			print("FAIL: data-field-column-rename")
-		return json({ok: true})
+		return server.json({ok: true})
 
 start:
 	print("[boot] data-field-column-rename server ready")

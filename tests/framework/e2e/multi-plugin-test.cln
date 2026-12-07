@@ -61,4 +61,4 @@ endpoints:
 			print("PASS: e2e-multi-plugin")
 		else
 			print("FAIL: e2e-multi-plugin")
-		return json({reminderId: id, jobId: jid})
+		return server.json({reminderId: id, jobId: jid})

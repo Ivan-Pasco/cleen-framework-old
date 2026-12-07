@@ -22,4 +22,4 @@ start:
 
 endpoints:
 	GET "/test" [admin]:
-		return json({admin: true})
+		return server.json({admin: true})

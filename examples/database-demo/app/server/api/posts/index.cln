@@ -7,10 +7,10 @@ endpoints:
 	GET "/api/posts":
 		list<Post> posts = Post.find:
 			order: date desc
-		return jsonResponse("\{\"ok\": true, \"posts\": " + json.dataToText(posts) + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"posts\": " + json.dataToText(posts) + "\}"))
 
 	POST "/api/posts":
 		Post post = Post()
-		post.title = body()
+		post.title = req.body
 		Database.save(post)
-		return jsonResponse("\{\"ok\": true, \"message\": \"post created\", \"id\": " + post.id.toString() + "\}")
+		return server.json(json.textToData("\{\"ok\": true, \"message\": \"post created\", \"id\": " + post.id.toString() + "\}"))

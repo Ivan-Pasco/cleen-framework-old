@@ -3,7 +3,7 @@
 endpoints:
 	GET "/api/me" [user, admin]:
 		string session = auth.getCurrentUser()
-		return jsonResponse("{\"ok\": true, \"user\": " + session + "}")
+		return server.json(json.textToData("{\"ok\": true, \"user\": " + session + "}"))
 
 	PUT "/api/me" [user, admin]:
 		integer userId = auth.userId()
@@ -11,10 +11,10 @@ endpoints:
 			where:
 				id == userId
 		onError:
-			return notFound()
+			return server.notFound()
 		if foundUser is none
-			return notFound()
+			return server.notFound()
 		User user = foundUser!
-		user.name = body()
+		user.name = req.body
 		Database.save(user)
-		return jsonResponse("{\"ok\": true, \"message\": \"profile updated\"}")
+		return server.json(json.textToData("{\"ok\": true, \"message\": \"profile updated\"}"))

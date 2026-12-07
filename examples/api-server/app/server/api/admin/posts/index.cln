@@ -4,4 +4,4 @@ endpoints:
 	GET "/api/admin/posts" [admin]:
 		list<Post> posts = Post.find:
 			order: created_at desc
-		return json({ok: true, posts: posts})
+		return server.json({ok: true, posts: posts})
