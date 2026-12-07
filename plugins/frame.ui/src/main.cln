@@ -1324,6 +1324,12 @@ functions:
 	string spec_field(string name, string type_name)
 		return "{\"name\":\"" + spec_esc_json(name) + "\",\"type\":\"" + spec_esc_json(type_name) + "\"}"
 
+	// The class-spec entry for a text field the plugin owns (`_path`,
+	// `_tag`, ...). It starts as "" so `Page()` builds the class with no
+	// arguments (automatic constructor, decision 2.10 of batch 2).
+	string spec_text_field(string name)
+		return "{\"name\":\"" + spec_esc_json(name) + "\",\"type\":\"string\",\"default\":\"\\\"\\\"\"}"
+
 	// The class-spec entry for a state: or inputs: field. Inputs are public:
 	// the page that uses the component sets them (`_comp.count = {expr}`),
 	// and class fields are private by default (semantic-rules.md
@@ -1755,17 +1761,17 @@ functions:
 		boolean first_field = true
 		// _tag (only when tag != "")
 		if tag != ""
-			fields_json = fields_json + spec_field("_tag", "string")
+			fields_json = fields_json + spec_text_field("_tag")
 			first_field = false
 		// _hydration_mode, _slot_content
 		if not first_field
 			fields_json = fields_json + ","
-		fields_json = fields_json + spec_field("_hydration_mode", "string")
-		fields_json = fields_json + "," + spec_field("_slot_content", "string")
+		fields_json = fields_json + spec_text_field("_hydration_mode")
+		fields_json = fields_json + "," + spec_text_field("_slot_content")
 		first_field = false
 		// _fallback (only when component has a fallback)
 		if fallback_html != ""
-			fields_json = fields_json + "," + spec_field("_fallback", "string")
+			fields_json = fields_json + "," + spec_text_field("_fallback")
 		// State and input fields with their defaults (component_field_entry).
 		string sf_remaining = state_fields
 		while sf_remaining.length() > 0
@@ -2092,13 +2098,13 @@ functions:
 	// companion — calls the companion's guard and load first.
 	integer expand_page_typed(integer ctx, string page_name, string path, string layout, string auth, string roles, string render_code, string companion_json)
 		// -------- Build the class-spec `fields` array --------
-		string fields_json = "[" + spec_field("_path", "string")
+		string fields_json = "[" + spec_text_field("_path")
 		if layout != ""
-			fields_json = fields_json + "," + spec_field("_layout", "string")
+			fields_json = fields_json + "," + spec_text_field("_layout")
 		if auth != ""
-			fields_json = fields_json + "," + spec_field("_auth", "string")
+			fields_json = fields_json + "," + spec_text_field("_auth")
 		if roles != ""
-			fields_json = fields_json + "," + spec_field("_roles", "string")
+			fields_json = fields_json + "," + spec_text_field("_roles")
 		fields_json = fields_json + "]"
 
 		string render_body_source = page_render_body(layout, render_code, companion_json)

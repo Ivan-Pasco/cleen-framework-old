@@ -14,7 +14,7 @@ start:
 functions:
 	void loadUsers()
 		showMessage("Loading...")
-		later res = api.get("/api/users")
+		later ApiResponse res = start api.get("/api/users")
 		if res.ok
 			integer s = ui.updateElement("#user-list", renderUsers(res.body))
 			showMessage("")

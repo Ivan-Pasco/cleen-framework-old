@@ -17,8 +17,8 @@ functions:
 		string mark = who + "-"
 		integer i = 0
 		while i < times
-			later r = api.get("/api/" + who)
-			later r2 = api.get("/api/x")
+			later ApiResponse r = start api.get("/api/" + who)
+			later ApiResponse r2 = start api.get("/api/x")
 			log = log + mark + r.body + "+" + r2.body + ";"
 			i = i + 1
 		integer s = ui.updateElement("#out", log)

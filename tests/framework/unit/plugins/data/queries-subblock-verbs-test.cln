@@ -67,7 +67,7 @@ endpoints:
 		c.viewCount = 20
 		Database.save(c)
 
-		PostEntity posts = PostEntity()
+		PostEntity posts = PostEntity(data: Post(), id: 0, title: "", viewCount: 0)
 		list<Post> pop = posts.data.popular(10)
 		boolean ok_find = pop.length() == 2 and pop[0].title == "B" and pop[1].title == "C"
 		boolean ok_count = posts.data.countPopular(10) == 2 and posts.data.countPopular(100) == 0

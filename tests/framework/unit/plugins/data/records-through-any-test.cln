@@ -72,7 +72,7 @@ endpoints:
 		b.viewCount = 50
 		Database.save(b)
 
-		PostEntity posts = PostEntity()
+		PostEntity posts = PostEntity(data: Post(), id: 0, title: "", viewCount: 0)
 		Post? foundLast = posts.data.latest()
 		Post last = foundLast!
 		string one = encode(last)

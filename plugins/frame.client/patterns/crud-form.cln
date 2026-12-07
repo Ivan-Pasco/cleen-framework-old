@@ -27,7 +27,7 @@ functions:
 	// awaits the response; the statements after it run when it arrives.
 	void saveUser()
 		showStatus("Saving...")
-		later res = api.submit("#user-form", "/api/users", "POST")
+		later ApiResponse res = start api.submit("#user-form", "/api/users", "POST")
 		if res.ok
 			showStatus("Saved")
 		else

@@ -5,5 +5,5 @@ libraries: ui, client
 
 functions:
 	void sendForm()
-		later r = api.submit("#f", "/api/submit", "POST")
+		later ApiResponse r = start api.submit("#f", "/api/submit", "POST")
 		integer s = ui.updateElement("#out", "status=" + r.status.toString())

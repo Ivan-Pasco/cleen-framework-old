@@ -3,4 +3,4 @@ package: ArticleBlog
 
 	target: server
 		plugins: [frame.ui, frame.server, frame.data]
-		entry: app/ui/web/pages/index.html
+		entry: app/server/main.cln

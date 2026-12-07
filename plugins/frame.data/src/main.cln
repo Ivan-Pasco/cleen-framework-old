@@ -1909,11 +1909,33 @@ functions:
 				string def = field_default_from_line(line)
 				if def.length() > 0 and ftype == clean_ftype
 					result = result + ",\"default\":\"" + lint_json_escape(def) + "\""
+				else
+					// A field without a Clean default starts at its zero
+					// value, so `User()` builds a new record with no
+					// arguments (automatic constructor, decision 2.10 of
+					// batch 2). Mapped types keep their SQL DEFAULT in the
+					// column.
+					string zero = zero_value_source(clean_ftype)
+					if zero.length() > 0
+						result = result + ",\"default\":\"" + lint_json_escape(zero) + "\""
 				result = result + "}"
 				first = false
 			line_start = line_end + 1
 		result = result + "]"
 		return result
+
+	// The starting value of a field of this Clean type, as Clean source:
+	// `0`, `0.0`, `""`, `false`; "" for a type with none.
+	string zero_value_source(string clean_type)
+		if clean_type == "integer"
+			return "0"
+		if clean_type == "number"
+			return "0.0"
+		if clean_type == "string"
+			return "\"\""
+		if clean_type == "boolean"
+			return "false"
+		return ""
 
 	// The default value of a field line (`<type> <name> = <value> [: ...]`
 	// after normalization), or "" when it declares none.
@@ -2438,15 +2460,18 @@ functions:
 	// materialized through __parse_as_<M>, which reads data.rows.
 	integer emit_pagination_classes(integer ctx, string model_name)
 		string items_type = "list<" + model_name + ">"
+		// Every field starts at its zero value, so `PagedResult_Item()`
+		// builds the class with no arguments (automatic constructor,
+		// decision 2.10 of batch 2).
 		string paged_name = "PagedResult_" + model_name
 		string paged_spec = "{\"name\":\"" + paged_name + "\",\"parent\":null,\"fields\":["
-		paged_spec = paged_spec + "{\"name\":\"items\",\"type\":\"" + items_type + "\",\"visibility\":\"public\"}"
-		paged_spec = paged_spec + ",{\"name\":\"totalCount\",\"type\":\"integer\",\"visibility\":\"public\"}"
-		paged_spec = paged_spec + ",{\"name\":\"totalPages\",\"type\":\"integer\",\"visibility\":\"public\"}"
-		paged_spec = paged_spec + ",{\"name\":\"currentPage\",\"type\":\"integer\",\"visibility\":\"public\"}"
-		paged_spec = paged_spec + ",{\"name\":\"perPage\",\"type\":\"integer\",\"visibility\":\"public\"}"
-		paged_spec = paged_spec + ",{\"name\":\"hasNext\",\"type\":\"boolean\",\"visibility\":\"public\"}"
-		paged_spec = paged_spec + ",{\"name\":\"hasPrev\",\"type\":\"boolean\",\"visibility\":\"public\"}"
+		paged_spec = paged_spec + "{\"name\":\"items\",\"type\":\"" + items_type + "\",\"visibility\":\"public\",\"default\":\"[]\"}"
+		paged_spec = paged_spec + ",{\"name\":\"totalCount\",\"type\":\"integer\",\"visibility\":\"public\",\"default\":\"0\"}"
+		paged_spec = paged_spec + ",{\"name\":\"totalPages\",\"type\":\"integer\",\"visibility\":\"public\",\"default\":\"0\"}"
+		paged_spec = paged_spec + ",{\"name\":\"currentPage\",\"type\":\"integer\",\"visibility\":\"public\",\"default\":\"0\"}"
+		paged_spec = paged_spec + ",{\"name\":\"perPage\",\"type\":\"integer\",\"visibility\":\"public\",\"default\":\"0\"}"
+		paged_spec = paged_spec + ",{\"name\":\"hasNext\",\"type\":\"boolean\",\"visibility\":\"public\",\"default\":\"false\"}"
+		paged_spec = paged_spec + ",{\"name\":\"hasPrev\",\"type\":\"boolean\",\"visibility\":\"public\",\"default\":\"false\"}"
 		paged_spec = paged_spec + "],\"methods\":[]}"
 		_emit_class_full(ctx, _batch_stringLit(ctx, paged_spec), 1)
 		if _ctx_had_error(ctx) != 0
@@ -2454,11 +2479,11 @@ functions:
 
 		string cursor_name = "CursorResult_" + model_name
 		string cursor_spec = "{\"name\":\"" + cursor_name + "\",\"parent\":null,\"fields\":["
-		cursor_spec = cursor_spec + "{\"name\":\"items\",\"type\":\"" + items_type + "\",\"visibility\":\"public\"}"
-		cursor_spec = cursor_spec + ",{\"name\":\"nextCursor\",\"type\":\"string\",\"visibility\":\"public\"}"
-		cursor_spec = cursor_spec + ",{\"name\":\"hasNext\",\"type\":\"boolean\",\"visibility\":\"public\"}"
-		cursor_spec = cursor_spec + ",{\"name\":\"hasPrev\",\"type\":\"boolean\",\"visibility\":\"public\"}"
-		cursor_spec = cursor_spec + ",{\"name\":\"count\",\"type\":\"integer\",\"visibility\":\"public\"}"
+		cursor_spec = cursor_spec + "{\"name\":\"items\",\"type\":\"" + items_type + "\",\"visibility\":\"public\",\"default\":\"[]\"}"
+		cursor_spec = cursor_spec + ",{\"name\":\"nextCursor\",\"type\":\"string\",\"visibility\":\"public\",\"default\":\"\\\"\\\"\"}"
+		cursor_spec = cursor_spec + ",{\"name\":\"hasNext\",\"type\":\"boolean\",\"visibility\":\"public\",\"default\":\"false\"}"
+		cursor_spec = cursor_spec + ",{\"name\":\"hasPrev\",\"type\":\"boolean\",\"visibility\":\"public\",\"default\":\"false\"}"
+		cursor_spec = cursor_spec + ",{\"name\":\"count\",\"type\":\"integer\",\"visibility\":\"public\",\"default\":\"0\"}"
 		cursor_spec = cursor_spec + "],\"methods\":[]}"
 		_emit_class_full(ctx, _batch_stringLit(ctx, cursor_spec), 1)
 		if _ctx_had_error(ctx) != 0

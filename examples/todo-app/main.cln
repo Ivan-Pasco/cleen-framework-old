@@ -3,4 +3,4 @@ package: TodoApp
 
     target: server
         plugins: [frame.ui, frame.data, frame.server]
-        entry: app/ui/web/pages/index.html
+        entry: app/server/main.cln

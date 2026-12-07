@@ -40,7 +40,7 @@ functions:
 			showResults("", "")
 			return
 		showStatus("Searching...")
-		later res = api.get("/api/search/users?q=" + http.encodeUrl(query))
+		later ApiResponse res = start api.get("/api/search/users?q=" + http.encodeUrl(query))
 		if res.ok
 			showResults(renderResults(res.body), "")
 		else

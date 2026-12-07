@@ -60,7 +60,7 @@ endpoints:
 		gone.is_active = false
 		Database.save(gone)
 
-		PageEntity pages = PageEntity()
+		PageEntity pages = PageEntity(data: Page(), id: 0, slug: "", is_active: false)
 		Page? found = pages.data.bySlug("hello")
 		Page? missing = pages.data.bySlug("gone")
 

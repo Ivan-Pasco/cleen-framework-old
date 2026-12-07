@@ -29,7 +29,7 @@ functions:
 			</div>
 
 	void login()
-		later res = api.submit("#login-form", "/api/auth/login", "POST")
+		later ApiResponse res = start api.submit("#login-form", "/api/auth/login", "POST")
 		if res.ok
 			// Register the token once. No header handling anywhere else.
 			api.auth("bearer", res.json("token"))
@@ -41,7 +41,7 @@ functions:
 
 	// An authenticated call: api.auth already attached the bearer token.
 	void loadAccount()
-		later res = api.get("/api/me")
+		later ApiResponse res = start api.get("/api/me")
 		if res.ok
 			integer s = ui.updateElement("#auth-host", renderAccount(res.json("name")))
 		else

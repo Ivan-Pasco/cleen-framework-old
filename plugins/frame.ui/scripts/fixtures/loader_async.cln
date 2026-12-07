@@ -7,7 +7,7 @@ libraries: ui
 start:
 	print("start begins")
 	background note("task")
-	later shown = start describe("value")
+	later string shown = start describe("value")
 	print("read " + shown)
 	print("start ends")
 

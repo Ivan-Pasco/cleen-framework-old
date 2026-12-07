@@ -4,4 +4,4 @@ package: FullStack
 
 	target: server
 		plugins: [frame.ui, frame.server, frame.data, frame.auth]
-		entry: app/ui/web/pages/index.html
+		entry: app/server/main.cln

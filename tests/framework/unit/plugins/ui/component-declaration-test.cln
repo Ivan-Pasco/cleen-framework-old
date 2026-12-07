@@ -32,7 +32,7 @@ page BadgePage:
 	<live-badge client="on"></live-badge>
 
 start:
-	UserCard card = UserCard()
+	UserCard card = UserCard(label: "", name: "")
 	card.name = "ann"
 	string card_out = card.render()
 	BadgePage page = BadgePage()

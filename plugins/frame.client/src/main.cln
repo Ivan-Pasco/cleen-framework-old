@@ -821,15 +821,15 @@ functions:
 	// Returns 0 when `method` is not a recognised HTTP method.
 	integer build_later_request(integer ctx, string method)
 		if method == "get"
-			return _emit_stmt_from_source(ctx, "later __res = api.get(__url)", 0)
+			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.get(__url)", 0)
 		if method == "delete"
-			return _emit_stmt_from_source(ctx, "later __res = api.delete(__url)", 0)
+			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.delete(__url)", 0)
 		if method == "post"
-			return _emit_stmt_from_source(ctx, "later __res = api.post(__url, __body)", 0)
+			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.post(__url, __body)", 0)
 		if method == "put"
-			return _emit_stmt_from_source(ctx, "later __res = api.put(__url, __body)", 0)
+			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.put(__url, __body)", 0)
 		if method == "patch"
-			return _emit_stmt_from_source(ctx, "later __res = api.patch(__url, __body)", 0)
+			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.patch(__url, __body)", 0)
 		return 0
 
 	// Encode a single integer into a JSON array string "[N]".

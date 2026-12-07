@@ -22,7 +22,7 @@ start:
 
 functions:
 	void loadUsers()
-		later res = api.get("/api/users/1")
+		later ApiResponse res = start api.get("/api/users/1")
 		if res.ok
 			string name = res.json("name")
 			integer s = ui.updateElement("#user-name", name)
