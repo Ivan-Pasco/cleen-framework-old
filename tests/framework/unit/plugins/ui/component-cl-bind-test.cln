@@ -44,12 +44,12 @@ start:
 	string bound_size = uiprofile_bind("size", "1")
 	string bound_agree = uiprofile_bind("agree", "false")
 	boolean ok_bind = bound_name.contains("value='bob'") and bound_size.contains("<p>bob/1</p>") and bound_agree.contains("data-cl-bind='agree'>")
-	string after = instance_ui_profile.render()
-	boolean ok_after = after.contains("value='bob'") and after.contains("<p>bob/1</p>") and after.contains("data-cl-bind='agree'>") and after.contains("value='1' data-cl-bind='size' checked")
+	string afterValue = instance_ui_profile.render()
+	boolean ok_after = afterValue.contains("value='bob'") and afterValue.contains("<p>bob/1</p>") and afterValue.contains("data-cl-bind='agree'>") and afterValue.contains("value='1' data-cl-bind='size' checked")
 	if ok_render and ok_bind and ok_after
 		print("PASS: ui-component-cl-bind")
 	else
 		print("FAIL: ui-component-cl-bind")
 		print("  Expected: " + want)
 		print("  Actual:   " + out)
-		print("  After:    " + after)
+		print("  After:    " + afterValue)

@@ -620,27 +620,27 @@ functions:
 
 		// UI-S008: the component tag registry (/config/tags.cln `tags:`),
 		// recorded before any template is expanded.
-		integer __tgi = 0
-		while __tgi < source_files.length()
-			string __tgf = source_files[__tgi]
-			if extract_json_field(__tgf, "path").endsWith(".cln")
-				string __tgb = source_tags_body(decode_json_string(extract_json_field_escaped(__tgf, "content")))
-				if __tgb != ""
-					string __tge = tags_registry_entries(__tgb)
-					if __tge.startsWith("!") == false
-						register_tags(__tge)
-			__tgi = __tgi + 1
+		integer tgi = 0
+		while tgi < source_files.length()
+			string tgf = source_files[tgi]
+			if extract_json_field(tgf, "path").endsWith(".cln")
+				string tgb = source_tags_body(decode_json_string(extract_json_field_escaped(tgf, "content")))
+				if tgb != ""
+					string tge = tags_registry_entries(tgb)
+					if tge.startsWith("!") == false
+						register_tags(tge)
+			tgi = tgi + 1
 
 		// -------- Phase 1: build routes-guard table --------
-		string __routes_guard_table = ""
-		integer __gsi = 0
-		while __gsi < source_files.length()
-			string __gsf = source_files[__gsi]
+		string routes_guard_table = ""
+		integer gsi = 0
+		while gsi < source_files.length()
+			string gsf = source_files[gsi]
 			// The content is JSON-escaped and may hold `\"`; read it whole and
 			// decode it so routes: lines are real, tab-indented lines.
-			string __gsc = decode_json_string(extract_json_field_escaped(__gsf, "content"))
-			__routes_guard_table = scan_routes_guards(__gsc, __routes_guard_table)
-			__gsi = __gsi + 1
+			string gsc = decode_json_string(extract_json_field_escaped(gsf, "content"))
+			routes_guard_table = scan_routes_guards(gsc, routes_guard_table)
+			gsi = gsi + 1
 
 		// -------- Phase 1b: explicit GET endpoints --------
 		// "|/url|" records (":param" segments normalised to ":") for every
@@ -648,40 +648,40 @@ functions:
 		// block. A page whose URL an endpoint already declares is not routed
 		// (the endpoint wins; frame-server.ebnf §2 / §10).
 		string explicit_gets = "|"
-		integer __esi = 0
-		while __esi < source_files.length()
-			string __esf = source_files[__esi]
-			if extract_json_field(__esf, "path").endsWith(".cln")
-				explicit_gets = scan_explicit_get_routes(extract_json_field_escaped(__esf, "content"), explicit_gets)
-			__esi = __esi + 1
+		integer esi = 0
+		while esi < source_files.length()
+			string esf = source_files[esi]
+			if extract_json_field(esf, "path").endsWith(".cln")
+				explicit_gets = scan_explicit_get_routes(extract_json_field_escaped(esf, "content"), explicit_gets)
+			esi = esi + 1
 		// ",<module>," for every page whose companion .cln (load/guard)
 		// gives it a route in Phase 2, so its .html file is not routed a
 		// second time in Phase 2b.
 		string routed_modules = ","
-		integer __rmi = 0
-		while __rmi < source_files.length()
-			string __rmf = source_files[__rmi]
-			string __rmp = extract_json_field(__rmf, "path")
-			if __rmp.endsWith(".cln") and __rmp.indexOf("pages/") != -1 and (__rmf.indexOf("any load(") != -1 or __rmf.indexOf("any guard(") != -1)
-				routed_modules = routed_modules + derive_module_name(__rmp) + ","
-			__rmi = __rmi + 1
+		integer rmi = 0
+		while rmi < source_files.length()
+			string rmf = source_files[rmi]
+			string rmp = extract_json_field(rmf, "path")
+			if rmp.endsWith(".cln") and rmp.indexOf("pages/") != -1 and (rmf.indexOf("any load(") != -1 or rmf.indexOf("any guard(") != -1)
+				routed_modules = routed_modules + derive_module_name(rmp) + ","
+			rmi = rmi + 1
 
 		// -------- Phase 1c: <page auth / roles> (UI-B014..B016) --------
 		// The checks are emitted into the page's route render function and
 		// read the session through frame.server's auth bridges, so a page that
 		// declares them needs frame.server — without it nothing would enforce
 		// the declaration.
-		integer __pai = 0
-		while __pai < source_files.length()
-			string __paf = source_files[__pai]
-			string __pap = extract_json_field(__paf, "path")
-			if __pap.endsWith(".html") and __pap.indexOf("pages/") != -1
-				string __pa_err = page_access_error(decode_json_string(extract_json_field_escaped(__paf, "content")), has_server)
-				if __pa_err != ""
-					plugin_error(ctx, "FRAME-UI-E006", __pap + ": " + __pa_err)
+		integer pai = 0
+		while pai < source_files.length()
+			string paf = source_files[pai]
+			string pap = extract_json_field(paf, "path")
+			if pap.endsWith(".html") and pap.indexOf("pages/") != -1
+				string pa_err = page_access_error(decode_json_string(extract_json_field_escaped(paf, "content")), has_server)
+				if pa_err != ""
+					plugin_error(ctx, "FRAME-UI-E006", pap + ": " + pa_err)
 					_ctx_clear_error(ctx)
 					return 0
-			__pai = __pai + 1
+			pai = pai + 1
 
 		// -------- Phase 2: walk pages, accumulate per-kind pieces --------
 		// route_registrations: source string of `_http_route(...)` statements,
@@ -767,7 +767,7 @@ functions:
 							if explicit_gets.indexOf("|" + normalize_route(url) + "|") == -1
 								string page_html_path = derive_html_path(file_path)
 								string page_html = page_source(source_files, page_html_path)
-								route_fn_defs = route_fn_defs + page_render_fn(module_name, url, page_html_path, has_load, has_guard, __routes_guard_table, page_html)
+								route_fn_defs = route_fn_defs + page_render_fn(module_name, url, page_html_path, has_load, has_guard, routes_guard_table, page_html)
 								route_registrations = route_registrations + "\t_http_route(\"GET\", \"" + url + "\", \"" + module_name + "_render\")\n"
 								pages_emitted = pages_emitted + 1
 			fi = fi + 1
@@ -788,7 +788,7 @@ functions:
 				if routed_modules.indexOf("," + h_module + ",") == -1 and route_registrations.indexOf("\"" + h_module + "_render\"") == -1
 					string h_url = derive_url_path(h_path)
 					if explicit_gets.indexOf("|" + normalize_route(h_url) + "|") == -1
-						route_fn_defs = route_fn_defs + page_render_fn(h_module, h_url, derive_html_path(h_path), false, false, __routes_guard_table, decode_json_string(extract_json_field_escaped(h_obj, "content")))
+						route_fn_defs = route_fn_defs + page_render_fn(h_module, h_url, derive_html_path(h_path), false, false, routes_guard_table, decode_json_string(extract_json_field_escaped(h_obj, "content")))
 						route_registrations = route_registrations + "\t_http_route(\"GET\", \"" + h_url + "\", \"" + h_module + "_render\")\n"
 						pages_emitted = pages_emitted + 1
 			hi = hi + 1
@@ -845,9 +845,9 @@ functions:
 		// `package:` we know we hit the aliasing regression again — surface a
 		// clear diagnostic instead of shipping a manifest-shaped module.
 		string first_line = injected_src
-		integer __nl = injected_src.indexOf("\n")
-		if __nl != -1
-			first_line = injected_src.substring(0, __nl)
+		integer nl = injected_src.indexOf("\n")
+		if nl != -1
+			first_line = injected_src.substring(0, nl)
 		if first_line.trim().startsWith("package:")
 			plugin_error(ctx, "PLUGIN_UI_ASSEMBLE_ALIASED", "assemble_typed injected content starts with `package:` — string aliasing regression, not manifest text")
 			_ctx_clear_error(ctx)
@@ -1088,61 +1088,61 @@ functions:
 	// to recover raw source. The plain extract_json_field below stops at the
 	// first `"` even when it is escaped; use it only for short values (paths,
 	// flags, names).
-	string extract_json_field_escaped(string json, string field_name)
+	string extract_json_field_escaped(string jsonValue, string field_name)
 		string search = "\"" + field_name + "\":"
-		integer field_pos = json.indexOf(search)
+		integer field_pos = jsonValue.indexOf(search)
 		if field_pos == -1
 			return ""
 		integer value_start = field_pos + search.length()
-		while value_start < json.length() and json.substring(value_start, value_start + 1) == " "
+		while value_start < jsonValue.length() and jsonValue.substring(value_start, value_start + 1) == " "
 			value_start = value_start + 1
-		if value_start >= json.length()
+		if value_start >= jsonValue.length()
 			return ""
-		if json.substring(value_start, value_start + 1) != "\""
+		if jsonValue.substring(value_start, value_start + 1) != "\""
 			return ""
 		integer content_start = value_start + 1
 		integer scan = content_start
-		integer json_len = json.length()
+		integer json_len = jsonValue.length()
 		while scan < json_len
-			string ch = json.substring(scan, scan + 1)
+			string ch = jsonValue.substring(scan, scan + 1)
 			if ch == "\\" and scan + 1 < json_len
 				scan = scan + 2
 			else
 				if ch == "\""
-					return json.substring(content_start, scan)
+					return jsonValue.substring(content_start, scan)
 				else
 					scan = scan + 1
 		return ""
 
 	// Value of a JSON field: the raw text of a quoted string value, or the
 	// text of a numeric/boolean scalar.
-	string extract_json_field(string json, string field_name)
+	string extract_json_field(string jsonValue, string field_name)
 		string search = "\"" + field_name + "\":"
-		integer field_pos = json.indexOf(search)
+		integer field_pos = jsonValue.indexOf(search)
 		if field_pos == -1
 			return ""
 		integer value_start = field_pos + search.length()
 		// Skip whitespace
-		while value_start < json.length() and json.substring(value_start, value_start + 1) == " "
+		while value_start < jsonValue.length() and jsonValue.substring(value_start, value_start + 1) == " "
 			value_start = value_start + 1
-		if value_start >= json.length()
+		if value_start >= jsonValue.length()
 			return ""
-		string first = json.substring(value_start, value_start + 1)
+		string first = jsonValue.substring(value_start, value_start + 1)
 		if first == "\""
 			// Quoted string value
 			integer content_start = value_start + 1
-			integer quote_end = json.indexOf("\"", content_start)
+			integer quote_end = jsonValue.indexOf("\"", content_start)
 			if quote_end == -1
 				return ""
-			return json.substring(content_start, quote_end)
+			return jsonValue.substring(content_start, quote_end)
 		// Non-string value: read until comma / close-brace / whitespace
 		integer scan = value_start
-		while scan < json.length()
-			string ch = json.substring(scan, scan + 1)
+		while scan < jsonValue.length()
+			string ch = jsonValue.substring(scan, scan + 1)
 			if ch == "," or ch == "}" or ch == " " or ch == "\n"
-				return json.substring(value_start, scan)
+				return jsonValue.substring(value_start, scan)
 			scan = scan + 1
-		return json.substring(value_start, json.length())
+		return jsonValue.substring(value_start, jsonValue.length())
 
 	// Extract the tag name from a tag body (i.e. text between < and >, minus
 	// the opening slash and attributes).
@@ -1368,13 +1368,13 @@ functions:
 			return spec_component_field(name, literal_type(rest), rest, line, input_lines)
 		if sp > 0
 			string type_name = t.substring(0, sp)
-			string after = t.substring(sp + 1, t.length()).trim()
-			string name = after
+			string afterValue = t.substring(sp + 1, t.length()).trim()
+			string name = afterValue
 			string default_src = ""
-			integer after_eq = after.indexOf("=")
+			integer after_eq = afterValue.indexOf("=")
 			if after_eq != -1
-				name = after.substring(0, after_eq).trim()
-				default_src = after.substring(after_eq + 1, after.length()).trim()
+				name = afterValue.substring(0, after_eq).trim()
+				default_src = afterValue.substring(after_eq + 1, afterValue.length()).trim()
 			return spec_component_field(name, type_name, default_src, line, input_lines)
 		return ""
 
@@ -1382,16 +1382,16 @@ functions:
 	// (`list<...>`, `pairs<...>`, `matrix<...>`), an optional `T?`, or a
 	// class name (capitalized identifier).
 	boolean is_type_text(string t)
-		string base = t.trim()
-		if base.endsWith("?")
-			base = base.substring(0, base.length() - 1)
-		if base == "integer" or base == "number" or base == "string" or base == "boolean" or base == "any"
+		string baseValue = t.trim()
+		if baseValue.endsWith("?")
+			baseValue = baseValue.substring(0, baseValue.length() - 1)
+		if baseValue == "integer" or baseValue == "number" or baseValue == "string" or baseValue == "boolean" or baseValue == "any"
 			return true
-		if base.startsWith("list<") or base.startsWith("pairs<") or base.startsWith("matrix<")
-			return base.endsWith(">")
-		if base.length() == 0 or not ui_lint_is_bare_identifier(base)
+		if baseValue.startsWith("list<") or baseValue.startsWith("pairs<") or baseValue.startsWith("matrix<")
+			return baseValue.endsWith(">")
+		if baseValue.length() == 0 or not ui_lint_is_bare_identifier(baseValue)
 			return false
-		string head = base.substring(0, 1)
+		string head = baseValue.substring(0, 1)
 		return head != head.toLowerCase()
 
 	// The type of a state shorthand value (`label: "hits"`, `total: 40`):
@@ -2060,11 +2060,11 @@ functions:
 		return body
 
 	// `userName` → `user-name`.
-	string camel_to_kebab(string input)
+	string camel_to_kebab(string inputValue)
 		string result = ""
 		integer i = 0
-		while i < input.length()
-			string ch = input.substring(i, i + 1)
+		while i < inputValue.length()
+			string ch = inputValue.substring(i, i + 1)
 			string lower = ch.toLowerCase()
 			if ch != lower and i > 0
 				result = result + "-" + lower
@@ -2230,15 +2230,15 @@ functions:
 		if open_pos != -1
 			integer open_end = result.indexOf(">", open_pos)
 			if open_end != -1
-				string before = result.substring(0, open_pos)
-				string after = result.substring(open_end + 1, result.length())
-				result = before + after
+				string beforeValue = result.substring(0, open_pos)
+				string afterValue = result.substring(open_end + 1, result.length())
+				result = beforeValue + afterValue
 		string close_tag = "</" + tag_name + ">"
 		integer close_pos = result.indexOf(close_tag)
 		if close_pos != -1
-			string before = result.substring(0, close_pos)
-			string after = result.substring(close_pos + close_tag.length(), result.length())
-			result = before + after
+			string beforeValue = result.substring(0, close_pos)
+			string afterValue = result.substring(close_pos + close_tag.length(), result.length())
+			result = beforeValue + afterValue
 		return result
 
 	string remove_tag_with_content(string html, string tag_name)
@@ -2250,9 +2250,9 @@ functions:
 		integer end = html.indexOf(close_tag)
 		if end == -1
 			return html
-		string before = html.substring(0, startIdx)
-		string after = html.substring(end + close_tag.length(), html.length())
-		return before + after
+		string beforeValue = html.substring(0, startIdx)
+		string afterValue = html.substring(end + close_tag.length(), html.length())
+		return beforeValue + afterValue
 
 	// The `>` that ends the tag starting at 0: not one inside a quoted value
 	// or inside a braced expression (`cl-if={n > 1}`).
@@ -2351,12 +2351,12 @@ functions:
 			return expr
 		return lhs + ".toInteger() " + op + " " + rhs
 
-	string kebab_to_camel(string input)
+	string kebab_to_camel(string inputValue)
 		string result = ""
 		boolean capitalize_next = false
 		integer i = 0
-		while i < input.length()
-			string ch = input.substring(i, i + 1)
+		while i < inputValue.length()
+			string ch = inputValue.substring(i, i + 1)
 			if ch == "-"
 				capitalize_next = true
 			else
@@ -2629,18 +2629,18 @@ functions:
 				string ident = code.substring(id_at, i)
 				boolean is_ref = names.indexOf("," + ident + ",") != -1
 				if is_ref and id_at > 0
-					string before = code.substring(id_at - 1, id_at)
-					if is_ident_char(before)
+					string beforeValue = code.substring(id_at - 1, id_at)
+					if is_ident_char(beforeValue)
 						is_ref = false
-					else if before == "."
+					else if beforeValue == "."
 						// `x.name` is a member of another value, not the
 						// component's own computed field.
 						is_ref = false
 				if is_ref
-					string after = next_code_char(code, i)
-					if after == "("
+					string afterValue = next_code_char(code, i)
+					if afterValue == "("
 						is_ref = false
-					else if after == "="
+					else if afterValue == "="
 						integer eq_at = next_code_index(code, i)
 						if next_code_char(code, eq_at + 1) != "="
 							return template_error_marker("E010") + "\n"
@@ -2777,8 +2777,8 @@ functions:
 		while pos != -1
 			boolean starts = pos == 0
 			if not starts
-				string before = code.substring(pos - 1, pos)
-				starts = is_ident_char(before) == false and before != "."
+				string beforeValue = code.substring(pos - 1, pos)
+				starts = is_ident_char(beforeValue) == false and beforeValue != "."
 			if starts
 				return true
 			pos = code.indexOf(name + "()", pos + 1)
@@ -2828,14 +2828,14 @@ functions:
 	// Escape text for a Clean string literal whose content is HTML text:
 	// `"` becomes &quot;, line breaks become spaces, braces are escaped so the
 	// literal does not interpolate. Backslashes are handled by the caller.
-	string escape_string(string input)
-		return escape_text(input, false)
+	string escape_string(string inputValue)
+		return escape_text(inputValue, false)
 
 	// escape_string for text inside <pre> / <textarea> when preserve is
 	// true: line breaks and tabs are kept (as \n / \t escapes) instead of
 	// being folded into spaces.
-	string escape_text(string input, boolean preserve)
-		string result = input
+	string escape_text(string inputValue, boolean preserve)
+		string result = inputValue
 		result = result.replace("\"", "&quot;")
 		if preserve
 			result = result.replace("\r", "")
@@ -2850,14 +2850,14 @@ functions:
 
 	// Escape a literal attribute value for a single-quoted HTML attribute
 	// inside a Clean string literal.
-	string escape_attr_text(string input)
-		string result = input.replace("\\", "\\\\")
+	string escape_attr_text(string inputValue)
+		string result = inputValue.replace("\\", "\\\\")
 		result = result.replace("'", "&#39;")
 		return escape_string(result)
 
 	// Escape raw text for a Clean string literal, keeping it byte-for-byte.
-	string clean_literal(string input)
-		string result = input.replace("\\", "\\\\")
+	string clean_literal(string inputValue)
+		string result = inputValue.replace("\\", "\\\\")
 		result = result.replace("\"", "\\\"")
 		result = result.replace("\n", "\\n")
 		result = result.replace("\t", "\\t")
@@ -3680,12 +3680,12 @@ functions:
 				result = result + tag_content.substring(i, q + 1)
 				i = q + 1
 			else if is_tag_space(c) and tag_content.substring(i + 1, n).startsWith(name)
-				integer after = i + 1 + name.length()
+				integer afterValue = i + 1 + name.length()
 				string next = ""
-				if after < n
-					next = tag_content.substring(after, after + 1)
+				if afterValue < n
+					next = tag_content.substring(afterValue, afterValue + 1)
 				if next == "" or is_tag_space(next) or next == "/"
-					i = after
+					i = afterValue
 				else
 					result = result + c
 					i = i + 1
@@ -3894,9 +3894,9 @@ functions:
 		return string.join(parts, "")
 
 	string parse_component_body(string body)
-		string before = ""
+		string beforeValue = ""
 		string html_content = ""
-		string after = ""
+		string afterValue = ""
 		string fallback_content = ""
 		integer html_pos = -1
 		integer search_pos = 0
@@ -3920,18 +3920,18 @@ functions:
 		if html_pos == -1
 			return "{\"before\":\"" + spec_esc_json(body) + "\",\"html\":\"\",\"after\":\"\",\"fallback\":\"\"}"
 		if html_pos > 0
-			before = body.substring(0, html_pos)
+			beforeValue = body.substring(0, html_pos)
 		integer content_start = body.indexOf("\n", html_pos)
 		if content_start == -1
-			return "{\"before\":\"" + spec_esc_json(before) + "\",\"html\":\"\",\"after\":\"\",\"fallback\":\"\"}"
+			return "{\"before\":\"" + spec_esc_json(beforeValue) + "\",\"html\":\"\",\"after\":\"\",\"fallback\":\"\"}"
 		content_start = content_start + 1
 		integer html_line_indent = 0
 		integer scan = html_pos - 1
-		boolean __scan_html_indent = true
-		while __scan_html_indent and scan >= 0
-			string __sc_ch = body.substring(scan, scan + 1)
-			if __sc_ch != "\t"
-				__scan_html_indent = false
+		boolean scan_html_indent = true
+		while scan_html_indent and scan >= 0
+			string sc_ch = body.substring(scan, scan + 1)
+			if sc_ch != "\t"
+				scan_html_indent = false
 			else
 				html_line_indent = html_line_indent + 1
 				scan = scan - 1
@@ -3945,11 +3945,11 @@ functions:
 				nl = search_remaining.length()
 			string line = search_remaining.substring(line_start, nl)
 			integer indent = 0
-			boolean __count_indent_a = true
-			while __count_indent_a and indent < line.length()
-				string __ci_a_ch = line.substring(indent, indent + 1)
-				if __ci_a_ch != "\t"
-					__count_indent_a = false
+			boolean count_indent_a = true
+			while count_indent_a and indent < line.length()
+				string ci_a_ch = line.substring(indent, indent + 1)
+				if ci_a_ch != "\t"
+					count_indent_a = false
 				else
 					indent = indent + 1
 			if indent <= html_line_indent and line.trim().length() > 0
@@ -3958,7 +3958,7 @@ functions:
 					string section_name = trimmed.substring(0, trimmed.length() - 1)
 					if sections.indexOf("," + section_name + ":,") != -1
 						html_end = content_start + line_start
-						after = body.substring(html_end, body.length())
+						afterValue = body.substring(html_end, body.length())
 						line_start = search_remaining.length()
 					else
 						line_start = nl + 1
@@ -3983,11 +3983,11 @@ functions:
 					integer fallback_end = body.length()
 					integer fallback_line_indent = 0
 					integer fscan = fallback_pos - 1
-					boolean __scan_fb_indent = true
-					while __scan_fb_indent and fscan >= 0
-						string __sfb_ch = body.substring(fscan, fscan + 1)
-						if __sfb_ch != "\t"
-							__scan_fb_indent = false
+					boolean scan_fb_indent = true
+					while scan_fb_indent and fscan >= 0
+						string sfb_ch = body.substring(fscan, fscan + 1)
+						if sfb_ch != "\t"
+							scan_fb_indent = false
 						else
 							fallback_line_indent = fallback_line_indent + 1
 							fscan = fscan - 1
@@ -4000,11 +4000,11 @@ functions:
 							fnl = fsearch.length()
 						string fline = fsearch.substring(fline_start, fnl)
 						integer findent = 0
-						boolean __count_findent = true
-						while __count_findent and findent < fline.length()
-							string __fi_ch = fline.substring(findent, findent + 1)
-							if __fi_ch != "\t"
-								__count_findent = false
+						boolean count_findent = true
+						while count_findent and findent < fline.length()
+							string fi_ch = fline.substring(findent, findent + 1)
+							if fi_ch != "\t"
+								count_findent = false
 							else
 								findent = findent + 1
 						if findent <= fallback_line_indent and fline.trim().length() > 0
@@ -4021,7 +4021,7 @@ functions:
 						else
 							fline_start = fnl + 1
 					fallback_content = body.substring(fallback_content_start, fallback_end).trim()
-		return "{\"before\":\"" + spec_esc_json(before) + "\",\"html\":\"" + spec_esc_json(html_content) + "\",\"after\":\"" + spec_esc_json(after) + "\",\"fallback\":\"" + spec_esc_json(fallback_content) + "\"}"
+		return "{\"before\":\"" + spec_esc_json(beforeValue) + "\",\"html\":\"" + spec_esc_json(html_content) + "\",\"after\":\"" + spec_esc_json(afterValue) + "\",\"fallback\":\"" + spec_esc_json(fallback_content) + "\"}"
 
 	string strip_block_indent(string content)
 		integer min_indent = 999
@@ -4037,11 +4037,11 @@ functions:
 				remaining = remaining.substring(nl + 1, remaining.length())
 			if line.trim().length() > 0
 				integer indent = 0
-				boolean __count_indent_b = true
-				while __count_indent_b and indent < line.length()
-					string __ci_b_ch = line.substring(indent, indent + 1)
-					if __ci_b_ch != "\t"
-						__count_indent_b = false
+				boolean count_indent_b = true
+				while count_indent_b and indent < line.length()
+					string ci_b_ch = line.substring(indent, indent + 1)
+					if ci_b_ch != "\t"
+						count_indent_b = false
 					else
 						indent = indent + 1
 				if indent < min_indent
@@ -4622,12 +4622,12 @@ functions:
 	// does NOT unescape. Use for short attributes (name, file) that never
 	// contain quotes. For `content` (which is JSON-escaped and can embed
 	// `\"`), use ui_lint_next_quoted_escaped below.
-	string ui_lint_next_quoted(string src, string after, integer pos)
+	string ui_lint_next_quoted(string src, string afterValue, integer pos)
 		string tail = src.substring(pos, src.length())
-		integer at = tail.indexOf(after)
+		integer at = tail.indexOf(afterValue)
 		if at == -1
 			return ""
-		integer key_end = at + after.length()
+		integer key_end = at + afterValue.length()
 		string rest = tail.substring(key_end, tail.length())
 		integer end = rest.indexOf("\"")
 		if end == -1
@@ -4642,11 +4642,11 @@ functions:
 	// `onclick=\\\"funcName\\\"` in the raw payload — the escape-blind
 	// ui_lint_next_quoted would truncate at the first `\"` and see empty
 	// content.
-	string ui_lint_next_quoted_escaped(string src, string after)
-		integer at = src.indexOf(after)
+	string ui_lint_next_quoted_escaped(string src, string afterValue)
+		integer at = src.indexOf(afterValue)
 		if at == -1
 			return ""
-		integer i = at + after.length()
+		integer i = at + afterValue.length()
 		integer len = src.length()
 		string out = ""
 		while i < len

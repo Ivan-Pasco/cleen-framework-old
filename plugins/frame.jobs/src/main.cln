@@ -664,22 +664,22 @@ functions:
 				rem = rem.substring(comma + 1, rem.length())
 			if part.length() == 0
 				return fname + " `" + text + "` has an empty list item"
-			string base = part
+			string baseValue = part
 			integer slash = part.indexOf("/")
 			if slash != -1
-				base = part.substring(0, slash)
+				baseValue = part.substring(0, slash)
 				string step = part.substring(slash + 1, part.length())
 				if not is_digits(step) or step.length() > 4 or step.toInteger() < 1
 					return fname + " step `" + step + "` must be a whole number of at least 1"
-			if base != "*"
-				integer dash = base.indexOf("-")
+			if baseValue != "*"
+				integer dash = baseValue.indexOf("-")
 				if dash == -1
-					string vp = cron_value_problem(base, kind)
+					string vp = cron_value_problem(baseValue, kind)
 					if vp != ""
 						return vp
 				else
-					string first = base.substring(0, dash)
-					string last = base.substring(dash + 1, base.length())
+					string first = baseValue.substring(0, dash)
+					string last = baseValue.substring(dash + 1, baseValue.length())
 					string fp = cron_value_problem(first, kind)
 					if fp != ""
 						return fp
@@ -687,7 +687,7 @@ functions:
 					if lp != ""
 						return lp
 					if cron_value(first, kind) > cron_value(last, kind)
-						return fname + " range `" + base + "` runs backwards"
+						return fname + " range `" + baseValue + "` runs backwards"
 		return ""
 
 	// The problem of one value (a number, or a name in the month and

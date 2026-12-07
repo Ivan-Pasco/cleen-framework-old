@@ -354,14 +354,14 @@ functions:
 	// Body (lines indented under it, indentation kept) of the first
 	// top-level sub-block `keyword`; "" when absent.
 	string extract_scene_subblock(string body, string keyword)
-		integer base = scene_base_indent(body)
+		integer baseValue = scene_base_indent(body)
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
 			string line = body.substring(p, le)
 			string t = line.trim()
-			if t.length() > 0 and scene_indent(line) == base and is_header_of(t, keyword)
-				integer ce = scene_child_end(body, p, base)
+			if t.length() > 0 and scene_indent(line) == baseValue and is_header_of(t, keyword)
+				integer ce = scene_child_end(body, p, baseValue)
 				if ce > le + 1
 					return body.substring(le + 1, ce)
 				return ""
@@ -370,13 +370,13 @@ functions:
 
 	// Header line (trimmed) of the first top-level sub-block `keyword`; "" when absent.
 	string extract_scene_header(string body, string keyword)
-		integer base = scene_base_indent(body)
+		integer baseValue = scene_base_indent(body)
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
 			string line = body.substring(p, le)
 			string t = line.trim()
-			if t.length() > 0 and scene_indent(line) == base and is_header_of(t, keyword)
+			if t.length() > 0 and scene_indent(line) == baseValue and is_header_of(t, keyword)
 				return t
 			p = le + 1
 		return ""
@@ -1554,15 +1554,15 @@ functions:
 	// Call `fn(ctx, arr, header, body, scene_body)` for every top-level
 	// declaration `keyword "name" ...:` of the scene, via declaration_kind.
 	integer each_declaration(integer ctx, integer arr, string body, string keyword)
-		integer base = scene_base_indent(body)
+		integer baseValue = scene_base_indent(body)
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
 			string line = body.substring(p, le)
 			string t = line.trim()
 			integer nxt = le + 1
-			if t.length() > 0 and scene_indent(line) == base and t.startsWith(keyword + " ")
-				integer ce = scene_child_end(body, p, base)
+			if t.length() > 0 and scene_indent(line) == baseValue and t.startsWith(keyword + " ")
+				integer ce = scene_child_end(body, p, baseValue)
 				string sub = ""
 				if ce > le + 1
 					sub = body.substring(le + 1, ce)
@@ -1651,7 +1651,7 @@ functions:
 	// (CVS-A011); orient = true adds the companion angle variable as a third
 	// path line (CVS-A012). The runtime assigns path lines in that order.
 	integer declare_tween(integer ctx, integer arr, string name, string sub)
-		string duration = body_attr(sub, "duration", "0.5")
+		string durationValue = body_attr(sub, "duration", "0.5")
 		string ease = body_attr(sub, "ease", "\"linear\"")
 		string repeat_src = body_attr(sub, "repeat", "0")
 		string yoyo_src = "0"
@@ -1670,20 +1670,20 @@ functions:
 				string from_src = get_iexpr(ia, "from")
 				if from_src == ""
 					from_src = "math.sqrt(-1.0)"
-				_batch_arrayPush(ctx, arr, tween_var_call(ctx, name, line_key(t), from_src, get_iexpr(ia, "to"), duration, ease, repeat_src, yoyo_src, delay, along))
+				_batch_arrayPush(ctx, arr, tween_var_call(ctx, name, line_key(t), from_src, get_iexpr(ia, "to"), durationValue, ease, repeat_src, yoyo_src, delay, along))
 			p = le + 1
 		if along != "\"\"" and body_attr(sub, "orient", "false") == "true"
 			string angle_var = orient_angle_var(tween_var_name(sub, 0), tween_var_name(sub, 1))
-			_batch_arrayPush(ctx, arr, tween_var_call(ctx, name, angle_var, "0.0", "0.0", duration, ease, repeat_src, yoyo_src, delay, along))
+			_batch_arrayPush(ctx, arr, tween_var_call(ctx, name, angle_var, "0.0", "0.0", durationValue, ease, repeat_src, yoyo_src, delay, along))
 		return 0
 
-	integer tween_var_call(integer ctx, string name, string var_name, string from_src, string to_src, string duration, string ease, string repeat_src, string yoyo_src, string delay, string along)
+	integer tween_var_call(integer ctx, string name, string var_name, string from_src, string to_src, string durationValue, string ease, string repeat_src, string yoyo_src, string delay, string along)
 		integer a = _batch_arrayNew(ctx)
 		_batch_arrayPush(ctx, a, sl(ctx, name))
 		_batch_arrayPush(ctx, a, sl(ctx, var_name))
 		_batch_arrayPush(ctx, a, ue(ctx, from_src))
 		_batch_arrayPush(ctx, a, ue(ctx, to_src))
-		_batch_arrayPush(ctx, a, ue(ctx, duration))
+		_batch_arrayPush(ctx, a, ue(ctx, durationValue))
 		_batch_arrayPush(ctx, a, ue(ctx, ease))
 		_batch_arrayPush(ctx, a, ue(ctx, repeat_src))
 		_batch_arrayPush(ctx, a, ue(ctx, yoyo_src))
@@ -1730,10 +1730,10 @@ functions:
 			return "angle"
 		if x_name.length() < 2 or x_name.endsWith("X") == false
 			return ""
-		string base = x_name.substring(0, x_name.length() - 1)
-		if y_name != base + "Y"
+		string baseValue = x_name.substring(0, x_name.length() - 1)
+		if y_name != baseValue + "Y"
 			return ""
-		return base + "Angle"
+		return baseValue + "Angle"
 
 	// path "name": moveTo / lineTo / curveTo / quadTo / arcTo / closePath (§11).
 	// curveTo takes cx= cy= (one control point, drawn quadratic) or
@@ -1803,16 +1803,16 @@ functions:
 	// spawn rate and area, `overLifetime:` start / end ramps, `forces:` the
 	// forces on live particles.
 	integer declare_particles(integer ctx, integer arr, string name, string sub)
-		string json = clean_str("{\"name\":" + "\"" + json_escape(name) + "\"")
-		integer base = scene_base_indent(sub)
+		string jsonValue = clean_str("{\"name\":" + "\"" + json_escape(name) + "\"")
+		integer baseValue = scene_base_indent(sub)
 		integer p = 0
 		while p < sub.length()
 			integer le = scene_line_end(sub, p)
 			string line = sub.substring(p, le)
 			string t = line.trim()
 			integer nxt = le + 1
-			if t.length() > 0 and t.startsWith("//") == false and scene_indent(line) == base
-				integer ce = scene_child_end(sub, p, base)
+			if t.length() > 0 and t.startsWith("//") == false and scene_indent(line) == baseValue
+				integer ce = scene_child_end(sub, p, baseValue)
 				if ce > nxt
 					nxt = ce
 				string child = ""
@@ -1821,21 +1821,21 @@ functions:
 				if t.endsWith(":")
 					string section = t.substring(0, t.length() - 1).trim()
 					if section == "emitter" or section == "overLifetime" or section == "forces" or section == "initial"
-						json = particle_section(ctx, json, section, child, name)
+						jsonValue = particle_section(ctx, jsonValue, section, child, name)
 					else
 						plugin_error(ctx, "FRAME-CANVAS-E720", "particles \"" + name + "\": unknown sub-block '" + t + "' (frame-canvas.ebnf §10: emitter:, overLifetime:, forces:)")
 				else
-					json = particle_attr(ctx, json, "particle", t, name)
+					jsonValue = particle_attr(ctx, jsonValue, "particle", t, name)
 			p = nxt
-		json = json + " + " + clean_str("}")
-		_batch_arrayPush(ctx, arr, bcc2(ctx, "_particles_define_json", sl(ctx, name), ue(ctx, json)))
+		jsonValue = jsonValue + " + " + clean_str("}")
+		_batch_arrayPush(ctx, arr, bcc2(ctx, "_particles_define_json", sl(ctx, name), ue(ctx, jsonValue)))
 		return 0
 
-	string particle_section(integer ctx, string json, string section, string body, string name)
+	string particle_section(integer ctx, string jsonValue, string section, string body, string name)
 		string mode = section
 		if section == "initial"
 			mode = "particle"
-		string out = json
+		string out = jsonValue
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
@@ -1847,30 +1847,30 @@ functions:
 
 	// Append the config keys of one particles line `t` read in sub-block
 	// `mode` (particle, emitter, overLifetime, forces).
-	string particle_attr(integer ctx, string json, string mode, string t, string name)
+	string particle_attr(integer ctx, string jsonValue, string mode, string t, string name)
 		string key = line_key(t)
 		string v = line_value(t)
 		if mode == "forces"
 			if key == "turbulence"
 				string ta = t.substring(key.length(), t.length()).trim()
-				string j = json_num(json, "turbulenceStrength", get_iexpr(ta, "strength"))
+				string j = json_num(jsonValue, "turbulenceStrength", get_iexpr(ta, "strength"))
 				return json_num(j, "turbulenceScale", get_iexpr(ta, "scale"))
 			if key == "wind" or key == "attractor"
 				string fa = t.substring(key.length(), t.length()).trim()
-				string j2 = json_num(json, key + "X", get_iexpr(fa, "x"))
+				string j2 = json_num(jsonValue, key + "X", get_iexpr(fa, "x"))
 				j2 = json_num(j2, key + "Y", get_iexpr(fa, "y"))
 				if key == "attractor"
 					j2 = json_num(j2, "attractorStrength", get_iexpr(fa, "strength"))
 				return j2
 			if key == "gravity" or key == "drag"
-				return json_num(json, key, v)
+				return json_num(jsonValue, key, v)
 		else if mode == "emitter"
 			if key == "rate" or key == "burst"
-				return json_num(json, key, v)
+				return json_num(jsonValue, key, v)
 			if key == "radius" or key == "width" or key == "height"
-				return json_num(json, "emitter" + key.substring(0, 1).toUpperCase() + key.substring(1, key.length()), v)
+				return json_num(jsonValue, "emitter" + key.substring(0, 1).toUpperCase() + key.substring(1, key.length()), v)
 			if key == "shape" and v.startsWith("\"")
-				return json_str(json, "emitterShape", v)
+				return json_str(jsonValue, "emitterShape", v)
 		else if mode == "overLifetime"
 			// start -> end (CVS-P007) or start..end (frame-canvas.ebnf §10 value_range)
 			integer sep = v.indexOf("->")
@@ -1881,9 +1881,9 @@ functions:
 				string first = v.substring(0, sep).trim()
 				string last = v.substring(sep + sep_len, v.length()).trim()
 				if key == "size" or key == "alpha" or key == "speed"
-					return json_num(json_num(json, key + "Start", first), key + "End", last)
+					return json_num(json_num(jsonValue, key + "Start", first), key + "End", last)
 				if key == "color" and first.startsWith("\"") and last.startsWith("\"")
-					return json_str(json_str(json, "colorStart", first), "colorEnd", last)
+					return json_str(json_str(jsonValue, "colorStart", first), "colorEnd", last)
 		else
 			if key == "lifetime" or key == "speed" or key == "angle" or key == "size"
 				string jk = key
@@ -1891,40 +1891,40 @@ functions:
 					jk = "life"
 				integer dots = v.indexOf("..")
 				if dots != -1
-					return json_num(json_num(json, jk + "Min", v.substring(0, dots)), jk + "Max", v.substring(dots + 2, v.length()))
-				return json_num(json_num(json, jk + "Min", v), jk + "Max", v)
+					return json_num(json_num(jsonValue, jk + "Min", v.substring(0, dots)), jk + "Max", v.substring(dots + 2, v.length()))
+				return json_num(json_num(jsonValue, jk + "Min", v), jk + "Max", v)
 			if key == "radius"
 				// The particle radius: size is the particle's diameter.
 				string d = "(" + v + ") * 2.0"
-				return json_num(json_num(json, "sizeMin", d), "sizeMax", d)
+				return json_num(json_num(jsonValue, "sizeMin", d), "sizeMax", d)
 			if (key == "color" or key == "shape" or key == "image") and v.startsWith("\"")
-				return json_str(json, key, v)
+				return json_str(jsonValue, key, v)
 		plugin_error(ctx, "FRAME-CANVAS-E721", "particles \"" + name + "\": '" + t + "' is not a valid " + mode + " attribute (frame-canvas.ebnf §10)")
-		return json
+		return jsonValue
 
 	// Append `,"key":"<text of the string literal lit>"` to a JSON-building expression.
-	string json_str(string json, string key, string lit)
+	string json_str(string jsonValue, string key, string lit)
 		string inner = lit.trim()
 		inner = inner.substring(1, inner.length() - 1)
-		return json + " + " + clean_str(",\"" + key + "\":") + " + " + clean_str("\"" + json_escape(inner) + "\"")
+		return jsonValue + " + " + clean_str(",\"" + key + "\":") + " + " + clean_str("\"" + json_escape(inner) + "\"")
 
 	// Append `,"key":<number>` to a JSON-building expression.
-	string json_num(string json, string key, string value_src)
+	string json_num(string jsonValue, string key, string value_src)
 		string v = value_src.trim()
 		if v == ""
 			v = "0.0"
-		return json + " + " + clean_str(",\"" + key + "\":") + " + (" + v + ").toString()"
+		return jsonValue + " + " + clean_str(",\"" + key + "\":") + " + (" + v + ").toString()"
 
 	// Duration expression of tween `name` declared in the scene, "0.5" when absent.
 	string tween_duration(string scene_body, string name)
-		integer base = scene_base_indent(scene_body)
+		integer baseValue = scene_base_indent(scene_body)
 		integer p = 0
 		while p < scene_body.length()
 			integer le = scene_line_end(scene_body, p)
 			string line = scene_body.substring(p, le)
 			string t = line.trim()
-			if scene_indent(line) == base and t.startsWith("tween ") and first_quoted(t, 0) == name
-				integer ce = scene_child_end(scene_body, p, base)
+			if scene_indent(line) == baseValue and t.startsWith("tween ") and first_quoted(t, 0) == name
+				integer ce = scene_child_end(scene_body, p, baseValue)
 				if ce > le + 1
 					return body_attr(scene_body.substring(le + 1, ce), "duration", "0.5")
 				return "0.5"
@@ -2030,11 +2030,11 @@ functions:
 				else
 					steps = steps + " + " + clean_str(",") + " + " + entry
 			c = ce2 + 1
-		string json = clean_str("{\"steps\":[")
+		string jsonValue = clean_str("{\"steps\":[")
 		if steps != ""
-			json = json + " + " + steps
-		json = json + " + " + clean_str("],\"duration\":") + " + (" + total + ").toString() + " + clean_str("}")
-		_batch_arrayPush(ctx, arr, bcc2(ctx, "_timeline_define_json", sl(ctx, name), ue(ctx, json)))
+			jsonValue = jsonValue + " + " + steps
+		jsonValue = jsonValue + " + " + clean_str("],\"duration\":") + " + (" + total + ").toString() + " + clean_str("}")
+		_batch_arrayPush(ctx, arr, bcc2(ctx, "_timeline_define_json", sl(ctx, name), ue(ctx, jsonValue)))
 		return 0
 
 	// One `animate var [from=] to= duration= [ease=] [delay=] [repeat=] [yoyo=]`
@@ -2098,24 +2098,24 @@ functions:
 				else
 					completes = completes + "," + entry
 			p = le + 1
-		string json = "{\"initial\":\"" + json_escape(initial) + "\",\"clips\":\{" + clips + "},\"onComplete\":\{" + completes + "}}"
-		_batch_arrayPush(ctx, arr, bcc2(ctx, "_animstate_define_json", sl(ctx, name), sl(ctx, json)))
+		string jsonValue = "{\"initial\":\"" + json_escape(initial) + "\",\"clips\":\{" + clips + "},\"onComplete\":\{" + completes + "}}"
+		_batch_arrayPush(ctx, arr, bcc2(ctx, "_animstate_define_json", sl(ctx, name), sl(ctx, jsonValue)))
 		return 0
 
 	// Source of the per-frame `when` transition checks of every animState in
 	// the scene; "" when there are none (CVS-A003: first match wins).
 	string anim_state_update_src(string body)
 		string out = ""
-		integer base = scene_base_indent(body)
+		integer baseValue = scene_base_indent(body)
 		integer fsm_idx = 0
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
 			string line = body.substring(p, le)
 			string t = line.trim()
-			if scene_indent(line) == base and t.startsWith("animState ")
+			if scene_indent(line) == baseValue and t.startsWith("animState ")
 				string fsm = first_quoted(t, 0)
-				integer ce = scene_child_end(body, p, base)
+				integer ce = scene_child_end(body, p, baseValue)
 				string cur = "__as" + fsm_idx.toString()
 				string chain = ""
 				integer q = le + 1
@@ -2145,8 +2145,8 @@ functions:
 
 functions:
 	integer emit_scene_type_stub(integer ctx, string class_name)
-		string spec = "{\"name\":\"" + class_name + "\",\"parent\":null,\"fields\":[],\"methods\":[]}"
-		return _emit_class_full(ctx, _batch_stringLit(ctx, spec), 1)
+		string specValue = "{\"name\":\"" + class_name + "\",\"parent\":null,\"fields\":[],\"methods\":[]}"
+		return _emit_class_full(ctx, _batch_stringLit(ctx, specValue), 1)
 
 	integer emit_all_scene_type_stubs(integer ctx)
 		emit_scene_type_stub(ctx, "Canvas")
@@ -2674,13 +2674,13 @@ functions:
 		if t.startsWith("-")
 			t = t.substring(1, t.length())
 		if t.length() > 2 and t.startsWith("0")
-			string base = t.substring(1, 2)
+			string baseValue = t.substring(1, 2)
 			string digits = t.substring(2, t.length())
-			if base == "x" or base == "X"
+			if baseValue == "x" or baseValue == "X"
 				return all_chars_in(digits, "0123456789abcdefABCDEF")
-			if base == "b" or base == "B"
+			if baseValue == "b" or baseValue == "B"
 				return all_chars_in(digits, "01")
-			if base == "o" or base == "O"
+			if baseValue == "o" or baseValue == "O"
 				return all_chars_in(digits, "01234567")
 		return is_decimal_integer(v)
 
@@ -2804,7 +2804,7 @@ functions:
 		return t.startsWith("play tween ") or t.startsWith("play timeline ") or t.startsWith("start animState ") or t.startsWith("animate ")
 
 	string validate_canvas_scene(string body)
-		integer base = scene_base_indent(body)
+		integer baseValue = scene_base_indent(body)
 		integer prev_rank = 0
 		string prev_header = ""
 		integer p = 0
@@ -2812,7 +2812,7 @@ functions:
 			integer le = scene_line_end(body, p)
 			string line = body.substring(p, le)
 			string t = line.trim()
-			if t.length() > 0 and scene_indent(line) == base and t.startsWith("//") == false
+			if t.length() > 0 and scene_indent(line) == baseValue and t.startsWith("//") == false
 				integer rank = section_rank(t)
 				if rank == -1
 					return "canvasScene: '" + t + "' is not a scene sub-block (frame-canvas.ebnf §2)"
@@ -2917,13 +2917,13 @@ functions:
 	// True when the scene body declares `keyword "name"` at sub-block level
 	// (tween, timeline, animState, particles, path, gradient, customEase, ...).
 	boolean scene_declares(string body, string keyword, string name)
-		integer base = scene_base_indent(body)
+		integer baseValue = scene_base_indent(body)
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
 			string line = body.substring(p, le)
 			string t = line.trim()
-			if scene_indent(line) == base and t.startsWith(keyword + " ") and first_quoted(t, 0) == name
+			if scene_indent(line) == baseValue and t.startsWith(keyword + " ") and first_quoted(t, 0) == name
 				return true
 			p = le + 1
 		return false
@@ -2933,16 +2933,16 @@ functions:
 	// X and Y variables (CVS-A011); orient = true needs the companion angle
 	// variable in state: (CVS-A012).
 	string validate_tweens(string body, string state_body)
-		integer base = scene_base_indent(body)
+		integer baseValue = scene_base_indent(body)
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
 			string line = body.substring(p, le)
 			string t = line.trim()
 			integer nxt = le + 1
-			if scene_indent(line) == base and t.startsWith("tween ")
+			if scene_indent(line) == baseValue and t.startsWith("tween ")
 				string name = first_quoted(t, 0)
-				integer ce = scene_child_end(body, p, base)
+				integer ce = scene_child_end(body, p, baseValue)
 				string sub = ""
 				if ce > le + 1
 					sub = body.substring(le + 1, ce)
@@ -3103,10 +3103,10 @@ functions:
 		integer count = 0
 		integer pos = content.indexOf(pat)
 		while pos != -1
-			integer after = pos + pat.length()
-			if after >= content.length() or is_ident_char(content.substring(after, after + 1)) == false
+			integer afterValue = pos + pat.length()
+			if afterValue >= content.length() or is_ident_char(content.substring(afterValue, afterValue + 1)) == false
 				count = count + 1
-			pos = content.indexOf(pat, after)
+			pos = content.indexOf(pat, afterValue)
 		return count
 
 	// JSON string value of `"key":"..."` in `src` (escape-aware), unescaped
@@ -3176,18 +3176,18 @@ functions:
 			integer obj_end = json_object_end(blocks_json, scan)
 			string entry = blocks_json.substring(scan, obj_end)
 			string content = json_string_field(entry, "content")
-			string file = json_string_field(entry, "file")
+			string fileValue = json_string_field(entry, "file")
 			string scene_line = json_bare_field(entry, "line")
 			if scene_line.length() == 0
 				scene_line = "1"
-			if seen_files.indexOf("|" + file + "|") != -1
-				string d1 = "{\"code\":\"FRAME-CANVAS-E411\",\"severity\":\"error\",\"message\":\"A second canvasScene: in this file (CVS-S011: there is exactly one canvasScene: per file).\",\"location\":{\"file\":\"" + file + "\",\"line\":" + scene_line + ",\"column\":1},\"hint\":\"Move this scene to its own file in app/canvas/; scene.change and scene.push name scenes by file.\"}"
+			if seen_files.indexOf("|" + fileValue + "|") != -1
+				string d1 = "{\"code\":\"FRAME-CANVAS-E411\",\"severity\":\"error\",\"message\":\"A second canvasScene: in this file (CVS-S011: there is exactly one canvasScene: per file).\",\"location\":{\"file\":\"" + fileValue + "\",\"line\":" + scene_line + ",\"column\":1},\"hint\":\"Move this scene to its own file in app/canvas/; scene.change and scene.push name scenes by file.\"}"
 				if diagnostics == ""
 					diagnostics = d1
 				else
 					diagnostics = diagnostics + "," + d1
 			else
-				seen_files = seen_files + file + "|"
+				seen_files = seen_files + fileValue + "|"
 			integer saves = canvas_count_cmd(content, "save")
 			integer restores = canvas_count_cmd(content, "restore")
 			if saves != restores

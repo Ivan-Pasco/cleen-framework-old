@@ -70,8 +70,8 @@ functions:
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		if ctx_json.indexOf("\"client_mode\":true") >= 0
 			return 0
-		string http = build_state_value(ctx_json, "frame.mcp:http")
-		if http == ""
+		string httpValue = build_state_value(ctx_json, "frame.mcp:http")
+		if httpValue == ""
 			return 0
 		if _build_state_get("frame.mcp:http-mounted") != ""
 			return 0
@@ -84,10 +84,10 @@ functions:
 			return 1
 		if not mounted
 			return 0
-		string server = http.substring(http.indexOf(";") + 1, http.length())
-		if http.indexOf(",port,") >= 0 or http.indexOf(",host,") >= 0
+		string server = httpValue.substring(httpValue.indexOf(";") + 1, httpValue.length())
+		if httpValue.indexOf(",port,") >= 0 or httpValue.indexOf(",host,") >= 0
 			return plugin_error(ctx, "FRAME-MCP-E005", "mcp \"" + server + "\": port: and host: under transport: http: do not apply in a build that serves frame.server endpoints — the MCP endpoint is mounted as POST /mcp on the app's own address (server: port:); remove port: and host:")
-		return emit_http_route(ctx, http.indexOf(",key,") >= 0)
+		return emit_http_route(ctx, httpValue.indexOf(",key,") >= 0)
 
 	integer:32 emit_server_init_typed(integer:32 ctx, string ctx_json)
 		return 0
@@ -933,8 +933,8 @@ functions:
 					fields = fields + ","
 				fields = fields + "{\"name\":" + jstr(decl_field(d, 0)) + ",\"type\":" + jstr(input_field_type(decl_field(d, 1))) + ",\"visibility\":\"public\"}"
 			pos = next_line(decls, pos)
-		string spec = "{\"name\":" + jstr(class_name) + ",\"parent\":null,\"fields\":[" + fields + "],\"methods\":[]}"
-		_emit_class_full(ctx, _batch_stringLit(ctx, spec), 1)
+		string specValue = "{\"name\":" + jstr(class_name) + ",\"parent\":null,\"fields\":[" + fields + "],\"methods\":[]}"
+		_emit_class_full(ctx, _batch_stringLit(ctx, specValue), 1)
 		if _ctx_had_error(ctx) != 0
 			return 1
 		return 0
@@ -1091,14 +1091,14 @@ functions:
 		if transport_kind(body) == "http"
 			// Read by emit_module_helpers_typed: the settings that matter
 			// when the server is mounted on frame.server, then the name.
-			string http = ","
+			string httpValue = ","
 			if http_attr(body, "port") != ""
-				http = http + "port,"
+				httpValue = httpValue + "port,"
 			if http_attr(body, "host") != ""
-				http = http + "host,"
+				httpValue = httpValue + "host,"
 			if has_config(body, "apiKey")
-				http = http + "key,"
-			_build_state_set("frame.mcp:http", http + ";" + server_name)
+				httpValue = httpValue + "key,"
+			_build_state_set("frame.mcp:http", httpValue + ";" + server_name)
 		string server_version = config_value(body, "version")
 		if server_version == ""
 			server_version = "1.0.0"
@@ -1243,10 +1243,10 @@ functions:
 			string port = http_attr(body, "port")
 			if port == ""
 				port = "3001"
-			string host = http_attr(body, "host")
-			if host == ""
-				host = "localhost"
-			string serve = "_mcp_http_serve(" + port.toInteger().toString() + ", " + clit(host) + ")\n"
+			string hostValue = http_attr(body, "host")
+			if hostValue == ""
+				hostValue = "localhost"
+			string serve = "_mcp_http_serve(" + port.toInteger().toString() + ", " + clit(hostValue) + ")\n"
 			serve = serve + "boolean __mcp_serving = true\n"
 			serve = serve + "while __mcp_serving\n"
 			serve = serve + "\tstring __mcp_in = _mcp_http_accept()\n"

@@ -16,8 +16,8 @@ start:
 
 functions:
 	void note(string what)
-		string before = ui.getText("#log")
-		integer s = ui.updateElement("#log", before + what + ";")
+		string beforeValue = ui.getText("#log")
+		integer s = ui.updateElement("#log", beforeValue + what + ";")
 
 	void onPassiveWheel()
 		note("passive")

@@ -1,5 +1,10 @@
 // frame.server / dev / capture.cln
 //
+// cln migrate: keep — this is the text frame.server GENERATES into a build;
+// the `__` names are plugin-generated names, which only plugin output may
+// declare (convergence decision 01-core-syntax 2.6). It is not compiled on
+// its own as user code.
+//
 // Canonical source of the GET /_debug/capture handler. Mirrored inside
 // plugins/frame.server/src/main.cln (expand_server_typed injects the route
 // and emits this text via _emit_stmt_from_source). Any edit here MUST be

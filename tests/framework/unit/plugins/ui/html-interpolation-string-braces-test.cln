@@ -19,8 +19,8 @@ start:
 		print("  Actual:   " + out)
 
 functions:
-	string pair(string key, string json)
-		return key + "=" + json
+	string pair(string key, string jsonValue)
+		return key + "=" + jsonValue
 
 	string render(string name)
 		string closer = "}"

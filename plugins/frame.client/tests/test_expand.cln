@@ -1,7 +1,7 @@
 // Tests for the frame.client plugin's DSL parser and URL helpers
 // (plugin-internal). scripts/test-plugins.sh combines this file with
 // src/main.cln and runs it, so the functions below call the plugin's own
-// string-level helpers directly; a failed assert() stops the run. The typed
+// string-level helpers directly; a failed expectTrue() stops the run. The typed
 // emitters (expand_*_typed) need the compiler's emission context and are
 // covered by tests/framework/unit/plugins/client/ and the browser runtime
 // test (runtime/tests/client-runtime.test.mjs).
@@ -46,49 +46,49 @@ functions:
 
 	void test_parse_decl_basic()
 		string rec = parse_load_decl("users from \"/api/users\"")
-		assert(get_field(rec, 0) == "users")
-		assert(get_field(rec, 1) == "/api/users")
-		assert(get_field(rec, 2) == "")
-		assert(get_field(rec, 3) == "")
+		expectTrue(get_field(rec, 0) == "users")
+		expectTrue(get_field(rec, 1) == "/api/users")
+		expectTrue(get_field(rec, 2) == "")
+		expectTrue(get_field(rec, 3) == "")
 
 	void test_parse_decl_with_at()
 		string rec = parse_load_decl("items from \"/api/items\" at \"data\"")
-		assert(get_field(rec, 0) == "items")
-		assert(get_field(rec, 1) == "/api/items")
-		assert(get_field(rec, 2) == "data")
-		assert(get_field(rec, 3) == "")
+		expectTrue(get_field(rec, 0) == "items")
+		expectTrue(get_field(rec, 1) == "/api/items")
+		expectTrue(get_field(rec, 2) == "data")
+		expectTrue(get_field(rec, 3) == "")
 
 	void test_parse_decl_with_on_error()
 		string rec = parse_load_decl("cfg from \"/api/cfg\" on error: \"handleErr\"")
-		assert(get_field(rec, 0) == "cfg")
-		assert(get_field(rec, 1) == "/api/cfg")
-		assert(get_field(rec, 3) == "handleErr")
+		expectTrue(get_field(rec, 0) == "cfg")
+		expectTrue(get_field(rec, 1) == "/api/cfg")
+		expectTrue(get_field(rec, 3) == "handleErr")
 
 	void test_parse_decl_missing_from()
 		string rec = parse_load_decl("not-a-declaration")
-		assert(rec == "")
+		expectTrue(rec == "")
 
 	// ======== get_field tests ========
 
 	void test_get_field()
 		string record = "name~/api/url~path~handler"
-		assert(get_field(record, 0) == "name")
-		assert(get_field(record, 1) == "/api/url")
-		assert(get_field(record, 2) == "path")
-		assert(get_field(record, 3) == "handler")
+		expectTrue(get_field(record, 0) == "name")
+		expectTrue(get_field(record, 1) == "/api/url")
+		expectTrue(get_field(record, 2) == "path")
+		expectTrue(get_field(record, 3) == "handler")
 		// Out of bounds returns ""
-		assert(get_field(record, 4) == "")
+		expectTrue(get_field(record, 4) == "")
 
 	// A "~" or "|" in a value (a default, a URL) does not split the record.
 	void test_record_separators_in_values()
 		string rec = parse_form_field("note default=\"a~b|c%7E\"")
-		assert(get_field(rec, 0) == "note")
-		assert(get_field(rec, 1) == "false")
-		assert(get_field(rec, 2) == "a~b|c%7E")
+		expectTrue(get_field(rec, 0) == "note")
+		expectTrue(get_field(rec, 1) == "false")
+		expectTrue(get_field(rec, 2) == "a~b|c%7E")
 		string decl = parse_load_decl("x from \"/api/a~b|c\" at \"d~e\"")
-		assert(get_field(decl, 1) == "/api/a~b|c")
-		assert(get_field(decl, 2) == "d~e")
-		assert(decl.indexOf("|") == -1)
+		expectTrue(get_field(decl, 1) == "/api/a~b|c")
+		expectTrue(get_field(decl, 2) == "d~e")
+		expectTrue(decl.indexOf("|") == -1)
 
 	// ======== compile_url_segments tests ========
 	// compile_url_segments returns "static:TEXT" or "static:A|query:FIELD|static:B" etc.
@@ -96,124 +96,124 @@ functions:
 	void test_compile_url_segments_static()
 		// No {query.*} placeholders — single static segment
 		string seg = compile_url_segments("/api/users")
-		assert(seg == "static:/api/users")
+		expectTrue(seg == "static:/api/users")
 
 	void test_compile_url_segments_interpolated()
 		// {query.cat} becomes a page-URL query segment
 		// Updated: cleen-framework-old #48 (segment form var:query.PARAM)
 		string seg = compile_url_segments("/api/posts/\{query.cat\}")
-		assert(seg.contains("static:/api/posts/"))
-		assert(seg.contains("var:query.cat"))
-		assert(seg.contains("|"))
+		expectTrue(seg.contains("static:/api/posts/"))
+		expectTrue(seg.contains("var:query.cat"))
+		expectTrue(seg.contains("|"))
 
 	void test_compile_url_segments_no_query_prefix()
 		// {plain} without query. prefix is not replaced — treated as a static rest
 		string seg = compile_url_segments("/api/users/\{plain\}")
-		assert(seg.contains("static:"))
+		expectTrue(seg.contains("static:"))
 		// No query: segment since there's no query. prefix
-		assert(seg.contains("query:") == false)
+		expectTrue(seg.contains("query:") == false)
 
 	// ======== compile_send_url_segments tests ========
 
 	void test_compile_send_url_segments_static()
 		// No {varName} placeholders — single static segment
 		string seg = compile_send_url_segments("/api/clear")
-		assert(seg == "static:/api/clear")
+		expectTrue(seg == "static:/api/clear")
 
 	void test_compile_send_url_segments_interpolated()
 		// {taskId} becomes a var segment
 		string seg = compile_send_url_segments("/api/tasks/\{taskId\}")
-		assert(seg.contains("static:/api/tasks/"))
-		assert(seg.contains("var:taskId"))
+		expectTrue(seg.contains("static:/api/tasks/"))
+		expectTrue(seg.contains("var:taskId"))
 
 	void test_compile_send_url_segments_multiple_placeholders()
 		// Multiple placeholders: /api/{org}/tasks/{taskId}
 		string seg = compile_send_url_segments("/api/\{org\}/tasks/\{taskId\}")
-		assert(seg.contains("static:/api/"))
-		assert(seg.contains("var:org"))
-		assert(seg.contains("static:/tasks/"))
-		assert(seg.contains("var:taskId"))
+		expectTrue(seg.contains("static:/api/"))
+		expectTrue(seg.contains("var:org"))
+		expectTrue(seg.contains("static:/tasks/"))
+		expectTrue(seg.contains("var:taskId"))
 
 	// ======== parse_form_method tests ========
 
 	void test_parse_form_method()
-		assert(parse_form_method("post \"/api/\"") == "post")
-		assert(parse_form_method("PUT \"/api/\"") == "put")
-		assert(parse_form_method("PATCH \"/api/\"") == "patch")
-		assert(parse_form_method("get \"/api/\"") == "get")
-		assert(parse_form_method("DELETE \"/api/\"") == "delete")
-		assert(parse_form_method("badword \"/api/\"") == "")
+		expectTrue(parse_form_method("post \"/api/\"") == "post")
+		expectTrue(parse_form_method("PUT \"/api/\"") == "put")
+		expectTrue(parse_form_method("PATCH \"/api/\"") == "patch")
+		expectTrue(parse_form_method("get \"/api/\"") == "get")
+		expectTrue(parse_form_method("DELETE \"/api/\"") == "delete")
+		expectTrue(parse_form_method("badword \"/api/\"") == "")
 
 	// ======== parse_form_url tests ========
 
 	void test_parse_form_url()
-		assert(parse_form_url("post \"/api/tasks\"") == "/api/tasks")
-		assert(parse_form_url("post") == "")
+		expectTrue(parse_form_url("post \"/api/tasks\"") == "/api/tasks")
+		expectTrue(parse_form_url("post") == "")
 
 	// ======== parse_form_field tests ========
 
 	void test_parse_form_field_required()
 		string rec = parse_form_field("title required")
-		assert(get_field(rec, 0) == "title")
-		assert(get_field(rec, 1) == "true")
-		assert(get_field(rec, 2) == "")
+		expectTrue(get_field(rec, 0) == "title")
+		expectTrue(get_field(rec, 1) == "true")
+		expectTrue(get_field(rec, 2) == "")
 
 	void test_parse_form_field_optional()
 		string rec = parse_form_field("description")
-		assert(get_field(rec, 0) == "description")
-		assert(get_field(rec, 1) == "false")
+		expectTrue(get_field(rec, 0) == "description")
+		expectTrue(get_field(rec, 1) == "false")
 
 	void test_parse_form_field_default()
 		string rec = parse_form_field("priority default=\"medium\"")
-		assert(get_field(rec, 0) == "priority")
-		assert(get_field(rec, 1) == "false")
-		assert(get_field(rec, 2) == "medium")
+		expectTrue(get_field(rec, 0) == "priority")
+		expectTrue(get_field(rec, 1) == "false")
+		expectTrue(get_field(rec, 2) == "medium")
 
 	void test_parse_form_field_on_line_skipped()
 		// Lines starting with "on " are not fields
 		string rec = parse_form_field("on success: clear")
-		assert(rec == "")
+		expectTrue(rec == "")
 		// Shorter than "on ": still a field (and no position past the end).
-		assert(parse_form_field("o") != "")
+		expectTrue(parse_form_field("o") != "")
 		// Escaped indentation: a trailing backslash is not a tab.
-		assert(line_indent("  \\tx") == 3)
-		assert(line_indent(" \\") == 1)
+		expectTrue(line_indent("  \\tx") == 3)
+		expectTrue(line_indent(" \\") == 1)
 
 	// `required` inside the default's text does not make the field required.
 	void test_parse_form_field_required_word_only()
-		assert(get_field(parse_form_field("note default=\"not required\""), 1) == "false")
-		assert(get_field(parse_form_field("note default=\"x\" required"), 1) == "true")
-		assert(get_field(parse_form_field("requiredness"), 1) == "false")
+		expectTrue(get_field(parse_form_field("note default=\"not required\""), 1) == "false")
+		expectTrue(get_field(parse_form_field("note default=\"x\" required"), 1) == "true")
+		expectTrue(get_field(parse_form_field("requiredness"), 1) == "false")
 
 	// on success: `clear` is a word of its own; an emit callback named
 	// clearCache is not the clear action.
 	void test_success_actions()
-		assert(has_word(without_quoted("clear emit \"created\""), "clear"))
-		assert(has_word(without_quoted("emit \"clearCache\""), "clear") == false)
-		assert(has_word(without_quoted("emit \"clear\""), "clear") == false)
+		expectTrue(has_word(without_quoted("clear emit \"created\""), "clear"))
+		expectTrue(has_word(without_quoted("emit \"clearCache\""), "clear") == false)
+		expectTrue(has_word(without_quoted("emit \"clear\""), "clear") == false)
 
 	// ======== parse_send_name tests ========
 
 	void test_parse_send_name()
-		assert(parse_send_name("deleteUser delete \"/api/users\"") == "deleteUser")
-		assert(parse_send_name("archivePost patch \"/api/posts/\{id\}/archive\"") == "archivePost")
+		expectTrue(parse_send_name("deleteUser delete \"/api/users\"") == "deleteUser")
+		expectTrue(parse_send_name("archivePost patch \"/api/posts/\{id\}/archive\"") == "archivePost")
 		// No space means no name extractable (returns "")
-		assert(parse_send_name("deleteUser") == "")
-		assert(parse_send_name("") == "")
+		expectTrue(parse_send_name("deleteUser") == "")
+		expectTrue(parse_send_name("") == "")
 
 	// ======== parse_send_method tests ========
 
 	void test_parse_send_method_normalises_case()
-		assert(parse_send_method("deleteUser delete \"/api/users\"") == "delete")
-		assert(parse_send_method("archivePost patch \"/api/posts\"") == "patch")
-		assert(parse_send_method("publishItem POST \"/api/items\"") == "post")
-		assert(parse_send_method("updateItem PUT \"/api/items\"") == "put")
-		assert(parse_send_method("badMethod badverb \"/api/x\"") == "")
+		expectTrue(parse_send_method("deleteUser delete \"/api/users\"") == "delete")
+		expectTrue(parse_send_method("archivePost patch \"/api/posts\"") == "patch")
+		expectTrue(parse_send_method("publishItem POST \"/api/items\"") == "post")
+		expectTrue(parse_send_method("updateItem PUT \"/api/items\"") == "put")
+		expectTrue(parse_send_method("badMethod badverb \"/api/x\"") == "")
 
 	// ======== parse_send_url tests ========
 
 	void test_parse_send_url()
-		assert(parse_send_url("deleteUser delete \"/api/users\"") == "/api/users")
-		assert(parse_send_url("deleteTask delete \"/api/tasks/\{taskId\}\"") == "/api/tasks/\{taskId\}")
+		expectTrue(parse_send_url("deleteUser delete \"/api/users\"") == "/api/users")
+		expectTrue(parse_send_url("deleteTask delete \"/api/tasks/\{taskId\}\"") == "/api/tasks/\{taskId\}")
 		// No URL present
-		assert(parse_send_url("deleteUser delete") == "")
+		expectTrue(parse_send_url("deleteUser delete") == "")

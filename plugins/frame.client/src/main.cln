@@ -171,37 +171,37 @@ functions:
 		return "%%FC-BS%%"
 
 	// Index of the quote that ends the JSON string starting at `start`.
-	integer json_string_end(string json, integer begin)
+	integer json_string_end(string jsonValue, integer begin)
 		integer scan_at = begin
-		while scan_at < json.length()
-			integer q = json.indexOf("\"", scan_at)
+		while scan_at < jsonValue.length()
+			integer q = jsonValue.indexOf("\"", scan_at)
 			if q == -1
-				return json.length()
-			if q > begin and json.substring(q - 1, q) == "\\"
+				return jsonValue.length()
+			if q > begin and jsonValue.substring(q - 1, q) == "\\"
 				scan_at = q + 1
 			else
 				return q
-		return json.length()
+		return jsonValue.length()
 
 	// One entry per .cln source file: "<path>\n<escaped content>".
 	list<string> assemble_cln_files(string ctx_json)
 		list<string> files = []
-		string json = ctx_json.replace("\\\\", bs_marker())
+		string jsonValue = ctx_json.replace("\\\\", bs_marker())
 		string path_key = "{\"path\":\""
 		string content_key = "\"content\":\""
-		integer pos = json.indexOf(path_key)
+		integer pos = jsonValue.indexOf(path_key)
 		while pos != -1
 			integer pstart = pos + path_key.length()
-			integer pend = json_string_end(json, pstart)
-			string path = json.substring(pstart, pend)
-			integer cpos = json.indexOf(content_key, pend)
+			integer pend = json_string_end(jsonValue, pstart)
+			string path = jsonValue.substring(pstart, pend)
+			integer cpos = jsonValue.indexOf(content_key, pend)
 			if cpos == -1
 				return files
 			integer cstart = cpos + content_key.length()
-			integer cend = json_string_end(json, cstart)
+			integer cend = json_string_end(jsonValue, cstart)
 			if path.endsWith(".cln")
-				files.add(path + "\n" + json.substring(cstart, cend))
-			pos = json.indexOf(path_key, cend)
+				files.add(path + "\n" + jsonValue.substring(cstart, cend))
+			pos = jsonValue.indexOf(path_key, cend)
 		return files
 
 	// Indentation width of an escaped source line (a tab counts as one).
@@ -404,8 +404,8 @@ functions:
 		while hit != -1
 			boolean own_call = true
 			if hit > 0
-				string before = t.substring(hit - 1, hit)
-				if is_identifier(before) or "0123456789.".indexOf(before) != -1
+				string beforeValue = t.substring(hit - 1, hit)
+				if is_identifier(beforeValue) or "0123456789.".indexOf(beforeValue) != -1
 					own_call = false
 			if own_call
 				list<string> args = call_args(t, hit + fn_name.length())

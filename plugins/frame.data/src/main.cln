@@ -1859,10 +1859,10 @@ functions:
 	// of the class name with a trailing `Data` dropped (UserData -> users,
 	// frame-data.ebnf §2.1).
 	string default_table_name(string model_name)
-		string base = model_name
-		if base.endsWith("Data") and base.length() > 4
-			base = base.substring(0, base.length() - 4)
-		return pluralize(to_snake_case(base))
+		string baseValue = model_name
+		if baseValue.endsWith("Data") and baseValue.length() > 4
+			baseValue = baseValue.substring(0, baseValue.length() - 4)
+		return pluralize(to_snake_case(baseValue))
 
 	// The tenant column of a model: a field named `tenantId` or `tenant_id`
 	// (DAT-I001), or "" for a model without tenant isolation.
@@ -2194,7 +2194,7 @@ functions:
 			string ftype = field_types.substring(tpos, tcomma).trim()
 			if is_primitive_type(ftype)
 				string col = column_of(field_names, field_columns, field)
-				string base = "\t__row." + safe_field_name(field) + " = json.get(__row_json, " + clean_str(col) + ").asString()"
+				string baseValue = "\t__row." + safe_field_name(field) + " = json.get(__row_json, " + clean_str(col) + ").asString()"
 				if ftype == "integer" or ftype == "number"
 					// A column missing from the row (a `select:` without it)
 					// or NULL reads as "": the field keeps its default, as
@@ -2212,7 +2212,7 @@ functions:
 					src = src + "\tstring " + bvar + " = json.get(__row_json, " + clean_str(col) + ").asString()\n"
 					src = src + "\t__row." + safe_field_name(field) + " = (" + bvar + " == \"true\") or (" + bvar + " == \"1\")\n"
 				else
-					src = src + base + "\n"
+					src = src + baseValue + "\n"
 			fpos = comma + 1
 			tpos = tcomma + 1
 		return src
@@ -3332,8 +3332,8 @@ functions:
 		while at != -1
 			if at == 0
 				return true
-			string before = s.substring(at - 1, at)
-			if not ((before >= "a" and before <= "z") or (before >= "A" and before <= "Z") or (before >= "0" and before <= "9") or before == "_" or before == ".")
+			string beforeValue = s.substring(at - 1, at)
+			if not ((beforeValue >= "a" and beforeValue <= "z") or (beforeValue >= "A" and beforeValue <= "Z") or (beforeValue >= "0" and beforeValue <= "9") or beforeValue == "_" or beforeValue == ".")
 				return true
 			at = s.indexOf(ref, at + 1)
 		return false
@@ -3342,7 +3342,7 @@ functions:
 	// `<JunctionModel> <cond>`; a bare `id` in the condition is the primary
 	// model's key.
 	string parse_link_clause(string link_body, string model_name)
-		string base = table_ref(model_name)
+		string baseValue = table_ref(model_name)
 		string result = ""
 		integer line_start = 0
 		while line_start < link_body.length()
@@ -3357,8 +3357,8 @@ functions:
 				cond = cond.replace(" == ", " = ")
 				cond = resolve_model_refs(cond, model_name, "")
 				cond = replace_qualifier(cond, join_model, table_ref(join_model))
-				if cond.indexOf(base + ".") == -1
-					cond = (" " + cond + " ").replace(" id ", " " + base + ".id ").trim()
+				if cond.indexOf(baseValue + ".") == -1
+					cond = (" " + cond + " ").replace(" id ", " " + baseValue + ".id ").trim()
 				result = result + " JOIN " + table_ref(join_model) + " ON " + cond
 			line_start = line_end + 1
 		return result
@@ -3684,9 +3684,9 @@ functions:
 			return "__paged_as_" + model_name + "(_db_paginate(__" + model_name + "_table(), " + where_json_expr(model_name, dsl_body) + ", " + page + ", " + per_page + "))"
 		// cursor
 		string cclause = extract_subblock(dsl_body, "cursor:")
-		string after = extract_paginate_field(cclause, "after")
-		if after.length() == 0
-			after = "\"\""
+		string afterValue = extract_paginate_field(cclause, "after")
+		if afterValue.length() == 0
+			afterValue = "\"\""
 		string per_page_c = extract_paginate_field(cclause, "perPage")
 		if per_page_c.length() == 0
 			per_page_c = "20"
@@ -3697,7 +3697,7 @@ functions:
 		if not by.startsWith("\"")
 			by = clean_str(by)
 		by = cols_expr(model_name, by)
-		return "__cursor_as_" + model_name + "(_db_cursor_page(__" + model_name + "_table(), " + where_json_expr(model_name, dsl_body) + ", " + per_page_c + ", " + after + ", " + by + "), " + after + ")"
+		return "__cursor_as_" + model_name + "(_db_cursor_page(__" + model_name + "_table(), " + where_json_expr(model_name, dsl_body) + ", " + per_page_c + ", " + afterValue + ", " + by + "), " + afterValue + ")"
 
 	// Emit `<binding> = <expr>` (or the bare expression when the query has
 	// no binding header) at the query's position.
@@ -3751,18 +3751,18 @@ functions:
 	string query_clause_error(string model_name, string verb, string dsl_body)
 		string prefix = model_name + "." + verb + ": "
 		list<string> lines = dsl_body.split("\n")
-		integer base = -1
+		integer baseValue = -1
 		integer i = 0
 		while i < lines.length()
 			if lines[i].trim().length() > 0 and not lines[i].trim().startsWith("//")
 				integer lead = leading_ws(lines[i])
-				if base == -1 or lead < base
-					base = lead
+				if baseValue == -1 or lead < baseValue
+					baseValue = lead
 			i = i + 1
 		i = 0
 		while i < lines.length()
 			string t = lines[i].trim()
-			if t.length() > 0 and not t.startsWith("//") and leading_ws(lines[i]) == base
+			if t.length() > 0 and not t.startsWith("//") and leading_ws(lines[i]) == baseValue
 				integer colon = t.indexOf(":")
 				string name = t
 				if colon != -1
@@ -4052,19 +4052,19 @@ functions:
 	// leak into the generated code and fail there with PLUGIN013 / SYN001.
 	string data_member_problem(string model_name, string body)
 		list<string> lines = body.split("\n")
-		integer base = -1
+		integer baseValue = -1
 		integer i = 0
 		while i < lines.length()
 			string t = lines[i].trim()
 			if t.length() > 0 and not t.startsWith("//")
 				integer ind = data_line_indent(lines[i])
-				if base == -1 or ind < base
-					base = ind
+				if baseValue == -1 or ind < baseValue
+					baseValue = ind
 			i = i + 1
 		i = 0
 		while i < lines.length()
 			string t = lines[i].trim()
-			if t.length() > 0 and not t.startsWith("//") and data_line_indent(lines[i]) == base
+			if t.length() > 0 and not t.startsWith("//") and data_line_indent(lines[i]) == baseValue
 				string prefix = "data " + model_name + ": "
 				if t == "functions:" or t.startsWith("functions:")
 					return prefix + "`functions:` is not allowed in a data block; write derived values as functions outside the block that take the model (gap DAT-11)"
@@ -4282,10 +4282,10 @@ functions:
 			probe = le + 1
 		if second_indent <= 0
 			return body
-		integer base = second_indent
+		integer baseValue = second_indent
 		if first_line.endsWith(":")
-			base = second_indent - 1
-		if base <= 0
+			baseValue = second_indent - 1
+		if baseValue <= 0
 			return body
 		string out = first_line
 		integer pos = 0
@@ -4295,7 +4295,7 @@ functions:
 				le2 = rest.length()
 			string ln2 = rest.substring(pos, le2)
 			integer strip = 0
-			while strip < base and strip < ln2.length() and ln2.substring(strip, strip + 1) == "\t"
+			while strip < baseValue and strip < ln2.length() and ln2.substring(strip, strip + 1) == "\t"
 				strip = strip + 1
 			out = out + "\n" + ln2.substring(strip, ln2.length())
 			pos = le2 + 1
@@ -4783,12 +4783,12 @@ functions:
 	// closing quote is missing. The plugin's JSON scanners use this to
 	// walk the accessor output without pulling in a full JSON parser —
 	// the accessor emits a stable, escape-free shape that this tolerates.
-	string lint_next_quoted(string src, string after, integer pos)
+	string lint_next_quoted(string src, string afterValue, integer pos)
 		string tail = src.substring(pos, src.length())
-		integer at = tail.indexOf(after)
+		integer at = tail.indexOf(afterValue)
 		if at == -1
 			return ""
-		integer key_end = at + after.length()
+		integer key_end = at + afterValue.length()
 		string rest = tail.substring(key_end, tail.length())
 		integer end = rest.indexOf("\"")
 		if end == -1

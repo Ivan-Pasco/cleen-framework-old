@@ -1399,7 +1399,7 @@ functions:
 		_build_state_set("frame.auth:roles", where)
 		// Build roles JSON the same way as v1 expand_roles, but then emit it
 		// via typed bridges rather than string-concatenated Clean source.
-		string json = "\{"
+		string jsonValue = "\{"
 		string lines = body
 		integer line_start = 0
 		boolean first = true
@@ -1416,19 +1416,19 @@ functions:
 				string permissions = line.substring(colon_pos + 1, line.length()).trim()
 
 				if not first
-					json = json + ","
+					jsonValue = jsonValue + ","
 				first = false
 
-				json = json + "\"" + escape_string_literal(role_name) + "\":" + permissions
+				jsonValue = jsonValue + "\"" + escape_string_literal(role_name) + "\":" + permissions
 
 			line_start = line_end + 1
 
-		json = json + "}"
+		jsonValue = jsonValue + "}"
 
 		// Emit: string __roles_config = "<escaped json>"
 		// stringLit carries the string value itself (an AST literal, not
 		// source text), so the JSON is passed unescaped.
-		integer rc_val = _batch_stringLit(ctx, json)
+		integer rc_val = _batch_stringLit(ctx, jsonValue)
 		if rc_val == 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "expand_roles_typed: stringLit for __roles_config failed")
 		integer rc_assign = _batch_stmtVarDecl(ctx, "__roles_config", "string", rc_val)
@@ -1509,7 +1509,7 @@ functions:
 
 	// The smallest indent of a body line that holds code.
 	integer login_base_indent(string body)
-		integer base = -1
+		integer baseValue = -1
 		integer pos = 0
 		while pos < body.length()
 			integer eol = body.indexOf("\n", pos)
@@ -1519,16 +1519,16 @@ functions:
 			pos = eol + 1
 			if strip_comment(line).trim().length() > 0
 				integer indent = indent_width(line)
-				if base == -1 or indent < base
-					base = indent
-		if base == -1
+				if baseValue == -1 or indent < baseValue
+					baseValue = indent
+		if baseValue == -1
 			return 0
-		return base
+		return baseValue
 
 	// End offset (exclusive) of the clause whose first line starts at
 	// line_start: that line and every following line indented deeper than
 	// base.
-	integer login_clause_end(string body, integer line_start, integer base)
+	integer login_clause_end(string body, integer line_start, integer baseValue)
 		integer clause_end = body.indexOf("\n", line_start)
 		if clause_end == -1
 			return body.length()
@@ -1539,7 +1539,7 @@ functions:
 				eol = body.length()
 			string line = body.substring(pos, eol)
 			if strip_comment(line).trim().length() > 0
-				if indent_width(line) <= base
+				if indent_width(line) <= baseValue
 					return clause_end
 				clause_end = eol
 			pos = eol + 1
@@ -1586,7 +1586,7 @@ functions:
 
 	// "" when the login: body is well formed, otherwise the error message.
 	string check_login_body(string body)
-		integer base = login_base_indent(body)
+		integer baseValue = login_base_indent(body)
 		string seen = ","
 		integer pos = 0
 		while pos < body.length()
@@ -1598,7 +1598,7 @@ functions:
 			if text.length() == 0
 				pos = eol + 1
 				continue
-			integer clause_end = login_clause_end(body, pos, base)
+			integer clause_end = login_clause_end(body, pos, baseValue)
 			string field = login_field_name(text)
 			if field.length() > 0
 				if seen.contains("," + field + ",")
@@ -1639,7 +1639,7 @@ functions:
 		integer body_arr = _batch_arrayNew(ctx)
 		if body_arr == 0
 			return plugin_error(ctx, "FRAME-AUTH-E004", "login: arrayNew failed")
-		integer base = login_base_indent(body)
+		integer baseValue = login_base_indent(body)
 		string issue = "session"
 		boolean has_claims = false
 		integer pos = 0
@@ -1652,7 +1652,7 @@ functions:
 			if text.length() == 0
 				pos = eol + 1
 				continue
-			integer clause_end = login_clause_end(body, pos, base)
+			integer clause_end = login_clause_end(body, pos, baseValue)
 			string field = login_field_name(text)
 			integer stmt = 0
 			if field == "issue"

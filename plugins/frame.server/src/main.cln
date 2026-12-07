@@ -763,24 +763,24 @@ functions:
 	// Leading tabs of the shallowest code line in region, -1 when none.
 	integer region_base_tabs(string region)
 		list<string> lines = region.split("\n")
-		integer base = -1
+		integer baseValue = -1
 		integer i = 0
 		while i < lines.length()
 			if is_code_line(lines[i])
 				integer t = leading_tabs(lines[i])
-				if base == -1 or t < base
-					base = t
+				if baseValue == -1 or t < baseValue
+					baseValue = t
 			i = i + 1
-		return base
+		return baseValue
 
 	// True when a top-level line of the route body opens a sub-block.
 	boolean route_has_sub_blocks(string region)
-		integer base = region_base_tabs(region)
+		integer baseValue = region_base_tabs(region)
 		list<string> lines = region.split("\n")
 		integer i = 0
 		while i < lines.length()
 			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) == base
+			if is_code_line(line) and leading_tabs(line) == baseValue
 				if route_sub_label(line.trim()).length() > 0
 					return true
 			i = i + 1
@@ -789,30 +789,30 @@ functions:
 	// The value written on a sub-block's own line (`cache: 300` -> "300"),
 	// "" when the label is absent or has nothing after its ':'.
 	string route_sub_inline(string region, string label)
-		integer base = region_base_tabs(region)
+		integer baseValue = region_base_tabs(region)
 		list<string> lines = region.split("\n")
 		integer i = 0
 		while i < lines.length()
 			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) == base
+			if is_code_line(line) and leading_tabs(line) == baseValue
 				string t = line.trim()
 				if route_sub_label(t) == label
-					string after = t.substring(label.length(), t.length()).trim()
-					return strip_line_comment(after.substring(1, after.length()))
+					string afterValue = t.substring(label.length(), t.length()).trim()
+					return strip_line_comment(afterValue.substring(1, afterValue.length()))
 			i = i + 1
 		return ""
 
 	// The lines nested under a sub-block's label, as written (up to the next
 	// top-level line); "" when the label is absent or has no nested lines.
 	string route_sub_body(string region, string label)
-		integer base = region_base_tabs(region)
+		integer baseValue = region_base_tabs(region)
 		list<string> lines = region.split("\n")
 		string result = ""
 		boolean inside = false
 		integer i = 0
 		while i < lines.length()
 			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) <= base
+			if is_code_line(line) and leading_tabs(line) <= baseValue
 				inside = route_sub_label(line.trim()) == label
 			else if inside
 				result = result + line + "\n"
@@ -821,13 +821,13 @@ functions:
 
 	// How many top-level lines open `label`.
 	integer route_sub_count(string region, string label)
-		integer base = region_base_tabs(region)
+		integer baseValue = region_base_tabs(region)
 		list<string> lines = region.split("\n")
 		integer n = 0
 		integer i = 0
 		while i < lines.length()
 			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) == base and route_sub_label(line.trim()) == label
+			if is_code_line(line) and leading_tabs(line) == baseValue and route_sub_label(line.trim()) == label
 				n = n + 1
 			i = i + 1
 		return n
@@ -953,12 +953,12 @@ functions:
 		string where = "endpoints: " + method + " \"" + path + "\": "
 		if method == "LIVE"
 			return where + "a LIVE route takes no sub-blocks; use the inline [roles] guard and the live.onMessage: / live.onClose: blocks"
-		integer base = region_base_tabs(region)
+		integer baseValue = region_base_tabs(region)
 		list<string> lines = region.split("\n")
 		integer i = 0
 		while i < lines.length()
 			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) == base
+			if is_code_line(line) and leading_tabs(line) == baseValue
 				if route_sub_label(line.trim()).length() == 0
 					return where + "`" + line.trim() + "` is outside handle: — a route with sub-blocks keeps its statements in handle:"
 			i = i + 1
@@ -1098,12 +1098,12 @@ functions:
 	// The code lines of a middleware body at the function-header depth
 	// (one deeper than `functions:`), joined by "\n".
 	string middleware_function_headers(string body)
-		integer base = region_base_tabs(body)
+		integer baseValue = region_base_tabs(body)
 		list<string> lines = body.split("\n")
 		string result = ""
 		integer i = 0
 		while i < lines.length()
-			if is_code_line(lines[i]) and leading_tabs(lines[i]) == base + 1
+			if is_code_line(lines[i]) and leading_tabs(lines[i]) == baseValue + 1
 				if result.length() > 0
 					result = result + "\n"
 				result = result + lines[i].trim()
@@ -1112,15 +1112,15 @@ functions:
 
 	// The handle function's body lines, as written.
 	string middleware_handle_body(string body)
-		integer base = region_base_tabs(body)
+		integer baseValue = region_base_tabs(body)
 		list<string> lines = body.split("\n")
 		string result = ""
 		boolean inside = false
 		integer i = 0
 		while i < lines.length()
 			string line = lines[i]
-			if is_code_line(line) and leading_tabs(line) <= base + 1
-				inside = leading_tabs(line) == base + 1 and middleware_handle_param(line.trim()).length() > 0
+			if is_code_line(line) and leading_tabs(line) <= baseValue + 1
+				inside = leading_tabs(line) == baseValue + 1 and middleware_handle_param(line.trim()).length() > 0
 			else if inside
 				result = result + line + "\n"
 			i = i + 1
@@ -1133,14 +1133,14 @@ functions:
 		if is_identifier(name) == false
 			return "middleware " + name + ": the name must be an identifier (letters, digits, underscore)"
 		string where = "middleware " + name + ": "
-		integer base = region_base_tabs(body)
+		integer baseValue = region_base_tabs(body)
 		list<string> lines = body.split("\n")
 		integer i = 0
 		while i < lines.length()
 			string line = lines[i]
 			if is_code_line(line)
 				integer t = leading_tabs(line)
-				if t == base and strip_line_comment(line) != "functions:"
+				if t == baseValue and strip_line_comment(line) != "functions:"
 					return where + "the body is a functions: block holding Request handle(Request req)"
 			i = i + 1
 		string headers = middleware_function_headers(body)
@@ -1606,17 +1606,17 @@ functions:
 				continue
 
 			if trimmed.startsWith("redirect:")
-				string after = trimmed.substring(9, trimmed.length()).trim()
+				string afterValue = trimmed.substring(9, trimmed.length()).trim()
 
-				integer q1 = after.indexOf("\"")
+				integer q1 = afterValue.indexOf("\"")
 				if q1 != -1
-					integer q2 = after.indexOf("\"", q1 + 1)
+					integer q2 = afterValue.indexOf("\"", q1 + 1)
 					if q2 != -1
-						string from_path = after.substring(q1 + 1, q2)
+						string from_path = afterValue.substring(q1 + 1, q2)
 
 						// frame-server.ebnf §10.1 writes the separator as `→`; `->`
 						// is accepted as its ASCII spelling.
-						string rest = after.substring(q2 + 1, after.length()).trim()
+						string rest = afterValue.substring(q2 + 1, afterValue.length()).trim()
 						if rest.startsWith("->")
 							rest = rest.substring(2, rest.length()).trim()
 						else if rest.startsWith("→")
@@ -1762,29 +1762,29 @@ functions:
 		integer cache_p = modifiers.indexOf("cache(")
 		if cache_p == -1
 			return ""
-		string after = modifiers.substring(cache_p + 6, modifiers.length())
-		integer close_p = after.indexOf(")")
+		string afterValue = modifiers.substring(cache_p + 6, modifiers.length())
+		integer close_p = afterValue.indexOf(")")
 		if close_p == -1
 			return ""
-		return after.substring(0, close_p).trim()
+		return afterValue.substring(0, close_p).trim()
 
 	string parse_middleware_list(string modifiers)
 		integer mw_p = modifiers.indexOf("middleware(")
 		if mw_p == -1
 			return ""
-		string after = modifiers.substring(mw_p + 11, modifiers.length())
-		integer close_p = after.indexOf(")")
+		string afterValue = modifiers.substring(mw_p + 11, modifiers.length())
+		integer close_p = afterValue.indexOf(")")
 		if close_p == -1
 			return ""
-		return after.substring(0, close_p).replace(" ", "")
+		return afterValue.substring(0, close_p).replace(" ", "")
 
 	// Duration string to seconds: "5m"→300, "2h"→7200, "1d"→86400.
 	integer duration_to_seconds(string val)
-		string unit = val.substring(val.length() - 1, val.length())
+		string unitValue = val.substring(val.length() - 1, val.length())
 		integer num = val.substring(0, val.length() - 1).toInteger()
-		if unit == "m"
+		if unitValue == "m"
 			return num * 60
-		if unit == "h"
+		if unitValue == "h"
 			return num * 3600
 		return num * 86400
 
@@ -1802,19 +1802,19 @@ functions:
 	// response helper wraps, and the route answers with an empty body.
 	string trailing_html_block_to_response(string code)
 		list<string> lines = code.split("\n")
-		integer base = -1
+		integer baseValue = -1
 		iterate i in 0 to lines.length() - 1
 			string ln = lines[i]
 			if ln.trim().length() > 0
 				integer t = leading_tabs(ln)
-				if base == -1 or t < base
-					base = t
-		if base == -1
+				if baseValue == -1 or t < baseValue
+					baseValue = t
+		if baseValue == -1
 			return code
 		integer html_at = -1
 		iterate j in 0 to lines.length() - 1
 			string lj = lines[j]
-			if lj.trim() == "html:" and leading_tabs(lj) == base
+			if lj.trim() == "html:" and leading_tabs(lj) == baseValue
 				html_at = j
 		if html_at == -1
 			return code
@@ -1822,11 +1822,11 @@ functions:
 		boolean trailing = true
 		iterate k in html_at + 1 to lines.length() - 1
 			string lk = lines[k]
-			if lk.trim().length() > 0 and leading_tabs(lk) <= base
+			if lk.trim().length() > 0 and leading_tabs(lk) <= baseValue
 				trailing = false
 		if trailing == false
 			return code
-		string indent = tabs_indent(base)
+		string indent = tabs_indent(baseValue)
 		string out = ""
 		iterate q in 0 to lines.length() - 1
 			string lq = lines[q]
@@ -1855,8 +1855,8 @@ functions:
 		while at != -1
 			if at == 0
 				return true
-			string before = text.substring(at - 1, at)
-			boolean ident = (before >= "a" and before <= "z") or (before >= "A" and before <= "Z") or (before >= "0" and before <= "9") or before == "_" or before == "."
+			string beforeValue = text.substring(at - 1, at)
+			boolean ident = (beforeValue >= "a" and beforeValue <= "z") or (beforeValue >= "A" and beforeValue <= "Z") or (beforeValue >= "0" and beforeValue <= "9") or beforeValue == "_" or beforeValue == "."
 			if not ident
 				return true
 			at = text.indexOf(callee, at + 1)
@@ -2400,10 +2400,10 @@ functions:
 				continue
 
 			if trimmed.startsWith("redirect:")
-				string after = trimmed.substring(9, trimmed.length()).trim()
-				if after.indexOf("\"") == -1
+				string afterValue = trimmed.substring(9, trimmed.length()).trim()
+				if afterValue.indexOf("\"") == -1
 					return "routes: redirect: directive must specify a quoted from-path"
-				if after.indexOf("->") == -1 and after.indexOf("→") == -1
+				if afterValue.indexOf("->") == -1 and afterValue.indexOf("→") == -1
 					return "routes: redirect: directive must use the '→' (or '->') separator: redirect: \"/from\" → \"/to\""
 				continue
 			if trimmed.startsWith("//")

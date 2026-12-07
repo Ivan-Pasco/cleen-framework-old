@@ -80,9 +80,9 @@ functions:
 		string nameDir = flip("name", sort, dir)
 		string emailDir = flip("email", sort, dir)
 		string qs = http.encodeUrl(q)
-		string base = "/users?q=" + qs + "&sort=" + sort + "&dir=" + dir + "&page="
-		string prevUrl = base + (result.currentPage - 1).toString()
-		string nextUrl = base + (result.currentPage + 1).toString()
+		string baseValue = "/users?q=" + qs + "&sort=" + sort + "&dir=" + dir + "&page="
+		string prevUrl = baseValue + (result.currentPage - 1).toString()
+		string nextUrl = baseValue + (result.currentPage + 1).toString()
 		html:
 			<section class="data-table">
 				<form method="get" action="/users">

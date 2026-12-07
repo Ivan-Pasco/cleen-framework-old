@@ -17,10 +17,10 @@ page SignupPage:
 start:
 	SignupPage page = SignupPage()
 	string out = page.render()
-	string before = "<form method='post' action='/signup'><input name='email'><input type='hidden' name='_csrf' value='"
-	string after = "'></form>"
-	boolean shape = out.startsWith(before) and out.endsWith(after)
-	boolean has_token = out.length() > before.length() + after.length()
+	string beforeValue = "<form method='post' action='/signup'><input name='email'><input type='hidden' name='_csrf' value='"
+	string afterValue = "'></form>"
+	boolean shape = out.startsWith(beforeValue) and out.endsWith(afterValue)
+	boolean has_token = out.length() > beforeValue.length() + afterValue.length()
 	if shape and has_token
 		print("PASS: ui-post-form-csrf-input")
 	else

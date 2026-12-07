@@ -14,10 +14,10 @@ send: ping post "/api/ping"
 
 functions:
 	void pinged()
-		string before = ui.getText("#out")
-		integer s = ui.updateElement("#out", before + "pinged;")
+		string beforeValue = ui.getText("#out")
+		integer s = ui.updateElement("#out", beforeValue + "pinged;")
 		error("callback-failed")
 
 	void pingFailed()
-		string before = ui.getText("#out")
-		integer s = ui.updateElement("#out", before + "failed;")
+		string beforeValue = ui.getText("#out")
+		integer s = ui.updateElement("#out", beforeValue + "failed;")

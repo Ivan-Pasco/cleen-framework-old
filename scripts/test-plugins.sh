@@ -11,13 +11,13 @@
 #           Head = comments + start: (anything before functions:)
 #           Tail = the test's functions: block
 #        b. Concatenate: head + a final `print("PASS: ...")` line +
-#           plugin/src/main.cln + assert helper + tail (section order
+#           plugin/src/main.cln + expectTrue helper + tail (section order
 #           required by Clean: start, then functions blocks).
 #        c. The plugin source declares the compiler's typed-emission bridges
 #           (_emit_*, _batch_*, _expr_*, ...) as externals; only the compiler
 #           provides them, so in the combined file each becomes a function
 #           that fails the run if a helper ever calls it.
-#      A test passes when the run prints its PASS: line; a failed assert()
+#      A test passes when the run prints its PASS: line; a failed expectTrue()
 #      stops the run with an error before it.
 #
 #   2. Unit suite — tests/framework/unit/plugins/<short-name>/ (frame.auth ->
@@ -65,11 +65,12 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# Minimal assert() implementation injected into combined test files.
-# Clean Language has no built-in assert.
+# Minimal expectTrue() helper injected into combined test files. `assert` is a
+# reserved word (a test-body statement), so the helper is named `expectTrue`
+# (convergence decision 01-core-syntax 2.7).
 ASSERT_HELPER='
 functions:
-	void assert(boolean cond)
+	void expectTrue(boolean cond)
 		if not cond
 			error("FAIL: assertion failed")
 '
@@ -185,7 +186,12 @@ for plugin_dir in "$PLUGINS_DIR"/*/; do
         else
             for test_file in "$tests_dir"/*.cln; do
                 test_name=$(basename "$test_file")
-                combined="$TMP_DIR/${plugin_name}-${test_name}"
+                # The combined file is generated: its folder starts with
+                # `__`, like the files a plugin adds to a build, so its
+                # trapping stand-ins for the `_` bridges (step c) may keep
+                # the bridges' names (decision 01-core-syntax 2.6).
+                mkdir -p "$TMP_DIR/__plugin_helper_tests__"
+                combined="$TMP_DIR/__plugin_helper_tests__/${plugin_name}-${test_name}"
                 rm -f "$TMP_DIR/head.cln" "$TMP_DIR/tail.cln"
 
                 awk '

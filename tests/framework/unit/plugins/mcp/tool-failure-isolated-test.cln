@@ -55,8 +55,8 @@ start:
 	if not expectEqual(json.get(ok, "result.content.0.text").asString(), "12", "the same tool still works with good input")
 		failures = failures + 1
 
-	string after = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"after\",\"arguments\":\{\}}}")
-	if not expectEqual(json.get(after, "result.content.0.text").asString(), "alive", "the next tool call is served")
+	string afterValue = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"after\",\"arguments\":\{\}}}")
+	if not expectEqual(json.get(afterValue, "result.content.0.text").asString(), "alive", "the next tool call is served")
 		failures = failures + 1
 
 	string res = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/read\",\"params\":{\"uri\":\"app://broken\"}}")
