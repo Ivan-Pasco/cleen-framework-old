@@ -67,17 +67,17 @@ functions:
 				l.isActive == true
 		pairs<string, string> fields = {}
 		iterate row in rows
-			fields.set(row.fieldKey, row.fieldValue)
+			fields[row.fieldKey] = row.fieldValue
 		return fields
 
 	// Array fields: read "<array>_<index>_<field>" keys until one is missing.
 	integer featureCount(string lang)
 		pairs<string, string> c = pageContent("home", lang)
 		integer i = 0
-		string title = c.get("features_0_title") default ""
+		string title = c["features_0_title"] default ""
 		while title != ""
 			i = i + 1
-			title = c.get("features_" + i.toString() + "_title") default ""
+			title = c["features_" + i.toString() + "_title"] default ""
 		return i
 
 	// Write path: update the field translation or create it.

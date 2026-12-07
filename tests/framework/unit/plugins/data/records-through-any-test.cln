@@ -49,7 +49,7 @@ class PostEntity
 
 functions:
 	string encode(any value)
-		return json.encode(value)
+		return json.dataToText(value)
 
 	any wrap(any value)
 		return value
@@ -84,7 +84,7 @@ endpoints:
 		list<Post> pop = posts.data.popular(1)
 		iterate p in pop
 			body.add(p)
-		string many = json.encode(body)
+		string many = json.dataToText(body)
 		boolean ok_list = many == "[{\"id\":2,\"title\":\"B\",\"viewCount\":50},{\"id\":1,\"title\":\"A\",\"viewCount\":5}]"
 
 		Post back = unwrap(wrap(last))

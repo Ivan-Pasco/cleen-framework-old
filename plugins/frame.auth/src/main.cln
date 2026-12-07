@@ -849,7 +849,7 @@ functions:
 			return 0
 		integer pos = 0
 		while pos < params_spec.length()
-			integer stop = params_spec.indexOf(",", pos)
+			integer stop = indexFrom(params_spec, ",", pos)
 			if stop == -1
 				stop = params_spec.length()
 			string param = params_spec.substring(pos, stop)
@@ -1405,7 +1405,7 @@ functions:
 		boolean first = true
 
 		while line_start < lines.length()
-			integer line_end = lines.indexOf("\n", line_start)
+			integer line_end = indexFrom(lines, "\n", line_start)
 			if line_end == -1
 				line_end = lines.length()
 
@@ -1512,7 +1512,7 @@ functions:
 		integer baseValue = -1
 		integer pos = 0
 		while pos < body.length()
-			integer eol = body.indexOf("\n", pos)
+			integer eol = indexFrom(body, "\n", pos)
 			if eol == -1
 				eol = body.length()
 			string line = body.substring(pos, eol)
@@ -1529,12 +1529,12 @@ functions:
 	// line_start: that line and every following line indented deeper than
 	// base.
 	integer login_clause_end(string body, integer line_start, integer baseValue)
-		integer clause_end = body.indexOf("\n", line_start)
+		integer clause_end = indexFrom(body, "\n", line_start)
 		if clause_end == -1
 			return body.length()
 		integer pos = clause_end + 1
 		while pos < body.length()
-			integer eol = body.indexOf("\n", pos)
+			integer eol = indexFrom(body, "\n", pos)
 			if eol == -1
 				eol = body.length()
 			string line = body.substring(pos, eol)
@@ -1550,7 +1550,7 @@ functions:
 		string names = login_fields()
 		integer pos = 0
 		while pos < names.length()
-			integer comma = names.indexOf(",", pos)
+			integer comma = indexFrom(names, ",", pos)
 			string name = names.substring(pos, comma)
 			pos = comma + 1
 			if text.startsWith(name)
@@ -1562,7 +1562,7 @@ functions:
 	// Offset in body of the first character of a field's value (the line
 	// starts at line_start).
 	integer login_value_start(string body, integer line_start)
-		integer i = body.indexOf("=", line_start) + 1
+		integer i = indexFrom(body, "=", line_start) + 1
 		while i < body.length()
 			string ch = body.substring(i, i + 1)
 			if ch != " " and ch != "\t"
@@ -1573,7 +1573,7 @@ functions:
 	// Offset in body just after the last character of a field's value: the
 	// line without its `//` comment and trailing spaces.
 	integer login_value_end(string body, integer line_start)
-		integer eol = body.indexOf("\n", line_start)
+		integer eol = indexFrom(body, "\n", line_start)
 		if eol == -1
 			eol = body.length()
 		integer stop = line_start + strip_comment(body.substring(line_start, eol)).length()
@@ -1590,7 +1590,7 @@ functions:
 		string seen = ","
 		integer pos = 0
 		while pos < body.length()
-			integer eol = body.indexOf("\n", pos)
+			integer eol = indexFrom(body, "\n", pos)
 			if eol == -1
 				eol = body.length()
 			string line = body.substring(pos, eol)
@@ -1644,7 +1644,7 @@ functions:
 		boolean has_claims = false
 		integer pos = 0
 		while pos < body.length()
-			integer eol = body.indexOf("\n", pos)
+			integer eol = indexFrom(body, "\n", pos)
 			if eol == -1
 				eol = body.length()
 			string line = body.substring(pos, eol)
@@ -1775,7 +1775,7 @@ functions:
 		integer header_indent = -1
 		integer pos = 0
 		while pos < body.length()
-			integer eol = body.indexOf("\n", pos)
+			integer eol = indexFrom(body, "\n", pos)
 			if eol == -1
 				eol = body.length()
 			string line = body.substring(pos, eol)
@@ -1800,7 +1800,7 @@ functions:
 	string raw_config_value(string config, string key)
 		integer pos = 0
 		while pos < config.length()
-			integer eol = config.indexOf("\n", pos)
+			integer eol = indexFrom(config, "\n", pos)
 			if eol == -1
 				eol = config.length()
 			string line = config.substring(pos, eol).trim()
@@ -1916,7 +1916,7 @@ functions:
 	boolean section_present(string body, string header)
 		integer pos = 0
 		while pos < body.length()
-			integer eol = body.indexOf("\n", pos)
+			integer eol = indexFrom(body, "\n", pos)
 			if eol == -1
 				eol = body.length()
 			if strip_comment(body.substring(pos, eol)).trim() == header
@@ -1929,7 +1929,7 @@ functions:
 		integer top_indent = -1
 		integer pos = 0
 		while pos < body.length()
-			integer eol = body.indexOf("\n", pos)
+			integer eol = indexFrom(body, "\n", pos)
 			if eol == -1
 				eol = body.length()
 			string line = body.substring(pos, eol)
@@ -1950,7 +1950,7 @@ functions:
 	string check_section_keys(string section, string config, string allowed)
 		integer pos = 0
 		while pos < config.length()
-			integer eol = config.indexOf("\n", pos)
+			integer eol = indexFrom(config, "\n", pos)
 			if eol == -1
 				eol = config.length()
 			string line = config.substring(pos, eol)
@@ -1986,3 +1986,19 @@ functions:
 				return "auth." + section + ": " + key + " must be a whole number of minutes"
 			i = i + 1
 		return ""
+
+	integer indexFrom(string text, string search, integer position)
+		integer n = text.length()
+		integer m = search.length()
+		integer i = math.max(0, position)
+		while i + m <= n
+			boolean same = true
+			integer k = 0
+			while same and k < m
+				if text.charCodeAt(i + k) != search.charCodeAt(k)
+					same = false
+				k = k + 1
+			if same
+				return i
+			i = i + 1
+		return -1

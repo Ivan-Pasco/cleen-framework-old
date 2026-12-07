@@ -62,7 +62,7 @@ functions:
 		string helper = ui_text_body()
 		expectTrue(helper.startsWith("if v is none\n\treturn \"\"\n"))
 		expectTrue(helper.contains("if v is string\n\treturn v\n"))
-		expectTrue(helper.endsWith("return json.encode(v)\n"))
+		expectTrue(helper.endsWith("return json.dataToText(v)\n"))
 		expectTrue(text_expr("a \\\{b\\\}", false, false) == "\"a \\\{b\\\}\"")
 
 	// Attribute values: quotes are escaped, {expr} closes and reopens the literal.
@@ -134,7 +134,7 @@ functions:
 		string fn = page_render_fn("pages_admin", "/admin", "app/ui/web/pages/admin.html", false, true, "", "<p>x</p>")
 		expectTrue(fn.contains("\tany __g = pages_admin_guard(__req)\n"))
 		expectTrue(fn.contains("\t\tif __g is string\n\t\t\treturn __g\n"))
-		expectTrue(fn.contains("\t\tif __g isnt none\n\t\t\treturn json.encode(__g)\n"))
+		expectTrue(fn.contains("\t\tif __g isnt none\n\t\t\treturn json.dataToText(__g)\n"))
 		expectTrue(fn.contains("!= null") == false)
 		expectTrue(body.endsWith("return html\n"))
 

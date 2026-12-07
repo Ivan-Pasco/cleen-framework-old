@@ -268,7 +268,7 @@ functions:
 
 	// End offset (exclusive, at the newline) of the line starting at `pos`.
 	integer scene_line_end(string body, integer pos)
-		integer nl = body.indexOf("\n", pos)
+		integer nl = indexFrom(body, "\n", pos)
 		if nl == -1
 			return body.length()
 		return nl
@@ -388,17 +388,17 @@ functions:
 		if pos == -1
 			return default_val
 		integer vs = pos + pat.length()
-		integer ve = header.indexOf("\"", vs)
+		integer ve = indexFrom(header, "\"", vs)
 		if ve == -1
 			return default_val
 		return header.substring(vs, ve)
 
 	// Text of the first double-quoted string in `s` at or after `from_pos`; "" when none.
 	string first_quoted(string s, integer from_pos)
-		integer q1 = s.indexOf("\"", from_pos)
+		integer q1 = indexFrom(s, "\"", from_pos)
 		if q1 == -1
 			return ""
-		integer q2 = s.indexOf("\"", q1 + 1)
+		integer q2 = indexFrom(s, "\"", q1 + 1)
 		if q2 == -1
 			return ""
 		return s.substring(q1 + 1, q2)
@@ -408,7 +408,7 @@ functions:
 		integer q1 = s.indexOf("\"")
 		if q1 == -1
 			return s
-		integer q2 = s.indexOf("\"", q1 + 1)
+		integer q2 = indexFrom(s, "\"", q1 + 1)
 		if q2 == -1
 			return ""
 		return s.substring(q2 + 1, s.length()).trim()
@@ -488,7 +488,7 @@ functions:
 		integer pos = -1
 		integer search_from = 0
 		while search_from <= ia.length() and pos == -1
-			integer at = ia.indexOf(pat, search_from)
+			integer at = indexFrom(ia, pat, search_from)
 			if at == -1
 				search_from = ia.length() + 1
 			else
@@ -672,8 +672,8 @@ functions:
 						i = stop_at
 				else if boundary and quoted_call_prefix(rest) != ""
 					string prefix = quoted_call_prefix(rest)
-					integer q1 = src.indexOf("\"", i + prefix.length())
-					integer q2 = src.indexOf("\"", q1 + 1)
+					integer q1 = indexFrom(src, "\"", i + prefix.length())
+					integer q2 = indexFrom(src, "\"", q1 + 1)
 					out = out + quoted_call_bridge(prefix) + "(" + src.substring(q1, q2 + 1) + ")"
 					i = q2 + 1
 				else
@@ -784,7 +784,7 @@ functions:
 		integer p = 0
 		boolean first = true
 		while p < keys.length()
-			integer sp = keys.indexOf(" ", p)
+			integer sp = indexFrom(keys, " ", p)
 			if sp == -1
 				sp = keys.length()
 			string v = get_iexpr(ia, keys.substring(p, sp))
@@ -1052,7 +1052,7 @@ functions:
 	integer close_scopes(integer ctx, integer arr, string closers)
 		integer p = 0
 		while p < closers.length()
-			integer semi = closers.indexOf(";", p)
+			integer semi = indexFrom(closers, ";", p)
 			if semi == -1
 				semi = closers.length()
 			string fn = closers.substring(p, semi)
@@ -3106,7 +3106,7 @@ functions:
 			integer afterValue = pos + pat.length()
 			if afterValue >= content.length() or is_ident_char(content.substring(afterValue, afterValue + 1)) == false
 				count = count + 1
-			pos = content.indexOf(pat, afterValue)
+			pos = indexFrom(content, pat, afterValue)
 		return count
 
 	// JSON string value of `"key":"..."` in `src` (escape-aware), unescaped
@@ -3205,7 +3205,7 @@ functions:
 					diagnostics = d
 				else
 					diagnostics = diagnostics + "," + d
-			scan = blocks_json.indexOf("\{", obj_end)
+			scan = indexFrom(blocks_json, "\{", obj_end)
 		return "[" + diagnostics + "]"
 
 
@@ -3221,3 +3221,19 @@ functions:
 		if at < 0 or at + word.length() > s.length()
 			return false
 		return s.substring(at, at + word.length()) == word
+
+	integer indexFrom(string text, string search, integer position)
+		integer n = text.length()
+		integer m = search.length()
+		integer i = math.max(0, position)
+		while i + m <= n
+			boolean same = true
+			integer k = 0
+			while same and k < m
+				if text.charCodeAt(i + k) != search.charCodeAt(k)
+					same = false
+				k = k + 1
+			if same
+				return i
+			i = i + 1
+		return -1

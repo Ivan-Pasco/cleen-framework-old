@@ -214,7 +214,10 @@ functions:
 		dt = dt + "if __digits\n"
 		dt = dt + "\treturn \"\{\\\"__type\\\":\\\"epoch_s\\\",\\\"value\\\":\" + __t.toInteger().toString() + \"\}\"\n"
 		dt = dt + "string __iso = __t.replace(\" \", \"T\")\n"
-		dt = dt + "if not (__iso.endsWith(\"Z\") or __iso.indexOf(\"+\", 10) != -1 or __iso.indexOf(\"-\", 10) != -1)\n"
+		dt = dt + "string __zone = \"\"\n"
+		dt = dt + "if __iso.length() > 10\n"
+		dt = dt + "\t__zone = __iso.substring(10, __iso.length())\n"
+		dt = dt + "if not (__iso.endsWith(\"Z\") or __zone.contains(\"+\") or __zone.contains(\"-\"))\n"
 		dt = dt + "\t__iso = __iso + \"Z\"\n"
 		dt = dt + "return \"\{\\\"__type\\\":\\\"datetime_iso\\\",\\\"value\\\":\" + json.dataToText(__iso) + \"\}\"\n"
 		if emit_fn(ctx, "__frame_data_datetime", string_param(ctx, "v"), _type_string(ctx), dt) != 0
@@ -539,7 +542,7 @@ functions:
 		integer scan = 0
 		while scan < line.length()
 			// Find next " :" occurrence starting at scan.
-			integer sp_colon = line.indexOf(" :", scan)
+			integer sp_colon = indexFrom(line, " :", scan)
 			if sp_colon == -1
 				break
 			// Everything before the space is the "current" body_part; everything
@@ -620,7 +623,7 @@ functions:
 		string lines = body
 		integer line_start = 0
 		while line_start < lines.length()
-			integer line_end = lines.indexOf("\n", line_start)
+			integer line_end = indexFrom(lines, "\n", line_start)
 			if line_end == -1
 				line_end = lines.length()
 			string line = lines.substring(line_start, line_end).trim()
@@ -654,7 +657,7 @@ functions:
 		string lines = body
 		integer line_start = 0
 		while line_start < lines.length()
-			integer line_end = lines.indexOf("\n", line_start)
+			integer line_end = indexFrom(lines, "\n", line_start)
 			if line_end == -1
 				line_end = lines.length()
 			string line = lines.substring(line_start, line_end).trim()
@@ -689,7 +692,7 @@ functions:
 		integer at = constraints.indexOf("col=\"")
 		if at == -1
 			return ""
-		integer close = constraints.indexOf("\"", at + 5)
+		integer close = indexFrom(constraints, "\"", at + 5)
 		if close == -1
 			return ""
 		return constraints.substring(at + 5, close)
@@ -700,7 +703,7 @@ functions:
 		integer at = constraints.indexOf("col=\"")
 		if at == -1
 			return constraints
-		integer close = constraints.indexOf("\"", at + 5)
+		integer close = indexFrom(constraints, "\"", at + 5)
 		if close == -1
 			return constraints.substring(0, at)
 		return constraints.substring(0, at) + constraints.substring(close + 1, constraints.length())
@@ -718,7 +721,7 @@ functions:
 		string flat = without_col_constraint(constraints).replace(",", " ")
 		integer pos = 0
 		while pos < flat.length()
-			integer sp = flat.indexOf(" ", pos)
+			integer sp = indexFrom(flat, " ", pos)
 			if sp == -1
 				sp = flat.length()
 			if flat.substring(pos, sp).trim() == tok
@@ -732,7 +735,7 @@ functions:
 		string result = ""
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -754,10 +757,10 @@ functions:
 		integer pos = 0
 		integer vpos = 0
 		while pos < field_names.length()
-			integer comma = field_names.indexOf(",", pos)
+			integer comma = indexFrom(field_names, ",", pos)
 			if comma == -1
 				comma = field_names.length()
-			integer vcomma = values.indexOf(",", vpos)
+			integer vcomma = indexFrom(values, ",", vpos)
 			if vcomma == -1
 				vcomma = values.length()
 			if field_names.substring(pos, comma).trim() == field
@@ -779,7 +782,7 @@ functions:
 	string pk_field_of(string body)
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -799,7 +802,7 @@ functions:
 		boolean generated = false
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -865,7 +868,7 @@ functions:
 	boolean is_v2_sub_block_form(string body)
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -912,7 +915,7 @@ functions:
 		integer line_start = 0
 		integer content_start = -1
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -933,7 +936,7 @@ functions:
 	string extract_v2_table_line(string body)
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -954,7 +957,7 @@ functions:
 		string result = ""
 		integer line_start = 0
 		while line_start < fields_body.length()
-			integer line_end = fields_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(fields_body, "\n", line_start)
 			if line_end == -1
 				line_end = fields_body.length()
 			string line = fields_body.substring(line_start, line_end).trim()
@@ -1231,7 +1234,7 @@ functions:
 		string result = ""
 		integer line_start = 0
 		while line_start < fields_body.length()
-			integer line_end = fields_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(fields_body, "\n", line_start)
 			if line_end == -1
 				line_end = fields_body.length()
 			string line = fields_body.substring(line_start, line_end).trim()
@@ -1261,7 +1264,7 @@ functions:
 		integer len = trimmed.length()
 		while pos < len
 			// Find the next comma (parameter separator).
-			integer comma_pos = trimmed.indexOf(",", pos)
+			integer comma_pos = indexFrom(trimmed, ",", pos)
 			integer end_pos = trimmed.length()
 			if comma_pos != -1
 				end_pos = comma_pos
@@ -1364,7 +1367,7 @@ functions:
 		integer line_start = 0
 		integer body_len = queries_body.length()
 		while line_start < body_len
-			integer line_end = queries_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(queries_body, "\n", line_start)
 			if line_end == -1
 				line_end = body_len
 			string raw_line = queries_body.substring(line_start, line_end)
@@ -1374,7 +1377,7 @@ functions:
 				string decl = split_v2_query_decl(trimmed)
 				if decl.length() > 0
 					integer sep1 = decl.indexOf("|")
-					integer sep2 = decl.indexOf("|", sep1 + 1)
+					integer sep2 = indexFrom(decl, "|", sep1 + 1)
 					if sep1 != -1 and sep2 != -1
 						string return_type = decl.substring(0, sep1)
 						string method_name = decl.substring(sep1 + 1, sep2)
@@ -1393,7 +1396,7 @@ functions:
 						string base_indent = ""
 						boolean base_captured = false
 						while body_scan < body_len
-							integer body_end = queries_body.indexOf("\n", body_scan)
+							integer body_end = indexFrom(queries_body, "\n", body_scan)
 							if body_end == -1
 								body_end = body_len
 							string body_line_raw = queries_body.substring(body_scan, body_end)
@@ -1493,7 +1496,7 @@ functions:
 			integer pos = 0
 			boolean first_col = true
 			while pos < inner.length()
-				integer comma = inner.indexOf(",", pos)
+				integer comma = indexFrom(inner, ",", pos)
 				integer end_pos = inner.length()
 				if comma != -1
 					end_pos = comma
@@ -1544,7 +1547,7 @@ functions:
 		integer line_start = 0
 		integer body_len = indexes_body.length()
 		while line_start < body_len
-			integer line_end = indexes_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(indexes_body, "\n", line_start)
 			if line_end == -1
 				line_end = body_len
 			string line = indexes_body.substring(line_start, line_end)
@@ -1609,7 +1612,7 @@ functions:
 		integer line_start = 0
 		integer body_len = relations_body.length()
 		while line_start < body_len
-			integer line_end = relations_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(relations_body, "\n", line_start)
 			if line_end == -1
 				line_end = body_len
 			string line = relations_body.substring(line_start, line_end)
@@ -1637,14 +1640,14 @@ functions:
 		integer line_start = 0
 		integer body_len = relations_tuples.length()
 		while line_start < body_len
-			integer line_end = relations_tuples.indexOf("\n", line_start)
+			integer line_end = indexFrom(relations_tuples, "\n", line_start)
 			if line_end == -1
 				line_end = body_len
 			string tuple = relations_tuples.substring(line_start, line_end)
 			// Tuple: <name>|<cardinality>|<target>|<fk>
 			integer sep1 = tuple.indexOf("|")
-			integer sep2 = tuple.indexOf("|", sep1 + 1)
-			integer sep3 = tuple.indexOf("|", sep2 + 1)
+			integer sep2 = indexFrom(tuple, "|", sep1 + 1)
+			integer sep3 = indexFrom(tuple, "|", sep2 + 1)
 			if sep1 != -1 and sep2 != -1 and sep3 != -1
 				string cardinality = tuple.substring(sep1 + 1, sep2)
 				string fk = column_of(field_names, field_columns, tuple.substring(sep3 + 1, tuple.length()))
@@ -1772,7 +1775,7 @@ functions:
 		string result = ""
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -1808,10 +1811,10 @@ functions:
 		integer type_pos = 0
 		boolean first_added = false
 		while pos < field_names.length()
-			integer comma_pos = field_names.indexOf(",", pos)
+			integer comma_pos = indexFrom(field_names, ",", pos)
 			if comma_pos == -1
 				comma_pos = field_names.length()
-			integer type_comma = field_types.indexOf(",", type_pos)
+			integer type_comma = indexFrom(field_types, ",", type_pos)
 			if type_comma == -1
 				type_comma = field_types.length()
 			string field = field_names.substring(pos, comma_pos).trim()
@@ -1834,10 +1837,10 @@ functions:
 		integer cpos = 0
 		integer param_idx = 2
 		while pos < field_names.length()
-			integer comma_pos = field_names.indexOf(",", pos)
+			integer comma_pos = indexFrom(field_names, ",", pos)
 			if comma_pos == -1
 				comma_pos = field_names.length()
-			integer ccomma = field_columns.indexOf(",", cpos)
+			integer ccomma = indexFrom(field_columns, ",", cpos)
 			if ccomma == -1
 				ccomma = field_columns.length()
 			string field = field_names.substring(pos, comma_pos).trim()
@@ -1882,7 +1885,7 @@ functions:
 		boolean first = true
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -1958,10 +1961,10 @@ functions:
 		integer pos = 0
 		integer cpos = 0
 		while pos < field_names.length()
-			integer comma = field_names.indexOf(",", pos)
+			integer comma = indexFrom(field_names, ",", pos)
 			if comma == -1
 				comma = field_names.length()
-			integer ccomma = field_columns.indexOf(",", cpos)
+			integer ccomma = indexFrom(field_columns, ",", cpos)
 			if ccomma == -1
 				ccomma = field_columns.length()
 			string field = field_names.substring(pos, comma).trim()
@@ -2064,7 +2067,7 @@ functions:
 			src = "integer affected = _db_execute(" + clean_str("CREATE TABLE IF NOT EXISTS " + table_name + " (" + field_defs + ")") + ", \"[]\")\n"
 		integer line_start = 0
 		while line_start < indexes_sql.length()
-			integer line_end = indexes_sql.indexOf("\n", line_start)
+			integer line_end = indexFrom(indexes_sql, "\n", line_start)
 			if line_end == -1
 				line_end = indexes_sql.length()
 			string idx_stmt = indexes_sql.substring(line_start, line_end).trim()
@@ -2079,7 +2082,7 @@ functions:
 		string result = ""
 		integer pos = 0
 		while pos < field_names.length()
-			integer comma_pos = field_names.indexOf(",", pos)
+			integer comma_pos = indexFrom(field_names, ",", pos)
 			if comma_pos == -1
 				comma_pos = field_names.length()
 			string field = field_names.substring(pos, comma_pos).trim()
@@ -2095,10 +2098,10 @@ functions:
 		integer pos = 0
 		integer tpos = 0
 		while pos < field_names.length()
-			integer comma = field_names.indexOf(",", pos)
+			integer comma = indexFrom(field_names, ",", pos)
 			if comma == -1
 				comma = field_names.length()
-			integer tcomma = field_types.indexOf(",", tpos)
+			integer tcomma = indexFrom(field_types, ",", tpos)
 			if tcomma == -1
 				tcomma = field_types.length()
 			if field_names.substring(pos, comma).trim() == field
@@ -2184,10 +2187,10 @@ functions:
 		integer fpos = 0
 		integer tpos = 0
 		while fpos < field_names.length()
-			integer comma = field_names.indexOf(",", fpos)
+			integer comma = indexFrom(field_names, ",", fpos)
 			if comma == -1
 				comma = field_names.length()
-			integer tcomma = field_types.indexOf(",", tpos)
+			integer tcomma = indexFrom(field_types, ",", tpos)
 			if tcomma == -1
 				tcomma = field_types.length()
 			string field = field_names.substring(fpos, comma).trim()
@@ -2226,10 +2229,10 @@ functions:
 		integer pos = 0
 		integer cpos = 0
 		while pos < field_names.length()
-			integer comma = field_names.indexOf(",", pos)
+			integer comma = indexFrom(field_names, ",", pos)
 			if comma == -1
 				comma = field_names.length()
-			integer ccomma = field_columns.indexOf(",", cpos)
+			integer ccomma = indexFrom(field_columns, ",", cpos)
 			if ccomma == -1
 				ccomma = field_columns.length()
 			string field = field_names.substring(pos, comma).trim()
@@ -2401,13 +2404,13 @@ functions:
 			return 1
 		integer line_start = 0
 		while line_start < relations_tuples.length()
-			integer line_end = relations_tuples.indexOf("\n", line_start)
+			integer line_end = indexFrom(relations_tuples, "\n", line_start)
 			if line_end == -1
 				line_end = relations_tuples.length()
 			string tuple = relations_tuples.substring(line_start, line_end)
 			integer sep1 = tuple.indexOf("|")
-			integer sep2 = tuple.indexOf("|", sep1 + 1)
-			integer sep3 = tuple.indexOf("|", sep2 + 1)
+			integer sep2 = indexFrom(tuple, "|", sep1 + 1)
+			integer sep3 = indexFrom(tuple, "|", sep2 + 1)
 			if sep1 > 0 and sep2 > sep1 and sep3 > sep2
 				string rel = tuple.substring(0, sep1)
 				string cardinality = tuple.substring(sep1 + 1, sep2)
@@ -2538,7 +2541,7 @@ functions:
 	boolean body_has_id_field(string body)
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -2561,7 +2564,7 @@ functions:
 	boolean body_has_pk_field(string body)
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -2874,7 +2877,7 @@ functions:
 		string lines = order_body
 		integer line_start = 0
 		while line_start < lines.length()
-			integer line_end = lines.indexOf("\n", line_start)
+			integer line_end = indexFrom(lines, "\n", line_start)
 			if line_end == -1
 				line_end = lines.length()
 			string line = lines.substring(line_start, line_end).trim()
@@ -2897,7 +2900,7 @@ functions:
 		string result = ""
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			string line = body.substring(line_start, line_end).trim()
@@ -2933,10 +2936,10 @@ functions:
 		string out = ""
 		integer pos = 0
 		while pos < sql.length()
-			integer m = sql.indexOf("\{\{T:", pos)
+			integer m = indexFrom(sql, "\{\{T:", pos)
 			if m == -1
 				break
-			integer e = sql.indexOf("}}", m)
+			integer e = indexFrom(sql, "}}", m)
 			if e == -1
 				break
 			out = cat_expr(out, clean_str(sql.substring(pos, m)))
@@ -3088,12 +3091,12 @@ functions:
 		list<string> sql_ops = ["=", "<>", ">=", "<=", ">", "<", "LIKE", "IN"]
 		integer k = 0
 		while k < ops.length() and op_pos == -1
-			string parts = split_outside_quotes(cond, ops.get(k))
+			string parts = split_outside_quotes(cond, ops[k])
 			integer nl_at = parts.indexOf("\n")
 			if nl_at != -1
 				op_pos = nl_at
-				op_sql = sql_ops.get(k)
-				op_len = ops.get(k).length()
+				op_sql = sql_ops[k]
+				op_len = ops[k].length()
 			k = k + 1
 		if op_pos == -1
 			// Bare boolean column or other expression without an operator.
@@ -3124,7 +3127,7 @@ functions:
 			boolean first_item = true
 			integer pos = 0
 			while pos <= items.length()
-				integer e = items.indexOf("\n", pos)
+				integer e = indexFrom(items, "\n", pos)
 				if e == -1
 					e = items.length()
 				string item = items.substring(pos, e).trim()
@@ -3168,7 +3171,7 @@ functions:
 		boolean first_or = true
 		integer pos = 0
 		while pos <= or_parts.length()
-			integer e = or_parts.indexOf("\n", pos)
+			integer e = indexFrom(or_parts, "\n", pos)
 			if e == -1
 				e = or_parts.length()
 			string and_parts = split_outside_quotes(strip_parens(or_parts.substring(pos, e)), " and ")
@@ -3176,7 +3179,7 @@ functions:
 			boolean first_and = true
 			integer apos = 0
 			while apos <= and_parts.length()
-				integer ae = and_parts.indexOf("\n", apos)
+				integer ae = indexFrom(and_parts, "\n", apos)
 				if ae == -1
 					ae = and_parts.length()
 				string c = and_parts.substring(apos, ae).trim()
@@ -3209,7 +3212,7 @@ functions:
 		boolean first = true
 		integer line_start = 0
 		while line_start < where_body.length()
-			integer line_end = where_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(where_body, "\n", line_start)
 			if line_end == -1
 				line_end = where_body.length()
 			string line = where_body.substring(line_start, line_end).trim()
@@ -3231,7 +3234,7 @@ functions:
 		string result = ""
 		integer pos = 0
 		while pos <= body.length()
-			integer e = body.indexOf(",", pos)
+			integer e = indexFrom(body, ",", pos)
 			if e == -1
 				e = body.length()
 			string item = body.substring(pos, e).trim()
@@ -3259,7 +3262,7 @@ functions:
 		string flat = body.trim().replace("\n", ",")
 		integer pos = 0
 		while pos <= flat.length()
-			integer e = flat.indexOf(",", pos)
+			integer e = indexFrom(flat, ",", pos)
 			if e == -1
 				e = flat.length()
 			string item = flat.substring(pos, e).trim()
@@ -3279,7 +3282,7 @@ functions:
 		string result = ""
 		integer pos = 0
 		while pos <= include_names.length()
-			integer e = include_names.indexOf(",", pos)
+			integer e = indexFrom(include_names, ",", pos)
 			if e == -1
 				e = include_names.length()
 			string rel = include_names.substring(pos, e).trim()
@@ -3317,7 +3320,7 @@ functions:
 		string ord = extract_subblock(dsl_body, "order:")
 		integer pos = 0
 		while pos <= inc.length()
-			integer e = inc.indexOf(",", pos)
+			integer e = indexFrom(inc, ",", pos)
 			if e == -1
 				e = inc.length()
 			string rel = inc.substring(pos, e).trim()
@@ -3335,7 +3338,7 @@ functions:
 			string beforeValue = s.substring(at - 1, at)
 			if not ((beforeValue >= "a" and beforeValue <= "z") or (beforeValue >= "A" and beforeValue <= "Z") or (beforeValue >= "0" and beforeValue <= "9") or beforeValue == "_" or beforeValue == ".")
 				return true
-			at = s.indexOf(ref, at + 1)
+			at = indexFrom(s, ref, at + 1)
 		return false
 
 	// link: junction traversal (DAT-Q010/Q011). Each line is
@@ -3346,7 +3349,7 @@ functions:
 		string result = ""
 		integer line_start = 0
 		while line_start < link_body.length()
-			integer line_end = link_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(link_body, "\n", line_start)
 			if line_end == -1
 				line_end = link_body.length()
 			string line = link_body.substring(line_start, line_end).trim()
@@ -3370,7 +3373,7 @@ functions:
 		string needle = name + "."
 		string out = ""
 		integer done = 0
-		integer at = text.indexOf(needle, 0)
+		integer at = indexFrom(text, needle, 0)
 		while at != -1
 			boolean whole = true
 			if at > 0
@@ -3380,7 +3383,7 @@ functions:
 			if whole
 				out = out + text.substring(done, at) + repl + "."
 				done = at + needle.length()
-			at = text.indexOf(needle, at + needle.length())
+			at = indexFrom(text, needle, at + needle.length())
 		return out + text.substring(done, text.length())
 
 	// Rewrite `<Model>.` references to `<table>.` for the primary model and
@@ -3391,7 +3394,7 @@ functions:
 			result = replace_qualifier(result, primary_model, table_ref(primary_model))
 		integer line_start = 0
 		while line_start < join_body.length()
-			integer line_end = join_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(join_body, "\n", line_start)
 			if line_end == -1
 				line_end = join_body.length()
 			string line = join_body.substring(line_start, line_end).trim()
@@ -3408,7 +3411,7 @@ functions:
 		string out = ""
 		integer line_start = 0
 		while line_start < join_body.length()
-			integer line_end = join_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(join_body, "\n", line_start)
 			if line_end == -1
 				line_end = join_body.length()
 			string line = join_body.substring(line_start, line_end).trim()
@@ -3431,7 +3434,7 @@ functions:
 		string result = ""
 		integer line_start = 0
 		while line_start < join_body.length()
-			integer line_end = join_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(join_body, "\n", line_start)
 			if line_end == -1
 				line_end = join_body.length()
 			string line = join_body.substring(line_start, line_end).trim()
@@ -3451,7 +3454,7 @@ functions:
 				integer scan = line_end + 1
 				boolean done = false
 				while scan < join_body.length() and not done
-					integer s_end = join_body.indexOf("\n", scan)
+					integer s_end = indexFrom(join_body, "\n", scan)
 					if s_end == -1
 						s_end = join_body.length()
 					string s_line = join_body.substring(scan, s_end).trim()
@@ -3477,7 +3480,7 @@ functions:
 	string extract_paginate_field(string clause_body, string field_name)
 		integer line_start = 0
 		while line_start < clause_body.length()
-			integer line_end = clause_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(clause_body, "\n", line_start)
 			if line_end == -1
 				line_end = clause_body.length()
 			string line = clause_body.substring(line_start, line_end).trim()
@@ -3576,7 +3579,7 @@ functions:
 		string result = sql
 		integer line_start = 0
 		while line_start < link_body.length()
-			integer line_end = link_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(link_body, "\n", line_start)
 			if line_end == -1
 				line_end = link_body.length()
 			string line = link_body.substring(line_start, line_end).trim()
@@ -3939,7 +3942,7 @@ functions:
 		integer first_quote = raw.indexOf("\"")
 		if first_quote == -1
 			return raw.trim()
-		integer second_quote = raw.indexOf("\"", first_quote + 1)
+		integer second_quote = indexFrom(raw, "\"", first_quote + 1)
 		if second_quote == -1
 			return raw.trim()
 		return raw.substring(first_quote + 1, second_quote)
@@ -3975,7 +3978,7 @@ functions:
 			string result = ""
 			integer pos = 0
 			while pos < inner.length()
-				integer comma = inner.indexOf(",", pos)
+				integer comma = indexFrom(inner, ",", pos)
 				integer end_pos = inner.length()
 				if comma != -1
 					end_pos = comma
@@ -4007,7 +4010,7 @@ functions:
 			return false
 		integer pos = 0
 		while pos < haystack.length()
-			integer comma = haystack.indexOf(",", pos)
+			integer comma = indexFrom(haystack, ",", pos)
 			integer end_pos = haystack.length()
 			if comma != -1
 				end_pos = comma
@@ -4138,7 +4141,7 @@ functions:
 			if queries_body.length() > 0
 				integer q_ls = 0
 				while q_ls < queries_body.length()
-					integer q_le = queries_body.indexOf("\n", q_ls)
+					integer q_le = indexFrom(queries_body, "\n", q_ls)
 					if q_le == -1
 						q_le = queries_body.length()
 					string q_raw = queries_body.substring(q_ls, q_le)
@@ -4157,7 +4160,7 @@ functions:
 			if relations_body.length() > 0
 				integer r_ls = 0
 				while r_ls < relations_body.length()
-					integer r_le = relations_body.indexOf("\n", r_ls)
+					integer r_le = indexFrom(relations_body, "\n", r_ls)
 					if r_le == -1
 						r_le = relations_body.length()
 					string r_raw = relations_body.substring(r_ls, r_le)
@@ -4192,7 +4195,7 @@ functions:
 			if indexes_body.length() > 0
 				integer i_ls = 0
 				while i_ls < indexes_body.length()
-					integer i_le = indexes_body.indexOf("\n", i_ls)
+					integer i_le = indexFrom(indexes_body, "\n", i_ls)
 					if i_le == -1
 						i_le = indexes_body.length()
 					string i_raw = indexes_body.substring(i_ls, i_le)
@@ -4202,7 +4205,7 @@ functions:
 						if cols_csv.length() > 0
 							integer c_ls = 0
 							while c_ls < cols_csv.length()
-								integer c_comma = cols_csv.indexOf(",", c_ls)
+								integer c_comma = indexFrom(cols_csv, ",", c_ls)
 								integer c_end = cols_csv.length()
 								if c_comma != -1
 									c_end = c_comma
@@ -4270,7 +4273,7 @@ functions:
 		integer probe = 0
 		integer second_indent = -1
 		while probe < rest.length() and second_indent == -1
-			integer le = rest.indexOf("\n", probe)
+			integer le = indexFrom(rest, "\n", probe)
 			if le == -1
 				le = rest.length()
 			string ln = rest.substring(probe, le)
@@ -4290,7 +4293,7 @@ functions:
 		string out = first_line
 		integer pos = 0
 		while pos < rest.length()
-			integer le2 = rest.indexOf("\n", pos)
+			integer le2 = indexFrom(rest, "\n", pos)
 			if le2 == -1
 				le2 = rest.length()
 			string ln2 = rest.substring(pos, le2)
@@ -4305,7 +4308,7 @@ functions:
 	boolean has_nested_transaction(string body)
 		integer line_start = 0
 		while line_start < body.length()
-			integer line_end = body.indexOf("\n", line_start)
+			integer line_end = indexFrom(body, "\n", line_start)
 			if line_end == -1
 				line_end = body.length()
 			if body.substring(line_start, line_end).trim() == "transaction:"
@@ -4318,7 +4321,7 @@ functions:
 		string out = ""
 		integer pos = 0
 		while pos <= s.length()
-			integer e = s.indexOf("\n", pos)
+			integer e = indexFrom(s, "\n", pos)
 			if e == -1
 				e = s.length()
 			string ln = s.substring(pos, e)
@@ -4460,7 +4463,7 @@ functions:
 		integer pos = 0
 		integer n = 0
 		while pos <= args.length()
-			integer e = args.indexOf("\n", pos)
+			integer e = indexFrom(args, "\n", pos)
 			if e == -1
 				e = args.length()
 			if n == index
@@ -4476,7 +4479,7 @@ functions:
 		integer pos = args.indexOf("\n")
 		while pos != -1
 			n = n + 1
-			pos = args.indexOf("\n", pos + 1)
+			pos = indexFrom(args, "\n", pos + 1)
 		return n
 
 	// The text of a string-literal argument, or "" when `arg` is not one.
@@ -4677,7 +4680,7 @@ functions:
 		string out = ""
 		integer line_start = 0
 		while line_start < direction_body.length()
-			integer line_end = direction_body.indexOf("\n", line_start)
+			integer line_end = indexFrom(direction_body, "\n", line_start)
 			if line_end == -1
 				line_end = direction_body.length()
 			string line = direction_body.substring(line_start, line_end).trim()
@@ -4963,16 +4966,16 @@ functions:
 					string dfields = ""
 					integer di = 0
 					while di < data_names.length()
-						if data_names.get(di) == linked_data_type
-							dfile = data_files.get(di)
-							dline = data_lines.get(di)
-							dfields = data_fields.get(di)
+						if data_names[di] == linked_data_type
+							dfile = data_files[di]
+							dline = data_lines[di]
+							dfields = data_fields[di]
 							di = data_names.length()
 						else
 							di = di + 1
 					integer dpos = 0
 					while dpos < dfields.length()
-						integer dcomma = dfields.indexOf(",", dpos)
+						integer dcomma = indexFrom(dfields, ",", dpos)
 						if dcomma == -1
 							dcomma = dfields.length()
 						string dfname = dfields.substring(dpos, dcomma).trim()
@@ -4994,13 +4997,13 @@ functions:
 		// ------------------------------------------------------------------
 		integer i = 0
 		while i < data_names.length()
-			string dname = data_names.get(i)
+			string dname = data_names[i]
 			boolean is_ref = referenced.contains(dname)
 			if is_ref == false
 				string entry_i002 = "{\"code\":\"FRAME-DATA-I002\","
 				entry_i002 = entry_i002 + "\"severity\":\"info\","
 				entry_i002 = entry_i002 + "\"message\":\"Data class '" + lint_json_escape(dname) + "' is declared but never referenced by any entity class.\","
-				entry_i002 = entry_i002 + "\"location\":{\"file\":\"" + lint_json_escape(data_files.get(i)) + "\",\"line\":" + data_lines.get(i).toString() + ",\"column\":1},"
+				entry_i002 = entry_i002 + "\"location\":{\"file\":\"" + lint_json_escape(data_files[i]) + "\",\"line\":" + data_lines[i].toString() + ",\"column\":1},"
 				entry_i002 = entry_i002 + "\"hint\":\"Add a '" + lint_json_escape(dname) + " data' field to a paired entity class, or remove this data block if unused.\"}"
 				diagnostics = lint_push(diagnostics, first_out, entry_i002)
 				first_out = false
@@ -5009,3 +5012,19 @@ functions:
 		diagnostics = diagnostics + "]"
 		return diagnostics
 
+
+	integer indexFrom(string text, string search, integer position)
+		integer n = text.length()
+		integer m = search.length()
+		integer i = math.max(0, position)
+		while i + m <= n
+			boolean same = true
+			integer k = 0
+			while same and k < m
+				if text.charCodeAt(i + k) != search.charCodeAt(k)
+					same = false
+				k = k + 1
+			if same
+				return i
+			i = i + 1
+		return -1

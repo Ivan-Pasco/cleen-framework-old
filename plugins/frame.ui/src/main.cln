@@ -164,7 +164,7 @@ functions:
 		b = b + "if v is integer\n\treturn v.toString()\n"
 		b = b + "if v is number\n\treturn v.toString()\n"
 		b = b + "if v is boolean\n\treturn v.toString()\n"
-		b = b + "return json.encode(v)\n"
+		b = b + "return json.dataToText(v)\n"
 		return b
 
 	// Body source of the _ui_head_links helper (see emit_ui_helpers_typed).
@@ -176,7 +176,9 @@ functions:
 		if has_client
 			b = b + "integer loader_at = out.indexOf(\"/loader.js\")\n"
 			b = b + "if loader_at != -1 and out.indexOf(\"/frame-client.js\") == -1\n"
-			b = b + "\tinteger loader_end = out.indexOf(\"</script>\", loader_at)\n"
+			b = b + "\tinteger loader_end = out.substring(loader_at, out.length()).indexOf(\"</script>\")\n"
+			b = b + "\tif loader_end != -1\n"
+			b = b + "\t\tloader_end = loader_end + loader_at\n"
 			b = b + "\tif loader_end != -1\n"
 			b = b + "\t\tinteger insert_at = loader_end + 9\n"
 			b = b + "\t\tout = out.substring(0, insert_at) + \"<script src=\\\"/frame-client.js\\\" defer></script>\" + out.substring(insert_at, out.length())\n"
@@ -268,7 +270,9 @@ functions:
 		b = b + "string rest = options\n"
 		b = b + "integer at = rest.indexOf(\"<option\")\n"
 		b = b + "while at != -1\n"
-		b = b + "\tinteger close = rest.indexOf(\">\", at)\n"
+		b = b + "\tinteger close = rest.substring(at, rest.length()).indexOf(\">\")\n"
+		b = b + "\tif close != -1\n"
+		b = b + "\t\tclose = close + at\n"
 		b = b + "\tif close == -1\n"
 		b = b + "\t\tat = -1\n"
 		b = b + "\telse\n"
@@ -288,7 +292,9 @@ functions:
 		b = b + "integer open_pos = markup.indexOf(\"<\")\n"
 		b = b + "if open_pos == -1\n"
 		b = b + "\treturn markup\n"
-		b = b + "integer close_pos = markup.indexOf(\">\", open_pos)\n"
+		b = b + "integer close_pos = markup.substring(open_pos, markup.length()).indexOf(\">\")\n"
+		b = b + "if close_pos != -1\n"
+		b = b + "\tclose_pos = close_pos + open_pos\n"
 		b = b + "if close_pos == -1\n"
 		b = b + "\treturn markup\n"
 		b = b + "string open_tag = markup.substring(open_pos, close_pos)\n"
@@ -465,7 +471,7 @@ functions:
 				pos = found + 1
 		if pos == -1
 			return ""
-		integer header_end = content.indexOf("\n", pos)
+		integer header_end = indexFrom(content, "\n", pos)
 		if header_end == -1
 			return ""
 		string header = content.substring(pos, header_end).trim()
@@ -501,7 +507,7 @@ functions:
 	string tags_entry_part(string entry, integer index)
 		if entry.startsWith("\"") == false
 			return ""
-		integer tag_end = entry.indexOf("\"", 1)
+		integer tag_end = indexFrom(entry, "\"", 1)
 		if tag_end == -1
 			return ""
 		if index == 0
@@ -1131,7 +1137,7 @@ functions:
 		if first == "\""
 			// Quoted string value
 			integer content_start = value_start + 1
-			integer quote_end = jsonValue.indexOf("\"", content_start)
+			integer quote_end = indexFrom(jsonValue, "\"", content_start)
 			if quote_end == -1
 				return ""
 			return jsonValue.substring(content_start, quote_end)
@@ -1228,7 +1234,7 @@ functions:
 					if j < n
 						string q = tag_text.substring(j, j + 1)
 						if q == "\"" or q == "'"
-							integer qe = tag_text.indexOf(q, j + 1)
+							integer qe = indexFrom(tag_text, q, j + 1)
 							if qe == -1
 								value = tag_text.substring(j + 1, n)
 								j = n
@@ -1270,7 +1276,7 @@ functions:
 		integer page_start = html.indexOf("<page")
 		if page_start == -1
 			return ""
-		integer page_end = html.indexOf(">", page_start)
+		integer page_end = indexFrom(html, ">", page_start)
 		if page_end == -1
 			return ""
 		string page_tag = html.substring(page_start, page_end + 1)
@@ -1644,7 +1650,7 @@ functions:
 			integer at = registered.indexOf(key)
 			if at != -1
 				integer owner_start = at + key.length()
-				string owner = registered.substring(owner_start, registered.indexOf(";", owner_start))
+				string owner = registered.substring(owner_start, indexFrom(registered, ";", owner_start))
 				if owner != instance_var
 					return plugin_error(ctx, "FRAME-UI-E016", "event handler `" + handler + "` is declared by both `" + owner + "` and `" + instance_var + "`; the browser dispatches events by export name, so handler names must be unique across components (frame-ui-semantics UI-B006). Rename one of the handlers.")
 			else if registered == ""
@@ -1935,7 +1941,7 @@ functions:
 		ui_helper_function(ctx, n + "_mount", "[]", m_r, m_body, 3)
 		integer s_p = _type_integer(ctx)
 		string s_params = "[{\"name\":\"index\",\"type_handle\":" + s_p.toString() + "}]"
-		string s_body = "if index >= 0 and index < " + list_ref + ".length()\n\t" + instance_var + " = " + list_ref + ".get(index)\n"
+		string s_body = "if index >= 0 and index < " + list_ref + ".length()\n\t" + instance_var + " = " + list_ref + "[index]\n"
 		ui_helper_function(ctx, n + "_select", s_params, 0, s_body, 3)
 		ui_helper_function(ctx, n + "_mounted", "[]", 0, instance_var + ".onMount()\n", 3)
 		if has_unmount
@@ -2144,13 +2150,20 @@ functions:
 			b = b + "\t\t\t__slot_i = 10\n"
 			b = b + "\t\telse\n"
 			b = b + "\t\t\tinteger __name_start = __ns_start + 12\n"
-			b = b + "\t\t\tinteger __name_end = __page_content.indexOf(\"'\", __name_start)\n"
+			b = b + "\t\t\tinteger __name_end = __page_content.substring(__name_start, __page_content.length()).indexOf(\"'\")\n"
+			b = b + "\t\t\tif __name_end != -1\n"
+			b = b + "\t\t\t\t__name_end = __name_end + __name_start\n"
 			b = b + "\t\t\tif __name_end == -1\n"
 			b = b + "\t\t\t\t__slot_i = 10\n"
 			b = b + "\t\t\telse\n"
 			b = b + "\t\t\t\tstring __slot_name = __page_content.substring(__name_start, __name_end)\n"
-			b = b + "\t\t\t\tinteger __open_end = __page_content.indexOf(\">\", __ns_start)\n"
-			b = b + "\t\t\t\tinteger __close_start = __page_content.indexOf(\"</slot>\", __ns_start)\n"
+			b = b + "\t\t\t\tstring __after_slot = __page_content.substring(__ns_start, __page_content.length())\n"
+			b = b + "\t\t\t\tinteger __open_end = __after_slot.indexOf(\">\")\n"
+			b = b + "\t\t\t\tif __open_end != -1\n"
+			b = b + "\t\t\t\t\t__open_end = __open_end + __ns_start\n"
+			b = b + "\t\t\t\tinteger __close_start = __after_slot.indexOf(\"</slot>\")\n"
+			b = b + "\t\t\t\tif __close_start != -1\n"
+			b = b + "\t\t\t\t\t__close_start = __close_start + __ns_start\n"
 			b = b + "\t\t\t\tif __open_end == -1 or __close_start == -1\n"
 			b = b + "\t\t\t\t\t__slot_i = 10\n"
 			b = b + "\t\t\t\telse\n"
@@ -2210,7 +2223,7 @@ functions:
 	string extract_body(string html)
 		integer body_start = html.indexOf("<body")
 		if body_start != -1
-			integer body_open_end = html.indexOf(">", body_start)
+			integer body_open_end = indexFrom(html, ">", body_start)
 			integer body_end = html.indexOf("</body>")
 			if body_open_end != -1 and body_end != -1
 				return html.substring(body_open_end + 1, body_end)
@@ -2228,7 +2241,7 @@ functions:
 		string open_start = "<" + tag_name
 		integer open_pos = result.indexOf(open_start)
 		if open_pos != -1
-			integer open_end = result.indexOf(">", open_pos)
+			integer open_end = indexFrom(result, ">", open_pos)
 			if open_end != -1
 				string beforeValue = result.substring(0, open_pos)
 				string afterValue = result.substring(open_end + 1, result.length())
@@ -2285,8 +2298,8 @@ functions:
 		integer depth = 1
 		integer pos = html.indexOf(">") + 1
 		while pos < html.length() and depth > 0
-			integer next_open = html.indexOf(open_tag, pos)
-			integer next_close = html.indexOf(close_tag, pos)
+			integer next_open = indexFrom(html, open_tag, pos)
+			integer next_close = indexFrom(html, close_tag, pos)
 			if next_close == -1
 				return -1
 			if next_open != -1 and next_open < next_close
@@ -2390,13 +2403,13 @@ functions:
 		integer pos = attrs.indexOf(pattern)
 		if pos == -1
 			return default_val
-		integer colon_pos = attrs.indexOf(":", pos)
+		integer colon_pos = indexFrom(attrs, ":", pos)
 		if colon_pos == -1
 			return default_val
-		integer quote_start = attrs.indexOf("\"", colon_pos + 1)
+		integer quote_start = indexFrom(attrs, "\"", colon_pos + 1)
 		if quote_start == -1
 			return default_val
-		integer quote_end = attrs.indexOf("\"", quote_start + 1)
+		integer quote_end = indexFrom(attrs, "\"", quote_start + 1)
 		if quote_end == -1
 			return default_val
 		return attrs.substring(quote_start + 1, quote_end)
@@ -2412,7 +2425,7 @@ functions:
 		if dot_pos != -1
 			filename = filename.substring(0, dot_pos)
 		if filename == "index"
-			integer second_last_slash = path.lastIndexOf("/", last_slash - 1)
+			integer second_last_slash = lastIndexFrom(path, "/", last_slash - 1)
 			if second_last_slash != -1
 				filename = path.substring(second_last_slash + 1, last_slash)
 			else
@@ -2453,7 +2466,7 @@ functions:
 	string remove_state_dot(string s)
 		string result = ""
 		integer pos = 0
-		integer hit = s.indexOf("state.", pos)
+		integer hit = indexFrom(s, "state.", pos)
 		while hit != -1
 			boolean at_start = hit == 0
 			if not at_start
@@ -2463,7 +2476,7 @@ functions:
 			else
 				result = result + s.substring(pos, hit + 6)
 			pos = hit + 6
-			hit = s.indexOf("state.", pos)
+			hit = indexFrom(s, "state.", pos)
 		return result + s.substring(pos, s.length())
 
 	// remove_state_dot applied only where a template holds code: `{...}`
@@ -2476,7 +2489,7 @@ functions:
 		while i < n
 			string c = html.substring(i, i + 1)
 			if c == "\{"
-				integer close = html.indexOf("}", i + 1)
+				integer close = indexFrom(html, "}", i + 1)
 				if close == -1
 					result = result + html.substring(i, n)
 					i = n
@@ -2484,7 +2497,7 @@ functions:
 					result = result + remove_state_dot(html.substring(i, close + 1))
 					i = close + 1
 			else if in_tag and (c == "\"" or c == "'")
-				integer end_quote = html.indexOf(c, i + 1)
+				integer end_quote = indexFrom(html, c, i + 1)
 				if end_quote == -1
 					result = result + html.substring(i, n)
 					i = n
@@ -2557,7 +2570,7 @@ functions:
 	// Field `index` (0 name, 1 type, 2 expression) of one computed entry.
 	string computed_part(string entry, integer index)
 		integer t1 = entry.indexOf("\t")
-		integer t2 = entry.indexOf("\t", t1 + 1)
+		integer t2 = indexFrom(entry, "\t", t1 + 1)
 		if index == 0
 			return entry.substring(0, t1)
 		if index == 1
@@ -2693,7 +2706,7 @@ functions:
 					result = result + "\{" + call_computed(html.substring(i + 1, close), names) + "}"
 					i = close + 1
 			else if in_tag and (c == "\"" or c == "'")
-				integer end_quote = html.indexOf(c, i + 1)
+				integer end_quote = indexFrom(html, c, i + 1)
 				if end_quote == -1
 					result = result + html.substring(i, n)
 					i = n
@@ -2748,7 +2761,7 @@ functions:
 		integer guard = 0
 		while frontier != "," and guard < 1000
 			guard = guard + 1
-			integer cut = frontier.indexOf(",", 1)
+			integer cut = indexFrom(frontier, ",", 1)
 			string current = frontier.substring(1, cut)
 			frontier = frontier.substring(cut, frontier.length())
 			string remaining = entries
@@ -2781,7 +2794,7 @@ functions:
 				starts = is_ident_char(beforeValue) == false and beforeValue != "."
 			if starts
 				return true
-			pos = code.indexOf(name + "()", pos + 1)
+			pos = indexFrom(code, name + "()", pos + 1)
 		return false
 
 	// Class-spec method entries for the computed fields, "" when there are
@@ -2904,7 +2917,7 @@ functions:
 				result = result + escape_text(remaining.substring(0, brace_start), preserve)
 				remaining = remaining.substring(brace_start, remaining.length())
 				if remaining.startsWith("\{\{")
-					integer dbrace_end = remaining.indexOf("}}", 2)
+					integer dbrace_end = indexFrom(remaining, "}}", 2)
 					if dbrace_end == -1
 						result = result + escape_text(remaining, preserve)
 						remaining = ""
@@ -3473,7 +3486,7 @@ functions:
 				if after_eq.length() > 0
 					quote = after_eq.substring(0, 1)
 				if quote == "\"" or quote == "'"
-					integer close_quote = after_eq.indexOf(quote, 1)
+					integer close_quote = indexFrom(after_eq, quote, 1)
 					if close_quote == -1
 						attr_value = after_eq.substring(1, after_eq.length())
 					else
@@ -3551,7 +3564,7 @@ functions:
 				if after_eq.length() > 0
 					quote = after_eq.substring(0, 1)
 				if quote == "\"" or quote == "'"
-					integer end_quote = after_eq.indexOf(quote, 1)
+					integer end_quote = indexFrom(after_eq, quote, 1)
 					if end_quote != -1
 						string attr_value = after_eq.substring(1, end_quote)
 						if not_props.indexOf("," + attr_name + ",") == -1
@@ -3588,7 +3601,7 @@ functions:
 		if at == -1
 			return ""
 		integer type_start = at + name.length() + 2
-		integer type_end = bind_types.indexOf("|", type_start)
+		integer type_end = indexFrom(bind_types, "|", type_start)
 		if type_end == -1
 			return ""
 		return bind_types.substring(type_start, type_end)
@@ -3641,7 +3654,7 @@ functions:
 					if j < n
 						string q = tag_content.substring(j, j + 1)
 						if q == "\"" or q == "'"
-							integer qe = tag_content.indexOf(q, j + 1)
+							integer qe = indexFrom(tag_content, q, j + 1)
 							if qe == -1
 								j = n
 							else
@@ -3674,7 +3687,7 @@ functions:
 		while i < n
 			string c = tag_content.substring(i, i + 1)
 			if c == "\"" or c == "'"
-				integer q = tag_content.indexOf(c, i + 1)
+				integer q = indexFrom(tag_content, c, i + 1)
 				if q == -1
 					q = n - 1
 				result = result + tag_content.substring(i, q + 1)
@@ -3707,7 +3720,7 @@ functions:
 		while i < n
 			string c = css.substring(i, i + 1)
 			if c == "/" and i + 1 < n and css.substring(i + 1, i + 2) == "*"
-				integer end_comment = css.indexOf("*/", i + 2)
+				integer end_comment = indexFrom(css, "*/", i + 2)
 				if end_comment == -1
 					end_comment = n - 2
 				result = result + css.substring(i, end_comment + 2)
@@ -3813,7 +3826,7 @@ functions:
 		if pos == -1
 			return ""
 		integer value_start = pos + pattern.length()
-		integer value_end = registry_json.indexOf("\"", value_start)
+		integer value_end = indexFrom(registry_json, "\"", value_start)
 		if value_end == -1
 			return ""
 		return registry_json.substring(value_start, value_end)
@@ -3863,7 +3876,7 @@ functions:
 	// its 1 GB heap (malloc returned 0 and the plugin trapped).
 	string decode_json_string(string txt)
 		integer n = txt.length()
-		integer bs = txt.indexOf("\\", 0)
+		integer bs = indexFrom(txt, "\\", 0)
 		if bs == -1
 			return txt
 		list<string> parts = []
@@ -3889,9 +3902,9 @@ functions:
 				// read the next character as ordinary text.
 				parts.add("\\")
 				seg_start = bs + 1
-			bs = txt.indexOf("\\", seg_start)
+			bs = indexFrom(txt, "\\", seg_start)
 		parts.add(txt.substring(seg_start, n))
-		return string.join(parts, "")
+		return parts.join("")
 
 	string parse_component_body(string body)
 		string beforeValue = ""
@@ -3901,7 +3914,7 @@ functions:
 		integer html_pos = -1
 		integer search_pos = 0
 		while search_pos < body.length()
-			integer pos = body.indexOf("html:", search_pos)
+			integer pos = indexFrom(body, "html:", search_pos)
 			if pos == -1
 				search_pos = body.length()
 			else
@@ -3921,7 +3934,7 @@ functions:
 			return "{\"before\":\"" + spec_esc_json(body) + "\",\"html\":\"\",\"after\":\"\",\"fallback\":\"\"}"
 		if html_pos > 0
 			beforeValue = body.substring(0, html_pos)
-		integer content_start = body.indexOf("\n", html_pos)
+		integer content_start = indexFrom(body, "\n", html_pos)
 		if content_start == -1
 			return "{\"before\":\"" + spec_esc_json(beforeValue) + "\",\"html\":\"\",\"after\":\"\",\"fallback\":\"\"}"
 		content_start = content_start + 1
@@ -3940,7 +3953,7 @@ functions:
 		string search_remaining = body.substring(content_start, body.length())
 		integer line_start = 0
 		while line_start < search_remaining.length()
-			integer nl = search_remaining.indexOf("\n", line_start)
+			integer nl = indexFrom(search_remaining, "\n", line_start)
 			if nl == -1
 				nl = search_remaining.length()
 			string line = search_remaining.substring(line_start, nl)
@@ -3977,7 +3990,7 @@ functions:
 				if char_before_fallback == "\n" or char_before_fallback == "\t"
 					fallback_valid = true
 			if fallback_valid
-				integer nl_after_fallback = body.indexOf("\n", fallback_pos)
+				integer nl_after_fallback = indexFrom(body, "\n", fallback_pos)
 				if nl_after_fallback != -1
 					integer fallback_content_start = nl_after_fallback + 1
 					integer fallback_end = body.length()
@@ -3995,7 +4008,7 @@ functions:
 					string fsearch = body.substring(fallback_content_start, body.length())
 					integer fline_start = 0
 					while fline_start < fsearch.length()
-						integer fnl = fsearch.indexOf("\n", fline_start)
+						integer fnl = indexFrom(fsearch, "\n", fline_start)
 						if fnl == -1
 							fnl = fsearch.length()
 						string fline = fsearch.substring(fline_start, fnl)
@@ -4080,7 +4093,7 @@ functions:
 		string remaining = html
 		while remaining.indexOf("<screen") != -1
 			integer screen_start = remaining.indexOf("<screen")
-			integer screen_end = remaining.indexOf(">", screen_start)
+			integer screen_end = indexFrom(remaining, ">", screen_start)
 			if screen_end == -1
 				return false
 			string screen_tag = remaining.substring(screen_start, screen_end + 1)
@@ -4097,13 +4110,13 @@ functions:
 		// cl-client on an element (UI-B013), any active mode.
 		integer cl_at = html.indexOf("cl-client")
 		while cl_at != -1
-			integer tag_open = html.lastIndexOf("<", cl_at)
-			integer tag_close = html.indexOf(">", cl_at)
+			integer tag_open = lastIndexFrom(html, "<", cl_at)
+			integer tag_close = indexFrom(html, ">", cl_at)
 			if tag_open != -1 and tag_close != -1
 				string mode = extract_attr_value(html.substring(tag_open, tag_close + 1), "cl-client").trim()
 				if mode == "on" or mode == "visible" or mode == "idle" or mode == "only"
 					return true
-			cl_at = html.indexOf("cl-client", cl_at + 9)
+			cl_at = indexFrom(html, "cl-client", cl_at + 9)
 		return false
 
 // ============================================================================
@@ -4135,7 +4148,7 @@ functions:
 		while remaining.indexOf("<screen") != -1 and safety < 1000
 			safety = safety + 1
 			integer screen_start = remaining.indexOf("<screen")
-			integer screen_end = remaining.indexOf(">", screen_start)
+			integer screen_end = indexFrom(remaining, ">", screen_start)
 			if screen_end == -1
 				return entries
 			string screen_tag = remaining.substring(screen_start, screen_end + 1)
@@ -4155,7 +4168,7 @@ functions:
 		string lines = entries
 		integer line_start = 0
 		while line_start < lines.length()
-			integer line_end = lines.indexOf("\n", line_start)
+			integer line_end = indexFrom(lines, "\n", line_start)
 			if line_end == -1
 				line_end = lines.length()
 			string line = lines.substring(line_start, line_end).trim()
@@ -4185,7 +4198,7 @@ functions:
 		integer sf_start = input_json.indexOf("\"source_files\"")
 		if sf_start == -1
 			return result
-		integer arr_start = input_json.indexOf("[", sf_start)
+		integer arr_start = indexFrom(input_json, "[", sf_start)
 		if arr_start == -1
 			return result
 		integer pos = arr_start + 1
@@ -4233,7 +4246,7 @@ functions:
 						else
 							pos = pos + 1
 				string obj = input_json.substring(obj_start, pos)
-				result.push(obj)
+				result.add(obj)
 			else
 				pos = pos + 1
 		return result
@@ -4281,7 +4294,7 @@ functions:
 		integer outer_safety = 0
 		while outer_safety < 50 and search_from < content.length()
 			outer_safety = outer_safety + 1
-			integer rp = content.indexOf("routes:", search_from)
+			integer rp = indexFrom(content, "routes:", search_from)
 			if rp == -1
 				return result
 			boolean at_line_head = false
@@ -4294,7 +4307,7 @@ functions:
 			if not at_line_head
 				search_from = rp + 7
 			else
-				integer body_start = content.indexOf("\n", rp)
+				integer body_start = indexFrom(content, "\n", rp)
 				if body_start == -1
 					return result
 				body_start = body_start + 1
@@ -4303,7 +4316,7 @@ functions:
 				boolean keep_inner = true
 				while keep_inner and inner_safety < 200 and cursor < content.length()
 					inner_safety = inner_safety + 1
-					integer nl = content.indexOf("\n", cursor)
+					integer nl = indexFrom(content, "\n", cursor)
 					string line = ""
 					integer next_cursor = 0
 					if nl == -1
@@ -4324,7 +4337,7 @@ functions:
 								string g_after = ltrim.substring(6, ltrim.length()).trim()
 								integer gq1 = g_after.indexOf("\"")
 								if gq1 != -1
-									integer gq2 = g_after.indexOf("\"", gq1 + 1)
+									integer gq2 = indexFrom(g_after, "\"", gq1 + 1)
 									if gq2 != -1
 										string g_pattern = g_after.substring(gq1 + 1, gq2)
 										string g_rest = g_after.substring(gq2 + 1, g_after.length()).trim()
@@ -4394,11 +4407,11 @@ functions:
 			integer safety = 0
 			while safety < 1000
 				safety = safety + 1
-				integer at = esc.indexOf(needle, scan_from)
+				integer at = indexFrom(esc, needle, scan_from)
 				if at == -1
 					break
 				integer p_start = at + needle.length()
-				integer p_end = esc.indexOf("\\\"", p_start)
+				integer p_end = indexFrom(esc, "\\\"", p_start)
 				if p_end == -1
 					break
 				string norm = normalize_route(esc.substring(p_start, p_end))
@@ -4447,10 +4460,10 @@ functions:
 			body = body + "\tif __g is string\n"
 			body = body + "\t\treturn __g\n"
 			body = body + "\tif __g isnt none\n"
-			body = body + "\t\treturn json.encode(__g)\n"
+			body = body + "\t\treturn json.dataToText(__g)\n"
 		if has_load
 			body = body + "\tany __rd = " + module_name + "_load(__req)\n"
-			body = body + "\tstring __d = json.encode(__rd)\n"
+			body = body + "\tstring __d = json.dataToText(__rd)\n"
 			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", __d))\n"
 		else
 			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", \"\\\{\\\}\"))\n"
@@ -4477,11 +4490,11 @@ functions:
 			b = b + "\tany __rp = \{ " + params + " }\n"
 		else
 			b = b + "\tany __rp = \{\}\n"
-		b = b + "\tany __rh = json.decode(_req_headers())\n"
+		b = b + "\tany __rh = json.textToData(_req_headers())\n"
 		b = b + "\tany __ra = \{ loggedIn: false, userId: none, role: \"\" \}\n"
 		b = b + "\tstring __rs = _auth_get_session()\n"
 		b = b + "\tif __rs.length() > 0 and __rs != \"null\"\n"
-		b = b + "\t\tany __rsd = json.decode(__rs)\n"
+		b = b + "\t\tany __rsd = json.textToData(__rs)\n"
 		b = b + "\t\t__ra = \{ loggedIn: true, userId: __rsd.user_id, role: __rsd.role \}\n"
 		b = b + "\tany __req = \{ params: __rp, path: _req_path(), method: _req_method(), headers: __rh, ip: _req_ip(), body: _req_body(), auth: __ra \}\n"
 		return b
@@ -4711,7 +4724,7 @@ functions:
 	boolean ui_lint_string_in_list(list<string> haystack, string needle)
 		integer i = 0
 		while i < haystack.length()
-			if haystack.get(i) == needle
+			if haystack[i] == needle
 				return true
 			i = i + 1
 		return false
@@ -4808,11 +4821,11 @@ functions:
 		integer safety = 0
 		while safety < 500
 			safety = safety + 1
-			integer hit = content.indexOf(needle, pos)
+			integer hit = indexFrom(content, needle, pos)
 			if hit == -1
 				return out_names
 			integer val_start = hit + needle.length()
-			integer val_end = content.indexOf("\"", val_start)
+			integer val_end = indexFrom(content, "\"", val_start)
 			if val_end == -1
 				return out_names
 			string raw = content.substring(val_start, val_end).trim()
@@ -4866,7 +4879,7 @@ functions:
 		string events = ui_lint_event_attr_names()
 		integer bki = 0
 		while bki < block_kinds.length()
-			string bkind = block_kinds.get(bki)
+			string bkind = block_kinds[bki]
 			string blocks_json = _ast_list_blocks(handle, bkind)
 			integer bscan = 0
 			while bscan < blocks_json.length()
@@ -4890,7 +4903,7 @@ functions:
 					integer esafety = 0
 					while esafety < 100
 						esafety = esafety + 1
-						integer ecomma = events.indexOf(",", eidx)
+						integer ecomma = indexFrom(events, ",", eidx)
 						string attr = ""
 						if ecomma == -1
 							attr = events.substring(eidx, events.length())
@@ -4904,7 +4917,7 @@ functions:
 					// declared function.
 					integer ni = 0
 					while ni < bare_names.length()
-						string nm = bare_names.get(ni)
+						string nm = bare_names[ni]
 						boolean has_it = ui_lint_string_in_list(declared_funcs, nm)
 						if not has_it
 							string entry = "{\"code\":\"FRAME-UI-C005\","
@@ -4920,3 +4933,34 @@ functions:
 
 		diagnostics = diagnostics + "]"
 		return diagnostics
+
+	integer indexFrom(string text, string search, integer position)
+		integer n = text.length()
+		integer m = search.length()
+		integer i = math.max(0, position)
+		while i + m <= n
+			boolean same = true
+			integer k = 0
+			while same and k < m
+				if text.charCodeAt(i + k) != search.charCodeAt(k)
+					same = false
+				k = k + 1
+			if same
+				return i
+			i = i + 1
+		return -1
+
+	integer lastIndexFrom(string text, string search, integer position)
+		integer m = search.length()
+		integer i = math.min(position, text.length() - m)
+		while i >= 0
+			boolean same = true
+			integer k = 0
+			while same and k < m
+				if text.charCodeAt(i + k) != search.charCodeAt(k)
+					same = false
+				k = k + 1
+			if same
+				return i
+			i = i - 1
+		return -1

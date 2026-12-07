@@ -150,7 +150,7 @@ functions:
 		string wrapper = middleware_wrapper_source("__mw_RateLimit_handle", "\t\t\treturn req\n", "req")
 		expectTrue(wrapper.contains("if __mw_body is none\n\t__mw_body = __mw_raw\n"))
 		expectTrue(wrapper.contains("\tif __mw_uid is string\n\t\t__mw_auth.userId = __mw_uid\n"))
-		expectTrue(wrapper.contains("\telse if __mw_rv isnt none\n\t\t__mw_role = json.encode(__mw_rv)\n"))
+		expectTrue(wrapper.contains("\telse if __mw_rv isnt none\n\t\t__mw_role = json.dataToText(__mw_rv)\n"))
 		expectTrue(wrapper.contains("null\n") == false and wrapper.contains("== null") == false)
 		expectTrue(wrapper.contains(".toString()") == false)
 		// dev-capture reads the snapshot JSON text as strings.

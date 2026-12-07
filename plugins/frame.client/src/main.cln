@@ -174,7 +174,7 @@ functions:
 	integer json_string_end(string jsonValue, integer begin)
 		integer scan_at = begin
 		while scan_at < jsonValue.length()
-			integer q = jsonValue.indexOf("\"", scan_at)
+			integer q = indexFrom(jsonValue, "\"", scan_at)
 			if q == -1
 				return jsonValue.length()
 			if q > begin and jsonValue.substring(q - 1, q) == "\\"
@@ -194,14 +194,14 @@ functions:
 			integer pstart = pos + path_key.length()
 			integer pend = json_string_end(jsonValue, pstart)
 			string path = jsonValue.substring(pstart, pend)
-			integer cpos = jsonValue.indexOf(content_key, pend)
+			integer cpos = indexFrom(jsonValue, content_key, pend)
 			if cpos == -1
 				return files
 			integer cstart = cpos + content_key.length()
 			integer cend = json_string_end(jsonValue, cstart)
 			if path.endsWith(".cln")
 				files.add(path + "\n" + jsonValue.substring(cstart, cend))
-			pos = jsonValue.indexOf(path_key, cend)
+			pos = indexFrom(jsonValue, path_key, cend)
 		return files
 
 	// Indentation width of an escaped source line (a tab counts as one).
@@ -421,7 +421,7 @@ functions:
 								report_at(ctx, "FRAME-CLIENT-E204", path, line, fn_name + " handler \"" + name + "\" is not a function of this program (declare void " + name + "())")
 							errors = errors + 1
 					ai = ai + 1
-			hit = t.indexOf(needle, hit + needle.length())
+			hit = indexFrom(t, needle, hit + needle.length())
 		return errors
 
 	integer check_file_handlers(integer ctx, string path, list<string> lines, string no_params, string with_params)
@@ -505,7 +505,7 @@ functions:
 				rem = ""
 			else
 				result = result + rem.substring(0, q1) + " "
-				integer q2 = rem.indexOf("\"", q1 + 1)
+				integer q2 = indexFrom(rem, "\"", q1 + 1)
 				if q2 == -1
 					rem = ""
 				else
@@ -548,19 +548,19 @@ functions:
 			return ""
 		string var_name = line.substring(0, from_pos).trim()
 
-		integer q1 = line.indexOf("\"", from_pos + 6)
+		integer q1 = indexFrom(line, "\"", from_pos + 6)
 		if q1 == -1
 			return ""
-		integer q2 = line.indexOf("\"", q1 + 1)
+		integer q2 = indexFrom(line, "\"", q1 + 1)
 		if q2 == -1
 			return ""
 		string url = line.substring(q1 + 1, q2)
 
 		string at_path = ""
-		integer at_pos = line.indexOf(" at \"", q2)
+		integer at_pos = indexFrom(line, " at \"", q2)
 		if at_pos != -1
 			integer aq1 = at_pos + 5
-			integer aq2 = line.indexOf("\"", aq1)
+			integer aq2 = indexFrom(line, "\"", aq1)
 			if aq2 != -1
 				at_path = line.substring(aq1, aq2)
 
@@ -568,7 +568,7 @@ functions:
 		integer ep = line.indexOf(" on error: \"")
 		if ep != -1
 			integer eq1 = ep + 12
-			integer eq2 = line.indexOf("\"", eq1)
+			integer eq2 = indexFrom(line, "\"", eq1)
 			if eq2 != -1
 				on_err = line.substring(eq1, eq2)
 
@@ -601,7 +601,7 @@ functions:
 		integer q1 = attributes.indexOf("\"")
 		if q1 == -1
 			return ""
-		integer q2 = attributes.indexOf("\"", q1 + 1)
+		integer q2 = indexFrom(attributes, "\"", q1 + 1)
 		if q2 == -1
 			return ""
 		return attributes.substring(q1 + 1, q2)
@@ -629,7 +629,7 @@ functions:
 		integer dpos = rest.indexOf("default=\"")
 		if dpos != -1
 			integer dq1 = dpos + 9
-			integer dq2 = rest.indexOf("\"", dq1)
+			integer dq2 = indexFrom(rest, "\"", dq1)
 			if dq2 != -1
 				default_val = rest.substring(dq1, dq2)
 
@@ -676,7 +676,7 @@ functions:
 		integer q1 = attributes.indexOf("\"")
 		if q1 == -1
 			return ""
-		integer q2 = attributes.indexOf("\"", q1 + 1)
+		integer q2 = indexFrom(attributes, "\"", q1 + 1)
 		if q2 == -1
 			return ""
 		return attributes.substring(q1 + 1, q2)
@@ -707,7 +707,7 @@ functions:
 					if result.length() > 0
 						result = result + "|"
 					result = result + "static:" + rem.substring(0, open)
-				integer close = rem.indexOf("}", open)
+				integer close = indexFrom(rem, "}", open)
 				if close == -1
 					if result.length() > 0
 						result = result + "|"
@@ -856,7 +856,7 @@ functions:
 		string decls = ""
 		integer ls = 0
 		while ls < body.length()
-			integer nl = body.indexOf("\n", ls)
+			integer nl = indexFrom(body, "\n", ls)
 			if nl == -1
 				nl = body.length()
 			string line = body.substring(ls, nl).trim()
@@ -1093,7 +1093,7 @@ functions:
 
 		integer ls = 0
 		while ls < effective_body.length()
-			integer nl = effective_body.indexOf("\n", ls)
+			integer nl = indexFrom(effective_body, "\n", ls)
 			if nl == -1
 				nl = effective_body.length()
 			string line = effective_body.substring(ls, nl).trim()
@@ -1109,7 +1109,7 @@ functions:
 						integer emit_pos = succ_val.indexOf("emit \"")
 						if emit_pos != -1
 							integer eq1 = emit_pos + 6
-							integer eq2 = succ_val.indexOf("\"", eq1)
+							integer eq2 = indexFrom(succ_val, "\"", eq1)
 							if eq2 != -1
 								emit_on_success = succ_val.substring(eq1, eq2)
 				else
@@ -1545,8 +1545,8 @@ functions:
 		return 0
 
 	// The JSON request body of form: / send: as a typed expression:
-	// "{\"f1\":" + json.encode(f1) + ",\"f2\":" + json.encode(f2) + "}".
-	// json.encode writes each value as JSON — a string quoted and escaped, a
+	// "{\"f1\":" + json.dataToText(f1) + ",\"f2\":" + json.dataToText(f2) + "}".
+	// json.dataToText writes each value as JSON — a string quoted and escaped, a
 	// number or boolean as itself — so a field holding `"` or `\` cannot
 	// change the body's structure. Returns 0 on bridge failure or when a
 	// field name is not an identifier.
@@ -1569,7 +1569,7 @@ functions:
 				if result_expr == 0
 					key_text = "\{\"" + field_name + "\":"
 				integer key_lit = _expr_string_lit(ctx, key_text)
-				integer value_json = _expr_call(ctx, "json.encode", json_array1(_expr_ident(ctx, field_name)))
+				integer value_json = _expr_call(ctx, "json.dataToText", json_array1(_expr_ident(ctx, field_name)))
 				if key_lit == 0 or value_json == 0
 					return 0
 				integer part = _expr_binop_op(ctx, 0, key_lit, value_json)
@@ -1634,7 +1634,7 @@ functions:
 
 		integer ls = 0
 		while ls < body.length()
-			integer nl = body.indexOf("\n", ls)
+			integer nl = indexFrom(body, "\n", ls)
 			if nl == -1
 				nl = body.length()
 			string line = body.substring(ls, nl).trim()
@@ -1645,7 +1645,7 @@ functions:
 					integer emit_pos = succ_val.indexOf("emit \"")
 					if emit_pos != -1
 						integer eq1 = emit_pos + 6
-						integer eq2 = succ_val.indexOf("\"", eq1)
+						integer eq2 = indexFrom(succ_val, "\"", eq1)
 						if eq2 != -1
 							emit_success = succ_val.substring(eq1, eq2)
 				integer err_pos = line.indexOf("on error:")
@@ -1654,7 +1654,7 @@ functions:
 					integer emit_ep = err_val.indexOf("emit \"")
 					if emit_ep != -1
 						integer ee1 = emit_ep + 6
-						integer ee2 = err_val.indexOf("\"", ee1)
+						integer ee2 = indexFrom(err_val, "\"", ee1)
 						if ee2 != -1
 							emit_error_cb = err_val.substring(ee1, ee2)
 				integer with_pos = line.indexOf("with:")
@@ -1963,3 +1963,19 @@ functions:
 		if at < 0 or at + word.length() > s.length()
 			return false
 		return s.substring(at, at + word.length()) == word
+
+	integer indexFrom(string text, string search, integer position)
+		integer n = text.length()
+		integer m = search.length()
+		integer i = math.max(0, position)
+		while i + m <= n
+			boolean same = true
+			integer k = 0
+			while same and k < m
+				if text.charCodeAt(i + k) != search.charCodeAt(k)
+					same = false
+				k = k + 1
+			if same
+				return i
+			i = i + 1
+		return -1

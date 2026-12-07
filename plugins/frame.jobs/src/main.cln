@@ -203,7 +203,7 @@ functions:
 
 				integer cron_close = -1
 				if rest_sched.startsWith("\"")
-					cron_close = rest_sched.indexOf("\"", 1)
+					cron_close = indexFrom(rest_sched, "\"", 1)
 				if cron_close == -1 or not rest_sched.substring(cron_close + 1, rest_sched.length()).trim().startsWith(":")
 					return jobs_error(ctx, "FRAME-JOBS-E002", "schedule " + sched_name + ": the cron expression must be a quoted string followed by `:` — `schedule " + sched_name + " \"0 8 * * *\":` (frame-jobs.ebnf §3)")
 				cron_expr = rest_sched.substring(1, cron_close)
@@ -643,7 +643,7 @@ functions:
 			return "a cron expression has 5 fields (minute hour day-of-month month day-of-week), this one has " + parts.length().toString()
 		integer kind = 0
 		while kind < 5
-			string problem = cron_field_problem(parts.get(kind), kind)
+			string problem = cron_field_problem(parts[kind], kind)
 			if problem != ""
 				return problem
 			kind = kind + 1
@@ -730,7 +730,7 @@ functions:
 			return -1
 		integer i = 0
 		while i < names.length()
-			if names.get(i) == lower
+			if names[i] == lower
 				return i + first
 			i = i + 1
 		return -1
@@ -778,3 +778,19 @@ functions:
 				return false
 			i = i + 1
 		return true
+
+	integer indexFrom(string text, string search, integer position)
+		integer n = text.length()
+		integer m = search.length()
+		integer i = math.max(0, position)
+		while i + m <= n
+			boolean same = true
+			integer k = 0
+			while same and k < m
+				if text.charCodeAt(i + k) != search.charCodeAt(k)
+					same = false
+				k = k + 1
+			if same
+				return i
+			i = i + 1
+		return -1

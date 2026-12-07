@@ -113,7 +113,7 @@ functions:
 		integer line_start = 0
 
 		while line_start < lines.length()
-			integer line_end = lines.indexOf("\n", line_start)
+			integer line_end = indexFrom(lines, "\n", line_start)
 			if line_end == -1
 				line_end = lines.length()
 
@@ -220,3 +220,19 @@ functions:
 				return raw.substring(1, raw.length() - 1)
 
 		return raw
+
+	integer indexFrom(string text, string search, integer position)
+		integer n = text.length()
+		integer m = search.length()
+		integer i = math.max(0, position)
+		while i + m <= n
+			boolean same = true
+			integer k = 0
+			while same and k < m
+				if text.charCodeAt(i + k) != search.charCodeAt(k)
+					same = false
+				k = k + 1
+			if same
+				return i
+			i = i + 1
+		return -1
