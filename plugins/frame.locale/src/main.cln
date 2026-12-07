@@ -65,7 +65,7 @@ functions:
 functions:
 	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "locale"
-			return expand_locale_typed(ctx, body)
+			return expand_locale_typed(ctx, body).toInteger()
 		return 0
 
 // ============================================================================
@@ -94,7 +94,7 @@ functions:
 	//   _i18n_configure("en", "en", "header", "app/i18n")
 	// The server loads every <tag>.json of the folder, sets the default and
 	// fallback locales and selects the detection strategy (HOST_BRIDGE.md).
-	integer expand_locale_typed(integer ctx, string body)
+	integer expand_locale_typed(integer:32 ctx, string body)
 		string default_locale = "en"
 		string fallback_locale = ""
 		string detection = "header"
@@ -178,7 +178,7 @@ functions:
 			_emit_error(ctx, 2, "FRAME-LOCALE-E003", "failed to build _i18n_configure statement", "{\"source\":\"plugin\"}")
 			return 1
 
-		integer emit_result = _emit_statement_into_start(ctx, configure_stmt)
+		integer emit_result = _emit_statement_into_start(ctx, configure_stmt.toInteger())
 		if emit_result != 0
 			_emit_error(ctx, 2, "FRAME-LOCALE-E004", "failed to emit _i18n_configure into start", "{\"source\":\"plugin\"}")
 			return 1
@@ -186,7 +186,7 @@ functions:
 		return 0
 
 	// Emit a frame.locale diagnostic (severity 2 = error); returns the failure code.
-	integer locale_error(integer ctx, string code, string message)
+	integer locale_error(integer:32 ctx, string code, string message)
 		_emit_error(ctx, 2, code, message, "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 		return 1
 

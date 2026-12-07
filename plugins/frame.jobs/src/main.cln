@@ -79,7 +79,7 @@ functions:
 		return 0
 
 	// One enqueue helper: call the bridge, fail on an unknown job name.
-	integer emit_enqueue_helper(integer ctx, string name, string surface, string params_json, string bridge_call)
+	integer emit_enqueue_helper(integer:32 ctx, string name, string surface, string params_json, string bridge_call)
 		string src = "string jobId = " + bridge_call + "\n"
 		src = src + "if jobId == \"\"\n"
 		src = src + "\terror(\"" + surface + ": no job named '\" + jobName + \"' is declared in a jobs: block\")\n"
@@ -88,7 +88,7 @@ functions:
 		if body == 0
 			return 1
 		integer blk = _stmt_block(ctx, "[" + body.toString() + "]")
-		return _emit_function(ctx, name, params_json, _type_string(ctx), blk, 2)
+		return _emit_function(ctx, name, params_json, _type_string(ctx), blk.toInteger(), 2)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT — emit_server_init_typed (Plugin Contracts v3)
@@ -151,7 +151,7 @@ functions:
 			integer status = expand_jobs_typed(ctx, body)
 			if second_block != 0
 				return 1
-			return status
+			return status.toInteger()
 		return 0
 
 // ============================================================================
@@ -167,7 +167,7 @@ functions:
 // ============================================================================
 
 functions:
-	integer expand_jobs_typed(integer ctx, string body)
+	integer expand_jobs_typed(integer:32 ctx, string body)
 		string remaining = body
 
 		// Every pass consumes at least one line, so the loop ends with the
@@ -344,7 +344,7 @@ functions:
 	// body_code is a verbatim extract of the DSL body; it goes through
 	// _emit_stmt_from_source (§3.11) to preserve the pass-through-only contract.
 	// If body_code is empty, the emitted function has an empty body block.
-	integer emit_handler_function(integer ctx, string handler_name, string body_code, string diag_label, boolean is_schedule)
+	integer emit_handler_function(integer:32 ctx, string handler_name, string body_code, string diag_label, boolean is_schedule)
 		string body_stmts_json = "[]"
 		if body_code.length() > 0
 			integer body_stmt = _emit_stmt_from_source(ctx, body_code, 0)
@@ -365,7 +365,7 @@ functions:
 		// Flags bit 2 = BFS root: the handler is only referenced by string name
 		// through _job_register; the BFS cannot statically trace back to user
 		// code, so mark the emitted function as a root.
-		integer fn_err = _emit_function(ctx, handler_name, "[]", void_t, body_block, 2)
+		integer fn_err = _emit_function(ctx, handler_name, "[]", void_t.toInteger(), body_block.toInteger(), 2)
 		if fn_err != 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E006", "failed to emit handler function " + handler_name, "{\"source\":\"plugin\"}")
 			return 1
@@ -374,7 +374,7 @@ functions:
 	// Emit _job_register(name, handler_ref, max_attempts, backoff, delay, timeout, queue) into start:.
 	// handler_ref is the string name of the emitted __job_handler_<name> function.
 	// The runtime resolves it dynamically when a job of that name is dequeued.
-	integer emit_job_register(integer ctx, string job_name, string handler_name, integer max_attempts, string backoff, integer delay_secs, integer timeout_secs, string queue_name)
+	integer emit_job_register(integer:32 ctx, string job_name, string handler_name, integer max_attempts, string backoff, integer delay_secs, integer timeout_secs, string queue_name)
 		integer name_expr = _expr_string_lit(ctx, job_name)
 		if name_expr == 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E010", "failed to build job name literal", "{\"source\":\"plugin\"}")
@@ -383,7 +383,7 @@ functions:
 		if handler_expr == 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E011", "failed to build handler ref literal", "{\"source\":\"plugin\"}")
 			return 1
-		integer max_attempts_expr = _expr_int_lit(ctx, max_attempts, 0)
+		integer max_attempts_expr = _expr_int_lit(ctx, max_attempts.toInteger(), 0)
 		if max_attempts_expr == 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E012", "failed to build maxAttempts literal", "{\"source\":\"plugin\"}")
 			return 1
@@ -391,11 +391,11 @@ functions:
 		if backoff_expr == 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E013", "failed to build backoff literal", "{\"source\":\"plugin\"}")
 			return 1
-		integer delay_expr = _expr_int_lit(ctx, delay_secs, 0)
+		integer delay_expr = _expr_int_lit(ctx, delay_secs.toInteger(), 0)
 		if delay_expr == 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E014", "failed to build delay literal", "{\"source\":\"plugin\"}")
 			return 1
-		integer timeout_expr = _expr_int_lit(ctx, timeout_secs, 0)
+		integer timeout_expr = _expr_int_lit(ctx, timeout_secs.toInteger(), 0)
 		if timeout_expr == 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E015", "failed to build timeout literal", "{\"source\":\"plugin\"}")
 			return 1
@@ -410,14 +410,14 @@ functions:
 			_emit_error(ctx, 2, "FRAME-JOBS-E017", "failed to build _job_register statement", "{\"source\":\"plugin\"}")
 			return 1
 
-		integer emit_err = _emit_statement_into_start(ctx, reg_stmt)
+		integer emit_err = _emit_statement_into_start(ctx, reg_stmt.toInteger())
 		if emit_err != 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E018", "failed to emit _job_register into start", "{\"source\":\"plugin\"}")
 			return 1
 		return 0
 
 	// Emit _schedule_cron(name, cron_expr, handler_ref) into start:.
-	integer emit_schedule_register(integer ctx, string sched_name, string cron_expr, string handler_name)
+	integer emit_schedule_register(integer:32 ctx, string sched_name, string cron_expr, string handler_name)
 		integer name_expr = _expr_string_lit(ctx, sched_name)
 		if name_expr == 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E020", "failed to build schedule name literal", "{\"source\":\"plugin\"}")
@@ -437,7 +437,7 @@ functions:
 			_emit_error(ctx, 2, "FRAME-JOBS-E023", "failed to build _schedule_cron statement", "{\"source\":\"plugin\"}")
 			return 1
 
-		integer emit_err = _emit_statement_into_start(ctx, reg_stmt)
+		integer emit_err = _emit_statement_into_start(ctx, reg_stmt.toInteger())
 		if emit_err != 0
 			_emit_error(ctx, 2, "FRAME-JOBS-E024", "failed to emit _schedule_cron into start", "{\"source\":\"plugin\"}")
 			return 1
@@ -528,7 +528,7 @@ functions:
 		return result
 
 	// Emit a frame.jobs diagnostic (severity 2 = error); returns the failure code.
-	integer jobs_error(integer ctx, string code, string message)
+	integer jobs_error(integer:32 ctx, string code, string message)
 		_emit_error(ctx, 2, code, message, "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 		return 1
 
@@ -583,7 +583,7 @@ functions:
 	// is a compile error (frame-jobs.ebnf §9, cleen-framework-old #46). Blocks
 	// in different files stay allowed. Without a file (a block the compiler
 	// built itself) nothing is recorded. Returns the failure code.
-	integer claim_jobs_block(integer ctx, string attrs_json)
+	integer claim_jobs_block(integer:32 ctx, string attrs_json)
 		string src_path = attr_value(attrs_json, "__file")
 		if src_path == ""
 			return 0
@@ -603,7 +603,7 @@ functions:
 	// Record a job or schedule name for this build; a name already recorded
 	// is a compile error (gap JOB-F7): the second handler would silently
 	// replace the first. Returns the failure code.
-	integer claim_job_name(integer ctx, string name)
+	integer claim_job_name(integer:32 ctx, string name)
 		string key = "frame.jobs:name:" + name
 		if _build_state_get(key) != ""
 			return jobs_error(ctx, "FRAME-JOBS-E008", "job `" + name + "` is declared twice — job and schedule names are unique across every jobs: block of the application")

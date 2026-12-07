@@ -86,8 +86,8 @@ functions:
 			return 0
 		string server = httpValue.substring(httpValue.indexOf(";") + 1, httpValue.length())
 		if httpValue.indexOf(",port,") >= 0 or httpValue.indexOf(",host,") >= 0
-			return plugin_error(ctx, "FRAME-MCP-E005", "mcp \"" + server + "\": port: and host: under transport: http: do not apply in a build that serves frame.server endpoints — the MCP endpoint is mounted as POST /mcp on the app's own address (server: port:); remove port: and host:")
-		return emit_http_route(ctx, httpValue.indexOf(",key,") >= 0)
+			return plugin_error(ctx, "FRAME-MCP-E005", "mcp \"" + server + "\": port: and host: under transport: http: do not apply in a build that serves frame.server endpoints — the MCP endpoint is mounted as POST /mcp on the app's own address (server: port:); remove port: and host:").toInteger()
+		return emit_http_route(ctx, httpValue.indexOf(",key,") >= 0).toInteger()
 
 	integer:32 emit_server_init_typed(integer:32 ctx, string ctx_json)
 		return 0
@@ -99,7 +99,7 @@ functions:
 functions:
 	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "mcp"
-			return expand_mcp_typed(ctx, attrs_json, body)
+			return expand_mcp_typed(ctx, attrs_json, body).toInteger()
 		return 0
 
 	string validate_block(string block_name, string attributes, string body)
@@ -129,7 +129,7 @@ functions:
 	// when nothing calls them, and a route names its handler only as text).
 	// With apiKey: it answers 401 to a request without
 	// `Authorization: Bearer <key>`.
-	integer emit_http_route_handler(integer ctx, boolean with_key)
+	integer emit_http_route_handler(integer:32 ctx, boolean with_key)
 		string src = "string __mcp_in = _req_body()\n"
 		if with_key
 			src = src + "if not __mcp_authorized(_req_header(\"authorization\"), __mcp_api_key())\n"
@@ -140,14 +140,14 @@ functions:
 
 	// Registration of POST /mcp, prepended to start:. With apiKey: an empty
 	// key leaves the route unregistered (fail closed, MCP-30).
-	integer emit_http_route(integer ctx, boolean with_key)
+	integer emit_http_route(integer:32 ctx, boolean with_key)
 		string reg = "_http_route(\"POST\", \"/mcp\", \"__mcp_http_route\")\n"
 		if with_key
 			reg = "if __mcp_api_key() == \"\"\n\t_mcp_log(\"error\", \"apiKey: is empty (is the environment variable set?) — the MCP endpoint POST /mcp is not served\")\nelse\n" + indent_lines(reg)
 		integer stmt = _emit_stmt_from_source(ctx, reg, 0)
 		if stmt == 0
 			return plugin_error(ctx, "FRAME-MCP-E050", "frame.mcp: POST /mcp route registration failed to parse")
-		_emit_statement_into_start(ctx, stmt)
+		_emit_statement_into_start(ctx, stmt.toInteger())
 		if _ctx_had_error(ctx) != 0
 			return plugin_error(ctx, "FRAME-MCP-E050", "frame.mcp: POST /mcp route registration failed")
 		return 0
@@ -187,39 +187,39 @@ functions:
 
 	// Emit one generated function from Clean source. params is a batch param
 	// array. Returns 0 on success, 1 on failure (diagnostic already emitted).
-	integer emit_src_function(integer ctx, string name, integer params, string return_type, string source)
+	integer emit_src_function(integer:32 ctx, string name, integer params, string return_type, string source)
 		integer body_h = _emit_stmt_from_source(ctx, source, 0)
 		if body_h == 0
 			_emit_error(ctx, 2, "FRAME-MCP-E002", "frame.mcp: generated function " + name + " failed to parse", "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 			return 1
 		integer fns = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, fns, _batch_func2(ctx, name, params, return_type, 0, body_h))
-		_emit_helpers_batch(ctx, _batch_spec(ctx, fns), 2)
+		_batch_arrayPush(ctx, fns.toInteger(), _batch_func2(ctx, name, params.toInteger(), return_type, 0, body_h.toInteger()))
+		_emit_helpers_batch(ctx, _batch_spec(ctx, fns.toInteger()), 2)
 		if _ctx_had_error(ctx) != 0
 			return 1
 		return 0
 
-	integer p0(integer ctx)
+	integer p0(integer:32 ctx)
 		return _batch_arrayNew(ctx)
 
-	integer p1(integer ctx, string n1, string t1)
+	integer p1(integer:32 ctx, string n1, string t1)
 		integer a = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, a, _batch_param(ctx, n1, t1))
+		_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, n1, t1))
 		return a
 
-	integer p2(integer ctx, string n1, string t1, string n2, string t2)
+	integer p2(integer:32 ctx, string n1, string t1, string n2, string t2)
 		integer a = p1(ctx, n1, t1)
-		_batch_arrayPush(ctx, a, _batch_param(ctx, n2, t2))
+		_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, n2, t2))
 		return a
 
-	integer p3(integer ctx, string n1, string t1, string n2, string t2, string n3, string t3)
+	integer p3(integer:32 ctx, string n1, string t1, string n2, string t2, string n3, string t3)
 		integer a = p2(ctx, n1, t1, n2, t2)
-		_batch_arrayPush(ctx, a, _batch_param(ctx, n3, t3))
+		_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, n3, t3))
 		return a
 
-	integer p4(integer ctx, string n1, string t1, string n2, string t2, string n3, string t3, string n4, string t4)
+	integer p4(integer:32 ctx, string n1, string t1, string n2, string t2, string n3, string t3, string n4, string t4)
 		integer a = p3(ctx, n1, t1, n2, t2, n3, t3)
-		_batch_arrayPush(ctx, a, _batch_param(ctx, n4, t4))
+		_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, n4, t4))
 		return a
 
 	// Prefix every line of src with one tab (nest it under an if/while).
@@ -841,7 +841,7 @@ functions:
 // ============================================================================
 
 functions:
-	integer emit_runtime_helpers(integer ctx)
+	integer emit_runtime_helpers(integer:32 ctx)
 		// __mcp_reply(helper, value, code = "") — the response helpers of
 		// handler bodies (see rewrite_body). mcpJson / mcpText give an MCP
 		// text content block whose text is the value (mcpJson's value is
@@ -857,7 +857,7 @@ functions:
 		if body_h == 0 or def_h == 0
 			return plugin_error(ctx, "FRAME-MCP-E002", "frame.mcp: response helper failed to build")
 		string params_json = "[{\"name\":\"helper\",\"type_handle\":" + str_t1.toString() + "},{\"name\":\"value\",\"type_handle\":" + str_t2.toString() + "},{\"name\":\"code\",\"type_handle\":" + str_t3.toString() + ",\"default_expr_handle\":" + def_h.toString() + "}]"
-		if _emit_function(ctx, "__mcp_reply", params_json, str_t4, body_h, 2) != 0
+		if _emit_function(ctx, "__mcp_reply", params_json, str_t4.toInteger(), body_h.toInteger(), 2) != 0
 			return plugin_error(ctx, "FRAME-MCP-E002", "frame.mcp: response helper failed to emit")
 
 		src = tpl("return result.startsWith('\{~isError~:true')\n")
@@ -904,7 +904,7 @@ functions:
 			return 1
 		return 0
 
-	integer plugin_error(integer ctx, string code, string message)
+	integer plugin_error(integer:32 ctx, string code, string message)
 		_emit_error(ctx, 2, code, message, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 		return 1
 
@@ -938,7 +938,7 @@ functions:
 	// The input class of one tool (params) or prompt (args): one public
 	// field per declaration, so the handler reads `params.x` / `args.x`
 	// exactly as written.
-	integer emit_input_class(integer ctx, string class_name, string decls)
+	integer emit_input_class(integer:32 ctx, string class_name, string decls)
 		string fields = ""
 		integer pos = 0
 		while pos < decls.length()
@@ -997,7 +997,7 @@ functions:
 		return src
 
 	// fn_name is __mcp_<kind>_<id>; the input class is McpInput_<kind>_<id>.
-	integer emit_handler(integer ctx, string fn_name, string kind, string block, string label)
+	integer emit_handler(integer:32 ctx, string fn_name, string kind, string block, string label)
 		string handler = block_handler(block)
 		if handler == ""
 			return plugin_error(ctx, "FRAME-MCP-E011", kind + " " + label + " has no handler body — it must return a response")
@@ -1023,8 +1023,8 @@ functions:
 		if body_h == 0
 			return plugin_error(ctx, "FRAME-MCP-E011", "syntax error in " + kind + " handler body for " + label)
 		integer fns = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, fns, _batch_func2(ctx, fn_name, params, "string", 0, body_h))
-		_emit_helpers_batch(ctx, _batch_spec(ctx, fns), 2)
+		_batch_arrayPush(ctx, fns.toInteger(), _batch_func2(ctx, fn_name, params.toInteger(), "string", 0, body_h.toInteger()))
+		_emit_helpers_batch(ctx, _batch_spec(ctx, fns.toInteger()), 2)
 		if _ctx_had_error(ctx) != 0
 			return plugin_error(ctx, "FRAME-MCP-E010", "frame.mcp: emission failed for " + kind + " " + label)
 		return 0
@@ -1083,7 +1083,7 @@ functions:
 // ============================================================================
 
 functions:
-	integer expand_mcp_typed(integer ctx, string attributes, string raw_body)
+	integer expand_mcp_typed(integer:32 ctx, string attributes, string raw_body)
 		string body = normalize_body(raw_body)
 		_ctx_set_error_context(ctx, "FRAME-MCP-E001", "frame.mcp expand_mcp_typed failed during typed emission")
 		string problem = validate_mcp(attributes, body)
@@ -1204,7 +1204,7 @@ functions:
 
 	// __mcp_handle(message) — the JSON-RPC 2.0 entry point. Returns the
 	// response JSON, or "" for notifications (requests without an id).
-	integer emit_handle_function(integer ctx, string init_tail, string tools_json, string resources_json, string prompts_json)
+	integer emit_handle_function(integer:32 ctx, string init_tail, string tools_json, string resources_json, string prompts_json)
 		string src = "any __req = json.textToData(message) onError none\n"
 		src = src + "string __reqtext = json.dataToText(__req)\n"
 		src = src + tpl("if not __reqtext.startsWith('\\\{')\n\treturn __mcp_err('null', -32700, 'Parse error')\n")
@@ -1237,7 +1237,7 @@ functions:
 	//                                     and key is not empty
 	//   __mcp_unauthorized()             JSON-RPC error answered to a request
 	//                                     whose Authorization header is wrong
-	integer emit_api_key_functions(integer ctx, string key_expr)
+	integer emit_api_key_functions(integer:32 ctx, string key_expr)
 		string src = "string __key = " + key_expr + "\nreturn __key\n"
 		if emit_src_function(ctx, "__mcp_api_key", p0(ctx), "string", src) != 0
 			return 1
@@ -1252,7 +1252,7 @@ functions:
 	//   http:  serve, then answer every accepted request exactly once with
 	//          _mcp_http_respond (registry: each accept must be followed by
 	//          exactly one respond, including notifications).
-	integer emit_transport_loop(integer ctx, string body)
+	integer emit_transport_loop(integer:32 ctx, string body)
 		string src = ""
 		if transport_kind(body) == "http"
 			string port = http_attr(body, "port")
@@ -1301,7 +1301,7 @@ functions:
 			return plugin_error(ctx, "FRAME-MCP-E050", "frame.mcp: transport loop failed to parse")
 		// The transport loop runs after the user's start: body (registrations
 		// emitted with _emit_statement_into_start run before it).
-		_emit_statement_after_start(ctx, stmt)
+		_emit_statement_after_start(ctx, stmt.toInteger())
 		if _ctx_had_error(ctx) != 0
 			return plugin_error(ctx, "FRAME-MCP-E050", "frame.mcp: transport loop emission failed")
 		return 0

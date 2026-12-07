@@ -124,11 +124,11 @@ functions:
 functions:
 	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "load"
-			return expand_load_typed(ctx, body)
+			return expand_load_typed(ctx, body).toInteger()
 		if block_name == "form"
-			return expand_form_typed(ctx, attrs_json, body)
+			return expand_form_typed(ctx, attrs_json, body).toInteger()
 		if block_name == "send"
-			return expand_send_typed(ctx, attrs_json, body)
+			return expand_send_typed(ctx, attrs_json, body).toInteger()
 		return 0
 
 // ============================================================================
@@ -156,7 +156,7 @@ functions:
 functions:
 	integer:32 assemble_typed(integer:32 ctx, string ctx_json)
 		_build_state_set("frame.client.loaded", "1")
-		return check_sources(ctx, ctx_json)
+		return check_sources(ctx, ctx_json).toInteger()
 
 // ============================================================================
 // ASSEMBLE-TIME SOURCE CHECKS
@@ -264,10 +264,10 @@ functions:
 			return name
 		return name + "("
 
-	void report_at(integer ctx, string code, string path, integer line, string message)
+	void report_at(integer:32 ctx, string code, string path, integer line, string message)
 		_emit_error(ctx, 2, code, path + ":" + line.toString() + ": " + message, "{\"source\":\"plugin\",\"line\":" + line.toString() + "}")
 
-	integer check_sources(integer ctx, string ctx_json)
+	integer check_sources(integer:32 ctx, string ctx_json)
 		list<string> files = assemble_cln_files(ctx_json)
 		// Pass 1: every function the program declares, plus the functions
 		// form: (submit) and send: (<name>) generate. "|a|b|" lists.
@@ -310,7 +310,7 @@ functions:
 			return 1
 		return 0
 
-	integer check_file_blocks(integer ctx, string path, list<string> lines)
+	integer check_file_blocks(integer:32 ctx, string path, list<string> lines)
 		integer errors = 0
 		integer loads = 0
 		integer forms = 0
@@ -397,7 +397,7 @@ functions:
 			return index == 2
 		return false
 
-	integer check_handler_calls(integer ctx, string path, integer line, string t, string fn_name, string no_params, string with_params)
+	integer check_handler_calls(integer:32 ctx, string path, integer line, string t, string fn_name, string no_params, string with_params)
 		integer errors = 0
 		string needle = fn_name + "("
 		integer hit = t.indexOf(needle)
@@ -424,7 +424,7 @@ functions:
 			hit = indexFrom(t, needle, hit + needle.length())
 		return errors
 
-	integer check_file_handlers(integer ctx, string path, list<string> lines, string no_params, string with_params)
+	integer check_file_handlers(integer:32 ctx, string path, list<string> lines, string no_params, string with_params)
 		integer errors = 0
 		integer li = 0
 		while li < lines.length()
@@ -738,7 +738,7 @@ functions:
 	// "static:TEXT", "var:query.PARAM" (page URL query parameter) or
 	// "var:VARNAME". Segments are joined
 	// with op_code 0 ("+"). Returns 0 on bridge failure.
-	integer build_url_expr(integer ctx, string segments_desc)
+	integer build_url_expr(integer:32 ctx, string segments_desc)
 		// Walk pipe-separated segments and fold into a binary-concat tree.
 		integer result_expr = 0
 		string rem = segments_desc
@@ -779,7 +779,7 @@ functions:
 				result_expr = seg_expr
 			else
 				// op_code 0 = "+" (string concat)
-				result_expr = _expr_binop_op(ctx, 0, result_expr, seg_expr)
+				result_expr = _expr_binop_op(ctx, 0, result_expr.toInteger(), seg_expr.toInteger())
 				if result_expr == 0
 					return 0
 
@@ -787,10 +787,10 @@ functions:
 
 	// http_encode_url(value.toString()) — `value` may be any scalar state
 	// variable (an integer id, a string slug). Returns 0 on bridge failure.
-	integer url_encoded(integer ctx, integer value_expr)
+	integer url_encoded(integer:32 ctx, integer value_expr)
 		if value_expr == 0
 			return 0
-		integer as_text = _expr_method_call(ctx, value_expr, "toString", "[]")
+		integer as_text = _expr_method_call(ctx, value_expr.toInteger(), "toString", "[]")
 		if as_text == 0
 			return 0
 		return _expr_call(ctx, "http_encode_url", json_array1(as_text))
@@ -799,7 +799,7 @@ functions:
 	// a bracket-enclosed comma-separated integer list.
 	// Accepts up to max_stmts handles in stmts_json string "[h1,h2,...]".
 	// Returns 0 on failure.
-	integer make_block(integer ctx, string stmts_json)
+	integer make_block(integer:32 ctx, string stmts_json)
 		integer h = _stmt_block(ctx, stmts_json)
 		return h
 
@@ -819,7 +819,7 @@ functions:
 	// `__url` / `__body` locals with typed expressions beforehand, and the
 	// method is chosen from the five fixed spellings.
 	// Returns 0 when `method` is not a recognised HTTP method.
-	integer build_later_request(integer ctx, string method)
+	integer build_later_request(integer:32 ctx, string method)
 		if method == "get"
 			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.get(__url)", 0)
 		if method == "delete"
@@ -851,7 +851,7 @@ functions:
 //   start: { __load_<var1>() }
 
 functions:
-	integer expand_load_typed(integer ctx, string body)
+	integer expand_load_typed(integer:32 ctx, string body)
 		// Parse each non-empty line as a declaration record: name~url~at~onerror
 		string decls = ""
 		integer ls = 0
@@ -972,7 +972,7 @@ functions:
 			if url_expr == 0
 				_emit_error(ctx, 2, "FRAME-CLIENT-E010", "failed to build URL expression for " + vn, "{\"source\":\"plugin\"}")
 				return 1
-			integer url_decl = _stmt_var_decl(ctx, "__url", "string", url_expr)
+			integer url_decl = _stmt_var_decl(ctx, "__url", "string", url_expr.toInteger())
 			integer req = build_later_request(ctx, "get")
 			if url_decl == 0 or req == 0
 				_emit_error(ctx, 2, "FRAME-CLIENT-E011", "failed to build the request for " + vn, "{\"source\":\"plugin\"}")
@@ -981,7 +981,7 @@ functions:
 			// if __res.ok { vn = __res.json(at) } else { loadError = ...; [on_err()] }
 			integer ok_expr = _expr_field(ctx, _expr_ident(ctx, "__res"), "ok")
 			integer then_call = _expr_method_call(ctx, _expr_ident(ctx, "__res"), "json", json_array1(_expr_string_lit(ctx, at_path)))
-			integer then_assign = _stmt_assign(ctx, vn, then_call)
+			integer then_assign = _stmt_assign(ctx, vn, then_call.toInteger())
 			integer then_block = make_block(ctx, json_array1(then_assign))
 			integer load_err_assign = _stmt_assign(ctx, "loadError", _expr_string_lit(ctx, "Failed to load " + vn))
 			string else_stmts = json_array1(load_err_assign)
@@ -991,7 +991,7 @@ functions:
 					return 1
 				else_stmts = json_array2(load_err_assign, _stmt_call(ctx, on_err, "[]"))
 			integer else_block = make_block(ctx, else_stmts)
-			integer if_stmt = _stmt_if(ctx, ok_expr, then_block, else_block)
+			integer if_stmt = _stmt_if(ctx, ok_expr.toInteger(), then_block.toInteger(), else_block.toInteger())
 			if if_stmt == 0
 				_emit_error(ctx, 2, "FRAME-CLIENT-E024", "failed to build the response check for " + vn, "{\"source\":\"plugin\"}")
 				return 1
@@ -1013,7 +1013,7 @@ functions:
 				return 1
 			// flags = 3: exported (the response continuation calls back into
 			// it) + BFS root.
-			if _emit_function(ctx, "__load_" + vn, "[]", void_t, fn_body, 3) != 0
+			if _emit_function(ctx, "__load_" + vn, "[]", void_t.toInteger(), fn_body.toInteger(), 3) != 0
 				_emit_error(ctx, 2, "FRAME-CLIENT-E012", "failed to emit the loader of " + vn, "{\"source\":\"plugin\"}")
 				return 1
 			li = li + 1
@@ -1022,7 +1022,7 @@ functions:
 			_emit_error(ctx, 2, "FRAME-CLIENT-E001", "load: block had no valid declarations", "{\"source\":\"plugin\"}")
 			return 1
 		integer first_call = _stmt_call(ctx, "__load_" + load_vars[0], "[]")
-		if first_call == 0 or _emit_statement_into_start(ctx, first_call) != 0
+		if first_call.toInteger() == 0 or _emit_statement_into_start(ctx, first_call.toInteger()) != 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E028", "failed to start loading in start:", "{\"source\":\"plugin\"}")
 			return 1
 
@@ -1042,7 +1042,7 @@ functions:
 //                  else { formError=__res.json("error"); if formError=="" formError="Request failed" } } }
 
 functions:
-	integer expand_form_typed(integer ctx, string attributes, string body)
+	integer expand_form_typed(integer:32 ctx, string attributes, string body)
 		// Method + URL routing.
 		//
 		// Historical: the plugin expected `attributes` to carry space-separated
@@ -1234,7 +1234,7 @@ functions:
 		if ret_block == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E045", "failed to build return block", "{\"source\":\"plugin\"}")
 			return 1
-		integer guard_if = _stmt_if(ctx, sub_ident_g, ret_block, 0)
+		integer guard_if = _stmt_if(ctx, sub_ident_g.toInteger(), ret_block.toInteger(), 0)
 		if guard_if == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E046", "failed to build submitting guard", "{\"source\":\"plugin\"}")
 			return 1
@@ -1266,7 +1266,7 @@ functions:
 					_emit_error(ctx, 2, "FRAME-CLIENT-E048", "failed to build empty cmp literal", "{\"source\":\"plugin\"}")
 					return 1
 				// cond = trim_call == "" (op_code 5 = "==")
-				integer req_cond = _expr_binop_op(ctx, 5, trim_call, empty_cmp_lit)
+				integer req_cond = _expr_binop_op(ctx, 5, trim_call.toInteger(), empty_cmp_lit.toInteger())
 				if req_cond == 0
 					_emit_error(ctx, 2, "FRAME-CLIENT-E049", "failed to build == for " + fn_req, "{\"source\":\"plugin\"}")
 					return 1
@@ -1275,7 +1275,7 @@ functions:
 				if req_msg_lit == 0
 					_emit_error(ctx, 2, "FRAME-CLIENT-E050", "failed to build req msg literal for " + fn_req, "{\"source\":\"plugin\"}")
 					return 1
-				integer req_err_assign = _stmt_assign(ctx, "formError", req_msg_lit)
+				integer req_err_assign = _stmt_assign(ctx, "formError", req_msg_lit.toInteger())
 				if req_err_assign == 0
 					_emit_error(ctx, 2, "FRAME-CLIENT-E051", "failed to build formError assign for " + fn_req, "{\"source\":\"plugin\"}")
 					return 1
@@ -1287,7 +1287,7 @@ functions:
 				if req_then == 0
 					_emit_error(ctx, 2, "FRAME-CLIENT-E053", "failed to build required guard block", "{\"source\":\"plugin\"}")
 					return 1
-				integer req_if = _stmt_if(ctx, req_cond, req_then, 0)
+				integer req_if = _stmt_if(ctx, req_cond.toInteger(), req_then.toInteger(), 0)
 				if req_if == 0
 					_emit_error(ctx, 2, "FRAME-CLIENT-E054", "failed to build required if for " + fn_req, "{\"source\":\"plugin\"}")
 					return 1
@@ -1303,7 +1303,7 @@ functions:
 		if true_sub == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E055", "failed to build true for submitting=true", "{\"source\":\"plugin\"}")
 			return 1
-		integer sub_true_assign = _stmt_assign(ctx, "submitting", true_sub)
+		integer sub_true_assign = _stmt_assign(ctx, "submitting", true_sub.toInteger())
 		if sub_true_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E056", "failed to build submitting=true assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1314,7 +1314,7 @@ functions:
 		if fe_clear == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E057", "failed to build empty for formError clear", "{\"source\":\"plugin\"}")
 			return 1
-		integer fe_clear_assign = _stmt_assign(ctx, "formError", fe_clear)
+		integer fe_clear_assign = _stmt_assign(ctx, "formError", fe_clear.toInteger())
 		if fe_clear_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E058", "failed to build formError clear assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1325,7 +1325,7 @@ functions:
 		if fs_clear == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E059", "failed to build empty for formSuccess clear", "{\"source\":\"plugin\"}")
 			return 1
-		integer fs_clear_assign = _stmt_assign(ctx, "formSuccess", fs_clear)
+		integer fs_clear_assign = _stmt_assign(ctx, "formSuccess", fs_clear.toInteger())
 		if fs_clear_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E060", "failed to build formSuccess clear assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1340,7 +1340,7 @@ functions:
 			return 1
 
 		// __url is a handler-scope local read by the `later` request statement.
-		integer url_decl = _stmt_var_decl(ctx, "__url", "string", url_expr)
+		integer url_decl = _stmt_var_decl(ctx, "__url", "string", url_expr.toInteger())
 		if url_decl == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E093", "failed to build __url var-decl for form:", "{\"source\":\"plugin\"}")
 			return 1
@@ -1362,7 +1362,7 @@ functions:
 				return 1
 			// __body is a first-introduction of a handler-scope local — use
 			// _stmt_var_decl. See prompt #f7183604.
-			integer body_assign = _stmt_var_decl(ctx, "__body", "string", body_expr)
+			integer body_assign = _stmt_var_decl(ctx, "__body", "string", body_expr.toInteger())
 			if body_assign == 0
 				_emit_error(ctx, 2, "FRAME-CLIENT-E063", "failed to build __body var-decl", "{\"source\":\"plugin\"}")
 				return 1
@@ -1381,7 +1381,7 @@ functions:
 		if res_ok_ident == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E067", "failed to build __res ident for ok check", "{\"source\":\"plugin\"}")
 			return 1
-		integer ok_field = _expr_field(ctx, res_ok_ident, "ok")
+		integer ok_field = _expr_field(ctx, res_ok_ident.toInteger(), "ok")
 		if ok_field == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E068", "failed to build __res.ok field", "{\"source\":\"plugin\"}")
 			return 1
@@ -1410,7 +1410,7 @@ functions:
 					if clear_lit == 0
 						_emit_error(ctx, 2, "FRAME-CLIENT-E069", "failed to build clear literal for " + fn_cl, "{\"source\":\"plugin\"}")
 						return 1
-					integer clear_assign = _stmt_assign(ctx, fn_cl, clear_lit)
+					integer clear_assign = _stmt_assign(ctx, fn_cl, clear_lit.toInteger())
 					if clear_assign == 0
 						_emit_error(ctx, 2, "FRAME-CLIENT-E070", "failed to build clear assign for " + fn_cl, "{\"source\":\"plugin\"}")
 						return 1
@@ -1430,7 +1430,7 @@ functions:
 		if saved_lit == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E071", "failed to build Saved literal", "{\"source\":\"plugin\"}")
 			return 1
-		integer success_assign = _stmt_assign(ctx, "formSuccess", saved_lit)
+		integer success_assign = _stmt_assign(ctx, "formSuccess", saved_lit.toInteger())
 		if success_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E072", "failed to build formSuccess=Saved assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1462,11 +1462,11 @@ functions:
 		if err_key_lit == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E076", "failed to build error key literal", "{\"source\":\"plugin\"}")
 			return 1
-		integer json_err_call = _expr_method_call(ctx, res_ident_else, "json", json_array1(err_key_lit))
+		integer json_err_call = _expr_method_call(ctx, res_ident_else.toInteger(), "json", json_array1(err_key_lit))
 		if json_err_call == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E077", "failed to build __res.json(error) call", "{\"source\":\"plugin\"}")
 			return 1
-		integer fe_err_assign = _stmt_assign(ctx, "formError", json_err_call)
+		integer fe_err_assign = _stmt_assign(ctx, "formError", json_err_call.toInteger())
 		if fe_err_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E078", "failed to build formError=json(error) assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1480,7 +1480,7 @@ functions:
 		if empty_fe_cmp == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E080", "failed to build empty literal for fe cmp", "{\"source\":\"plugin\"}")
 			return 1
-		integer fe_empty_cond = _expr_binop_op(ctx, 5, fe_ident_cmp, empty_fe_cmp)
+		integer fe_empty_cond = _expr_binop_op(ctx, 5, fe_ident_cmp.toInteger(), empty_fe_cmp.toInteger())
 		if fe_empty_cond == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E081", "failed to build formError==\"\" cond", "{\"source\":\"plugin\"}")
 			return 1
@@ -1488,7 +1488,7 @@ functions:
 		if req_fail_lit == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E082", "failed to build Request failed literal", "{\"source\":\"plugin\"}")
 			return 1
-		integer fe_fallback_assign = _stmt_assign(ctx, "formError", req_fail_lit)
+		integer fe_fallback_assign = _stmt_assign(ctx, "formError", req_fail_lit.toInteger())
 		if fe_fallback_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E083", "failed to build formError=Request failed assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1496,7 +1496,7 @@ functions:
 		if fe_fallback_block == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E084", "failed to build formError fallback block", "{\"source\":\"plugin\"}")
 			return 1
-		integer fe_if = _stmt_if(ctx, fe_empty_cond, fe_fallback_block, 0)
+		integer fe_if = _stmt_if(ctx, fe_empty_cond.toInteger(), fe_fallback_block.toInteger(), 0)
 		if fe_if == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E085", "failed to build formError fallback if", "{\"source\":\"plugin\"}")
 			return 1
@@ -1506,7 +1506,7 @@ functions:
 			_emit_error(ctx, 2, "FRAME-CLIENT-E086", "failed to build else block for form if", "{\"source\":\"plugin\"}")
 			return 1
 
-		integer res_ok_if = _stmt_if(ctx, ok_field, then_block_h, else_block_h)
+		integer res_ok_if = _stmt_if(ctx, ok_field.toInteger(), then_block_h.toInteger(), else_block_h.toInteger())
 		if res_ok_if == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E087", "failed to build __res.ok if", "{\"source\":\"plugin\"}")
 			return 1
@@ -1516,7 +1516,7 @@ functions:
 		if false_sub == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E088", "failed to build false for submitting=false", "{\"source\":\"plugin\"}")
 			return 1
-		integer sub_false_assign = _stmt_assign(ctx, "submitting", false_sub)
+		integer sub_false_assign = _stmt_assign(ctx, "submitting", false_sub.toInteger())
 		if sub_false_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E089", "failed to build submitting=false assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1537,7 +1537,7 @@ functions:
 			_emit_error(ctx, 2, "FRAME-CLIENT-E091", "failed to build void type for submit", "{\"source\":\"plugin\"}")
 			return 1
 
-		integer emit_submit = _emit_function(ctx, "submit", "[]", void_t, submit_body, 3)
+		integer emit_submit = _emit_function(ctx, "submit", "[]", void_t.toInteger(), submit_body.toInteger(), 3)
 		if emit_submit != 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E092", "failed to emit submit function", "{\"source\":\"plugin\"}")
 			return 1
@@ -1550,7 +1550,7 @@ functions:
 	// number or boolean as itself — so a field holding `"` or `\` cannot
 	// change the body's structure. Returns 0 on bridge failure or when a
 	// field name is not an identifier.
-	integer build_form_json_body_expr(integer ctx, string fields)
+	integer build_form_json_body_expr(integer:32 ctx, string fields)
 		integer result_expr = 0
 		string rem = fields
 		while rem.length() > 0
@@ -1572,16 +1572,16 @@ functions:
 				integer value_json = _expr_call(ctx, "json.dataToText", json_array1(_expr_ident(ctx, field_name)))
 				if key_lit == 0 or value_json == 0
 					return 0
-				integer part = _expr_binop_op(ctx, 0, key_lit, value_json)
+				integer part = _expr_binop_op(ctx, 0, key_lit.toInteger(), value_json.toInteger())
 				if result_expr == 0
 					result_expr = part
 				else
-					result_expr = _expr_binop_op(ctx, 0, result_expr, part)
+					result_expr = _expr_binop_op(ctx, 0, result_expr.toInteger(), part.toInteger())
 				if result_expr == 0
 					return 0
 		if result_expr == 0
 			return 0
-		return _expr_binop_op(ctx, 0, result_expr, _expr_string_lit(ctx, "\}"))
+		return _expr_binop_op(ctx, 0, result_expr.toInteger(), _expr_string_lit(ctx, "\}"))
 
 // ============================================================================
 // SEND: BLOCK — V3 TYPED EXPANSION
@@ -1598,7 +1598,7 @@ functions:
 //                  else { <name>Error = __res.json("error"); if <name>Error=="" <name>Error="Request failed"; [emit_error()] } } }
 
 functions:
-	integer expand_send_typed(integer ctx, string attributes, string body)
+	integer expand_send_typed(integer:32 ctx, string attributes, string body)
 		string name = parse_send_name(attributes)
 		string method = parse_send_method(attributes)
 		string url = parse_send_url(attributes)
@@ -1740,7 +1740,7 @@ functions:
 		if ret_blk2 == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E110", "failed to build return block for pending guard", "{\"source\":\"plugin\"}")
 			return 1
-		integer pend_guard = _stmt_if(ctx, pend_ident, ret_blk2, 0)
+		integer pend_guard = _stmt_if(ctx, pend_ident.toInteger(), ret_blk2.toInteger(), 0)
 		if pend_guard == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E111", "failed to build pending guard if", "{\"source\":\"plugin\"}")
 			return 1
@@ -1751,7 +1751,7 @@ functions:
 		if true_pend == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E112", "failed to build true for pending=true", "{\"source\":\"plugin\"}")
 			return 1
-		integer pend_true_assign = _stmt_assign(ctx, pending_var, true_pend)
+		integer pend_true_assign = _stmt_assign(ctx, pending_var, true_pend.toInteger())
 		if pend_true_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E113", "failed to build pending=true assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1762,7 +1762,7 @@ functions:
 		if false_succ == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E114", "failed to build false for success=false", "{\"source\":\"plugin\"}")
 			return 1
-		integer succ_false_assign = _stmt_assign(ctx, success_var, false_succ)
+		integer succ_false_assign = _stmt_assign(ctx, success_var, false_succ.toInteger())
 		if succ_false_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E115", "failed to build success=false assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1773,7 +1773,7 @@ functions:
 		if empty_e2 == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E116", "failed to build empty for error clear", "{\"source\":\"plugin\"}")
 			return 1
-		integer err_clear_assign = _stmt_assign(ctx, error_var, empty_e2)
+		integer err_clear_assign = _stmt_assign(ctx, error_var, empty_e2.toInteger())
 		if err_clear_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E117", "failed to build error clear assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1787,7 +1787,7 @@ functions:
 			return 1
 
 		// __url is a handler-scope local read by the `later` request statement.
-		integer url_decl_s = _stmt_var_decl(ctx, "__url", "string", url_expr)
+		integer url_decl_s = _stmt_var_decl(ctx, "__url", "string", url_expr.toInteger())
 		if url_decl_s == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E149", "failed to build __url var-decl for send:", "{\"source\":\"plugin\"}")
 			return 1
@@ -1804,7 +1804,7 @@ functions:
 				_emit_error(ctx, 2, "FRAME-CLIENT-E119", "failed to build body expr for send:", "{\"source\":\"plugin\"}")
 				return 1
 			// First-introduction of __body in send handler — var-decl. See #f7183604.
-			integer body_assign_s = _stmt_var_decl(ctx, "__body", "string", body_expr_s)
+			integer body_assign_s = _stmt_var_decl(ctx, "__body", "string", body_expr_s.toInteger())
 			if body_assign_s == 0
 				_emit_error(ctx, 2, "FRAME-CLIENT-E120", "failed to build __body var-decl for send:", "{\"source\":\"plugin\"}")
 				return 1
@@ -1823,7 +1823,7 @@ functions:
 		if res_ok_ident_s == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E124", "failed to build __res ident for ok", "{\"source\":\"plugin\"}")
 			return 1
-		integer ok_field_s = _expr_field(ctx, res_ok_ident_s, "ok")
+		integer ok_field_s = _expr_field(ctx, res_ok_ident_s.toInteger(), "ok")
 		if ok_field_s == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E125", "failed to build __res.ok field", "{\"source\":\"plugin\"}")
 			return 1
@@ -1833,7 +1833,7 @@ functions:
 		if true_succ == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E126", "failed to build true for success=true", "{\"source\":\"plugin\"}")
 			return 1
-		integer succ_true_assign = _stmt_assign(ctx, success_var, true_succ)
+		integer succ_true_assign = _stmt_assign(ctx, success_var, true_succ.toInteger())
 		if succ_true_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E127", "failed to build success=true assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1860,11 +1860,11 @@ functions:
 		if err_key_lit_s == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E131", "failed to build error key literal", "{\"source\":\"plugin\"}")
 			return 1
-		integer json_err_call_s = _expr_method_call(ctx, res_ident_else_s, "json", json_array1(err_key_lit_s))
+		integer json_err_call_s = _expr_method_call(ctx, res_ident_else_s.toInteger(), "json", json_array1(err_key_lit_s))
 		if json_err_call_s == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E132", "failed to build __res.json(error) call", "{\"source\":\"plugin\"}")
 			return 1
-		integer ev_assign = _stmt_assign(ctx, error_var, json_err_call_s)
+		integer ev_assign = _stmt_assign(ctx, error_var, json_err_call_s.toInteger())
 		if ev_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E133", "failed to build errorVar=json(error) assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1878,7 +1878,7 @@ functions:
 		if empty_ev_cmp == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E135", "failed to build empty literal for ev cmp", "{\"source\":\"plugin\"}")
 			return 1
-		integer ev_empty_cond = _expr_binop_op(ctx, 5, ev_ident_cmp, empty_ev_cmp)
+		integer ev_empty_cond = _expr_binop_op(ctx, 5, ev_ident_cmp.toInteger(), empty_ev_cmp.toInteger())
 		if ev_empty_cond == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E136", "failed to build errorVar==\"\" cond", "{\"source\":\"plugin\"}")
 			return 1
@@ -1886,7 +1886,7 @@ functions:
 		if req_fail_lit_s == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E137", "failed to build Request failed literal", "{\"source\":\"plugin\"}")
 			return 1
-		integer ev_fallback_assign = _stmt_assign(ctx, error_var, req_fail_lit_s)
+		integer ev_fallback_assign = _stmt_assign(ctx, error_var, req_fail_lit_s.toInteger())
 		if ev_fallback_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E138", "failed to build errorVar=Request failed assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1894,7 +1894,7 @@ functions:
 		if ev_fallback_blk == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E139", "failed to build errorVar fallback block", "{\"source\":\"plugin\"}")
 			return 1
-		integer ev_if = _stmt_if(ctx, ev_empty_cond, ev_fallback_blk, 0)
+		integer ev_if = _stmt_if(ctx, ev_empty_cond.toInteger(), ev_fallback_blk.toInteger(), 0)
 		if ev_if == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E140", "failed to build errorVar fallback if", "{\"source\":\"plugin\"}")
 			return 1
@@ -1912,7 +1912,7 @@ functions:
 			_emit_error(ctx, 2, "FRAME-CLIENT-E142", "failed to build else block for send if", "{\"source\":\"plugin\"}")
 			return 1
 
-		integer res_if_s = _stmt_if(ctx, ok_field_s, then_block_s, else_block_s)
+		integer res_if_s = _stmt_if(ctx, ok_field_s.toInteger(), then_block_s.toInteger(), else_block_s.toInteger())
 		if res_if_s == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E143", "failed to build __res.ok if for send:", "{\"source\":\"plugin\"}")
 			return 1
@@ -1922,7 +1922,7 @@ functions:
 		if false_pend2 == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E144", "failed to build false for pending=false", "{\"source\":\"plugin\"}")
 			return 1
-		integer pend_false_assign = _stmt_assign(ctx, pending_var, false_pend2)
+		integer pend_false_assign = _stmt_assign(ctx, pending_var, false_pend2.toInteger())
 		if pend_false_assign == 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E145", "failed to build pending=false assign", "{\"source\":\"plugin\"}")
 			return 1
@@ -1943,7 +1943,7 @@ functions:
 			return 1
 
 		// flags = 3: exported (bit 0) + BFS root (bit 1)
-		integer emit_action = _emit_function(ctx, name, "[]", void_t_s, action_body, 3)
+		integer emit_action = _emit_function(ctx, name, "[]", void_t_s.toInteger(), action_body.toInteger(), 3)
 		if emit_action != 0
 			_emit_error(ctx, 2, "FRAME-CLIENT-E148", "failed to emit " + name + " function", "{\"source\":\"plugin\"}")
 			return 1

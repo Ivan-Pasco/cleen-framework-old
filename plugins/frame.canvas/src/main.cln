@@ -74,7 +74,7 @@ functions:
 			// The header line is this plugin's to read (frame-canvas.ebnf §2).
 			string header_problem = scene_header_problem(scene_header(body))
 			if header_problem != ""
-				return plugin_error(ctx, "FRAME-CANVAS-E412", header_problem)
+				return plugin_error(ctx, "FRAME-CANVAS-E412", header_problem).toInteger()
 			// CVS-S011: one canvasScene: per file. Each scene compiles to its
 			// own module (scene.change loads the next scene's module), so a
 			// second scene in the same compilation is that rule broken — two
@@ -84,10 +84,10 @@ functions:
 			string scene_id = scene_attr(attrs_json, scene_header(body), "id", "_canvas_0")
 			string earlier = _build_state_get("frame.canvas:scene")
 			if earlier != ""
-				return plugin_error(ctx, "FRAME-CANVAS-E411", "CVS-S011: there is exactly one canvasScene: per file — canvasScene id=\"" + scene_id + "\" follows canvasScene id=\"" + earlier + "\" in the same compilation. Put each scene in its own file in app/canvas/ and compile each scene file to its own module")
+				return plugin_error(ctx, "FRAME-CANVAS-E411", "CVS-S011: there is exactly one canvasScene: per file — canvasScene id=\"" + scene_id + "\" follows canvasScene id=\"" + earlier + "\" in the same compilation. Put each scene in its own file in app/canvas/ and compile each scene file to its own module").toInteger()
 			_build_state_set("frame.canvas:scene", scene_id)
-			return expand_canvas_scene(ctx, attrs_json, scene_header(body), scene_sections(body))
-		return plugin_error(ctx, "FRAME-CANVAS-E001", "frame.canvas does not expand block '" + block_name + "' (only canvasScene:)")
+			return expand_canvas_scene(ctx, attrs_json, scene_header(body), scene_sections(body)).toInteger()
+		return plugin_error(ctx, "FRAME-CANVAS-E001", "frame.canvas does not expand block '" + block_name + "' (only canvasScene:)").toInteger()
 
 	string validate_block(string block_name, string attributes, string body)
 		if block_name.startsWith("canvasScene")
@@ -118,28 +118,28 @@ functions:
 // ============================================================================
 
 functions:
-	integer plugin_error(integer ctx, string code, string message)
+	integer plugin_error(integer:32 ctx, string code, string message)
 		_emit_error(ctx, 2, code, message, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 		return 1
 
-	integer sl(integer ctx, string v)
+	integer sl(integer:32 ctx, string v)
 		return _batch_stringLit(ctx, v)
 
-	integer ident(integer ctx, string name)
+	integer ident(integer:32 ctx, string name)
 		return _batch_ident(ctx, name)
 
 	// A user-authored expression (a DSL attribute value), with the DSL
 	// expressions inside it rewritten to bridge calls (§3.16).
-	integer ue(integer ctx, string source)
+	integer ue(integer:32 ctx, string source)
 		return _emit_expr_from_source(ctx, rewrite_expr(source), 0)
 
 	// A user-authored statement (or block of statements), rewritten the same way (§3.11).
-	integer us(integer ctx, string source)
+	integer us(integer:32 ctx, string source)
 		return _emit_stmt_from_source(ctx, rewrite_expr(source), 0)
 
 	// Expression for attribute `key` of the inline attributes `ia`, or the
 	// expression `default_src` when the attribute is absent.
-	integer av(integer ctx, string ia, string key, string default_src)
+	integer av(integer:32 ctx, string ia, string key, string default_src)
 		string src = get_iexpr(ia, key)
 		if src == ""
 			src = default_src
@@ -147,7 +147,7 @@ functions:
 
 	// Integer bridge flag (1 / 0) for a boolean-literal attribute such as
 	// flipX= or loop= (frame-canvas.ebnf: boolean_literal); absent is 0.
-	integer avflag(integer ctx, string ia, string key)
+	integer avflag(integer:32 ctx, string ia, string key)
 		string src = get_iexpr(ia, key)
 		if src == "true"
 			return ue(ctx, "1")
@@ -155,100 +155,100 @@ functions:
 			plugin_error(ctx, "FRAME-CANVAS-E702", key + "= takes true or false, found '" + src + "'")
 		return ue(ctx, "0")
 
-	integer call0(integer ctx, string callee)
+	integer call0(integer:32 ctx, string callee)
 		return _batch_call(ctx, callee, _batch_arrayNew(ctx))
 
-	integer svardecl(integer ctx, string name, string typ, integer expr)
-		return _batch_stmtVarDecl(ctx, name, typ, expr)
+	integer svardecl(integer:32 ctx, string name, string typ, integer expr)
+		return _batch_stmtVarDecl(ctx, name, typ, expr.toInteger())
 
 	// Statement calls: callee(a1, ..., aN) with N = 0..8.
-	integer bcc0(integer ctx, string callee)
+	integer bcc0(integer:32 ctx, string callee)
 		return _batch_stmtCall(ctx, callee, _batch_arrayNew(ctx))
 
-	integer bcc1(integer ctx, string callee, integer a1)
+	integer bcc1(integer:32 ctx, string callee, integer a1)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, a1)
-		return _batch_stmtCall(ctx, callee, arr)
+		_batch_arrayPush(ctx, arr.toInteger(), a1.toInteger())
+		return _batch_stmtCall(ctx, callee, arr.toInteger())
 
-	integer bcc2(integer ctx, string callee, integer a1, integer a2)
+	integer bcc2(integer:32 ctx, string callee, integer a1, integer a2)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, a1)
-		_batch_arrayPush(ctx, arr, a2)
-		return _batch_stmtCall(ctx, callee, arr)
+		_batch_arrayPush(ctx, arr.toInteger(), a1.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a2.toInteger())
+		return _batch_stmtCall(ctx, callee, arr.toInteger())
 
-	integer bcc3(integer ctx, string callee, integer a1, integer a2, integer a3)
+	integer bcc3(integer:32 ctx, string callee, integer a1, integer a2, integer a3)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, a1)
-		_batch_arrayPush(ctx, arr, a2)
-		_batch_arrayPush(ctx, arr, a3)
-		return _batch_stmtCall(ctx, callee, arr)
+		_batch_arrayPush(ctx, arr.toInteger(), a1.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a2.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a3.toInteger())
+		return _batch_stmtCall(ctx, callee, arr.toInteger())
 
-	integer bcc4(integer ctx, string callee, integer a1, integer a2, integer a3, integer a4)
+	integer bcc4(integer:32 ctx, string callee, integer a1, integer a2, integer a3, integer a4)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, a1)
-		_batch_arrayPush(ctx, arr, a2)
-		_batch_arrayPush(ctx, arr, a3)
-		_batch_arrayPush(ctx, arr, a4)
-		return _batch_stmtCall(ctx, callee, arr)
+		_batch_arrayPush(ctx, arr.toInteger(), a1.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a2.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a3.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a4.toInteger())
+		return _batch_stmtCall(ctx, callee, arr.toInteger())
 
-	integer bcc5(integer ctx, string callee, integer a1, integer a2, integer a3, integer a4, integer a5)
+	integer bcc5(integer:32 ctx, string callee, integer a1, integer a2, integer a3, integer a4, integer a5)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, a1)
-		_batch_arrayPush(ctx, arr, a2)
-		_batch_arrayPush(ctx, arr, a3)
-		_batch_arrayPush(ctx, arr, a4)
-		_batch_arrayPush(ctx, arr, a5)
-		return _batch_stmtCall(ctx, callee, arr)
+		_batch_arrayPush(ctx, arr.toInteger(), a1.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a2.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a3.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a4.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a5.toInteger())
+		return _batch_stmtCall(ctx, callee, arr.toInteger())
 
-	integer bcc6(integer ctx, string callee, integer a1, integer a2, integer a3, integer a4, integer a5, integer a6)
+	integer bcc6(integer:32 ctx, string callee, integer a1, integer a2, integer a3, integer a4, integer a5, integer a6)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, a1)
-		_batch_arrayPush(ctx, arr, a2)
-		_batch_arrayPush(ctx, arr, a3)
-		_batch_arrayPush(ctx, arr, a4)
-		_batch_arrayPush(ctx, arr, a5)
-		_batch_arrayPush(ctx, arr, a6)
-		return _batch_stmtCall(ctx, callee, arr)
+		_batch_arrayPush(ctx, arr.toInteger(), a1.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a2.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a3.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a4.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a5.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a6.toInteger())
+		return _batch_stmtCall(ctx, callee, arr.toInteger())
 
-	integer bcc7(integer ctx, string callee, integer a1, integer a2, integer a3, integer a4, integer a5, integer a6, integer a7)
+	integer bcc7(integer:32 ctx, string callee, integer a1, integer a2, integer a3, integer a4, integer a5, integer a6, integer a7)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, a1)
-		_batch_arrayPush(ctx, arr, a2)
-		_batch_arrayPush(ctx, arr, a3)
-		_batch_arrayPush(ctx, arr, a4)
-		_batch_arrayPush(ctx, arr, a5)
-		_batch_arrayPush(ctx, arr, a6)
-		_batch_arrayPush(ctx, arr, a7)
-		return _batch_stmtCall(ctx, callee, arr)
+		_batch_arrayPush(ctx, arr.toInteger(), a1.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a2.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a3.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a4.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a5.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a6.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a7.toInteger())
+		return _batch_stmtCall(ctx, callee, arr.toInteger())
 
-	integer bcc8(integer ctx, string callee, integer a1, integer a2, integer a3, integer a4, integer a5, integer a6, integer a7, integer a8)
+	integer bcc8(integer:32 ctx, string callee, integer a1, integer a2, integer a3, integer a4, integer a5, integer a6, integer a7, integer a8)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, a1)
-		_batch_arrayPush(ctx, arr, a2)
-		_batch_arrayPush(ctx, arr, a3)
-		_batch_arrayPush(ctx, arr, a4)
-		_batch_arrayPush(ctx, arr, a5)
-		_batch_arrayPush(ctx, arr, a6)
-		_batch_arrayPush(ctx, arr, a7)
-		_batch_arrayPush(ctx, arr, a8)
-		return _batch_stmtCall(ctx, callee, arr)
+		_batch_arrayPush(ctx, arr.toInteger(), a1.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a2.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a3.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a4.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a5.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a6.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a7.toInteger())
+		_batch_arrayPush(ctx, arr.toInteger(), a8.toInteger())
+		return _batch_stmtCall(ctx, callee, arr.toInteger())
 
 	// Emit one function through the batch spec API.
-	integer emit_one_fn(integer ctx, string name, integer params_h, integer body_arr_h)
+	integer emit_one_fn(integer:32 ctx, string name, integer params_h, integer body_arr_h)
 		integer fns_arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, fns_arr, _batch_func(ctx, name, params_h, "void", body_arr_h))
-		_emit_helpers_batch(ctx, _batch_spec(ctx, fns_arr), 2)
+		_batch_arrayPush(ctx, fns_arr.toInteger(), _batch_func(ctx, name, params_h.toInteger(), "void", body_arr_h.toInteger()))
+		_emit_helpers_batch(ctx, _batch_spec(ctx, fns_arr.toInteger()), 2)
 		return 0
 
 	// Parameter list [__cv: integer] followed by up to two extra parameters
 	// (pass "" for an unused name).
-	integer handler_params(integer ctx, string name1, string type1, string name2, string type2)
+	integer handler_params(integer:32 ctx, string name1, string type1, string name2, string type2)
 		integer a = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, a, _batch_param(ctx, "__cv", "integer"))
+		_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, "__cv", "integer"))
 		if name1 != ""
-			_batch_arrayPush(ctx, a, _batch_param(ctx, name1, type1))
+			_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, name1, type1))
 		if name2 != ""
-			_batch_arrayPush(ctx, a, _batch_param(ctx, name2, type2))
+			_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, name2, type2))
 		return a
 
 // ============================================================================
@@ -845,7 +845,7 @@ functions:
 
 	// Push one load (mode 0), save (mode 1) or declaration (mode 2) statement
 	// per state variable into `arr`.
-	integer state_stmts(integer ctx, integer arr, string state_body, integer mode)
+	integer state_stmts(integer:32 ctx, integer arr, string state_body, integer mode)
 		integer p = 0
 		while p < state_body.length()
 			integer le = scene_line_end(state_body, p)
@@ -859,7 +859,7 @@ functions:
 					src = state_save_src(t)
 				if mode == 2
 					src = t
-				_batch_arrayPush(ctx, arr, us(ctx, src))
+				_batch_arrayPush(ctx, arr.toInteger(), us(ctx, src).toInteger())
 			p = le + 1
 		return 0
 
@@ -891,7 +891,7 @@ functions:
 	//   anything else                      -> user Clean code (_emit_stmt_from_source)
 	// `state_body` is the scene's state: block ("" when the body must not
 	// store state, e.g. draw:).
-	integer scene_expand_lines(integer ctx, integer body_arr, string body, string state_body)
+	integer scene_expand_lines(integer:32 ctx, integer body_arr, string body, string state_body)
 		return scene_expand_block(ctx, body_arr, body, state_body, "")
 
 	// scene_expand_lines with `closers`: the end calls of the scopes open
@@ -899,7 +899,7 @@ functions:
 	// `return` runs them before it leaves, so a scope opened in this frame is
 	// always closed (canvas state stack, CVS-X007). An unmatched canvas.save
 	// earlier in the same body adds `_canvas_restore` for the lines after it.
-	integer scene_expand_block(integer ctx, integer body_arr, string body, string state_body, string closers)
+	integer scene_expand_block(integer:32 ctx, integer body_arr, string body, string state_body, string closers)
 		string open = closers
 		integer pos = 0
 		integer len = body.length()
@@ -921,9 +921,9 @@ functions:
 				next_pos = child_end
 			if t.length() > 0
 				if t.startsWith("on layer ")
-					_batch_arrayPush(ctx, body_arr, bcc1(ctx, "_layer_begin", sl(ctx, first_quoted(t, 0))))
+					_batch_arrayPush(ctx, body_arr.toInteger(), bcc1(ctx, "_layer_begin", sl(ctx, first_quoted(t, 0))).toInteger())
 					scene_expand_block(ctx, body_arr, child, state_body, "_layer_end;" + open)
-					_batch_arrayPush(ctx, body_arr, bcc0(ctx, "_layer_end"))
+					_batch_arrayPush(ctx, body_arr.toInteger(), bcc0(ctx, "_layer_end").toInteger())
 				else if t.startsWith("canvas.")
 					scene_expand_canvas(ctx, body_arr, t, child, state_body, open)
 					if line_key(t) == "canvas.save"
@@ -931,18 +931,18 @@ functions:
 					else if line_key(t) == "canvas.restore" and open.startsWith("_canvas_restore;")
 						open = open.substring(16, open.length())
 				else if is_dsl_statement(t)
-					_batch_arrayPush(ctx, body_arr, dsl_statement(ctx, t, state_body))
+					_batch_arrayPush(ctx, body_arr.toInteger(), dsl_statement(ctx, t, state_body).toInteger())
 				else if t == "return"
 					if state_body != ""
 						state_stmts(ctx, body_arr, state_body, 1)
 					close_scopes(ctx, body_arr, open)
-					_batch_arrayPush(ctx, body_arr, us(ctx, "return"))
+					_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "return").toInteger())
 				else if child.trim().length() == 0
-					_batch_arrayPush(ctx, body_arr, us(ctx, typed_get_statement(t)))
+					_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, typed_get_statement(t)).toInteger())
 				else if t.startsWith("while ")
 					integer w_arr = _batch_arrayNew(ctx)
 					scene_expand_block(ctx, w_arr, child, state_body, open)
-					_batch_arrayPush(ctx, body_arr, _batch_stmtWhile(ctx, ue(ctx, t.substring(6, t.length()).trim()), w_arr))
+					_batch_arrayPush(ctx, body_arr.toInteger(), _batch_stmtWhile(ctx, ue(ctx, t.substring(6, t.length()).trim()).toInteger(), w_arr.toInteger()))
 				else if t.startsWith("if ")
 					next_pos = scene_expand_if(ctx, body_arr, body, pos, ind, t.substring(3, t.length()).trim(), state_body, open)
 				else if t.startsWith("iterate ") and t.indexOf(" in ") != -1
@@ -950,14 +950,14 @@ functions:
 					string iter_var = t.substring(8, in_at).trim()
 					string iterable = t.substring(in_at + 4, t.length()).trim()
 					if iterable.indexOf(" to ") != -1
-						_batch_arrayPush(ctx, body_arr, range_loop(ctx, iter_var, iterable, child, state_body, open))
+						_batch_arrayPush(ctx, body_arr.toInteger(), range_loop(ctx, iter_var, iterable, child, state_body, open).toInteger())
 					else
 						integer f_arr = _batch_arrayNew(ctx)
 						scene_expand_block(ctx, f_arr, child, state_body, open)
-						_batch_arrayPush(ctx, body_arr, _batch_stmtFor(ctx, iter_var, ue(ctx, iterable), f_arr))
+						_batch_arrayPush(ctx, body_arr.toInteger(), _batch_stmtFor(ctx, iter_var, ue(ctx, iterable).toInteger(), f_arr.toInteger()))
 				else
 					// Any other block statement is user-authored as a whole.
-					_batch_arrayPush(ctx, body_arr, us(ctx, scene_dedent(body.substring(pos, child_end), ind)))
+					_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, scene_dedent(body.substring(pos, child_end), ind)).toInteger())
 			pos = next_pos
 		return 0
 
@@ -972,7 +972,7 @@ functions:
 	//         __it_v = __it_v + __step_v
 	//         integer v = __it_v
 	//         <body> }
-	integer range_loop(integer ctx, string var_name, string iterable, string child, string state_body, string closers)
+	integer range_loop(integer:32 ctx, string var_name, string iterable, string child, string state_body, string closers)
 		integer to_at = iterable.indexOf(" to ")
 		string from_src = iterable.substring(0, to_at).trim()
 		string rest = iterable.substring(to_at + 4, iterable.length()).trim()
@@ -991,18 +991,18 @@ functions:
 		else if is_int_literal(step_src) == false
 			cond = "(" + step_name + " > 0 and " + next_src + " <= " + end_name + ") or (" + step_name + " < 0 and " + next_src + " >= " + end_name + ")"
 		integer seq = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, seq, us(ctx, "integer " + step_name + " = " + step_src))
+		_batch_arrayPush(ctx, seq.toInteger(), us(ctx, "integer " + step_name + " = " + step_src).toInteger())
 		integer zero_arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, zero_arr, us(ctx, "error(\"the step of a range is 0\")"))
-		_batch_arrayPush(ctx, seq, _batch_stmtIf(ctx, ue(ctx, step_name + " == 0"), zero_arr, 0))
-		_batch_arrayPush(ctx, seq, us(ctx, "integer " + it + " = (" + from_src + ") - " + step_name))
-		_batch_arrayPush(ctx, seq, us(ctx, "integer " + end_name + " = " + rest))
+		_batch_arrayPush(ctx, zero_arr.toInteger(), us(ctx, "error(\"the step of a range is 0\")").toInteger())
+		_batch_arrayPush(ctx, seq.toInteger(), _batch_stmtIf(ctx, ue(ctx, step_name + " == 0").toInteger(), zero_arr.toInteger(), 0))
+		_batch_arrayPush(ctx, seq.toInteger(), us(ctx, "integer " + it + " = (" + from_src + ") - " + step_name).toInteger())
+		_batch_arrayPush(ctx, seq.toInteger(), us(ctx, "integer " + end_name + " = " + rest).toInteger())
 		integer w_arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, w_arr, us(ctx, it + " = " + next_src))
-		_batch_arrayPush(ctx, w_arr, us(ctx, "integer " + var_name + " = " + it))
+		_batch_arrayPush(ctx, w_arr.toInteger(), us(ctx, it + " = " + next_src).toInteger())
+		_batch_arrayPush(ctx, w_arr.toInteger(), us(ctx, "integer " + var_name + " = " + it).toInteger())
 		scene_expand_block(ctx, w_arr, child, state_body, closers)
-		_batch_arrayPush(ctx, seq, _batch_stmtWhile(ctx, ue(ctx, cond), w_arr))
-		return _batch_stmtBlock(ctx, seq)
+		_batch_arrayPush(ctx, seq.toInteger(), _batch_stmtWhile(ctx, ue(ctx, cond).toInteger(), w_arr.toInteger()))
+		return _batch_stmtBlock(ctx, seq.toInteger())
 
 	boolean is_int_literal(string s)
 		if s.length() == 0
@@ -1018,7 +1018,7 @@ functions:
 	// The `if` (or `else if`) header line at `pos` (indentation `ind`) with
 	// condition `cond`, plus its `else if` / `else` siblings at the same
 	// indentation. Pushes one if statement and returns the offset after the chain.
-	integer scene_expand_if(integer ctx, integer body_arr, string body, integer pos, integer ind, string cond, string state_body, string closers)
+	integer scene_expand_if(integer:32 ctx, integer body_arr, string body, integer pos, integer ind, string cond, string state_body, string closers)
 		integer le = scene_line_end(body, pos)
 		integer child_end = scene_child_end(body, pos, ind)
 		integer then_arr = _batch_arrayNew(ctx)
@@ -1045,11 +1045,11 @@ functions:
 					next_pos = sle + 1
 					if else_end > next_pos
 						next_pos = else_end
-		_batch_arrayPush(ctx, body_arr, _batch_stmtIf(ctx, ue(ctx, cond), then_arr, else_arr))
+		_batch_arrayPush(ctx, body_arr.toInteger(), _batch_stmtIf(ctx, ue(ctx, cond).toInteger(), then_arr.toInteger(), else_arr.toInteger()))
 		return next_pos
 
 	// Calls closing the scopes listed in `closers` (see scene_expand_block).
-	integer close_scopes(integer ctx, integer arr, string closers)
+	integer close_scopes(integer:32 ctx, integer arr, string closers)
 		integer p = 0
 		while p < closers.length()
 			integer semi = indexFrom(closers, ";", p)
@@ -1057,14 +1057,14 @@ functions:
 				semi = closers.length()
 			string fn = closers.substring(p, semi)
 			if fn == "_layer_end"
-				_batch_arrayPush(ctx, arr, bcc0(ctx, fn))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc0(ctx, fn).toInteger())
 			else if fn != ""
-				_batch_arrayPush(ctx, arr, bcc1(ctx, fn, ident(ctx, "__cv")))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc1(ctx, fn, ident(ctx, "__cv")).toInteger())
 			p = semi + 1
 		return 0
 
 	// Run a handler body between a state load and a state store.
-	integer handler_body(integer ctx, integer arr, string body, string state_body)
+	integer handler_body(integer:32 ctx, integer arr, string body, string state_body)
 		state_stmts(ctx, arr, state_body, 0)
 		scene_expand_lines(ctx, arr, body, state_body)
 		state_stmts(ctx, arr, state_body, 1)
@@ -1077,7 +1077,7 @@ functions:
 functions:
 	// One `canvas.<cmd> attrs` line, with its child block for the scoped
 	// forms (group, clip, alpha, shadow, blur, glow, blendMode).
-	integer scene_expand_canvas(integer ctx, integer body_arr, string t, string child, string state_body, string closers)
+	integer scene_expand_canvas(integer:32 ctx, integer body_arr, string t, string child, string state_body, string closers)
 		string line = t
 		if line.endsWith(":")
 			line = line.substring(0, line.length() - 1).trim()
@@ -1092,45 +1092,45 @@ functions:
 		string end_fn = ""
 		if scoped
 			if cmd == "group"
-				_batch_arrayPush(ctx, body_arr, bcc7(ctx, "_canvas_group_begin", cv, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "rotation", "0.0"), av(ctx, ia, "scaleX", "1.0"), av(ctx, ia, "scaleY", "1.0"), av(ctx, ia, "alpha", "1.0")))
+				_batch_arrayPush(ctx, body_arr.toInteger(), bcc7(ctx, "_canvas_group_begin", cv, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "rotation", "0.0"), av(ctx, ia, "scaleX", "1.0"), av(ctx, ia, "scaleY", "1.0"), av(ctx, ia, "alpha", "1.0")).toInteger())
 				end_fn = "_canvas_group_end"
 			else if cmd == "clip"
 				if get_iexpr(ia, "path") != ""
-					_batch_arrayPush(ctx, body_arr, bcc2(ctx, "_canvas_clip_path", cv, av(ctx, ia, "path", "\"\"")))
+					_batch_arrayPush(ctx, body_arr.toInteger(), bcc2(ctx, "_canvas_clip_path", cv, av(ctx, ia, "path", "\"\"")).toInteger())
 				else if get_iexpr(ia, "radius") != ""
-					_batch_arrayPush(ctx, body_arr, bcc4(ctx, "_canvas_clip_circle", cv, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "radius", "0.0")))
+					_batch_arrayPush(ctx, body_arr.toInteger(), bcc4(ctx, "_canvas_clip_circle", cv, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "radius", "0.0")).toInteger())
 				else
-					_batch_arrayPush(ctx, body_arr, bcc5(ctx, "_canvas_clip_rect", cv, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "width", "0.0"), av(ctx, ia, "height", "0.0")))
+					_batch_arrayPush(ctx, body_arr.toInteger(), bcc5(ctx, "_canvas_clip_rect", cv, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "width", "0.0"), av(ctx, ia, "height", "0.0")).toInteger())
 				end_fn = "_canvas_clip_end"
 			else if cmd == "alpha"
-				_batch_arrayPush(ctx, body_arr, bcc2(ctx, "_canvas_alpha_begin", cv, av(ctx, ia, "value", "1.0")))
+				_batch_arrayPush(ctx, body_arr.toInteger(), bcc2(ctx, "_canvas_alpha_begin", cv, av(ctx, ia, "value", "1.0")).toInteger())
 				end_fn = "_canvas_alpha_end"
 			else if cmd == "shadow"
-				_batch_arrayPush(ctx, body_arr, bcc5(ctx, "_canvas_shadow_begin", cv, av(ctx, ia, "blur", "0.0"), av(ctx, ia, "offsetX", "0.0"), av(ctx, ia, "offsetY", "0.0"), av(ctx, ia, "color", "\"rgba(0,0,0,0.5)\"")))
+				_batch_arrayPush(ctx, body_arr.toInteger(), bcc5(ctx, "_canvas_shadow_begin", cv, av(ctx, ia, "blur", "0.0"), av(ctx, ia, "offsetX", "0.0"), av(ctx, ia, "offsetY", "0.0"), av(ctx, ia, "color", "\"rgba(0,0,0,0.5)\"")).toInteger())
 				end_fn = "_canvas_shadow_end"
 			else if cmd == "blur"
-				_batch_arrayPush(ctx, body_arr, bcc2(ctx, "_canvas_blur_begin", cv, av(ctx, ia, "radius", "0.0")))
+				_batch_arrayPush(ctx, body_arr.toInteger(), bcc2(ctx, "_canvas_blur_begin", cv, av(ctx, ia, "radius", "0.0")).toInteger())
 				end_fn = "_canvas_blur_end"
 			else if cmd == "glow"
-				_batch_arrayPush(ctx, body_arr, bcc3(ctx, "_canvas_glow_begin", cv, av(ctx, ia, "color", "\"#ffffff\""), av(ctx, ia, "blur", "10.0")))
+				_batch_arrayPush(ctx, body_arr.toInteger(), bcc3(ctx, "_canvas_glow_begin", cv, av(ctx, ia, "color", "\"#ffffff\""), av(ctx, ia, "blur", "10.0")).toInteger())
 				end_fn = "_canvas_glow_end"
 			else if cmd == "blendMode"
-				_batch_arrayPush(ctx, body_arr, bcc2(ctx, "_canvas_blend_begin", cv, av(ctx, ia, "mode", "\"source-over\"")))
+				_batch_arrayPush(ctx, body_arr.toInteger(), bcc2(ctx, "_canvas_blend_begin", cv, av(ctx, ia, "mode", "\"source-over\"")).toInteger())
 				end_fn = "_canvas_blend_end"
 			if end_fn == ""
 				return plugin_error(ctx, "FRAME-CANVAS-E701", "canvas." + cmd + " does not take a child block (frame-canvas.ebnf §18)")
 			scene_expand_block(ctx, body_arr, child, state_body, end_fn + ";" + closers)
-			_batch_arrayPush(ctx, body_arr, bcc1(ctx, end_fn, ident(ctx, "__cv")))
+			_batch_arrayPush(ctx, body_arr.toInteger(), bcc1(ctx, end_fn, ident(ctx, "__cv")).toInteger())
 			return 0
 		integer h = scene_expand_cmd(ctx, cmd, ia)
 		if h == 0
 			return plugin_error(ctx, "FRAME-CANVAS-E700", "unknown drawing command canvas." + cmd + " (frame-canvas.ebnf §17)")
-		_batch_arrayPush(ctx, body_arr, h)
+		_batch_arrayPush(ctx, body_arr.toInteger(), h.toInteger())
 		return 0
 
 	// Statement handle for the single-line drawing command `cmd` with inline
 	// attributes `ia`; 0 for an unknown command.
-	integer scene_expand_cmd(integer ctx, string cmd, string ia)
+	integer scene_expand_cmd(integer:32 ctx, string cmd, string ia)
 		integer cv = ident(ctx, "__cv")
 		string black = "\"#000000\""
 		boolean outline = get_iexpr(ia, "filled") == "false"
@@ -1269,7 +1269,7 @@ functions:
 	// anchorX / anchorY (CVS-C006) shift the frame so that x, y name the
 	// point at (anchorX, anchorY) of the frame; inside a transform group
 	// that point is the rotation / scale pivot.
-	integer sprite_cmd(integer ctx, string ia)
+	integer sprite_cmd(integer:32 ctx, string ia)
 		integer cv = ident(ctx, "__cv")
 		string name_src = "\"" + first_quoted(ia, 0) + "\""
 		string attrs = after_quoted(ia)
@@ -1294,30 +1294,30 @@ functions:
 			draw_h = bcc5(ctx, "_sprite_draw_state", cv, ue(ctx, name_src), ue(ctx, state_src), ue(ctx, x_src), ue(ctx, y_src))
 		else
 			integer arr = _batch_arrayNew(ctx)
-			_batch_arrayPush(ctx, arr, cv)
-			_batch_arrayPush(ctx, arr, ue(ctx, sheet_src))
-			_batch_arrayPush(ctx, arr, av(ctx, attrs, "clip", "0"))
-			_batch_arrayPush(ctx, arr, ue(ctx, x_src))
-			_batch_arrayPush(ctx, arr, ue(ctx, y_src))
-			_batch_arrayPush(ctx, arr, ue(ctx, "0.0"))
-			_batch_arrayPush(ctx, arr, ue(ctx, "0.0"))
+			_batch_arrayPush(ctx, arr.toInteger(), cv.toInteger())
+			_batch_arrayPush(ctx, arr.toInteger(), ue(ctx, sheet_src).toInteger())
+			_batch_arrayPush(ctx, arr.toInteger(), av(ctx, attrs, "clip", "0").toInteger())
+			_batch_arrayPush(ctx, arr.toInteger(), ue(ctx, x_src).toInteger())
+			_batch_arrayPush(ctx, arr.toInteger(), ue(ctx, y_src).toInteger())
+			_batch_arrayPush(ctx, arr.toInteger(), ue(ctx, "0.0").toInteger())
+			_batch_arrayPush(ctx, arr.toInteger(), ue(ctx, "0.0").toInteger())
 			string draw_fn = "_sprite_draw"
 			if get_iexpr(attrs, "tint") != ""
 				draw_fn = "_sprite_draw_tint"
-				_batch_arrayPush(ctx, arr, av(ctx, attrs, "tint", "\"\""))
-				_batch_arrayPush(ctx, arr, av(ctx, attrs, "tintStrength", "0.5"))
+				_batch_arrayPush(ctx, arr.toInteger(), av(ctx, attrs, "tint", "\"\"").toInteger())
+				_batch_arrayPush(ctx, arr.toInteger(), av(ctx, attrs, "tintStrength", "0.5").toInteger())
 			else if get_iexpr(attrs, "flipX") != "" or get_iexpr(attrs, "flipY") != ""
 				draw_fn = "_sprite_draw_flipped"
-				_batch_arrayPush(ctx, arr, avflag(ctx, attrs, "flipX"))
-				_batch_arrayPush(ctx, arr, avflag(ctx, attrs, "flipY"))
-			draw_h = _batch_stmtCall(ctx, draw_fn, arr)
+				_batch_arrayPush(ctx, arr.toInteger(), avflag(ctx, attrs, "flipX").toInteger())
+				_batch_arrayPush(ctx, arr.toInteger(), avflag(ctx, attrs, "flipY").toInteger())
+			draw_h = _batch_stmtCall(ctx, draw_fn, arr.toInteger())
 		if transformed == false
 			return draw_h
 		integer seq = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, seq, bcc7(ctx, "_canvas_group_begin", ident(ctx, "__cv"), av(ctx, attrs, "x", "0.0"), av(ctx, attrs, "y", "0.0"), av(ctx, attrs, "rotation", "0.0"), av(ctx, attrs, "scaleX", "1.0"), av(ctx, attrs, "scaleY", "1.0"), av(ctx, attrs, "alpha", "1.0")))
-		_batch_arrayPush(ctx, seq, draw_h)
-		_batch_arrayPush(ctx, seq, bcc1(ctx, "_canvas_group_end", ident(ctx, "__cv")))
-		return _batch_stmtBlock(ctx, seq)
+		_batch_arrayPush(ctx, seq.toInteger(), bcc7(ctx, "_canvas_group_begin", ident(ctx, "__cv"), av(ctx, attrs, "x", "0.0"), av(ctx, attrs, "y", "0.0"), av(ctx, attrs, "rotation", "0.0"), av(ctx, attrs, "scaleX", "1.0"), av(ctx, attrs, "scaleY", "1.0"), av(ctx, attrs, "alpha", "1.0")).toInteger())
+		_batch_arrayPush(ctx, seq.toInteger(), draw_h.toInteger())
+		_batch_arrayPush(ctx, seq.toInteger(), bcc1(ctx, "_canvas_group_end", ident(ctx, "__cv")).toInteger())
+		return _batch_stmtBlock(ctx, seq.toInteger())
 
 	// Source of the sprite position `pos_src` shifted by `anchor_src` times
 	// the frame width (axis 0) or height (axis 1) of spritesheet `sheet_src`;
@@ -1334,9 +1334,9 @@ functions:
 	// __canvas_sprite_anchor(pos, anchor, sheet, axis) -> pos - anchor * frame
 	// size of `sheet` on `axis` (0 = frameWidth, 1 = frameHeight), with the
 	// frame sizes declared by the scene's spritesheet assets (§3).
-	integer emit_sprite_anchor_fn(integer ctx, string assets_body)
+	integer emit_sprite_anchor_fn(integer:32 ctx, string assets_body)
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, us(ctx, "number frameSize = 0.0"))
+		_batch_arrayPush(ctx, arr.toInteger(), us(ctx, "number frameSize = 0.0").toInteger())
 		integer p = 0
 		while p < assets_body.length()
 			integer le = scene_line_end(assets_body, p)
@@ -1349,17 +1349,17 @@ functions:
 					fw = "32"
 				if fh == ""
 					fh = "32"
-				_batch_arrayPush(ctx, arr, us(ctx, "if sheet == " + clean_str(first_quoted(t, 0)) + "\n\tinteger frameW = " + fw + "\n\tinteger frameH = " + fh + "\n\tif axis == 0\n\t\tframeSize = frameW.toNumber()\n\telse\n\t\tframeSize = frameH.toNumber()\n"))
+				_batch_arrayPush(ctx, arr.toInteger(), us(ctx, "if sheet == " + clean_str(first_quoted(t, 0)) + "\n\tinteger frameW = " + fw + "\n\tinteger frameH = " + fh + "\n\tif axis == 0\n\t\tframeSize = frameW.toNumber()\n\telse\n\t\tframeSize = frameH.toNumber()\n").toInteger())
 			p = le + 1
-		_batch_arrayPush(ctx, arr, us(ctx, "return pos - anchor * frameSize"))
+		_batch_arrayPush(ctx, arr.toInteger(), us(ctx, "return pos - anchor * frameSize").toInteger())
 		integer params = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, params, _batch_param(ctx, "pos", "number"))
-		_batch_arrayPush(ctx, params, _batch_param(ctx, "anchor", "number"))
-		_batch_arrayPush(ctx, params, _batch_param(ctx, "sheet", "string"))
-		_batch_arrayPush(ctx, params, _batch_param(ctx, "axis", "integer"))
+		_batch_arrayPush(ctx, params.toInteger(), _batch_param(ctx, "pos", "number"))
+		_batch_arrayPush(ctx, params.toInteger(), _batch_param(ctx, "anchor", "number"))
+		_batch_arrayPush(ctx, params.toInteger(), _batch_param(ctx, "sheet", "string"))
+		_batch_arrayPush(ctx, params.toInteger(), _batch_param(ctx, "axis", "integer"))
 		integer fns_arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, fns_arr, _batch_func(ctx, "__canvas_sprite_anchor", params, "number", arr))
-		_emit_helpers_batch(ctx, _batch_spec(ctx, fns_arr), 2)
+		_batch_arrayPush(ctx, fns_arr.toInteger(), _batch_func(ctx, "__canvas_sprite_anchor", params.toInteger(), "number", arr.toInteger()))
+		_emit_helpers_batch(ctx, _batch_spec(ctx, fns_arr.toInteger()), 2)
 		return 0
 
 // ============================================================================
@@ -1380,7 +1380,7 @@ functions:
 			return true
 		return false
 
-	integer dsl_statement(integer ctx, string t, string state_body)
+	integer dsl_statement(integer:32 ctx, string t, string state_body)
 		string name = "\"" + first_quoted(t, 0) + "\""
 		string ia = after_quoted(t)
 		integer nm = ue(ctx, name)
@@ -1509,7 +1509,7 @@ functions:
 		return t.substring(sp + 1, t.length()).trim()
 
 	// `value=expr` of a scene.set / page.set line as a string expression.
-	integer value_as_string(integer ctx, string ia)
+	integer value_as_string(integer:32 ctx, string ia)
 		string v = get_iexpr(ia, "value")
 		if v == ""
 			v = "\"\""
@@ -1518,7 +1518,7 @@ functions:
 		return ue(ctx, "(" + v + ").toString()")
 
 	// Integer flag for an attribute that defaults to on (loop=).
-	integer avflag_default_on(integer ctx, string ia, string key)
+	integer avflag_default_on(integer:32 ctx, string ia, string key)
 		if get_iexpr(ia, key) == ""
 			return ue(ctx, "1")
 		return avflag(ctx, ia, key)
@@ -1526,7 +1526,7 @@ functions:
 	// animate var [from=] to= duration= [ease=]  (§20). The runtime animates
 	// the value in its store, so the local is stored first (and set to from=
 	// when given).
-	integer animate_statement(integer ctx, string t, string state_body)
+	integer animate_statement(integer:32 ctx, string t, string state_body)
 		string rest = t.substring(8, t.length()).trim()
 		integer e = word_end(rest, 0)
 		string var_name = rest.substring(0, e)
@@ -1534,16 +1534,16 @@ functions:
 		integer seq = _batch_arrayNew(ctx)
 		string from_src = get_iexpr(ia, "from")
 		if from_src != ""
-			_batch_arrayPush(ctx, seq, us(ctx, var_name + " = " + from_src))
+			_batch_arrayPush(ctx, seq.toInteger(), us(ctx, var_name + " = " + from_src).toInteger())
 		string ty = state_var_type(state_body, var_name)
 		string current = var_name
 		if ty == "integer"
 			current = var_name + ".toNumber()"
 		if ty != ""
-			_batch_arrayPush(ctx, seq, bcc2(ctx, "_canvas_var_set", sl(ctx, var_name), ue(ctx, current)))
+			_batch_arrayPush(ctx, seq.toInteger(), bcc2(ctx, "_canvas_var_set", sl(ctx, var_name), ue(ctx, current)).toInteger())
 		integer ease_h = ue(ctx, ease_id(get_iexpr(ia, "ease")).toString())
-		_batch_arrayPush(ctx, seq, bcc4(ctx, "_tween_animate", sl(ctx, var_name), av(ctx, ia, "to", "0.0"), av(ctx, ia, "duration", "1.0"), ease_h))
-		return _batch_stmtBlock(ctx, seq)
+		_batch_arrayPush(ctx, seq.toInteger(), bcc4(ctx, "_tween_animate", sl(ctx, var_name), av(ctx, ia, "to", "0.0"), av(ctx, ia, "duration", "1.0"), ease_h).toInteger())
+		return _batch_stmtBlock(ctx, seq.toInteger())
 
 // ============================================================================
 // SCENE-LEVEL DECLARATIONS (assets, layers, animSprite, particles, tween,
@@ -1553,7 +1553,7 @@ functions:
 functions:
 	// Call `fn(ctx, arr, header, body, scene_body)` for every top-level
 	// declaration `keyword "name" ...:` of the scene, via declaration_kind.
-	integer each_declaration(integer ctx, integer arr, string body, string keyword)
+	integer each_declaration(integer:32 ctx, integer arr, string body, string keyword)
 		integer baseValue = scene_base_indent(body)
 		integer p = 0
 		while p < body.length()
@@ -1575,7 +1575,7 @@ functions:
 			p = nxt
 		return 0
 
-	integer declaration_kind(integer ctx, integer arr, string keyword, string header, string sub, string scene_body)
+	integer declaration_kind(integer:32 ctx, integer arr, string keyword, string header, string sub, string scene_body)
 		string name = first_quoted(header, 0)
 		string ia = after_quoted(header)
 		if keyword == "animSprite"
@@ -1597,7 +1597,7 @@ functions:
 		return 0
 
 	// assets: (§3) — one registration per asset line, into start:.
-	integer process_assets_body(integer ctx, string body)
+	integer process_assets_body(integer:32 ctx, string body)
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
@@ -1608,31 +1608,31 @@ functions:
 			if name != ""
 				integer n_h = sl(ctx, name)
 				if kind == "image"
-					_emit_statement_into_start(ctx, bcc2(ctx, "_asset_preload_image", n_h, av(ctx, ia, "src", "\"\"")))
+					_emit_statement_into_start(ctx, bcc2(ctx, "_asset_preload_image", n_h, av(ctx, ia, "src", "\"\"")).toInteger())
 				else if kind == "spritesheet"
-					_emit_statement_into_start(ctx, bcc4(ctx, "_sprite_register_sheet", n_h, av(ctx, ia, "src", "\"\""), av(ctx, ia, "frameWidth", "32"), av(ctx, ia, "frameHeight", "32")))
+					_emit_statement_into_start(ctx, bcc4(ctx, "_sprite_register_sheet", n_h, av(ctx, ia, "src", "\"\""), av(ctx, ia, "frameWidth", "32"), av(ctx, ia, "frameHeight", "32")).toInteger())
 				else if kind == "sound" or kind == "music"
-					_emit_statement_into_start(ctx, bcc2(ctx, "_audio_preload", n_h, av(ctx, ia, "src", "\"\"")))
+					_emit_statement_into_start(ctx, bcc2(ctx, "_audio_preload", n_h, av(ctx, ia, "src", "\"\"")).toInteger())
 				else if kind == "font"
-					_emit_statement_into_start(ctx, bcc2(ctx, "_font_load", n_h, av(ctx, ia, "src", "\"\"")))
+					_emit_statement_into_start(ctx, bcc2(ctx, "_font_load", n_h, av(ctx, ia, "src", "\"\"")).toInteger())
 				else
 					plugin_error(ctx, "FRAME-CANVAS-E501", "unknown asset kind '" + kind + "' in assets: (expected image, spritesheet, sound, music or font)")
 			p = le + 1
 		return 0
 
 	// layers: (§4) — `layer "name" z=N`, into start:.
-	integer process_layers_body(integer ctx, string body)
+	integer process_layers_body(integer:32 ctx, string body)
 		integer p = 0
 		while p < body.length()
 			integer le = scene_line_end(body, p)
 			string t = body.substring(p, le).trim()
 			if t.startsWith("layer ")
-				_emit_statement_into_start(ctx, bcc2(ctx, "_layer_declare", sl(ctx, first_quoted(t, 0)), av(ctx, after_quoted(t), "z", "0")))
+				_emit_statement_into_start(ctx, bcc2(ctx, "_layer_declare", sl(ctx, first_quoted(t, 0)), av(ctx, after_quoted(t), "z", "0")).toInteger())
 			p = le + 1
 		return 0
 
 	// animSprite "name": sheet= frames=a..b fps= loop=  (§9)
-	integer declare_anim_sprite(integer ctx, integer arr, string name, string sub)
+	integer declare_anim_sprite(integer:32 ctx, integer arr, string name, string sub)
 		string frames = body_attr(sub, "frames", "0..0")
 		integer dots = frames.indexOf("..")
 		string f_start = frames
@@ -1643,14 +1643,14 @@ functions:
 		string loop_src = "1"
 		if body_attr(sub, "loop", "true") == "false"
 			loop_src = "0"
-		_batch_arrayPush(ctx, arr, bcc6(ctx, "_animsprite_define", sl(ctx, name), ue(ctx, body_attr(sub, "sheet", "\"\"")), ue(ctx, f_start), ue(ctx, f_end), ue(ctx, body_attr(sub, "fps", "12.0")), ue(ctx, loop_src)))
+		_batch_arrayPush(ctx, arr.toInteger(), bcc6(ctx, "_animsprite_define", sl(ctx, name), ue(ctx, body_attr(sub, "sheet", "\"\"")), ue(ctx, f_start), ue(ctx, f_end), ue(ctx, body_attr(sub, "fps", "12.0")), ue(ctx, loop_src)).toInteger())
 		return 0
 
 	// tween "name": one `var [from=] to=` line per variable plus config lines (§6).
 	// With along = "path" the two variable lines are the X and Y variables
 	// (CVS-A011); orient = true adds the companion angle variable as a third
 	// path line (CVS-A012). The runtime assigns path lines in that order.
-	integer declare_tween(integer ctx, integer arr, string name, string sub)
+	integer declare_tween(integer:32 ctx, integer arr, string name, string sub)
 		string durationValue = body_attr(sub, "duration", "0.5")
 		string ease = body_attr(sub, "ease", "\"linear\"")
 		string repeat_src = body_attr(sub, "repeat", "0")
@@ -1670,26 +1670,26 @@ functions:
 				string from_src = get_iexpr(ia, "from")
 				if from_src == ""
 					from_src = "math.sqrt(-1.0)"
-				_batch_arrayPush(ctx, arr, tween_var_call(ctx, name, line_key(t), from_src, get_iexpr(ia, "to"), durationValue, ease, repeat_src, yoyo_src, delay, along))
+				_batch_arrayPush(ctx, arr.toInteger(), tween_var_call(ctx, name, line_key(t), from_src, get_iexpr(ia, "to"), durationValue, ease, repeat_src, yoyo_src, delay, along).toInteger())
 			p = le + 1
 		if along != "\"\"" and body_attr(sub, "orient", "false") == "true"
 			string angle_var = orient_angle_var(tween_var_name(sub, 0), tween_var_name(sub, 1))
-			_batch_arrayPush(ctx, arr, tween_var_call(ctx, name, angle_var, "0.0", "0.0", durationValue, ease, repeat_src, yoyo_src, delay, along))
+			_batch_arrayPush(ctx, arr.toInteger(), tween_var_call(ctx, name, angle_var, "0.0", "0.0", durationValue, ease, repeat_src, yoyo_src, delay, along).toInteger())
 		return 0
 
-	integer tween_var_call(integer ctx, string name, string var_name, string from_src, string to_src, string durationValue, string ease, string repeat_src, string yoyo_src, string delay, string along)
+	integer tween_var_call(integer:32 ctx, string name, string var_name, string from_src, string to_src, string durationValue, string ease, string repeat_src, string yoyo_src, string delay, string along)
 		integer a = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, a, sl(ctx, name))
-		_batch_arrayPush(ctx, a, sl(ctx, var_name))
-		_batch_arrayPush(ctx, a, ue(ctx, from_src))
-		_batch_arrayPush(ctx, a, ue(ctx, to_src))
-		_batch_arrayPush(ctx, a, ue(ctx, durationValue))
-		_batch_arrayPush(ctx, a, ue(ctx, ease))
-		_batch_arrayPush(ctx, a, ue(ctx, repeat_src))
-		_batch_arrayPush(ctx, a, ue(ctx, yoyo_src))
-		_batch_arrayPush(ctx, a, ue(ctx, delay))
-		_batch_arrayPush(ctx, a, ue(ctx, along))
-		return _batch_stmtCall(ctx, "_tween_define_var", a)
+		_batch_arrayPush(ctx, a.toInteger(), sl(ctx, name).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), sl(ctx, var_name).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), ue(ctx, from_src).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), ue(ctx, to_src).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), ue(ctx, durationValue).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), ue(ctx, ease).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), ue(ctx, repeat_src).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), ue(ctx, yoyo_src).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), ue(ctx, delay).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), ue(ctx, along).toInteger())
+		return _batch_stmtCall(ctx, "_tween_define_var", a.toInteger())
 
 	// True when the trimmed tween line `t` is a variable line `name [from=] to=`.
 	boolean is_tween_var_line(string t)
@@ -1739,8 +1739,8 @@ functions:
 	// curveTo takes cx= cy= (one control point, drawn quadratic) or
 	// cp1x= cp1y= cp2x= cp2y= (cubic); quadTo cpX= cpY= is the quadratic
 	// segment of the prose spec (§15 "Path Command Attributes").
-	integer declare_path(integer ctx, integer arr, string name, string sub)
-		_batch_arrayPush(ctx, arr, bcc1(ctx, "_path_begin", sl(ctx, name)))
+	integer declare_path(integer:32 ctx, integer arr, string name, string sub)
+		_batch_arrayPush(ctx, arr.toInteger(), bcc1(ctx, "_path_begin", sl(ctx, name)).toInteger())
 		integer p = 0
 		while p < sub.length()
 			integer le = scene_line_end(sub, p)
@@ -1749,35 +1749,35 @@ functions:
 			string ia = t.substring(op.length(), t.length()).trim()
 			integer n = sl(ctx, name)
 			if op == "moveTo"
-				_batch_arrayPush(ctx, arr, bcc3(ctx, "_path_move_to", n, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc3(ctx, "_path_move_to", n, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")).toInteger())
 			else if op == "lineTo"
-				_batch_arrayPush(ctx, arr, bcc3(ctx, "_path_line_to", n, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc3(ctx, "_path_line_to", n, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")).toInteger())
 			else if op == "curveTo" and get_iexpr(ia, "cp1x") != ""
-				_batch_arrayPush(ctx, arr, bcc7(ctx, "_path_cubic_to", n, av(ctx, ia, "cp1x", "0.0"), av(ctx, ia, "cp1y", "0.0"), av(ctx, ia, "cp2x", "0.0"), av(ctx, ia, "cp2y", "0.0"), av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc7(ctx, "_path_cubic_to", n, av(ctx, ia, "cp1x", "0.0"), av(ctx, ia, "cp1y", "0.0"), av(ctx, ia, "cp2x", "0.0"), av(ctx, ia, "cp2y", "0.0"), av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")).toInteger())
 			else if op == "curveTo"
-				_batch_arrayPush(ctx, arr, bcc5(ctx, "_path_curve_to", n, av(ctx, ia, "cx", "0.0"), av(ctx, ia, "cy", "0.0"), av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc5(ctx, "_path_curve_to", n, av(ctx, ia, "cx", "0.0"), av(ctx, ia, "cy", "0.0"), av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")).toInteger())
 			else if op == "quadTo"
-				_batch_arrayPush(ctx, arr, bcc5(ctx, "_path_curve_to", n, av(ctx, ia, "cpX", "0.0"), av(ctx, ia, "cpY", "0.0"), av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc5(ctx, "_path_curve_to", n, av(ctx, ia, "cpX", "0.0"), av(ctx, ia, "cpY", "0.0"), av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")).toInteger())
 			else if op == "arcTo"
-				_batch_arrayPush(ctx, arr, bcc6(ctx, "_path_arc_to", n, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "radius", "0.0"), av(ctx, ia, "startAngle", "0.0"), av(ctx, ia, "endAngle", "6.283185307179586")))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc6(ctx, "_path_arc_to", n, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "radius", "0.0"), av(ctx, ia, "startAngle", "0.0"), av(ctx, ia, "endAngle", "6.283185307179586")).toInteger())
 			else if op == "closePath" or (op == "closed" and line_value(t) == "true")
-				_batch_arrayPush(ctx, arr, bcc1(ctx, "_path_close", n))
+				_batch_arrayPush(ctx, arr.toInteger(), bcc1(ctx, "_path_close", n).toInteger())
 			else if t.length() > 0 and t.startsWith("//") == false and (op == "closed" and line_value(t) == "false") == false
 				plugin_error(ctx, "FRAME-CANVAS-E730", "path \"" + name + "\": unknown command '" + t + "' (frame-canvas.ebnf §11: moveTo, lineTo, curveTo, quadTo, arcTo, closePath, closed =)")
 			p = le + 1
 		return 0
 
 	// gradient "name" linear x1= y1= x2= y2=: / radial cx= cy= r=:  + stops (§12).
-	integer declare_gradient(integer ctx, integer arr, string name, string ia, string sub)
+	integer declare_gradient(integer:32 ctx, integer arr, string name, string ia, string sub)
 		integer n = sl(ctx, name)
 		if ia.startsWith("radial")
 			string rattrs = ia.substring(6, ia.length()).trim()
-			_batch_arrayPush(ctx, arr, bcc4(ctx, "_gradient_radial", n, av(ctx, rattrs, "cx", "0.0"), av(ctx, rattrs, "cy", "0.0"), av(ctx, rattrs, "r", "100.0")))
+			_batch_arrayPush(ctx, arr.toInteger(), bcc4(ctx, "_gradient_radial", n, av(ctx, rattrs, "cx", "0.0"), av(ctx, rattrs, "cy", "0.0"), av(ctx, rattrs, "r", "100.0")).toInteger())
 		else
 			string lattrs = ia
 			if lattrs.startsWith("linear")
 				lattrs = lattrs.substring(6, lattrs.length()).trim()
-			_batch_arrayPush(ctx, arr, bcc5(ctx, "_gradient_linear", n, av(ctx, lattrs, "x1", "0.0"), av(ctx, lattrs, "y1", "0.0"), av(ctx, lattrs, "x2", "100.0"), av(ctx, lattrs, "y2", "0.0")))
+			_batch_arrayPush(ctx, arr.toInteger(), bcc5(ctx, "_gradient_linear", n, av(ctx, lattrs, "x1", "0.0"), av(ctx, lattrs, "y1", "0.0"), av(ctx, lattrs, "x2", "100.0"), av(ctx, lattrs, "y2", "0.0")).toInteger())
 		integer p = 0
 		while p < sub.length()
 			integer le = scene_line_end(sub, p)
@@ -1786,13 +1786,13 @@ functions:
 				string rest = t.substring(5, t.length()).trim()
 				integer c_at = rest.indexOf(" color=")
 				if c_at != -1
-					_batch_arrayPush(ctx, arr, bcc3(ctx, "_gradient_add_stop", sl(ctx, name), ue(ctx, rest.substring(0, c_at).trim()), av(ctx, rest.substring(c_at + 1, rest.length()), "color", "\"#000000\"")))
+					_batch_arrayPush(ctx, arr.toInteger(), bcc3(ctx, "_gradient_add_stop", sl(ctx, name), ue(ctx, rest.substring(0, c_at).trim()), av(ctx, rest.substring(c_at + 1, rest.length()), "color", "\"#000000\"")).toInteger())
 			p = le + 1
 		return 0
 
 	// customEase "name" x1= y1= x2= y2=  (§13)
-	integer declare_custom_ease(integer ctx, integer arr, string name, string ia)
-		_batch_arrayPush(ctx, arr, bcc5(ctx, "_custom_ease_register", sl(ctx, name), av(ctx, ia, "x1", "0.42"), av(ctx, ia, "y1", "0.0"), av(ctx, ia, "x2", "0.58"), av(ctx, ia, "y2", "1.0")))
+	integer declare_custom_ease(integer:32 ctx, integer arr, string name, string ia)
+		_batch_arrayPush(ctx, arr.toInteger(), bcc5(ctx, "_custom_ease_register", sl(ctx, name), av(ctx, ia, "x1", "0.42"), av(ctx, ia, "y1", "0.0"), av(ctx, ia, "x2", "0.58"), av(ctx, ia, "y2", "1.0")).toInteger())
 		return 0
 
 	// particles "name": (§10) -> _particles_define_json. The JSON is built at
@@ -1802,7 +1802,7 @@ functions:
 	// `initial:` block, CVS-P008) describe one particle, `emitter:` the
 	// spawn rate and area, `overLifetime:` start / end ramps, `forces:` the
 	// forces on live particles.
-	integer declare_particles(integer ctx, integer arr, string name, string sub)
+	integer declare_particles(integer:32 ctx, integer arr, string name, string sub)
 		string jsonValue = clean_str("{\"name\":" + "\"" + json_escape(name) + "\"")
 		integer baseValue = scene_base_indent(sub)
 		integer p = 0
@@ -1828,10 +1828,10 @@ functions:
 					jsonValue = particle_attr(ctx, jsonValue, "particle", t, name)
 			p = nxt
 		jsonValue = jsonValue + " + " + clean_str("}")
-		_batch_arrayPush(ctx, arr, bcc2(ctx, "_particles_define_json", sl(ctx, name), ue(ctx, jsonValue)))
+		_batch_arrayPush(ctx, arr.toInteger(), bcc2(ctx, "_particles_define_json", sl(ctx, name), ue(ctx, jsonValue)).toInteger())
 		return 0
 
-	string particle_section(integer ctx, string jsonValue, string section, string body, string name)
+	string particle_section(integer:32 ctx, string jsonValue, string section, string body, string name)
 		string mode = section
 		if section == "initial"
 			mode = "particle"
@@ -1847,7 +1847,7 @@ functions:
 
 	// Append the config keys of one particles line `t` read in sub-block
 	// `mode` (particle, emitter, overLifetime, forces).
-	string particle_attr(integer ctx, string jsonValue, string mode, string t, string name)
+	string particle_attr(integer:32 ctx, string jsonValue, string mode, string t, string name)
 		string key = line_key(t)
 		string v = line_value(t)
 		if mode == "forces"
@@ -1937,7 +1937,7 @@ functions:
 	// (§7, spec §13). Registers
 	//   {"steps":[{"at":t,"play":"tw"} | {"at":t,"animate":{...}} | {"at":t,"var":"v","set":x}],"duration":d}
 	// with step times and values as run-time expressions.
-	integer declare_timeline(integer ctx, integer arr, string name, string sub, string scene_body)
+	integer declare_timeline(integer:32 ctx, integer arr, string name, string sub, string scene_body)
 		string steps = ""
 		string cursor = "0.0"
 		string total = "0.0"
@@ -2034,7 +2034,7 @@ functions:
 		if steps != ""
 			jsonValue = jsonValue + " + " + steps
 		jsonValue = jsonValue + " + " + clean_str("],\"duration\":") + " + (" + total + ").toString() + " + clean_str("}")
-		_batch_arrayPush(ctx, arr, bcc2(ctx, "_timeline_define_json", sl(ctx, name), ue(ctx, jsonValue)))
+		_batch_arrayPush(ctx, arr.toInteger(), bcc2(ctx, "_timeline_define_json", sl(ctx, name), ue(ctx, jsonValue)).toInteger())
 		return 0
 
 	// One `animate var [from=] to= duration= [ease=] [delay=] [repeat=] [yoyo=]`
@@ -2063,7 +2063,7 @@ functions:
 	// animState "name": initial= / state "s": (play animSprite "clip") /
 	// transitions: (§8). Registers {"initial","clips","onComplete"}; the
 	// `when` transitions are evaluated each frame by _anim_states_update.
-	integer declare_anim_state(integer ctx, integer arr, string name, string sub)
+	integer declare_anim_state(integer:32 ctx, integer arr, string name, string sub)
 		string initial = ""
 		string clips = ""
 		string completes = ""
@@ -2099,7 +2099,7 @@ functions:
 					completes = completes + "," + entry
 			p = le + 1
 		string jsonValue = "{\"initial\":\"" + json_escape(initial) + "\",\"clips\":\{" + clips + "},\"onComplete\":\{" + completes + "}}"
-		_batch_arrayPush(ctx, arr, bcc2(ctx, "_animstate_define_json", sl(ctx, name), sl(ctx, jsonValue)))
+		_batch_arrayPush(ctx, arr.toInteger(), bcc2(ctx, "_animstate_define_json", sl(ctx, name), sl(ctx, jsonValue)).toInteger())
 		return 0
 
 	// Source of the per-frame `when` transition checks of every animState in
@@ -2144,11 +2144,11 @@ functions:
 // ============================================================================
 
 functions:
-	integer emit_scene_type_stub(integer ctx, string class_name)
+	integer emit_scene_type_stub(integer:32 ctx, string class_name)
 		string specValue = "{\"name\":\"" + class_name + "\",\"parent\":null,\"fields\":[],\"methods\":[]}"
 		return _emit_class_full(ctx, _batch_stringLit(ctx, specValue), 1)
 
-	integer emit_all_scene_type_stubs(integer ctx)
+	integer emit_all_scene_type_stubs(integer:32 ctx)
 		emit_scene_type_stub(ctx, "Canvas")
 		emit_scene_type_stub(ctx, "Sprite")
 		emit_scene_type_stub(ctx, "Sound")
@@ -2184,7 +2184,7 @@ functions:
 			return p.substring(0, comma).trim()
 		return p.substring(comma + 1, p.length()).trim()
 
-	integer emit_pointer_handler(integer ctx, string fn_name, string register_fn, string body, string keyword, string state_body)
+	integer emit_pointer_handler(integer:32 ctx, string fn_name, string register_fn, string body, string keyword, string state_body)
 		string sub = extract_scene_subblock(body, keyword)
 		if sub.trim().length() == 0
 			return 0
@@ -2192,34 +2192,34 @@ functions:
 		integer arr = _batch_arrayNew(ctx)
 		handler_body(ctx, arr, sub, state_body)
 		emit_one_fn(ctx, fn_name, handler_params(ctx, param_part(params, 0, "px"), "number", param_part(params, 1, "py"), "number"), arr)
-		_emit_statement_into_start(ctx, bcc1(ctx, register_fn, ident(ctx, "__cv")))
+		_emit_statement_into_start(ctx, bcc1(ctx, register_fn, ident(ctx, "__cv")).toInteger())
 		return 0
 
 	// Key handlers receive no arguments from the runtime: the key comes from
 	// _canvas_event_key().
-	integer emit_key_handler(integer ctx, string fn_name, string register_fn, string body, string keyword, string state_body)
+	integer emit_key_handler(integer:32 ctx, string fn_name, string register_fn, string body, string keyword, string state_body)
 		string sub = extract_scene_subblock(body, keyword)
 		if sub.trim().length() == 0
 			return 0
 		string key_var = param_part(handler_param(body, keyword, "key"), 0, "key")
 		integer arr = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, arr, svardecl(ctx, key_var, "string", call0(ctx, "_canvas_event_key")))
+		_batch_arrayPush(ctx, arr.toInteger(), svardecl(ctx, key_var, "string", call0(ctx, "_canvas_event_key")).toInteger())
 		handler_body(ctx, arr, sub, state_body)
 		emit_one_fn(ctx, fn_name, handler_params(ctx, "", "", "", ""), arr)
-		_emit_statement_into_start(ctx, bcc1(ctx, register_fn, ident(ctx, "__cv")))
+		_emit_statement_into_start(ctx, bcc1(ctx, register_fn, ident(ctx, "__cv")).toInteger())
 		return 0
 
-	integer emit_lifecycle_handler(integer ctx, string fn_name, string register_fn, string body, string keyword, string state_body)
+	integer emit_lifecycle_handler(integer:32 ctx, string fn_name, string register_fn, string body, string keyword, string state_body)
 		string sub = extract_scene_subblock(body, keyword)
 		if sub.trim().length() == 0
 			return 0
 		integer arr = _batch_arrayNew(ctx)
 		handler_body(ctx, arr, sub, state_body)
 		emit_one_fn(ctx, fn_name, handler_params(ctx, "", "", "", ""), arr)
-		_emit_statement_into_start(ctx, bcc1(ctx, register_fn, ident(ctx, "__cv")))
+		_emit_statement_into_start(ctx, bcc1(ctx, register_fn, ident(ctx, "__cv")).toInteger())
 		return 0
 
-	integer expand_canvas_scene(integer ctx, string attrs_json, string header, string body)
+	integer expand_canvas_scene(integer:32 ctx, string attrs_json, string header, string body)
 		_ctx_set_error_context(ctx, "FRAME-CANVAS-E400", "frame.canvas canvasScene expansion failed")
 		string problem = validate_canvas_scene(body)
 		if problem != ""
@@ -2240,13 +2240,13 @@ functions:
 		emit_all_scene_type_stubs(ctx)
 
 		// --- start: canvas, assets, layers -------------------------------
-		integer init_call = _batch_call(ctx, "_canvas_init", canvas_init_args(ctx, attrs_json, header))
-		_emit_statement_into_start(ctx, svardecl(ctx, "__cv", "integer", init_call))
-		_emit_statement_into_start(ctx, bcc2(ctx, "_canvas_set_fps", ident(ctx, "__cv"), int_attr_expr(ctx, attrs_json, header, "fps", 60)))
+		integer init_call = _batch_call(ctx, "_canvas_init", canvas_init_args(ctx, attrs_json, header).toInteger())
+		_emit_statement_into_start(ctx, svardecl(ctx, "__cv", "integer", init_call).toInteger())
+		_emit_statement_into_start(ctx, bcc2(ctx, "_canvas_set_fps", ident(ctx, "__cv"), int_attr_expr(ctx, attrs_json, header, "fps", 60)).toInteger())
 		// background= (frame-canvas.ebnf §2): the canvas starts in that colour
 		// and canvas.clear without color= clears to it.
 		if scene_bg != ""
-			_emit_statement_into_start(ctx, bcc2(ctx, "_canvas_clear_color", ident(ctx, "__cv"), ue(ctx, scene_bg)))
+			_emit_statement_into_start(ctx, bcc2(ctx, "_canvas_clear_color", ident(ctx, "__cv"), ue(ctx, scene_bg)).toInteger())
 		process_assets_body(ctx, extract_scene_subblock(body, "assets"))
 		process_layers_body(ctx, extract_scene_subblock(body, "layers"))
 		if scene_uses_anchors(body)
@@ -2254,19 +2254,19 @@ functions:
 
 		// --- per-frame functions ---------------------------------------------
 		integer fcb = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, fcb, svardecl(ctx, dt_name, "number", call0(ctx, "_canvas_get_delta_time")))
+		_batch_arrayPush(ctx, fcb.toInteger(), svardecl(ctx, dt_name, "number", call0(ctx, "_canvas_get_delta_time")).toInteger())
 		if frame_body.trim().length() > 0
 			integer f_arr = _batch_arrayNew(ctx)
 			handler_body(ctx, f_arr, frame_body, state_body)
 			emit_one_fn(ctx, "_on_frame", handler_params(ctx, dt_name, "number", "", ""), f_arr)
-			_batch_arrayPush(ctx, fcb, bcc2(ctx, "_on_frame", ident(ctx, "__cv"), ident(ctx, dt_name)))
+			_batch_arrayPush(ctx, fcb.toInteger(), bcc2(ctx, "_on_frame", ident(ctx, "__cv"), ident(ctx, dt_name)).toInteger())
 		string transitions = anim_state_update_src(body)
 		if transitions != ""
 			integer t_arr = _batch_arrayNew(ctx)
 			state_stmts(ctx, t_arr, state_body, 0)
-			_batch_arrayPush(ctx, t_arr, us(ctx, transitions))
+			_batch_arrayPush(ctx, t_arr.toInteger(), us(ctx, transitions).toInteger())
 			emit_one_fn(ctx, "_anim_states_update", handler_params(ctx, "", "", "", ""), t_arr)
-			_batch_arrayPush(ctx, fcb, bcc1(ctx, "_anim_states_update", ident(ctx, "__cv")))
+			_batch_arrayPush(ctx, fcb.toInteger(), bcc1(ctx, "_anim_states_update", ident(ctx, "__cv")).toInteger())
 		string follow_x = body_attr(camera_body, "followX", "")
 		string follow_y = body_attr(camera_body, "followY", "")
 		string zoom_src = body_attr(camera_body, "zoom", "")
@@ -2282,11 +2282,11 @@ functions:
 					follow_x = "0.0"
 				if follow_y == ""
 					follow_y = "0.0"
-				_batch_arrayPush(ctx, c_arr, bcc3(ctx, "_camera_set_follow", ue(ctx, follow_x), ue(ctx, follow_y), ue(ctx, body_attr(camera_body, "smoothing", "0.08"))))
+				_batch_arrayPush(ctx, c_arr.toInteger(), bcc3(ctx, "_camera_set_follow", ue(ctx, follow_x), ue(ctx, follow_y), ue(ctx, body_attr(camera_body, "smoothing", "0.08"))).toInteger())
 			if zoom_changes
-				_batch_arrayPush(ctx, c_arr, bcc1(ctx, "_camera_set_zoom", ue(ctx, zoom_src)))
+				_batch_arrayPush(ctx, c_arr.toInteger(), bcc1(ctx, "_camera_set_zoom", ue(ctx, zoom_src)).toInteger())
 			emit_one_fn(ctx, "_camera_follow", handler_params(ctx, "", "", "", ""), c_arr)
-			_batch_arrayPush(ctx, fcb, bcc1(ctx, "_camera_follow", ident(ctx, "__cv")))
+			_batch_arrayPush(ctx, fcb.toInteger(), bcc1(ctx, "_camera_follow", ident(ctx, "__cv")).toInteger())
 		if draw_body.trim().length() > 0
 			// draw: never mutates state (CVS-X002): load only.
 			integer d_arr = _batch_arrayNew(ctx)
@@ -2297,13 +2297,13 @@ functions:
 			// deadzone, bounds and shake (spec §19).
 			boolean has_camera = scene_uses_camera(body, camera_body)
 			if has_camera
-				_batch_arrayPush(ctx, fcb, bcc1(ctx, "_camera_apply", ident(ctx, "__cv")))
-			_batch_arrayPush(ctx, fcb, bcc1(ctx, "_draw", ident(ctx, "__cv")))
+				_batch_arrayPush(ctx, fcb.toInteger(), bcc1(ctx, "_camera_apply", ident(ctx, "__cv")).toInteger())
+			_batch_arrayPush(ctx, fcb.toInteger(), bcc1(ctx, "_draw", ident(ctx, "__cv")).toInteger())
 			if has_camera
-				_batch_arrayPush(ctx, fcb, bcc1(ctx, "_camera_reset", ident(ctx, "__cv")))
+				_batch_arrayPush(ctx, fcb.toInteger(), bcc1(ctx, "_camera_reset", ident(ctx, "__cv")).toInteger())
 		// The frame's drawing is complete: the runtime composites a recorded
 		// frame (layers in z order, CVS-D001).
-		_batch_arrayPush(ctx, fcb, bcc1(ctx, "_canvas_present", ident(ctx, "__cv")))
+		_batch_arrayPush(ctx, fcb.toInteger(), bcc1(ctx, "_canvas_present", ident(ctx, "__cv")).toInteger())
 		emit_one_fn(ctx, "_frame_callback", handler_params(ctx, "", "", "", ""), fcb)
 
 		// --- event and lifecycle handlers ------------------------------------
@@ -2332,23 +2332,23 @@ functions:
 		camera_setup(ctx, s_arr, camera_body)
 		scene_expand_lines(ctx, s_arr, extract_scene_subblock(body, "init"), "")
 		state_stmts(ctx, s_arr, state_body, 1)
-		_emit_statement_into_start(ctx, _batch_stmtBlock(ctx, s_arr))
-		_emit_statement_into_start(ctx, bcc1(ctx, "_canvas_request_frame", ident(ctx, "__cv")))
+		_emit_statement_into_start(ctx, _batch_stmtBlock(ctx, s_arr.toInteger()))
+		_emit_statement_into_start(ctx, bcc1(ctx, "_canvas_request_frame", ident(ctx, "__cv")).toInteger())
 
 		if _ctx_had_error(ctx) != 0
 			return plugin_error(ctx, "FRAME-CANVAS-E400", "canvasScene expansion failed")
 		return 0
 
 	// Arguments of _canvas_init: width, height, id (§2).
-	integer canvas_init_args(integer ctx, string attrs_json, string header)
+	integer canvas_init_args(integer:32 ctx, string attrs_json, string header)
 		integer a = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, a, int_attr_expr(ctx, attrs_json, header, "width", 800))
-		_batch_arrayPush(ctx, a, int_attr_expr(ctx, attrs_json, header, "height", 600))
-		_batch_arrayPush(ctx, a, sl(ctx, scene_attr(attrs_json, header, "id", "canvas")))
+		_batch_arrayPush(ctx, a.toInteger(), int_attr_expr(ctx, attrs_json, header, "width", 800).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), int_attr_expr(ctx, attrs_json, header, "height", 600).toInteger())
+		_batch_arrayPush(ctx, a.toInteger(), sl(ctx, scene_attr(attrs_json, header, "id", "canvas")).toInteger())
 		return a
 
 	// camera: static configuration (§14); followX/followY run per frame.
-	integer camera_setup(integer ctx, integer arr, string camera_body)
+	integer camera_setup(integer:32 ctx, integer arr, string camera_body)
 		if camera_body.trim().length() == 0
 			return 0
 		string follow_x = body_attr(camera_body, "followX", "")
@@ -2358,7 +2358,7 @@ functions:
 				follow_x = "0.0"
 			if follow_y == ""
 				follow_y = "0.0"
-			_batch_arrayPush(ctx, arr, bcc3(ctx, "_camera_set_follow", ue(ctx, follow_x), ue(ctx, follow_y), ue(ctx, body_attr(camera_body, "smoothing", "0.08"))))
+			_batch_arrayPush(ctx, arr.toInteger(), bcc3(ctx, "_camera_set_follow", ue(ctx, follow_x), ue(ctx, follow_y), ue(ctx, body_attr(camera_body, "smoothing", "0.08"))).toInteger())
 		string dzw = body_attr(camera_body, "deadzoneWidth", "")
 		string dzh = body_attr(camera_body, "deadzoneHeight", "")
 		if dzw != "" or dzh != ""
@@ -2366,11 +2366,11 @@ functions:
 				dzw = "0.0"
 			if dzh == ""
 				dzh = "0.0"
-			_batch_arrayPush(ctx, arr, bcc2(ctx, "_camera_set_deadzone", ue(ctx, dzw), ue(ctx, dzh)))
+			_batch_arrayPush(ctx, arr.toInteger(), bcc2(ctx, "_camera_set_deadzone", ue(ctx, dzw), ue(ctx, dzh)).toInteger())
 		if body_attr(camera_body, "boundsWidth", "") != ""
-			_batch_arrayPush(ctx, arr, bcc4(ctx, "_camera_set_bounds", ue(ctx, body_attr(camera_body, "boundsX", "0.0")), ue(ctx, body_attr(camera_body, "boundsY", "0.0")), ue(ctx, body_attr(camera_body, "boundsWidth", "0.0")), ue(ctx, body_attr(camera_body, "boundsHeight", "0.0"))))
+			_batch_arrayPush(ctx, arr.toInteger(), bcc4(ctx, "_camera_set_bounds", ue(ctx, body_attr(camera_body, "boundsX", "0.0")), ue(ctx, body_attr(camera_body, "boundsY", "0.0")), ue(ctx, body_attr(camera_body, "boundsWidth", "0.0")), ue(ctx, body_attr(camera_body, "boundsHeight", "0.0"))).toInteger())
 		if body_attr(camera_body, "zoom", "") != ""
-			_batch_arrayPush(ctx, arr, bcc1(ctx, "_camera_set_zoom", ue(ctx, body_attr(camera_body, "zoom", "1.0"))))
+			_batch_arrayPush(ctx, arr.toInteger(), bcc1(ctx, "_camera_set_zoom", ue(ctx, body_attr(camera_body, "zoom", "1.0"))).toInteger())
 		return 0
 
 	// True when the scene has a camera: block or moves the camera from code.
@@ -2740,15 +2740,15 @@ functions:
 	// width= / height= / fps= (§2 integer_expression) as an expression: a
 	// decimal literal as an integer literal, any other integer literal or an
 	// identifier as written; `fallback` when the attribute is absent.
-	integer int_attr_expr(integer ctx, string attrs, string header, string key, integer fallback)
+	integer int_attr_expr(integer:32 ctx, string attrs, string header, string key, integer fallback)
 		string src = header_src(header, key)
 		if src == ""
 			src = json_attr(attrs, key)
 		if src == ""
-			return _batch_intLit(ctx, fallback, 0)
+			return _batch_intLit(ctx, fallback.toInteger(), 0)
 		if is_decimal_integer(src)
 			integer n = src.toInteger() onError fallback
-			return _batch_intLit(ctx, n, 0)
+			return _batch_intLit(ctx, n.toInteger(), 0)
 		return ue(ctx, src)
 
 // ============================================================================

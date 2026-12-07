@@ -77,11 +77,11 @@ external:
 functions:
 	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
 		if block_name == "auth"
-			return expand_auth_config_typed(ctx, body)
+			return expand_auth_config_typed(ctx, body).toInteger()
 		if block_name == "login"
-			return expand_login_typed(ctx, attrs_json, body)
+			return expand_login_typed(ctx, attrs_json, body).toInteger()
 		if block_name == "roles"
-			return expand_roles_typed(ctx, body, "a top-level `roles:` block")
+			return expand_roles_typed(ctx, body, "a top-level `roles:` block").toInteger()
 		return 0
 
 // ============================================================================
@@ -104,7 +104,7 @@ functions:
 // ============================================================================
 
 functions:
-	integer expand_auth_config_typed(integer ctx, string body)
+	integer expand_auth_config_typed(integer:32 ctx, string body)
 		// ── Session config defaults ──
 		// validate_block (validate_auth_config) has already rejected
 		// malformed lines, unknown keys and httpOnly = false (AUTH-S005).
@@ -174,25 +174,25 @@ functions:
 	string state_field(string varname, integer type_handle, integer default_expr)
 		return "{\"name\":\"" + varname + "\",\"type_handle\":" + type_handle.toString() + ",\"default_expr_handle\":" + default_expr.toString() + "}"
 
-	string string_var_field(integer ctx, string varname, string value)
+	string string_var_field(integer:32 ctx, string varname, string value)
 		return state_field(varname, _type_string(ctx), _expr_string_lit(ctx, value))
 
-	string bool_var_field(integer ctx, string varname, boolean value)
+	string bool_var_field(integer:32 ctx, string varname, boolean value)
 		integer bit = 0
 		if value
 			bit = 1
-		return state_field(varname, _type_boolean(ctx), _expr_bool_lit(ctx, bit))
+		return state_field(varname, _type_boolean(ctx), _expr_bool_lit(ctx, bit.toInteger()))
 
-	string int_var_field(integer ctx, string varname, integer value)
-		return state_field(varname, _type_integer(ctx), _expr_int_lit(ctx, value, 0))
+	string int_var_field(integer:32 ctx, string varname, integer value)
+		return state_field(varname, _type_integer(ctx), _expr_int_lit(ctx, value.toInteger(), 0))
 
 	// The secret is read from the environment when the program starts.
-	string env_var_field(integer ctx, string varname, string env_var_name)
+	string env_var_field(integer:32 ctx, string varname, string env_var_name)
 		integer env_name_expr = _expr_string_lit(ctx, env_var_name)
 		integer call_expr = _expr_call(ctx, "_env_get", "[" + env_name_expr.toString() + "]")
 		return state_field(varname, _type_string(ctx), call_expr)
 
-	integer plugin_error(integer ctx, string code, string message)
+	integer plugin_error(integer:32 ctx, string code, string message)
 		_emit_error(ctx, 2, code, message, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 		return 1
 
@@ -201,7 +201,7 @@ functions:
 // ============================================================================
 
 functions:
-	integer emit_auth_helpers_batch(integer ctx)
+	integer emit_auth_helpers_batch(integer:32 ctx)
 		integer fns_arr = _batch_arrayNew(ctx)
 		if fns_arr == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "emit_auth_helpers_batch: arrayNew failed")
@@ -212,56 +212,56 @@ functions:
 		fn_h = build_session_create(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_create failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_session_create failed")
 
 		fn_h = build_session_set_cookie(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_set_cookie failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_session_setCookie failed")
 
 		fn_h = build_session_get(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_get failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_session_get failed")
 
 		fn_h = build_session_destroy(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_destroy failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_session_destroy failed")
 
 		fn_h = build_jwt_sign(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_sign failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_sign failed")
 
 		fn_h = build_jwt_verify(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_verify failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_verify failed")
 
 		fn_h = build_jwt_refresh(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_refresh failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_refresh failed")
 
 		fn_h = build_jwt_sign_refresh(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_sign_refresh failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_signRefresh failed")
 
@@ -270,35 +270,35 @@ functions:
 		fn_h = build_session_json_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_session_json_helper failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_build_session_json failed")
 
 		fn_h = build_cookie_header_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_cookie_header_helper failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_build_cookie_header failed")
 
 		fn_h = build_expire_cookie_header_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_expire_cookie_header_helper failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_build_expire_cookie_header failed")
 
 		fn_h = build_jwt_issue_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_issue_helper failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_jwt_issue failed")
 
 		fn_h = build_refresh_cookie_header_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_refresh_cookie_header_helper failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_build_refresh_cookie_header failed")
 
@@ -306,105 +306,105 @@ functions:
 		fn_h = build_jwt_build_payload_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_jwt_build_payload_helper failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_build_jwt_payload failed")
 
 		fn_h = build_hash_password(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_hash_password failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_hashPassword failed")
 
 		fn_h = build_verify_password(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_verify_password failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_verifyPassword failed")
 
 		fn_h = build_text_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_text_helper failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_text failed")
 
 		fn_h = build_can(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_can failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush can failed")
 
 		fn_h = build_has_role(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_has_role failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_hasRole failed")
 
 		fn_h = build_host_jwt_verify(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_host_jwt_verify failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush jwt_verify failed")
 
 		fn_h = build_is_authenticated(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_is_authenticated failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_isAuthenticated failed")
 
 		fn_h = build_csrf_generate(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_csrf_generate failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_csrf_generate failed")
 
 		fn_h = build_csrf_validate(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_csrf_validate failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_csrf_validate failed")
 
 		fn_h = build_csrf_enabled_helper(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_csrf_enabled_helper failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_csrf_enabled failed")
 
 		fn_h = build_tenant_get_id(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_tenant_get_id failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_tenant_getId failed")
 
 		fn_h = build_tenant_require(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_tenant_require failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_tenant_require failed")
 
 		fn_h = build_tenant_matches(ctx)
 		if fn_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "build_tenant_matches failed")
-		err = _batch_arrayPush(ctx, fns_arr, fn_h)
+		err = _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "arrayPush __auth_tenant_matches failed")
 
-		integer spec_h = _batch_spec(ctx, fns_arr)
+		integer spec_h = _batch_spec(ctx, fns_arr.toInteger())
 		if spec_h == 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "emit_auth_helpers_batch: _batch_spec failed")
-		integer emit_err = _emit_helpers_batch(ctx, spec_h, 0)
+		integer emit_err = _emit_helpers_batch(ctx, spec_h.toInteger(), 0)
 		if emit_err != 0
 			return plugin_error(ctx, "FRAME-AUTH-E002", "emit_auth_helpers_batch: _emit_helpers_batch failed")
 		return 0
@@ -415,76 +415,76 @@ functions:
 
 functions:
 	// Build an array containing two params
-	integer two_params(integer ctx, string p1name, string p1type, string p2name, string p2type)
+	integer two_params(integer:32 ctx, string p1name, string p1type, string p2name, string p2type)
 		integer arr = _batch_arrayNew(ctx)
 		if arr == 0
 			return 0
 		integer p1 = _batch_param(ctx, p1name, p1type)
 		if p1 == 0
 			return 0
-		integer push1 = _batch_arrayPush(ctx, arr, p1)
+		integer push1 = _batch_arrayPush(ctx, arr.toInteger(), p1.toInteger())
 		if push1 != 0
 			return 0
 		integer p2 = _batch_param(ctx, p2name, p2type)
 		if p2 == 0
 			return 0
-		integer push2 = _batch_arrayPush(ctx, arr, p2)
+		integer push2 = _batch_arrayPush(ctx, arr.toInteger(), p2.toInteger())
 		if push2 != 0
 			return 0
 		return arr
 
 	// Build a one-param array
-	integer one_param(integer ctx, string pname, string ptype)
+	integer one_param(integer:32 ctx, string pname, string ptype)
 		integer arr = _batch_arrayNew(ctx)
 		if arr == 0
 			return 0
 		integer p = _batch_param(ctx, pname, ptype)
 		if p == 0
 			return 0
-		integer push_err = _batch_arrayPush(ctx, arr, p)
+		integer push_err = _batch_arrayPush(ctx, arr.toInteger(), p.toInteger())
 		if push_err != 0
 			return 0
 		return arr
 
 	// Build an empty param array
-	integer no_params(integer ctx)
+	integer no_params(integer:32 ctx)
 		return _batch_arrayNew(ctx)
 
 	// Build a call-expression with one integer-literal argument
-	integer call1_int(integer ctx, string callee, integer arg_val)
-		integer arg_e = _batch_intLit(ctx, arg_val, 0)
+	integer call1_int(integer:32 ctx, string callee, integer arg_val)
+		integer arg_e = _batch_intLit(ctx, arg_val.toInteger(), 0)
 		if arg_e == 0
 			return 0
 		integer args = _batch_arrayNew(ctx)
 		if args == 0
 			return 0
-		integer push_err = _batch_arrayPush(ctx, args, arg_e)
+		integer push_err = _batch_arrayPush(ctx, args.toInteger(), arg_e.toInteger())
 		if push_err != 0
 			return 0
-		return _batch_call(ctx, callee, args)
+		return _batch_call(ctx, callee, args.toInteger())
 
 	// Build a call-expression with one ident argument
-	integer call1_ident(integer ctx, string callee, string arg_name)
+	integer call1_ident(integer:32 ctx, string callee, string arg_name)
 		integer arg_e = _batch_ident(ctx, arg_name)
 		if arg_e == 0
 			return 0
 		integer args = _batch_arrayNew(ctx)
 		if args == 0
 			return 0
-		integer push_err = _batch_arrayPush(ctx, args, arg_e)
+		integer push_err = _batch_arrayPush(ctx, args.toInteger(), arg_e.toInteger())
 		if push_err != 0
 			return 0
-		return _batch_call(ctx, callee, args)
+		return _batch_call(ctx, callee, args.toInteger())
 
 	// Build a call-expression with no arguments
-	integer call0(integer ctx, string callee)
+	integer call0(integer:32 ctx, string callee)
 		integer args = _batch_arrayNew(ctx)
 		if args == 0
 			return 0
-		return _batch_call(ctx, callee, args)
+		return _batch_call(ctx, callee, args.toInteger())
 
 	// Build a call-expression with two ident arguments
-	integer call2_idents(integer ctx, string callee, string a1, string a2)
+	integer call2_idents(integer:32 ctx, string callee, string a1, string a2)
 		integer e1 = _batch_ident(ctx, a1)
 		if e1 == 0
 			return 0
@@ -494,83 +494,83 @@ functions:
 		integer args = _batch_arrayNew(ctx)
 		if args == 0
 			return 0
-		integer push1 = _batch_arrayPush(ctx, args, e1)
+		integer push1 = _batch_arrayPush(ctx, args.toInteger(), e1.toInteger())
 		if push1 != 0
 			return 0
-		integer push2 = _batch_arrayPush(ctx, args, e2)
+		integer push2 = _batch_arrayPush(ctx, args.toInteger(), e2.toInteger())
 		if push2 != 0
 			return 0
-		return _batch_call(ctx, callee, args)
+		return _batch_call(ctx, callee, args.toInteger())
 
 	// stmtReturn an ident
-	integer ret_ident(integer ctx, string name)
+	integer ret_ident(integer:32 ctx, string name)
 		integer e = _batch_ident(ctx, name)
 		if e == 0
 			return 0
-		return _batch_stmtReturn(ctx, e)
+		return _batch_stmtReturn(ctx, e.toInteger())
 
 	// stmtReturn a bool literal
-	integer ret_bool(integer ctx, boolean value)
+	integer ret_bool(integer:32 ctx, boolean value)
 		integer bit = 0
 		if value
 			bit = 1
-		integer e = _batch_boolLit(ctx, bit)
+		integer e = _batch_boolLit(ctx, bit.toInteger())
 		if e == 0
 			return 0
-		return _batch_stmtReturn(ctx, e)
+		return _batch_stmtReturn(ctx, e.toInteger())
 
 	// stmtReturn empty string literal
-	integer ret_empty_str(integer ctx)
+	integer ret_empty_str(integer:32 ctx)
 		integer e = _batch_stringLit(ctx, "")
 		if e == 0
 			return 0
-		return _batch_stmtReturn(ctx, e)
+		return _batch_stmtReturn(ctx, e.toInteger())
 
 	// stmtIf with empty else (else_array_handle = 0): if cond { stmts }
-	integer if_no_else(integer ctx, integer cond_h, integer then_arr)
-		return _batch_stmtIf(ctx, cond_h, then_arr, 0)
+	integer if_no_else(integer:32 ctx, integer cond_h, integer then_arr)
+		return _batch_stmtIf(ctx, cond_h.toInteger(), then_arr.toInteger(), 0)
 
 	// Equality binop: lhs == rhs (both idents)
-	integer eq_idents(integer ctx, string lhs, string rhs)
+	integer eq_idents(integer:32 ctx, string lhs, string rhs)
 		integer l = _batch_ident(ctx, lhs)
 		if l == 0
 			return 0
 		integer r = _batch_ident(ctx, rhs)
 		if r == 0
 			return 0
-		return _batch_binop(ctx, "==", l, r)
+		return _batch_binop(ctx, "==", l.toInteger(), r.toInteger())
 
 	// Equality: ident == string_lit
-	integer eq_ident_str(integer ctx, string ident_name, string str_val)
+	integer eq_ident_str(integer:32 ctx, string ident_name, string str_val)
 		integer l = _batch_ident(ctx, ident_name)
 		if l == 0
 			return 0
 		integer r = _batch_stringLit(ctx, str_val)
 		if r == 0
 			return 0
-		return _batch_binop(ctx, "==", l, r)
+		return _batch_binop(ctx, "==", l.toInteger(), r.toInteger())
 
 	// Not-equal: ident != string_lit
-	integer ne_ident_str(integer ctx, string ident_name, string str_val)
+	integer ne_ident_str(integer:32 ctx, string ident_name, string str_val)
 		integer l = _batch_ident(ctx, ident_name)
 		if l == 0
 			return 0
 		integer r = _batch_stringLit(ctx, str_val)
 		if r == 0
 			return 0
-		return _batch_binop(ctx, "!=", l, r)
+		return _batch_binop(ctx, "!=", l.toInteger(), r.toInteger())
 
 	// Logical AND: lhs and rhs (both already built handles). The operator
 	// table in typed-emission.md uses the Clean spelling `and`.
-	integer and_exprs(integer ctx, integer lhs_h, integer rhs_h)
-		return _batch_binop(ctx, "and", lhs_h, rhs_h)
+	integer and_exprs(integer:32 ctx, integer lhs_h, integer rhs_h)
+		return _batch_binop(ctx, "and", lhs_h.toInteger(), rhs_h.toInteger())
 
 	// Build a one-stmt body array
-	integer body1(integer ctx, integer s1)
+	integer body1(integer:32 ctx, integer s1)
 		integer arr = _batch_arrayNew(ctx)
 		if arr == 0
 			return 0
-		integer push_err = _batch_arrayPush(ctx, arr, s1)
+		integer push_err = _batch_arrayPush(ctx, arr.toInteger(), s1.toInteger())
 		if push_err != 0
 			return 0
 		return arr
@@ -585,7 +585,7 @@ functions:
 	// blob has no expiry: timeoutMinutes is an inactivity timeout (AUTH-S008)
 	// that the host session store enforces from the last request that used
 	// the session, not from creation.
-	integer build_session_create(integer ctx)
+	integer build_session_create(integer:32 ctx)
 		string src = "string sessionId = _crypto_random_hex(32)\n"
 		src = src + "string sessionData = __auth_build_session_json(userId, claims)\n"
 		src = src + "_session_store(sessionId, \"\", sessionData, 0, 0)\n"
@@ -594,7 +594,7 @@ functions:
 		return source_helper(ctx, "__auth_session_create", "userId:integer,claims:string", "string", src)
 
 	// 2. __auth_session_setCookie(sessionId: string, response: string) -> string
-	integer build_session_set_cookie(integer ctx)
+	integer build_session_set_cookie(integer:32 ctx)
 		integer params = two_params(ctx, "sessionId", "string", "response", "string")
 		if params == 0
 			return 0
@@ -609,10 +609,10 @@ functions:
 		integer bch_e = call1_ident(ctx, "__auth_build_cookie_header", "sessionId")
 		if bch_e == 0
 			return 0
-		integer s1 = _batch_stmtVarDecl(ctx, "cookie", "string", bch_e)
+		integer s1 = _batch_stmtVarDecl(ctx, "cookie", "string", bch_e.toInteger())
 		if s1 == 0
 			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, s1)
+		integer p1 = _batch_arrayPush(ctx, body_arr.toInteger(), s1.toInteger())
 		if p1 != 0
 			return 0
 
@@ -626,16 +626,16 @@ functions:
 		integer hdr_args = _batch_arrayNew(ctx)
 		if hdr_args == 0
 			return 0
-		integer hp1 = _batch_arrayPush(ctx, hdr_args, hdr_name)
+		integer hp1 = _batch_arrayPush(ctx, hdr_args.toInteger(), hdr_name.toInteger())
 		if hp1 != 0
 			return 0
-		integer hp2 = _batch_arrayPush(ctx, hdr_args, hdr_val)
+		integer hp2 = _batch_arrayPush(ctx, hdr_args.toInteger(), hdr_val.toInteger())
 		if hp2 != 0
 			return 0
-		integer hdr_stmt = _batch_stmtCall(ctx, "_http_set_header", hdr_args)
+		integer hdr_stmt = _batch_stmtCall(ctx, "_http_set_header", hdr_args.toInteger())
 		if hdr_stmt == 0
 			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, hdr_stmt)
+		integer p2 = _batch_arrayPush(ctx, body_arr.toInteger(), hdr_stmt.toInteger())
 		if p2 != 0
 			return 0
 
@@ -643,21 +643,21 @@ functions:
 		integer ret_s = ret_ident(ctx, "response")
 		if ret_s == 0
 			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, ret_s)
+		integer p3 = _batch_arrayPush(ctx, body_arr.toInteger(), ret_s.toInteger())
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "__auth_session_setCookie", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_session_setCookie", params.toInteger(), "string", body_arr.toInteger())
 
 	// 3. __auth_session_get() -> string — the current session's data, "" without
 	// one. The host resolves the session (one created earlier in this
 	// request, or the request cookie) and drops sessions idle for longer
 	// than timeoutMinutes.
-	integer build_session_get(integer ctx)
+	integer build_session_get(integer:32 ctx)
 		return source_helper(ctx, "__auth_session_get", "", "string", "return _session_get()\n")
 
 	// 4. __auth_session_destroy() -> boolean
-	integer build_session_destroy(integer ctx)
+	integer build_session_destroy(integer:32 ctx)
 		integer params = no_params(ctx)
 		if params == 0
 			return 0
@@ -670,10 +670,10 @@ functions:
 		integer rc_e = call1_ident(ctx, "_req_cookie", "__session_cookie")
 		if rc_e == 0
 			return 0
-		integer s1 = _batch_stmtVarDecl(ctx, "sessionId", "string", rc_e)
+		integer s1 = _batch_stmtVarDecl(ctx, "sessionId", "string", rc_e.toInteger())
 		if s1 == 0
 			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, s1)
+		integer p1 = _batch_arrayPush(ctx, body_arr.toInteger(), s1.toInteger())
 		if p1 != 0
 			return 0
 
@@ -684,7 +684,7 @@ functions:
 		integer del_args = _batch_arrayNew(ctx)
 		if del_args == 0
 			return 0
-		integer del_stmt = _batch_stmtCall(ctx, "_session_delete", del_args)
+		integer del_stmt = _batch_stmtCall(ctx, "_session_delete", del_args.toInteger())
 		if del_stmt == 0
 			return 0
 		integer del_then = body1(ctx, del_stmt)
@@ -693,7 +693,7 @@ functions:
 		integer if1 = if_no_else(ctx, cond1, del_then)
 		if if1 == 0
 			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, if1)
+		integer p2 = _batch_arrayPush(ctx, body_arr.toInteger(), if1.toInteger())
 		if p2 != 0
 			return 0
 
@@ -701,10 +701,10 @@ functions:
 		integer bec_e = call0(ctx, "__auth_build_expire_cookie_header")
 		if bec_e == 0
 			return 0
-		integer s3 = _batch_stmtVarDecl(ctx, "expireCookie", "string", bec_e)
+		integer s3 = _batch_stmtVarDecl(ctx, "expireCookie", "string", bec_e.toInteger())
 		if s3 == 0
 			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, s3)
+		integer p3 = _batch_arrayPush(ctx, body_arr.toInteger(), s3.toInteger())
 		if p3 != 0
 			return 0
 
@@ -718,16 +718,16 @@ functions:
 		integer hdr_args = _batch_arrayNew(ctx)
 		if hdr_args == 0
 			return 0
-		integer hp1 = _batch_arrayPush(ctx, hdr_args, hdr_name)
+		integer hp1 = _batch_arrayPush(ctx, hdr_args.toInteger(), hdr_name.toInteger())
 		if hp1 != 0
 			return 0
-		integer hp2 = _batch_arrayPush(ctx, hdr_args, hdr_val)
+		integer hp2 = _batch_arrayPush(ctx, hdr_args.toInteger(), hdr_val.toInteger())
 		if hp2 != 0
 			return 0
-		integer hdr_stmt = _batch_stmtCall(ctx, "_http_set_header", hdr_args)
+		integer hdr_stmt = _batch_stmtCall(ctx, "_http_set_header", hdr_args.toInteger())
 		if hdr_stmt == 0
 			return 0
-		integer p4 = _batch_arrayPush(ctx, body_arr, hdr_stmt)
+		integer p4 = _batch_arrayPush(ctx, body_arr.toInteger(), hdr_stmt.toInteger())
 		if p4 != 0
 			return 0
 
@@ -735,11 +735,11 @@ functions:
 		integer ret_s = ret_bool(ctx, true)
 		if ret_s == 0
 			return 0
-		integer p5 = _batch_arrayPush(ctx, body_arr, ret_s)
+		integer p5 = _batch_arrayPush(ctx, body_arr.toInteger(), ret_s.toInteger())
 		if p5 != 0
 			return 0
 
-		return _batch_func(ctx, "__auth_session_destroy", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_session_destroy", params.toInteger(), "boolean", body_arr.toInteger())
 
 	// JWT helpers (5–7). Every token carries a `typ` claim: "access" for the
 	// tokens auth.jwt.sign issues, "refresh" for refresh tokens. A refresh
@@ -752,14 +752,14 @@ functions:
 	// helpers issue and accept nothing.
 
 	// 5. __auth_jwt_sign(claims: string) -> string
-	integer build_jwt_sign(integer ctx)
+	integer build_jwt_sign(integer:32 ctx)
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
 		src = src + "return __auth_jwt_issue(claims, \"access\", __jwt_ttl)\n"
 		return source_helper(ctx, "__auth_jwt_sign", "claims:string", "string", src)
 
 	// 6. __auth_jwt_verify(token: string) -> string — the payload of a valid access
 	// token, "" otherwise. A refresh token is not an access token.
-	integer build_jwt_verify(integer ctx)
+	integer build_jwt_verify(integer:32 ctx)
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
 		src = src + "string payload = _jwt_verify(token, __jwt_secret, __jwt_alg)\n"
 		src = src + "if payload == \"\"\n\treturn \"\"\n"
@@ -773,7 +773,7 @@ functions:
 	// _jwt_refresh_and_rotate verifies the token, consumes its jti under the
 	// session store lock and re-signs it with a fresh jti / iat / exp; a
 	// replayed token yields "".
-	integer build_jwt_refresh(integer ctx)
+	integer build_jwt_refresh(integer:32 ctx)
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
 		src = src + "string payload = _jwt_verify(refreshToken, __jwt_secret, __jwt_alg)\n"
 		src = src + "if payload == \"\"\n\treturn \"\"\n"
@@ -791,14 +791,14 @@ functions:
 	// what auth.jwt.refresh accepts, once: its jti is consumed on first use
 	// (AUTH-J007 / AUTH-J009). The login: block's jwt flow issues the same
 	// token into the frame.refresh cookie.
-	integer build_jwt_sign_refresh(integer ctx)
+	integer build_jwt_sign_refresh(integer:32 ctx)
 		string src = "if __jwt_enabled == false\n\treturn \"\"\n"
 		src = src + "return __auth_jwt_issue(claims, \"refresh\", __jwt_refresh_ttl)\n"
 		return source_helper(ctx, "__auth_jwt_signRefresh", "claims:string", "string", src)
 
 	// __auth_jwt_issue(claims, typ, ttlMinutes) -> string — a token of type
 	// typ that expires ttlMinutes from now.
-	integer build_jwt_issue_helper(integer ctx)
+	integer build_jwt_issue_helper(integer:32 ctx)
 		string src = "integer iat = _time_now()\n"
 		src = src + "string payload = __auth_build_jwt_payload(iat, iat + ttlMinutes * 60, _crypto_random_hex(16), typ, claims)\n"
 		src = src + "return _jwt_sign(payload, __jwt_secret, __jwt_alg)\n"
@@ -807,7 +807,7 @@ functions:
 	// __auth_build_refresh_cookie_header(token) -> string — the Set-Cookie
 	// value carrying a refresh token: HttpOnly, with the session cookie's
 	// path, SameSite, Domain and Secure settings, for refreshTtlMinutes.
-	integer build_refresh_cookie_header_helper(integer ctx)
+	integer build_refresh_cookie_header_helper(integer:32 ctx)
 		string src = "string cookie = \"frame.refresh=\" + token + \"; Path=\" + __session_path + \"; SameSite=\" + __session_same_site\n"
 		src = src + "if __session_domain != \"\"\n\tcookie = cookie + \"; Domain=\" + __session_domain\n"
 		src = src + "if __session_secure\n\tcookie = cookie + \"; Secure\"\n"
@@ -816,7 +816,7 @@ functions:
 
 	// A helper whose body is Clean source (Amendment 11 §3.11, via
 	// batch.func2's from-source path). params_spec is "name:type,..." or "".
-	integer source_helper(integer ctx, string name, string params_spec, string return_type, string src)
+	integer source_helper(integer:32 ctx, string name, string params_spec, string return_type, string src)
 		integer params = _batch_arrayNew(ctx)
 		if params == 0
 			return 0
@@ -827,25 +827,25 @@ functions:
 				stop = params_spec.length()
 			string param = params_spec.substring(pos, stop)
 			integer colon = param.indexOf(":")
-			if _batch_arrayPush(ctx, params, _batch_param(ctx, param.substring(0, colon), param.substring(colon + 1, param.length()))) != 0
+			if _batch_arrayPush(ctx, params.toInteger(), _batch_param(ctx, param.substring(0, colon), param.substring(colon + 1, param.length()))) != 0
 				return 0
 			pos = stop + 1
 		integer body_h = _emit_stmt_from_source(ctx, src, 0)
 		if body_h == 0 or _ctx_had_error(ctx) != 0
 			return 0
-		return _batch_func2(ctx, name, params, return_type, 0, body_h)
+		return _batch_func2(ctx, name, params.toInteger(), return_type, 0, body_h.toInteger())
 
 	// __auth_build_session_json(userId, claims) -> string
 	//   return "{\"userId\":" + userId.toString() + ",\"claims\":" + claims + "}"
-	integer build_session_json_helper(integer ctx)
+	integer build_session_json_helper(integer:32 ctx)
 		string src = "return \"\{\\\"userId\\\":\" + userId.toString() + \",\\\"claims\\\":\" + claims + \"\}\"\n"
 		return source_helper(ctx, "__auth_build_session_json", "userId:integer,claims:string", "string", src)
 
 	// __auth_build_cookie_header(sessionId) -> string — the Set-Cookie value
 	// for a new session, built from the auth: session configuration.
-	integer build_cookie_header_helper(integer ctx)
+	integer build_cookie_header_helper(integer:32 ctx)
 		integer params = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, params, _batch_param(ctx, "sessionId", "string"))
+		_batch_arrayPush(ctx, params.toInteger(), _batch_param(ctx, "sessionId", "string"))
 		string src = "string cookie = __session_cookie + \"=\" + sessionId + \"; Path=\" + __session_path + \"; SameSite=\" + __session_same_site\n"
 		src = src + "if __session_domain != \"\"\n\tcookie = cookie + \"; Domain=\" + __session_domain\n"
 		src = src + "if __session_secure\n\tcookie = cookie + \"; Secure\"\n"
@@ -853,11 +853,11 @@ functions:
 		integer body_h = _emit_stmt_from_source(ctx, src, 0)
 		if body_h == 0 or _ctx_had_error(ctx) != 0
 			return 0
-		return _batch_func2(ctx, "__auth_build_cookie_header", params, "string", 0, body_h)
+		return _batch_func2(ctx, "__auth_build_cookie_header", params.toInteger(), "string", 0, body_h.toInteger())
 
 	// __auth_build_expire_cookie_header() -> string — the Set-Cookie value that
 	// clears the session cookie.
-	integer build_expire_cookie_header_helper(integer ctx)
+	integer build_expire_cookie_header_helper(integer:32 ctx)
 		integer params = _batch_arrayNew(ctx)
 		string src = "string expireCookie = __session_cookie + \"=; Path=\" + __session_path + \"; SameSite=\" + __session_same_site + \"; Max-Age=0\"\n"
 		src = src + "if __session_domain != \"\"\n\texpireCookie = expireCookie + \"; Domain=\" + __session_domain\n"
@@ -866,18 +866,18 @@ functions:
 		integer body_h = _emit_stmt_from_source(ctx, src, 0)
 		if body_h == 0 or _ctx_had_error(ctx) != 0
 			return 0
-		return _batch_func2(ctx, "__auth_build_expire_cookie_header", params, "string", 0, body_h)
+		return _batch_func2(ctx, "__auth_build_expire_cookie_header", params.toInteger(), "string", 0, body_h.toInteger())
 
 	// __auth_build_jwt_payload(iat, exp, jti, typ, claims) -> string — the
 	// JWT payload JSON. iat/exp are integers, jti is 32 hex chars, typ is
 	// "access" or "refresh", claims is the caller's JSON object (not
 	// re-escaped).
-	integer build_jwt_build_payload_helper(integer ctx)
+	integer build_jwt_build_payload_helper(integer:32 ctx)
 		string src = "return \"\{\\\"iat\\\":\" + iat.toString() + \",\\\"exp\\\":\" + exp.toString() + \",\\\"jti\\\":\\\"\" + jti + \"\\\",\\\"typ\\\":\\\"\" + typ + \"\\\",\\\"claims\\\":\" + claims + \"\}\"\n"
 		return source_helper(ctx, "__auth_build_jwt_payload", "iat:integer,exp:integer,jti:string,typ:string,claims:string", "string", src)
 
 	// 8. __auth_hashPassword(password: string) -> string
-	integer build_hash_password(integer ctx)
+	integer build_hash_password(integer:32 ctx)
 		integer params = one_param(ctx, "password", "string")
 		if params == 0
 			return 0
@@ -887,16 +887,16 @@ functions:
 		integer hp_e = call1_ident(ctx, "_crypto_hash_password", "password")
 		if hp_e == 0
 			return 0
-		integer ret_s = _batch_stmtReturn(ctx, hp_e)
+		integer ret_s = _batch_stmtReturn(ctx, hp_e.toInteger())
 		if ret_s == 0
 			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, ret_s)
+		integer p1 = _batch_arrayPush(ctx, body_arr.toInteger(), ret_s.toInteger())
 		if p1 != 0
 			return 0
-		return _batch_func(ctx, "__auth_hashPassword", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_hashPassword", params.toInteger(), "string", body_arr.toInteger())
 
 	// 9. __auth_verifyPassword(password: string, hash: string) -> boolean
-	integer build_verify_password(integer ctx)
+	integer build_verify_password(integer:32 ctx)
 		integer params = two_params(ctx, "password", "string", "hash", "string")
 		if params == 0
 			return 0
@@ -906,19 +906,19 @@ functions:
 		integer vp_e = call2_idents(ctx, "_crypto_verify_password", "password", "hash")
 		if vp_e == 0
 			return 0
-		integer ret_s = _batch_stmtReturn(ctx, vp_e)
+		integer ret_s = _batch_stmtReturn(ctx, vp_e.toInteger())
 		if ret_s == 0
 			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, ret_s)
+		integer p1 = _batch_arrayPush(ctx, body_arr.toInteger(), ret_s.toInteger())
 		if p1 != 0
 			return 0
-		return _batch_func(ctx, "__auth_verifyPassword", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_verifyPassword", params.toInteger(), "boolean", body_arr.toInteger())
 
 	// 10. can(user: string, permission: string) -> boolean
 	// frame-auth.ebnf auth_ns_can_call: auth.can(user, permission). `user` is
 	// the user/session JSON (e.g. from auth.getCurrentUser()); the check uses
 	// that user's role, not the current request session.
-	integer build_can(integer ctx)
+	integer build_can(integer:32 ctx)
 		// A role reads as text: claims.role, else the top-level role
 		// (sessions made by auth.setSession keep it there).
 		string src = "if user == \"\"\n\treturn false\n"
@@ -929,7 +929,7 @@ functions:
 		return source_helper(ctx, "__auth_can", "user:string,permission:string", "boolean", src)
 
 	// 11. __auth_hasRole(requiredRole: string) -> boolean
-	integer build_has_role(integer ctx)
+	integer build_has_role(integer:32 ctx)
 		string src = "string session = __auth_session_get()\n"
 		src = src + "if session == \"\"\n\treturn false\n"
 		src = src + "any __session = json.textToData(session) onError none\n"
@@ -943,17 +943,17 @@ functions:
 	// request. It only forwards to the internal helper; app code uses
 	// auth.jwt.verify. auth.getCurrentUser() maps straight to the
 	// _session_get bridge (plugin.toml), so it needs no helper.
-	integer build_host_jwt_verify(integer ctx)
+	integer build_host_jwt_verify(integer:32 ctx)
 		return source_helper(ctx, "jwt_verify", "token:string", "string", "return __auth_jwt_verify(token)\n")
 
 	// 13. __auth_isAuthenticated() -> boolean — true for any request with an
 	// identity: a session cookie or a verified bearer token resolved by the
 	// host (gap AUT-31), or a session this request just created.
-	integer build_is_authenticated(integer ctx)
+	integer build_is_authenticated(integer:32 ctx)
 		return source_helper(ctx, "__auth_isAuthenticated", "", "boolean", "return _auth_require_auth() or __auth_session_get() != \"\"\n")
 
 	// 14. __auth_csrf_generate() -> string
-	integer build_csrf_generate(integer ctx)
+	integer build_csrf_generate(integer:32 ctx)
 		integer params = no_params(ctx)
 		if params == 0
 			return 0
@@ -965,10 +965,10 @@ functions:
 		integer rnd_e = call1_int(ctx, "_crypto_random_hex", 32)
 		if rnd_e == 0
 			return 0
-		integer s1 = _batch_stmtVarDecl(ctx, "token", "string", rnd_e)
+		integer s1 = _batch_stmtVarDecl(ctx, "token", "string", rnd_e.toInteger())
 		if s1 == 0
 			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, s1)
+		integer p1 = _batch_arrayPush(ctx, body_arr.toInteger(), s1.toInteger())
 		if p1 != 0
 			return 0
 
@@ -976,10 +976,10 @@ functions:
 		integer sg_e = call0(ctx, "__auth_session_get")
 		if sg_e == 0
 			return 0
-		integer s2 = _batch_stmtVarDecl(ctx, "session", "string", sg_e)
+		integer s2 = _batch_stmtVarDecl(ctx, "session", "string", sg_e.toInteger())
 		if s2 == 0
 			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, s2)
+		integer p2 = _batch_arrayPush(ctx, body_arr.toInteger(), s2.toInteger())
 		if p2 != 0
 			return 0
 
@@ -993,10 +993,10 @@ functions:
 		integer tok_e = _batch_ident(ctx, "token")
 		if tok_e == 0
 			return 0
-		integer csp = _batch_arrayPush(ctx, csrf_args, tok_e)
+		integer csp = _batch_arrayPush(ctx, csrf_args.toInteger(), tok_e.toInteger())
 		if csp != 0
 			return 0
-		integer csrf_stmt = _batch_stmtCall(ctx, "_session_set_csrf", csrf_args)
+		integer csrf_stmt = _batch_stmtCall(ctx, "_session_set_csrf", csrf_args.toInteger())
 		if csrf_stmt == 0
 			return 0
 		integer then1 = body1(ctx, csrf_stmt)
@@ -1005,7 +1005,7 @@ functions:
 		integer if1 = if_no_else(ctx, cond1, then1)
 		if if1 == 0
 			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, if1)
+		integer p3 = _batch_arrayPush(ctx, body_arr.toInteger(), if1.toInteger())
 		if p3 != 0
 			return 0
 
@@ -1013,14 +1013,14 @@ functions:
 		integer ret_s = ret_ident(ctx, "token")
 		if ret_s == 0
 			return 0
-		integer p4 = _batch_arrayPush(ctx, body_arr, ret_s)
+		integer p4 = _batch_arrayPush(ctx, body_arr.toInteger(), ret_s.toInteger())
 		if p4 != 0
 			return 0
 
-		return _batch_func(ctx, "__auth_csrf_generate", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_csrf_generate", params.toInteger(), "string", body_arr.toInteger())
 
 	// 15. __auth_csrf_validate(token: string) -> boolean
-	integer build_csrf_validate(integer ctx)
+	integer build_csrf_validate(integer:32 ctx)
 		integer params = one_param(ctx, "token", "string")
 		if params == 0
 			return 0
@@ -1035,7 +1035,7 @@ functions:
 		integer false_e = _batch_boolLit(ctx, 0)
 		if false_e == 0
 			return 0
-		integer cond1 = _batch_binop(ctx, "==", csrf_en, false_e)
+		integer cond1 = _batch_binop(ctx, "==", csrf_en.toInteger(), false_e.toInteger())
 		if cond1 == 0
 			return 0
 		integer ret_t = ret_bool(ctx, true)
@@ -1047,7 +1047,7 @@ functions:
 		integer if1 = if_no_else(ctx, cond1, then1)
 		if if1 == 0
 			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, if1)
+		integer p1 = _batch_arrayPush(ctx, body_arr.toInteger(), if1.toInteger())
 		if p1 != 0
 			return 0
 
@@ -1055,10 +1055,10 @@ functions:
 		integer sgc_e = call0(ctx, "_session_get_csrf")
 		if sgc_e == 0
 			return 0
-		integer s2 = _batch_stmtVarDecl(ctx, "expected", "string", sgc_e)
+		integer s2 = _batch_stmtVarDecl(ctx, "expected", "string", sgc_e.toInteger())
 		if s2 == 0
 			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, s2)
+		integer p2 = _batch_arrayPush(ctx, body_arr.toInteger(), s2.toInteger())
 		if p2 != 0
 			return 0
 
@@ -1072,14 +1072,14 @@ functions:
 		integer and_e = and_exprs(ctx, ne_e, eq_e)
 		if and_e == 0
 			return 0
-		integer ret_s = _batch_stmtReturn(ctx, and_e)
+		integer ret_s = _batch_stmtReturn(ctx, and_e.toInteger())
 		if ret_s == 0
 			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, ret_s)
+		integer p3 = _batch_arrayPush(ctx, body_arr.toInteger(), ret_s.toInteger())
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "__auth_csrf_validate", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_csrf_validate", params.toInteger(), "boolean", body_arr.toInteger())
 
 	// __auth_csrf_enabled() -> boolean — the csrf: enabled setting. The host
 	// calls it once at startup: while it is true, a POST / PUT / PATCH /
@@ -1087,11 +1087,11 @@ functions:
 	// session's CSRF token in the X-CSRF-Token header or the _csrf form field
 	// (AUTH-S006 / AUTH-S007), or the host answers 403 CSRF_FAIL before the
 	// handler runs.
-	integer build_csrf_enabled_helper(integer ctx)
+	integer build_csrf_enabled_helper(integer:32 ctx)
 		return source_helper(ctx, "__auth_csrf_enabled", "", "boolean", "return __csrf_enabled\n")
 
 	// 16. __auth_tenant_getId() -> string
-	integer build_tenant_get_id(integer ctx)
+	integer build_tenant_get_id(integer:32 ctx)
 		// The claim the tenant: block names (default tenantId), as text.
 		string src = "string session = __auth_session_get()\n"
 		src = src + "if session == \"\"\n\treturn \"\"\n"
@@ -1101,14 +1101,14 @@ functions:
 	// __auth_text(value: any) -> string — a session or user value as text:
 	// a string as it is, none (missing, or JSON null) as "", any other
 	// value as its JSON text.
-	integer build_text_helper(integer ctx)
+	integer build_text_helper(integer:32 ctx)
 		string src = "if value is string\n\treturn value\n"
 		src = src + "if value is none\n\treturn \"\"\n"
 		src = src + "return json.dataToText(value)\n"
 		return source_helper(ctx, "__auth_text", "value:any", "string", src)
 
 	// 17. __auth_tenant_require() -> string
-	integer build_tenant_require(integer ctx)
+	integer build_tenant_require(integer:32 ctx)
 		integer params = no_params(ctx)
 		if params == 0
 			return 0
@@ -1120,10 +1120,10 @@ functions:
 		integer tgi_e = call0(ctx, "__auth_tenant_getId")
 		if tgi_e == 0
 			return 0
-		integer s1 = _batch_stmtVarDecl(ctx, "tenantId", "string", tgi_e)
+		integer s1 = _batch_stmtVarDecl(ctx, "tenantId", "string", tgi_e.toInteger())
 		if s1 == 0
 			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, s1)
+		integer p1 = _batch_arrayPush(ctx, body_arr.toInteger(), s1.toInteger())
 		if p1 != 0
 			return 0
 
@@ -1140,7 +1140,7 @@ functions:
 		integer if1 = if_no_else(ctx, cond1, then1)
 		if if1 == 0
 			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, if1)
+		integer p2 = _batch_arrayPush(ctx, body_arr.toInteger(), if1.toInteger())
 		if p2 != 0
 			return 0
 
@@ -1148,14 +1148,14 @@ functions:
 		integer ret_s = ret_ident(ctx, "tenantId")
 		if ret_s == 0
 			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, ret_s)
+		integer p3 = _batch_arrayPush(ctx, body_arr.toInteger(), ret_s.toInteger())
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "__auth_tenant_require", params, "string", body_arr)
+		return _batch_func(ctx, "__auth_tenant_require", params.toInteger(), "string", body_arr.toInteger())
 
 	// 18. __auth_tenant_matches(checkTenantId: string) -> boolean
-	integer build_tenant_matches(integer ctx)
+	integer build_tenant_matches(integer:32 ctx)
 		integer params = one_param(ctx, "checkTenantId", "string")
 		if params == 0
 			return 0
@@ -1167,10 +1167,10 @@ functions:
 		integer tgi_e = call0(ctx, "__auth_tenant_getId")
 		if tgi_e == 0
 			return 0
-		integer s1 = _batch_stmtVarDecl(ctx, "myTenantId", "string", tgi_e)
+		integer s1 = _batch_stmtVarDecl(ctx, "myTenantId", "string", tgi_e.toInteger())
 		if s1 == 0
 			return 0
-		integer p1 = _batch_arrayPush(ctx, body_arr, s1)
+		integer p1 = _batch_arrayPush(ctx, body_arr.toInteger(), s1.toInteger())
 		if p1 != 0
 			return 0
 
@@ -1187,7 +1187,7 @@ functions:
 		integer if1 = if_no_else(ctx, cond1, then1)
 		if if1 == 0
 			return 0
-		integer p2 = _batch_arrayPush(ctx, body_arr, if1)
+		integer p2 = _batch_arrayPush(ctx, body_arr.toInteger(), if1.toInteger())
 		if p2 != 0
 			return 0
 
@@ -1195,14 +1195,14 @@ functions:
 		integer eq_e = eq_idents(ctx, "myTenantId", "checkTenantId")
 		if eq_e == 0
 			return 0
-		integer ret_s = _batch_stmtReturn(ctx, eq_e)
+		integer ret_s = _batch_stmtReturn(ctx, eq_e.toInteger())
 		if ret_s == 0
 			return 0
-		integer p3 = _batch_arrayPush(ctx, body_arr, ret_s)
+		integer p3 = _batch_arrayPush(ctx, body_arr.toInteger(), ret_s.toInteger())
 		if p3 != 0
 			return 0
 
-		return _batch_func(ctx, "__auth_tenant_matches", params, "boolean", body_arr)
+		return _batch_func(ctx, "__auth_tenant_matches", params.toInteger(), "boolean", body_arr.toInteger())
 
 // ============================================================================
 // ROLES EXPANSION (TYPED)
@@ -1219,7 +1219,7 @@ functions:
 	// lives in one place: `auth: roles:` or a top-level `roles:` block,
 	// never both (a second table would silently replace the first one's
 	// roles at start-up).
-	integer expand_roles_typed(integer ctx, string body, string where)
+	integer expand_roles_typed(integer:32 ctx, string body, string where)
 		string first_where = _build_state_get("frame.auth:roles")
 		if first_where.length() > 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "roles are declared twice, in " + first_where + " and in " + where + "; declare the roles table in one place")
@@ -1258,10 +1258,10 @@ functions:
 		integer rc_val = _batch_stringLit(ctx, jsonValue)
 		if rc_val == 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "expand_roles_typed: stringLit for __roles_config failed")
-		integer rc_assign = _batch_stmtVarDecl(ctx, "__roles_config", "string", rc_val)
+		integer rc_assign = _batch_stmtVarDecl(ctx, "__roles_config", "string", rc_val.toInteger())
 		if rc_assign == 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "expand_roles_typed: stmtAssign for __roles_config failed")
-		integer e1 = _emit_statement_into_start(ctx, rc_assign)
+		integer e1 = _emit_statement_into_start(ctx, rc_assign.toInteger())
 		if e1 != 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "expand_roles_typed: emit_statement_into_start for __roles_config failed")
 
@@ -1272,13 +1272,13 @@ functions:
 		integer rr_args = _batch_arrayNew(ctx)
 		if rr_args == 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "expand_roles_typed: arrayNew for _roles_register args failed")
-		integer rr_push = _batch_arrayPush(ctx, rr_args, rr_ident)
+		integer rr_push = _batch_arrayPush(ctx, rr_args.toInteger(), rr_ident.toInteger())
 		if rr_push != 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "expand_roles_typed: arrayPush for _roles_register arg failed")
-		integer rr_stmt = _batch_stmtCall(ctx, "_roles_register", rr_args)
+		integer rr_stmt = _batch_stmtCall(ctx, "_roles_register", rr_args.toInteger())
 		if rr_stmt == 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "expand_roles_typed: stmtCall for _roles_register failed")
-		integer e2 = _emit_statement_into_start(ctx, rr_stmt)
+		integer e2 = _emit_statement_into_start(ctx, rr_stmt.toInteger())
 		if e2 != 0
 			return plugin_error(ctx, "FRAME-AUTH-E003", "expand_roles_typed: emit_statement_into_start for _roles_register failed")
 		return 0
@@ -1453,7 +1453,7 @@ functions:
 			return "login: missing" + missing + " (login: needs password = <submitted password>, hash = <stored hash, \"\" when there is no such user> and userId = <user id>)"
 		return ""
 
-	integer expand_login_typed(integer ctx, string attrs_json, string body)
+	integer expand_login_typed(integer:32 ctx, string attrs_json, string body)
 		string problem = check_login_body(body)
 		if problem.length() > 0
 			return plugin_error(ctx, "FRAME-AUTH-E004", problem)
@@ -1489,37 +1489,37 @@ functions:
 				if field == "claims"
 					has_claims = true
 				integer value_start = login_value_start(body, pos)
-				integer value = _emit_expr_from_source(ctx, body.substring(value_start, login_value_end(body, pos)), value_start)
+				integer value = _emit_expr_from_source(ctx, body.substring(value_start.toInteger(), login_value_end(body, pos)), value_start.toInteger())
 				if value == 0
 					return plugin_error(ctx, "FRAME-AUTH-E004", "login: the value of " + field + " is not a valid expression")
-				stmt = _batch_stmtVarDecl(ctx, login_local(field), login_field_type(field), value)
+				stmt = _batch_stmtVarDecl(ctx, login_local(field), login_field_type(field), value.toInteger())
 			else
 				integer code_start = pos + indent_width(line)
-				stmt = _emit_stmt_from_source(ctx, body.substring(code_start, clause_end), code_start)
+				stmt = _emit_stmt_from_source(ctx, body.substring(code_start.toInteger(), clause_end), code_start.toInteger())
 				if stmt == 0
 					return plugin_error(ctx, "FRAME-AUTH-E004", "login: syntax error in statement: " + text)
 			if stmt != 0
-				if _batch_arrayPush(ctx, body_arr, stmt) != 0
+				if _batch_arrayPush(ctx, body_arr.toInteger(), stmt.toInteger()) != 0
 					return plugin_error(ctx, "FRAME-AUTH-E004", "login: arrayPush failed")
 			pos = clause_end + 1
 
 		if not has_claims
 			integer no_claims = _batch_stmtVarDecl(ctx, "__login_claims", "string", _batch_stringLit(ctx, "\{\}"))
-			if _batch_arrayPush(ctx, body_arr, no_claims) != 0
+			if _batch_arrayPush(ctx, body_arr.toInteger(), no_claims.toInteger()) != 0
 				return plugin_error(ctx, "FRAME-AUTH-E004", "login: arrayPush failed")
 
 		integer flow = _emit_stmt_from_source(ctx, login_flow_source(issue), 0)
 		if flow == 0 or _ctx_had_error(ctx) != 0
 			return plugin_error(ctx, "FRAME-AUTH-E004", "login: building the login flow failed")
-		if _batch_arrayPush(ctx, body_arr, flow) != 0
+		if _batch_arrayPush(ctx, body_arr.toInteger(), flow.toInteger()) != 0
 			return plugin_error(ctx, "FRAME-AUTH-E004", "login: arrayPush failed")
 
-		integer fn_h = _batch_func(ctx, "__auth_login", no_params(ctx), "string", body_arr)
+		integer fn_h = _batch_func(ctx, "__auth_login", no_params(ctx).toInteger(), "string", body_arr.toInteger())
 		integer fns_arr = _batch_arrayNew(ctx)
-		if fn_h == 0 or fns_arr == 0 or _batch_arrayPush(ctx, fns_arr, fn_h) != 0
+		if fn_h.toInteger() == 0 or fns_arr.toInteger() == 0 or _batch_arrayPush(ctx, fns_arr.toInteger(), fn_h.toInteger()) != 0
 			return plugin_error(ctx, "FRAME-AUTH-E004", "login: building __auth_login failed")
-		integer spec_h = _batch_spec(ctx, fns_arr)
-		if spec_h == 0 or _emit_helpers_batch(ctx, spec_h, 0) != 0
+		integer spec_h = _batch_spec(ctx, fns_arr.toInteger())
+		if spec_h.toInteger() == 0 or _emit_helpers_batch(ctx, spec_h.toInteger(), 0) != 0
 			return plugin_error(ctx, "FRAME-AUTH-E004", "login: emitting __auth_login failed")
 
 		// The hash an unknown user's password is checked against, made once

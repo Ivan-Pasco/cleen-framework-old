@@ -187,7 +187,7 @@ functions:
 		integer ret_body = _stmt_return(ctx, _expr_ident(ctx, "body"))
 		integer rdb_block = _stmt_block(ctx, "[" + set_hdr.toString() + "," + set_body.toString() + "," + ret_body.toString() + "]")
 		p1 = _type_string(ctx)
-		if _emit_function(ctx, "__route_default_body", "[" + param_entry("body", p1) + "]", _type_string(ctx), rdb_block, 2) != 0
+		if _emit_function(ctx, "__route_default_body", "[" + param_entry("body", p1) + "]", _type_string(ctx), rdb_block.toInteger(), 2) != 0
 			return 1
 
 		return 0
@@ -203,41 +203,41 @@ functions:
 		return "{\"name\":\"" + name + "\",\"type_handle\":" + type_handle.toString() + ",\"default_expr_handle\":" + default_handle.toString() + "}"
 
 	// `<name>(<params>) -> <ret> { return <value> }`
-	integer emit_return_helper(integer ctx, string name, string params_json, integer return_type, integer value)
-		integer ret = _stmt_return(ctx, value)
+	integer emit_return_helper(integer:32 ctx, string name, string params_json, integer return_type, integer value)
+		integer ret = _stmt_return(ctx, value.toInteger())
 		integer blk = _stmt_block(ctx, "[" + ret.toString() + "]")
-		return _emit_function(ctx, name, params_json, return_type, blk, 2)
+		return _emit_function(ctx, name, params_json, return_type.toInteger(), blk.toInteger(), 2)
 
 	// `<name>(<params>) { <callee>(<args>) }` returning void.
-	integer emit_void_helper(integer ctx, string name, string params_json, string callee, string args_json)
+	integer emit_void_helper(integer:32 ctx, string name, string params_json, string callee, string args_json)
 		integer call = _stmt_call(ctx, callee, args_json)
 		integer blk = _stmt_block(ctx, "[" + call.toString() + "]")
-		return _emit_function(ctx, name, params_json, _type_void(ctx), blk, 2)
+		return _emit_function(ctx, name, params_json, _type_void(ctx), blk.toInteger(), 2)
 
 	// `_http_respond(<status>, "<content_type>", <body>)`
-	integer respond_expr(integer ctx, integer status, string content_type, integer body)
+	integer respond_expr(integer:32 ctx, integer status, string content_type, integer body)
 		integer ct = _expr_string_lit(ctx, content_type)
 		return _expr_call(ctx, "_http_respond", "[" + status.toString() + "," + ct.toString() + "," + body.toString() + "]")
 
 	// `_http_redirect(<status>, url)`
-	integer redirect_expr(integer ctx, integer status)
+	integer redirect_expr(integer:32 ctx, integer status)
 		return _expr_call(ctx, "_http_redirect", "[" + status.toString() + "," + _expr_ident(ctx, "url").toString() + "]")
 
 	// `to, subject, html, text` identifier handles for the email helpers.
-	string mail_args(integer ctx)
+	string mail_args(integer:32 ctx)
 		return _expr_ident(ctx, "to").toString() + "," + _expr_ident(ctx, "subject").toString() + "," + _expr_ident(ctx, "html").toString() + "," + _expr_ident(ctx, "text").toString()
 
 	// `"{\"ok\":false,\"err\":{\"code\":\"<code>\",\"message\":\"" + __json_escape(<message>) + "\"}}"`
-	integer envelope_expr(integer ctx, string code, integer message)
+	integer envelope_expr(integer:32 ctx, string code, integer message)
 		integer esc = _expr_call(ctx, "__json_escape", "[" + message.toString() + "]")
 		integer prefix = _expr_string_lit(ctx, "{\"ok\":false,\"err\":{\"code\":\"" + code + "\",\"message\":\"")
 		integer suffix = _expr_string_lit(ctx, "\"}}")
-		return _expr_binop(ctx, "+", _expr_binop(ctx, "+", prefix, esc), suffix)
+		return _expr_binop(ctx, "+", _expr_binop(ctx, "+", prefix.toInteger(), esc.toInteger()), suffix.toInteger())
 
 	// Error-envelope helper answering <status>. With takes_message the helper
 	// has a `message` parameter (defaulting to default_message when that is
 	// non-empty); without it the envelope carries default_message.
-	integer emit_envelope_helper(integer ctx, string name, integer status, string code, boolean takes_message, string default_message)
+	integer emit_envelope_helper(integer:32 ctx, string name, integer status, string code, boolean takes_message, string default_message)
 		string params = "[]"
 		integer message = 0
 		if takes_message
@@ -249,13 +249,13 @@ functions:
 			message = _expr_ident(ctx, "message")
 		else
 			message = _expr_string_lit(ctx, default_message)
-		integer value = respond_expr(ctx, _expr_int_lit(ctx, status, 0), "application/json", envelope_expr(ctx, code, message))
+		integer value = respond_expr(ctx, _expr_int_lit(ctx, status.toInteger(), 0), "application/json", envelope_expr(ctx, code, message))
 		return emit_return_helper(ctx, name, params, _type_string(ctx), value)
 
 	// __json_escape(s) — escapes backslash, quote and the control characters
 	// that may appear in a message (newline, carriage return, tab) so error
 	// envelopes stay valid JSON (SRV-I002).
-	integer emit_json_escape(integer ctx)
+	integer emit_json_escape(integer:32 ctx)
 		integer value = _expr_ident(ctx, "s")
 		value = replace_expr(ctx, value, "\\", "\\\\")
 		value = replace_expr(ctx, value, "\"", "\\\"")
@@ -266,10 +266,10 @@ functions:
 		return emit_return_helper(ctx, "__json_escape", "[" + param_entry("s", p) + "]", _type_string(ctx), value)
 
 	// `<value>.replace("<needle>", "<replacement>")`
-	integer replace_expr(integer ctx, integer value, string needle, string replacement)
+	integer replace_expr(integer:32 ctx, integer value, string needle, string replacement)
 		integer n = _expr_string_lit(ctx, needle)
 		integer r = _expr_string_lit(ctx, replacement)
-		return _expr_method_call(ctx, value, "replace", "[" + n.toString() + "," + r.toString() + "]")
+		return _expr_method_call(ctx, value.toInteger(), "replace", "[" + n.toString() + "," + r.toString() + "]")
 
 // ============================================================================
 // V3 BLOCK EXPAND ENTRY POINT: expand_block_typed
@@ -304,15 +304,15 @@ functions:
 			if attrs_json.indexOf("\"model_name\":\"server\"") >= 0
 				integer ep_err = expand_endpoints_typed(ctx, body)
 				if ep_err != 0
-					return ep_err
-				return emit_dev_capture(ctx)
-			return expand_endpoints_typed(ctx, body)
+					return ep_err.toInteger()
+				return emit_dev_capture(ctx).toInteger()
+			return expand_endpoints_typed(ctx, body).toInteger()
 		if block_name == "server"
-			return expand_server_typed(ctx, body)
+			return expand_server_typed(ctx, body).toInteger()
 		if block_name == "routes"
-			return expand_routes_typed(ctx, body)
+			return expand_routes_typed(ctx, body).toInteger()
 		if block_name == "middleware"
-			return expand_middleware_typed(ctx, attrs_json, body)
+			return expand_middleware_typed(ctx, attrs_json, body).toInteger()
 		return 0
 
 // ============================================================================
@@ -414,7 +414,7 @@ functions:
 // preambles are built with typed statement constructors.
 
 functions:
-	integer expand_endpoints_typed(integer ctx, string body)
+	integer expand_endpoints_typed(integer:32 ctx, string body)
 		// Route headers sit at the indentation of the block's first line;
 		// handler lines are deeper.
 		string indent = route_indent(body)
@@ -479,7 +479,7 @@ functions:
 
 	// GET/POST/PUT/PATCH/DELETE and FEED (SSE) routes: one string-returning
 	// handler plus its registration.
-	integer emit_http_route(integer ctx, string method, string path, string route_id, string region, string guard_roles, string cache_arg, string mw_list)
+	integer emit_http_route(integer:32 ctx, string method, string path, string route_id, string region, string guard_roles, string cache_arg, string mw_list)
 		string handler_name = "__route_handler_" + method + "_" + route_id
 
 		// A handler ending in an `html:` block returns that page as text/html
@@ -541,7 +541,7 @@ functions:
 		if stmts.length() == 0
 			// No user code and no preamble: answer with the route name.
 			integer def_call = _expr_call(ctx, "jsonResponse", "[" + _expr_string_lit(ctx, method + " " + path).toString() + "]")
-			stmts = _stmt_return(ctx, def_call).toString()
+			stmts = _stmt_return(ctx, def_call.toInteger()).toString()
 
 		// The registration names the handler with a string literal: the
 		// _emit_route sugar emits it as a variable, which the checker resolves
@@ -562,14 +562,14 @@ functions:
 		integer p_expr = _expr_string_lit(ctx, path)
 		integer h_expr = _expr_string_lit(ctx, handler_name)
 		integer reg = _stmt_call(ctx, register, "[" + m_expr.toString() + "," + p_expr.toString() + "," + h_expr.toString() + "]")
-		if _emit_statement_into_start(ctx, reg) != 0
+		if _emit_statement_into_start(ctx, reg.toInteger()) != 0
 			return 1
 		return 0
 
 	// LIVE (WebSocket) routes: the route body is the onConnect handler; the
 	// live.onMessage: / live.onClose: sub-blocks are the other two handlers
 	// (frame-server.ebnf §3a). The guard runs on connect only.
-	integer emit_live_route(integer ctx, string path, string route_id, string region, string guard_roles)
+	integer emit_live_route(integer:32 ctx, string path, string route_id, string region, string guard_roles)
 		string connect_name = "__ws_connect_" + route_id
 		string message_name = "__ws_message_" + route_id
 		string close_name = "__ws_close_" + route_id
@@ -595,7 +595,7 @@ functions:
 		integer msg_expr = _expr_string_lit(ctx, message_name)
 		integer cls_expr = _expr_string_lit(ctx, close_name)
 		integer reg = _stmt_call(ctx, "_http_ws_route", "[" + m_expr.toString() + "," + p_expr.toString() + "," + c_expr.toString() + "," + msg_expr.toString() + "," + cls_expr.toString() + "]")
-		if _emit_statement_into_start(ctx, reg) != 0
+		if _emit_statement_into_start(ctx, reg.toInteger()) != 0
 			return 1
 		return 0
 
@@ -614,7 +614,7 @@ functions:
 	//   if <ok_var> == false: <deny>            (see build_deny_stmts)
 	// For void WebSocket handlers (is_void) the failure branch closes the
 	// connection instead: _ws_close(_ws_client_id()); return.
-	string build_guard_stmts(integer ctx, string roles, boolean is_void, string ok_var)
+	string build_guard_stmts(integer:32 ctx, string roles, boolean is_void, string ok_var)
 		integer auth_ok_decl = _stmt_var_decl(ctx, ok_var, "boolean", _expr_bool_lit(ctx, 0))
 		string result = auth_ok_decl.toString()
 
@@ -626,7 +626,7 @@ functions:
 				// The bridge returns boolean: the call itself is the condition.
 				integer cond = role_check
 				integer set_true = _stmt_assign(ctx, ok_var, _expr_bool_lit(ctx, 1))
-				integer role_if = _stmt_if(ctx, cond, _stmt_block(ctx, "[" + set_true.toString() + "]"), 0)
+				integer role_if = _stmt_if(ctx, cond.toInteger(), _stmt_block(ctx, "[" + set_true.toString() + "]"), 0)
 				result = result + "," + role_if.toString()
 
 		integer not_auth = _expr_binop(ctx, "==", _expr_ident(ctx, ok_var), _expr_bool_lit(ctx, 0))
@@ -637,7 +637,7 @@ functions:
 			fail_stmts = ws_close_call.toString() + "," + _stmt_return(ctx, 0).toString()
 		else
 			fail_stmts = build_deny_stmts(ctx)
-		integer fail_if = _stmt_if(ctx, not_auth, _stmt_block(ctx, "[" + fail_stmts + "]"), 0)
+		integer fail_if = _stmt_if(ctx, not_auth.toInteger(), _stmt_block(ctx, "[" + fail_stmts + "]"), 0)
 		return result + "," + fail_if.toString()
 
 	// The answer of a failed guard, as a comma-separated handle list: a
@@ -646,7 +646,7 @@ functions:
 	// gets 401 unauthorized() (SRV-B015, gap AUT-34):
 	//   if _auth_require_auth(): return forbidden()
 	//   return unauthorized()
-	string build_deny_stmts(integer ctx)
+	string build_deny_stmts(integer:32 ctx)
 		integer forbid = _stmt_return(ctx, _expr_call(ctx, "forbidden", "[]"))
 		integer signed_in_if = _stmt_if(ctx, _expr_call(ctx, "_auth_require_auth", "[]"), _stmt_block(ctx, "[" + forbid.toString() + "]"), 0)
 		integer deny = _stmt_return(ctx, _expr_call(ctx, "unauthorized", "[]"))
@@ -657,7 +657,7 @@ functions:
 	// written is what is sent (gap SRV-26): "no-store" → `no-store`,
 	// "no-cache" → `no-cache`, "public"/"private" as is, and a lifetime
 	// (seconds, or "5m"/"2h"/"1d") → `max-age=<seconds>`.
-	integer build_cache_stmt(integer ctx, string cache_arg)
+	integer build_cache_stmt(integer:32 ctx, string cache_arg)
 		string header_value = ""
 		if cache_arg.startsWith("\"") and cache_arg.length() >= 2
 			string val = cache_arg.substring(1, cache_arg.length() - 1)
@@ -679,7 +679,7 @@ functions:
 	// (§7) defines the zero-argument Name() these calls reach.
 	//   string <prefix>N = <Name>()
 	//   if <prefix>N.length() > 0: return <prefix>N
-	string build_middleware_stmts(integer ctx, string mw_list, string prefix)
+	string build_middleware_stmts(integer:32 ctx, string mw_list, string prefix)
 		string result = ""
 		list<string> names = mw_list.split(",")
 		iterate i in 0 to names.length() - 1
@@ -688,14 +688,14 @@ functions:
 				string var_name = prefix + i.toString()
 				integer decl = _stmt_var_decl(ctx, var_name, "string", _expr_call(ctx, name, "[]"))
 				integer len_call = _expr_method_call(ctx, _expr_ident(ctx, var_name), "length", "[]")
-				integer cond = _expr_binop(ctx, ">", len_call, _expr_int_lit(ctx, 0, 0))
+				integer cond = _expr_binop(ctx, ">", len_call.toInteger(), _expr_int_lit(ctx, 0, 0))
 				integer ret_stmt = _stmt_return(ctx, _expr_ident(ctx, var_name))
-				integer mw_if = _stmt_if(ctx, cond, _stmt_block(ctx, "[" + ret_stmt.toString() + "]"), 0)
+				integer mw_if = _stmt_if(ctx, cond.toInteger(), _stmt_block(ctx, "[" + ret_stmt.toString() + "]"), 0)
 				result = join_handles(result, decl.toString() + "," + mw_if.toString())
 		return result
 
 	// Emit a void WebSocket handler; a non-empty guard_roles adds the guard.
-	integer emit_ws_handler_typed(integer ctx, string name, string ws_body, string guard_roles)
+	integer emit_ws_handler_typed(integer:32 ctx, string name, string ws_body, string guard_roles)
 		string stmts = ""
 		if guard_roles.length() > 0
 			stmts = build_guard_stmts(ctx, guard_roles, true, "__auth_ok")
@@ -916,7 +916,7 @@ functions:
 	// answers unauthorized() (401) without an identity, forbidden() (403)
 	// for a signed-in user, and the handler body does not run (SRV-B001,
 	// SRV-B015). "!" after reporting an error.
-	string build_guard_clause_stmts(integer ctx, string region, string method, string path)
+	string build_guard_clause_stmts(integer:32 ctx, string region, string method, string path)
 		list<string> clauses = route_guard_clauses(region)
 		string result = ""
 		integer n = 0
@@ -937,9 +937,9 @@ functions:
 					if check == 0
 						_emit_error(ctx, 2, "FRAME-SERVER-E021", "route " + method + " \"" + path + "\": guard: clause `" + c + "` is not a valid expression", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 						return "!"
-					cond = _expr_binop(ctx, "==", check, _expr_bool_lit(ctx, 0))
+					cond = _expr_binop(ctx, "==", check.toInteger(), _expr_bool_lit(ctx, 0))
 					deny = build_deny_stmts(ctx)
-				integer clause_if = _stmt_if(ctx, cond, _stmt_block(ctx, "[" + deny + "]"), 0)
+				integer clause_if = _stmt_if(ctx, cond.toInteger(), _stmt_block(ctx, "[" + deny + "]"), 0)
 				result = join_handles(result, clause_if.toString())
 			n = n + 1
 		return result
@@ -1230,7 +1230,7 @@ functions:
 			i = i + 1
 		return "\{ " + result + " \}"
 
-	integer expand_middleware_typed(integer ctx, string attrs_json, string body)
+	integer expand_middleware_typed(integer:32 ctx, string attrs_json, string body)
 		string name = attrs_model_name(attrs_json)
 		string pname = middleware_handle_param(middleware_function_headers(body))
 		string handle_code = reindent_block(middleware_handle_body(body))
@@ -1267,7 +1267,7 @@ functions:
 // global error handler). Statements emitted via _emit_statement_into_start.
 
 functions:
-	integer expand_server_typed(integer ctx, string body)
+	integer expand_server_typed(integer:32 ctx, string body)
 		// Type handles are single-consumption per typed-emission.md §4 clause 2.
 		// Every _emit_function / _emit_statement_into_start site below allocates
 		// its own fresh handles; no top-level caching.
@@ -1472,7 +1472,7 @@ functions:
 			integer hdr_name = _expr_string_lit(ctx, "X-Clean-Error")
 			integer read_msg = _stmt_var_decl(ctx, "__error_message", "string", _expr_call(ctx, "_req_header", "[" + hdr_name.toString() + "]"))
 			integer gh_block = _stmt_block(ctx, "[" + read_msg.toString() + "," + gh_body.toString() + "]")
-			if _emit_function(ctx, "__server_global_error_handler", "[]", _type_string(ctx), gh_block, 2) != 0
+			if _emit_function(ctx, "__server_global_error_handler", "[]", _type_string(ctx), gh_block.toInteger(), 2) != 0
 				return 1
 
 		// Emit start: statements in correct order
@@ -1491,12 +1491,12 @@ functions:
 			else if mail_secure != "true"
 				_emit_error(ctx, 2, "FRAME-SERVER-E006", "server: mail: secure must be true or false, got `" + mail_secure + "`", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 				return 1
-			integer em_sec = _expr_bool_lit(ctx, secure_bit)
+			integer em_sec = _expr_bool_lit(ctx, secure_bit.toInteger())
 			integer em_user = _emit_expr_from_source(ctx, mail_username, 0)
 			integer em_pass = _emit_expr_from_source(ctx, mail_password, 0)
 			integer em_from = _emit_expr_from_source(ctx, mail_from, 0)
 			integer em_stmt = _stmt_call(ctx, "_email_configure", "[" + em_host.toString() + "," + em_port.toString() + "," + em_sec.toString() + "," + em_user.toString() + "," + em_pass.toString() + "," + em_from.toString() + "]")
-			integer em_err = _emit_statement_into_start(ctx, em_stmt)
+			integer em_err = _emit_statement_into_start(ctx, em_stmt.toInteger())
 			if em_err != 0
 				return 1
 
@@ -1509,9 +1509,9 @@ functions:
 			integer co_cred_val = 0
 			if cors_credentials == "true"
 				co_cred_val = 1
-			integer co_cred = _expr_bool_lit(ctx, co_cred_val)
+			integer co_cred = _expr_bool_lit(ctx, co_cred_val.toInteger())
 			integer co_stmt = _stmt_call(ctx, "_cors_configure", "[" + co_orig.toString() + "," + co_meth.toString() + "," + co_hdr.toString() + "," + co_age.toString() + "," + co_cred.toString() + "]")
-			integer co_err = _emit_statement_into_start(ctx, co_stmt)
+			integer co_err = _emit_statement_into_start(ctx, co_stmt.toInteger())
 			if co_err != 0
 				return 1
 
@@ -1521,7 +1521,7 @@ functions:
 			integer rl_win = _expr_int_lit(ctx, rate_window_secs.toInteger(), 0)
 			integer rl_strat = _expr_string_lit(ctx, "ip")
 			integer rl_stmt = _stmt_call(ctx, "_rate_limit_configure", "[" + rl_per.toString() + "," + rl_win.toString() + "," + rl_strat.toString() + "]")
-			integer rl_err = _emit_statement_into_start(ctx, rl_stmt)
+			integer rl_err = _emit_statement_into_start(ctx, rl_stmt.toInteger())
 			if rl_err != 0
 				return 1
 
@@ -1529,7 +1529,7 @@ functions:
 		if has_handle
 			integer eh_fn_name = _expr_string_lit(ctx, "__server_global_error_handler")
 			integer eh_stmt = _stmt_call(ctx, "_http_set_global_error_handler", "[" + eh_fn_name.toString() + "]")
-			integer eh_err = _emit_statement_into_start(ctx, eh_stmt)
+			integer eh_err = _emit_statement_into_start(ctx, eh_stmt.toInteger())
 			if eh_err != 0
 				return 1
 
@@ -1544,7 +1544,7 @@ functions:
 			integer st_prefix = _expr_string_lit(ctx, "/")
 			integer st_dir = _expr_string_lit(ctx, static_dir)
 			integer st_stmt = _stmt_call(ctx, "_http_serve_static", "[" + st_prefix.toString() + "," + st_dir.toString() + "]")
-			integer st_err = _emit_statement_into_start(ctx, st_stmt)
+			integer st_err = _emit_statement_into_start(ctx, st_stmt.toInteger())
 			if st_err != 0
 				return 1
 
@@ -1553,13 +1553,13 @@ functions:
 			integer ls_host = _emit_expr_from_source(ctx, host_str, 0)
 			integer ls_port = _expr_int_lit(ctx, port_str.toInteger(), 0)
 			integer ls_stmt = _stmt_call(ctx, "_http_listen_on", "[" + ls_host.toString() + "," + ls_port.toString() + "]")
-			integer ls_err = _emit_statement_into_start(ctx, ls_stmt)
+			integer ls_err = _emit_statement_into_start(ctx, ls_stmt.toInteger())
 			if ls_err != 0
 				return 1
 		else
 			integer l_port = _expr_int_lit(ctx, port_str.toInteger(), 0)
 			integer l_stmt = _stmt_call(ctx, "_http_listen", "[" + l_port.toString() + "]")
-			integer l_err = _emit_statement_into_start(ctx, l_stmt)
+			integer l_err = _emit_statement_into_start(ctx, l_stmt.toInteger())
 			if l_err != 0
 				return 1
 
@@ -1573,7 +1573,7 @@ functions:
 // guard: directives → _build_state_set (these are [bridge] functions, unchanged).
 
 functions:
-	integer expand_routes_typed(integer ctx, string body)
+	integer expand_routes_typed(integer:32 ctx, string body)
 		list<string> route_lines = body.split("\n")
 		iterate li in 0 to route_lines.length() - 1
 			string trimmed = route_lines[li].trim()
@@ -1643,7 +1643,7 @@ functions:
 								integer rr_to = _expr_string_lit(ctx, to_path)
 								integer rr_sc = _expr_int_lit(ctx, status.toInteger(), 0)
 								integer rr_stmt = _stmt_call(ctx, "_http_redirect_route", "[" + rr_m.toString() + "," + rr_from.toString() + "," + rr_to.toString() + "," + rr_sc.toString() + "]")
-								integer rr_err = _emit_statement_into_start(ctx, rr_stmt)
+								integer rr_err = _emit_statement_into_start(ctx, rr_stmt.toInteger())
 								if rr_err != 0
 									return 1
 
@@ -2043,7 +2043,7 @@ functions:
 	//
 	// Canonical source of the emitted text: plugins/frame.server/dev/*.cln.
 	// The strings below MUST match those files verbatim.
-	integer emit_dev_capture(integer ctx)
+	integer emit_dev_capture(integer:32 ctx)
 		if emit_dc_helper(ctx, "__dc_jsonEscapeString", "s", "string", dc_body_jsonEscapeString()) != 0
 			return 1
 		if emit_dc_helper(ctx, "__dc_buildRuntimeCrash", "entry", "string", dc_body_buildRuntimeCrash()) != 0
@@ -2068,14 +2068,14 @@ functions:
 		integer rt_p = _expr_string_lit(ctx, "/_debug/capture")
 		integer rt_h = _expr_string_lit(ctx, "__debug_capture_handler")
 		integer rt_stmt = _stmt_call(ctx, "_http_route", "[" + rt_m.toString() + "," + rt_p.toString() + "," + rt_h.toString() + "]")
-		if _emit_statement_into_start(ctx, rt_stmt) != 0
+		if _emit_statement_into_start(ctx, rt_stmt.toInteger()) != 0
 			return 1
 		return 0
 
 	// Emit one dev-capture function: string parameters named in params_csv
 	// (comma-separated, "" for none), a return type of "string", "integer" or
 	// "boolean", and body_src parsed as its body.
-	integer emit_dc_helper(integer ctx, string name, string params_csv, string return_kind, string body_src)
+	integer emit_dc_helper(integer:32 ctx, string name, string params_csv, string return_kind, string body_src)
 		integer body_stmt = _emit_stmt_from_source(ctx, body_src, 0)
 		if body_stmt == 0
 			_emit_error(ctx, 2, "FRAME-SERVER-E010", "dev-capture: syntax error in " + name, "{\"start\":0,\"end\":0,\"source\":\"dev_capture\"}")
@@ -2092,7 +2092,7 @@ functions:
 			ret_type = _type_boolean(ctx)
 		else
 			ret_type = _type_string(ctx)
-		return _emit_function(ctx, name, "[" + params + "]", ret_type, _stmt_block(ctx, "[" + body_stmt.toString() + "]"), 2)
+		return _emit_function(ctx, name, "[" + params + "]", ret_type.toInteger(), _stmt_block(ctx, "[" + body_stmt.toString() + "]"), 2)
 
 	// ── Embedded source bodies (mirror of plugins/frame.server/dev/*.cln) ─
 	// Any edit here MUST be mirrored in the canonical dev/*.cln files. The

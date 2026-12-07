@@ -141,10 +141,10 @@ functions:
 		db_spec = db_spec + "]}"
 
 		integer db_spec_ptr = _batch_stringLit(ctx, db_spec)
-		_emit_class_full(ctx, db_spec_ptr, 1)
+		_emit_class_full(ctx, db_spec_ptr.toInteger(), 1)
 		if _ctx_had_error(ctx) != 0
 			return 1
-		return emit_query_runtime_helpers(ctx)
+		return emit_query_runtime_helpers(ctx).toInteger()
 
 	// Run-time helpers shared by every generated query:
 	//   __frame_data_row_count(clause, value)  `value` when it is a
@@ -155,7 +155,7 @@ functions:
 	//   __frame_data_decode(text) / __frame_data_text(value)  read a
 	//       database result: its JSON text as data (none when it is not
 	//       JSON), and one value of it as text.
-	integer emit_query_runtime_helpers(integer ctx)
+	integer emit_query_runtime_helpers(integer:32 ctx)
 		if emit_result_readers(ctx) != 0
 			return 1
 		string two_str = string_params2(ctx, "clause", "value")
@@ -284,11 +284,11 @@ functions:
 			if model_name.length() == 0
 				// `data:` without a model name was the v1 connection-config
 				// block; the server now takes the database URL at start-up (DAT-I004).
-				return plugin_error(ctx, "FRAME-DATA-E018", "data: block needs a model name (`data User:`). The database is set when the server starts: `clean-server app.wasm --database <url>` or the DATABASE_URL environment variable (spec DAT-I004).")
+				return plugin_error(ctx, "FRAME-DATA-E018", "data: block needs a model name (`data User:`). The database is set when the server starts: `clean-server app.wasm --database <url>` or the DATABASE_URL environment variable (spec DAT-I004).").toInteger()
 			string err = validate_data_model(model_name, body)
 			if err.length() > 0
-				return plugin_error(ctx, "FRAME-DATA-E018", err)
-			return expand_data_model(ctx, model_name, body)
+				return plugin_error(ctx, "FRAME-DATA-E018", err).toInteger()
+			return expand_data_model(ctx, model_name, body).toInteger()
 
 		if block_name == "migrate"
 			string mattrs = extract_attr(attrs_json, "model_name")
@@ -296,17 +296,17 @@ functions:
 				mattrs = attrs_json
 			string merr = validate_migrate_block(mattrs, body)
 			if merr.length() > 0
-				return plugin_error(ctx, "FRAME-DATA-E019", merr)
-			return expand_migrate_block(ctx, mattrs, body)
+				return plugin_error(ctx, "FRAME-DATA-E019", merr).toInteger()
+			return expand_migrate_block(ctx, mattrs, body).toInteger()
 
 		if block_name == "transaction"
-			return expand_transaction(ctx, body)
+			return expand_transaction(ctx, body).toInteger()
 
 		if block_name == "db.query"
-			return expand_raw_query(ctx, body)
+			return expand_raw_query(ctx, body).toInteger()
 
 		if block_name.startsWith("db.queryAs")
-			return expand_typed_query(ctx, block_name, body)
+			return expand_typed_query(ctx, block_name, body).toInteger()
 
 		// Query blocks arrive as "<Model>.<verb>".
 		integer dot_pos = block_name.indexOf(".")
@@ -314,39 +314,39 @@ functions:
 			string vmodel = block_name.substring(0, dot_pos)
 			string verb = block_name.substring(dot_pos + 1, block_name.length())
 			if is_query_verb(verb)
-				return expand_query(ctx, vmodel, verb, body)
+				return expand_query(ctx, vmodel, verb, body).toInteger()
 			if verb == "migrate"
-				return emit_binding_stmt(ctx, body, vmodel + ".migrate()", "FRAME-DATA-E013")
+				return emit_binding_stmt(ctx, body, vmodel + ".migrate()", "FRAME-DATA-E013").toInteger()
 			// Block-form mutations were removed in v2 (frame-data.ebnf §10).
 			if verb == "delete"
 				return plugin_error(ctx, "FRAME-DATA-E021",
 					vmodel + ".delete: block form is removed under v2. " +
 					"For a single row, call Database.delete(entity) (lenient) " +
 					"or Database.deleteOrFail(entity) (strict). For bulk delete-by-predicate, " +
-					"use db.query with an explicit DELETE ... WHERE statement. See spec DAT-S003/DAT-S004.")
+					"use db.query with an explicit DELETE ... WHERE statement. See spec DAT-S003/DAT-S004.").toInteger()
 			if verb == "insert"
 				return plugin_error(ctx, "FRAME-DATA-E021",
 					vmodel + ".insert: block form is removed under v2. " +
 					"Construct " + vmodel + " and call Database.save(entity). " +
-					"See spec DAT-S001.")
+					"See spec DAT-S001.").toInteger()
 			if verb == "insert_id"
 				return plugin_error(ctx, "FRAME-DATA-E021",
 					vmodel + ".insert_id: block form is removed under v2. " +
 					"Call Database.save(entity) then read entity.id (mutated in place). " +
-					"See spec DAT-Q014.")
+					"See spec DAT-Q014.").toInteger()
 			if verb == "update"
 				return plugin_error(ctx, "FRAME-DATA-E021",
 					vmodel + ".update: block form is removed under v2. " +
 					"Load with " + vmodel + ".data.<method> (or first:/findOrFail:), mutate fields, " +
-					"and call Database.save(entity). See spec DAT-S001.")
+					"and call Database.save(entity). See spec DAT-S001.").toInteger()
 			if verb == "upsert"
 				return plugin_error(ctx, "FRAME-DATA-E021",
 					vmodel + ".upsert: block form is removed under v2. " +
 					"Use first: to look up, then construct-or-mutate and Database.save(entity). " +
-					"See spec DAT-Q015.")
-			return plugin_error(ctx, "FRAME-DATA-E022", "unknown query verb `" + vmodel + "." + verb + ":` — expected find, first, findOrFail, count, exists, paginate or cursor (frame-data.ebnf §5)")
+					"See spec DAT-Q015.").toInteger()
+			return plugin_error(ctx, "FRAME-DATA-E022", "unknown query verb `" + vmodel + "." + verb + ":` — expected find, first, findOrFail, count, exists, paginate or cursor (frame-data.ebnf §5)").toInteger()
 
-		return plugin_error(ctx, "FRAME-DATA-E022", "frame.data does not handle the block `" + block_name + "`")
+		return plugin_error(ctx, "FRAME-DATA-E022", "frame.data does not handle the block `" + block_name + "`").toInteger()
 
 // ============================================================================
 // VALIDATION / KEYWORD SURFACE
@@ -374,19 +374,19 @@ functions:
 
 functions:
 	// Emit a plugin diagnostic (severity 2 = error) and return the failure code.
-	integer plugin_error(integer ctx, string code, string message)
+	integer plugin_error(integer:32 ctx, string code, string message)
 		_emit_error(ctx, 2, code, message, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 		return 1
 
 	// Emit `callee(a1, a2, a3)` as a statement at the block's position.
-	integer emit_call3(integer ctx, string callee, integer a1, integer a2, integer a3)
+	integer emit_call3(integer:32 ctx, string callee, integer a1, integer a2, integer a3)
 		string args_json = "[" + a1.toString() + "," + a2.toString() + "," + a3.toString() + "]"
 		integer arr = _batch_args(ctx, args_json)
-		return _emit_statement_into_start(ctx, _batch_stmtCall(ctx, callee, arr))
+		return _emit_statement_into_start(ctx, _batch_stmtCall(ctx, callee, arr.toInteger()))
 
 	// Parse `src` as a statement list (a function or method body). Returns
 	// the handle, or 0 with the sticky error set.
-	integer body_from_source(integer ctx, string src)
+	integer body_from_source(integer:32 ctx, string src)
 		integer h = _emit_stmt_from_source(ctx, src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 0
@@ -398,7 +398,7 @@ functions:
 	// string as it is, none (a missing value or JSON null) as "", any
 	// other value as its JSON text (a number `42`, `true`, an object).
 	// Generated code reads results with dots and brackets (STD-40).
-	integer emit_result_readers(integer ctx)
+	integer emit_result_readers(integer:32 ctx)
 		integer decode_h = body_from_source(ctx, "return json.textToData(text) onError none\n")
 		if decode_h == 0
 			return 1
@@ -422,22 +422,22 @@ functions:
 
 	// Emit a top-level function whose body is the Clean source `src`.
 	// params_json uses type_handle entries; returns 0 on success.
-	integer emit_fn(integer ctx, string name, string params_json, integer return_type, string src)
+	integer emit_fn(integer:32 ctx, string name, string params_json, integer return_type, string src)
 		integer body_h = body_from_source(ctx, src)
 		if body_h == 0
 			return 1
-		_emit_function(ctx, name, params_json, return_type, body_h, 0)
+		_emit_function(ctx, name, params_json, return_type.toInteger(), body_h.toInteger(), 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
 		return 0
 
 	// `[{"name":"<n>","type_handle":<string>}]` for a one-string-param function.
-	string string_param(integer ctx, string name)
+	string string_param(integer:32 ctx, string name)
 		return "[{\"name\":\"" + name + "\",\"type_handle\":" + _type_string(ctx).toString() + "}]"
 
 	// Parameter list of a two-string-param function (fresh type handles:
 	// a handle is consumed by the declaration that uses it).
-	string string_params2(integer ctx, string a, string b)
+	string string_params2(integer:32 ctx, string a, string b)
 		return "[{\"name\":\"" + a + "\",\"type_handle\":" + _type_string(ctx).toString() + "},{\"name\":\"" + b + "\",\"type_handle\":" + _type_string(ctx).toString() + "}]"
 
 // ============================================================================
@@ -1396,7 +1396,7 @@ functions:
 	// the queries body is empty or contains no valid declarations. Sets sticky
 	// error context on parse/emit failure; caller should check _ctx_had_error
 	// after this call.
-	string emit_queries_methods_json(integer ctx, string queries_body, string model_name)
+	string emit_queries_methods_json(integer:32 ctx, string queries_body, string model_name)
 		string result = ""
 		integer line_start = 0
 		integer body_len = queries_body.length()
@@ -2173,7 +2173,7 @@ functions:
 	// The methods array of class M: save/delete (Persist), migrate, and the
 	// private parameter serializers. Returns "" with the sticky error set on
 	// failure.
-	string build_methods_json(integer ctx, string model_name, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind, string field_defs, string indexes_sql)
+	string build_methods_json(integer:32 ctx, string model_name, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind, string field_defs, string indexes_sql)
 		string pk_col = column_of(field_names, field_columns, pk_field)
 		integer save_h = body_from_source(ctx, save_source(model_name, table_name, field_names, field_types, field_columns, pk_field, pk_kind))
 		if save_h == 0
@@ -2355,7 +2355,7 @@ functions:
 	//   __find_or_fail_as_M  first row or NOT_FOUND (DAT-Q002)
 	//   __M_count(w, p) / __M_exists(w, p)  (DAT-Q004 / DAT-Q003); p holds
 	//                        the bound where: values (comma-separated JSON)
-	integer emit_model_helpers(integer ctx, string model_name, string table_name, string field_names, string field_types, string field_columns)
+	integer emit_model_helpers(integer:32 ctx, string model_name, string table_name, string field_names, string field_types, string field_columns)
 		integer t_str = _type_string(ctx)
 		if emit_fn(ctx, "__" + model_name + "_table", "[]", t_str, "return " + clean_str(table_name) + "\n") != 0
 			return 1
@@ -2450,7 +2450,7 @@ functions:
 	//   belongs_to  fk is M's field:      <name>.<Target pk> = <M table>.<fk>
 	//   has_many /  fk is Target's field: <name>.<fk> = <M table>.<M pk>
 	//   has_one
-	integer emit_relation_helpers(integer ctx, string model_name, string table_name, string field_names, string field_columns, string pk_field, string relations_tuples)
+	integer emit_relation_helpers(integer:32 ctx, string model_name, string table_name, string field_names, string field_columns, string pk_field, string relations_tuples)
 		string pk_col = column_of(field_names, field_columns, pk_field)
 		if emit_fn(ctx, "__" + model_name + "_pk", "[]", _type_string(ctx), "return " + clean_str(pk_col) + "\n") != 0
 			return 1
@@ -2488,7 +2488,7 @@ functions:
 	// "total","page","per_page","total_pages"}} and _db_cursor_page with
 	// {"ok":..,"data":{"data":[rows],"next_cursor","has_more"}}; the rows are
 	// materialized through __parse_as_<M>, which reads data.rows.
-	integer emit_pagination_classes(integer ctx, string model_name)
+	integer emit_pagination_classes(integer:32 ctx, string model_name)
 		string items_type = "list<" + model_name + ">"
 		// Every field starts at its zero value, so `PagedResult_Item()`
 		// builds the class with no arguments (automatic constructor,
@@ -2629,7 +2629,7 @@ functions:
 		return false
 
 	// Expand `data M:` (frame-data.ebnf §2) into class M plus its helpers.
-	integer expand_data_model(integer ctx, string model_name, string body)
+	integer expand_data_model(integer:32 ctx, string model_name, string body)
 		_ctx_set_error_context(ctx, "PLUGIN-DATA-MODEL", "expand_data_model for " + model_name)
 
 		// The v2 `fields:` sub-block is rewritten into `<type> <name> [= default]
@@ -3759,7 +3759,7 @@ functions:
 
 	// Emit `<binding> = <expr>` (or the bare expression when the query has
 	// no binding header) at the query's position.
-	integer emit_binding_stmt(integer ctx, string body, string expr, string code)
+	integer emit_binding_stmt(integer:32 ctx, string body, string expr, string code)
 		string binding = extract_binding_line(body)
 		string src = expr
 		if binding.length() > 0
@@ -3767,7 +3767,7 @@ functions:
 		integer h = _emit_stmt_from_source(ctx, src, 0)
 		if _ctx_had_error(ctx) != 0 or h == 0
 			return plugin_error(ctx, code, "could not build the query statement: " + src)
-		if _emit_statement_into_start(ctx, h) != 0
+		if _emit_statement_into_start(ctx, h.toInteger()) != 0
 			return plugin_error(ctx, code, "could not place the query statement: " + src)
 		return 0
 
@@ -3795,7 +3795,7 @@ functions:
 	// Emit the DAT-Q006 warning (FRAME-DATA-W031, severity 1) for a find:
 	// query with offset: but no limit:. `model_name` labels the query
 	// (`Post`, or `Post.recent` for a queries: method).
-	integer warn_offset_without_limit(integer ctx, string model_name, string dsl_body)
+	integer warn_offset_without_limit(integer:32 ctx, string model_name, string dsl_body)
 		if offset_without_limit(dsl_body)
 			_emit_error(ctx, 1, "FRAME-DATA-W031", model_name + ": `find:` has `offset:` without `limit:` — it skips the offset rows and returns every remaining row; add `limit:` (spec DAT-Q006)", "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 			return 1
@@ -3939,7 +3939,7 @@ functions:
 		return true
 
 	// Expand `<Model>.<verb>:` (frame-data.ebnf §5).
-	integer expand_query(integer ctx, string model_name, string verb, string body)
+	integer expand_query(integer:32 ctx, string model_name, string verb, string body)
 		string code = query_error_code(verb)
 		_ctx_set_error_context(ctx, code, model_name + "." + verb)
 		string clause_err = query_clause_error(model_name, verb, strip_binding_line(body))
@@ -4403,7 +4403,7 @@ functions:
 		result = result + "\terror(\"transaction could not commit\")\n"
 		return result
 
-	integer expand_transaction(integer ctx, string body)
+	integer expand_transaction(integer:32 ctx, string body)
 		_ctx_set_error_context(ctx, "FRAME-DATA-E014", "expand_transaction")
 		// DAT-T003: transactions are flat.
 		if has_nested_transaction(body)
@@ -4411,7 +4411,7 @@ functions:
 		integer stmt = _emit_stmt_from_source(ctx, build_transaction_src(body), 0)
 		if _ctx_had_error(ctx) != 0 or stmt == 0
 			return plugin_error(ctx, "FRAME-DATA-E014", "expand_transaction failed")
-		if _emit_statement_into_start(ctx, stmt) != 0
+		if _emit_statement_into_start(ctx, stmt.toInteger()) != 0
 			return plugin_error(ctx, "FRAME-DATA-E014", "expand_transaction emit failed")
 		return 0
 
@@ -4434,11 +4434,11 @@ functions:
 			params = "json.dataToText(" + params + ")"
 		return "_db_query(" + sql + ", " + params + ")"
 
-	integer expand_raw_query(integer ctx, string body)
+	integer expand_raw_query(integer:32 ctx, string body)
 		_ctx_set_error_context(ctx, "FRAME-DATA-E015", "expand_raw_query")
 		return emit_binding_stmt(ctx, body, build_raw_query_expr(strip_binding_line(body)), "FRAME-DATA-E015")
 
-	integer expand_typed_query(integer ctx, string block_name, string body)
+	integer expand_typed_query(integer:32 ctx, string block_name, string body)
 		_ctx_set_error_context(ctx, "FRAME-DATA-E016", "expand_typed_query")
 		integer paren_start = block_name.indexOf("(")
 		integer paren_end = block_name.indexOf(")")
@@ -4770,7 +4770,7 @@ functions:
 			return clean_str(sql)
 		return clean_str(sql) + ".replace(" + clean_str(auto_pk_marker()) + ", __frame_data_auto_pk())"
 
-	integer expand_migrate_block(integer ctx, string attrs, string body)
+	integer expand_migrate_block(integer:32 ctx, string attrs, string body)
 		_ctx_set_error_context(ctx, "FRAME-DATA-E017", "expand_migrate_block")
 		string migration_name = extract_model_name(attrs).replace("\"", "")
 		string func_name = migration_name.replace("-", "_").replace(".", "_").replace(" ", "_").replace("/", "_")
@@ -4809,7 +4809,7 @@ functions:
 			integer reg_h = _emit_stmt_from_source(ctx, reg, 0)
 			if _ctx_had_error(ctx) != 0 or reg_h == 0
 				return plugin_error(ctx, "FRAME-DATA-E017", "expand_migrate_block could not build the registration of " + migration_name)
-			if _emit_statement_into_start(ctx, reg_h) != 0
+			if _emit_statement_into_start(ctx, reg_h.toInteger()) != 0
 				return plugin_error(ctx, "FRAME-DATA-E017", "expand_migrate_block could not place the registration of " + migration_name)
 		if _ctx_had_error(ctx) != 0
 			return plugin_error(ctx, "FRAME-DATA-E017", "expand_migrate_block failed for " + migration_name)
@@ -4932,7 +4932,7 @@ functions:
 		// Step 1: walk `data D:` blocks. Collect each declared data-class
 		//         name plus its file/line for later diagnostic anchoring.
 		// ------------------------------------------------------------------
-		string blocks_json = _ast_list_blocks(handle, "data")
+		string blocks_json = _ast_list_blocks(handle.toInteger(), "data")
 		list<string> data_names = []
 		list<string> data_files = []
 		list<integer> data_lines = []
@@ -4974,7 +4974,7 @@ functions:
 		//         "referenced" data-class name. Also cache the class's
 		//         own field-name set for the E026 check.
 		// ------------------------------------------------------------------
-		string classes_json = _ast_list_classes(handle)
+		string classes_json = _ast_list_classes(handle.toInteger())
 		list<string> referenced = []
 		integer cscan = 0
 		string diagnostics = "["
@@ -4989,7 +4989,7 @@ functions:
 			string centry = classes_json.substring(cobj_start, cobj_end)
 			string cname = lint_next_quoted(centry, "\"name\":\"", 0)
 			if cname.length() > 0
-				string fields_json = _ast_class_fields(handle, cname)
+				string fields_json = _ast_class_fields(handle.toInteger(), cname)
 				// Scan each field entry for name + type.
 				list<string> ent_field_names = []
 				string linked_data_type = ""

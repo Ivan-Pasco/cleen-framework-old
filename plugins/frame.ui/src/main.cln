@@ -150,10 +150,10 @@ functions:
 		// "" for none, a string as it is, a number or boolean as its
 		// toString(), anything else as its JSON text.
 		integer txt_params = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, txt_params, _batch_param(ctx, "v", "any"))
+		_batch_arrayPush(ctx, txt_params.toInteger(), _batch_param(ctx, "v", "any"))
 		integer txt_fns = _batch_arrayNew(ctx)
-		_batch_arrayPush(ctx, txt_fns, _batch_func2(ctx, "_ui_text", txt_params, "string", 0, _emit_stmt_from_source(ctx, ui_text_body(), 0)))
-		_emit_helpers_batch(ctx, _batch_spec(ctx, txt_fns), 0)
+		_batch_arrayPush(ctx, txt_fns.toInteger(), _batch_func2(ctx, "_ui_text", txt_params.toInteger(), "string", 0, _emit_stmt_from_source(ctx, ui_text_body(), 0)))
+		_emit_helpers_batch(ctx, _batch_spec(ctx, txt_fns.toInteger()), 0)
 		_ctx_clear_error(ctx)
 		return 0
 
@@ -323,7 +323,7 @@ functions:
 			// a handle that is only allocated never reaches the client _start.
 			integer stmt_h = _emit_stmt_from_source(ctx, source, 0)
 			if stmt_h != 0
-				integer err = _emit_statement_inline(ctx, stmt_h)
+				integer err = _emit_statement_inline(ctx, stmt_h.toInteger())
 		_ctx_clear_error(ctx)
 		return 0
 
@@ -338,14 +338,14 @@ functions:
 		// Its header line may carry tag="..." / client="..." (frame-ui.ebnf
 		// component_tag_attr), read here from the block text.
 		if block_name == "component"
-			return expand_component_stub(ctx, header_attrs_json(attrs_json, body), header_body(body))
+			return expand_component_stub(ctx, header_attrs_json(attrs_json, body), header_body(body)).toInteger()
 
 		// page <Name>: block — a Clean class whose render() returns the page.
 		// frame-ui.ebnf page_block has no header attributes.
 		if block_name == "page"
 			if header_attr_keys(body) != ""
-				return plugin_error(ctx, "FRAME-UI-E017", page_header_error())
-			return expand_page_stub(ctx, attrs_json, body)
+				return plugin_error(ctx, "FRAME-UI-E017", page_header_error()).toInteger()
+			return expand_page_stub(ctx, attrs_json, body).toInteger()
 
 		// html: block — statements that build the markup in `__html` (or the
 		// var= variable) and, without var=, return it (UI-P004 / UI-P005).
@@ -354,17 +354,17 @@ functions:
 		// key="value" text after the colon is FRAME-UI-E018.
 		if block_name == "html"
 			if header_attr_keys(body) != ""
-				return plugin_error(ctx, "FRAME-UI-E018", html_header_error())
-			return expand_html_block_stub(ctx, attrs_json, body)
+				return plugin_error(ctx, "FRAME-UI-E018", html_header_error()).toInteger()
+			return expand_html_block_stub(ctx, attrs_json, body).toInteger()
 
 		// styles Name: block — removed (decision 4.5): FRAME-UI-E020.
 		if block_name == "styles"
-			return expand_styles_typed(ctx, attrs_json, body)
+			return expand_styles_typed(ctx, attrs_json, body).toInteger()
 
 		// tags: block — frame-ui.ebnf §6 tags_block, the manual component tag
 		// registry in /config/tags.cln (UI-S008).
 		if block_name == "tags"
-			return expand_tags_typed(ctx, body)
+			return expand_tags_typed(ctx, body).toInteger()
 
 		return 0
 
@@ -388,7 +388,7 @@ functions:
 // class as a subclass of it (for HTML entry pages, compiled before assemble).
 
 functions:
-	integer expand_tags_typed(integer ctx, string body)
+	integer expand_tags_typed(integer:32 ctx, string body)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_TAGS", "expand_tags")
 		string entries = tags_registry_entries(body)
 		if entries.startsWith("!")
@@ -565,7 +565,7 @@ functions:
 	string styles_removed_error()
 		return "styles blocks are removed. Put the theme in a plain CSS file, public/css/theme.css (custom properties such as `:root \{ --color-primary: #2563eb; \}` and global rules), and link it in the layout's <head> with <link rel=\"stylesheet\" href=\"/public/css/theme.css\"> (decision 4.5)."
 
-	integer expand_styles_typed(integer ctx, string attrs_json, string body)
+	integer expand_styles_typed(integer:32 ctx, string attrs_json, string body)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_STYLES", "expand_styles")
 		return plugin_error(ctx, "FRAME-UI-E020", styles_removed_error())
 
@@ -597,7 +597,7 @@ functions:
 				has_data = true
 		string render_code = html_to_stmts(body_html, "html", true, registry_json, has_data)
 		if template_error_code(render_code) != ""
-			return template_error(ctx, template_error_code(render_code))
+			return template_error(ctx, template_error_code(render_code)).toInteger()
 		if needs_client_runtime(html)
 			render_code = render_code + append_stmt("html", "\"<script src='/loader.js' data-wasm='/frontend.wasm'></script>\"")
 			// frame.client's browser bridges (api.*, live.*, feed.*) load after
@@ -1288,23 +1288,23 @@ functions:
 
 functions:
 	// Emit a plugin-scoped error (severity 2). Callers return its value.
-	integer plugin_error(integer ctx, string code, string message)
+	integer plugin_error(integer:32 ctx, string code, string message)
 		_emit_error(ctx, 2, code, message, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 		return 1
 
 	// Emit a class from a §3.13 class-spec JSON (LP-string path: the spec is
 	// passed as a string literal handle to _emit_class_full).
-	integer ui_component_class(integer ctx, string spec_json)
+	integer ui_component_class(integer:32 ctx, string spec_json)
 		integer spec_ptr = _batch_stringLit(ctx, spec_json)
-		return _emit_class_full(ctx, spec_ptr, 1)
+		return _emit_class_full(ctx, spec_ptr.toInteger(), 1)
 
 	// Emit a top-level function whose body is Clean source. params_json uses
 	// the typed-emission shape [{"name":"<name>","type_handle":<int>}, ...]
 	// and return_type is a type handle (_type_string / _type_boolean / ...).
 	// flags: bit 1 = exported.
-	integer ui_helper_function(integer ctx, string name, string params_json, integer return_type, string body_source, integer flags)
+	integer ui_helper_function(integer:32 ctx, string name, string params_json, integer return_type, string body_source, integer flags)
 		integer body_h = _emit_stmt_from_source(ctx, body_source, 0)
-		return _emit_function(ctx, name, params_json, return_type, body_h, flags)
+		return _emit_function(ctx, name, params_json, return_type.toInteger(), body_h.toInteger(), flags.toInteger())
 
 // ============================================================================
 // CLASS-SPEC JSON BUILDERS (§3.13 class spec consumed by _emit_class_full)
@@ -1545,7 +1545,7 @@ functions:
 	// Turn one collected method (header line + dedented body) into a
 	// class-spec method entry. Header forms: `name(params):` (events:) and
 	// `ret name(params)` (functions:). Returns "" for malformed headers.
-	string component_method_entry(integer ctx, string header, string body)
+	string component_method_entry(integer:32 ctx, string header, string body)
 		string h = header.trim()
 		if h.endsWith(":")
 			h = h.substring(0, h.length() - 1).trim()
@@ -1569,7 +1569,7 @@ functions:
 
 	// Collect the methods declared in a component's events: or functions:
 	// section as comma-separated class-spec method entries.
-	string component_section_methods(integer ctx, string text, string section_name)
+	string component_section_methods(integer:32 ctx, string text, string section_name)
 		string lines = component_section_lines(text, section_name)
 		string entries = ""
 		integer header_indent = -1
@@ -1668,7 +1668,7 @@ functions:
 	// FRAME-UI-E016 instead of sending one component's events to the other.
 	// build_state "frame.ui:event_handlers" maps each handler to its
 	// instance (";name=instance;...").
-	integer emit_event_handler_exports(integer ctx, string instance_var, string text)
+	integer emit_event_handler_exports(integer:32 ctx, string instance_var, string text)
 		string remaining = component_event_handler_names(text)
 		while remaining.length() > 0
 			integer nl = remaining.indexOf("\n")
@@ -1687,7 +1687,7 @@ functions:
 			else
 				_build_state_set("frame.ui:event_handlers", registered + handler + "=" + instance_var + ";")
 			integer body_h = _emit_stmt_from_source(ctx, instance_var + "." + handler + "()\n", 0)
-			_emit_function(ctx, handler, "[]", 0, body_h, 1)
+			_emit_function(ctx, handler, "[]", 0, body_h.toInteger(), 1)
 		return 0
 
 	// Build a state:-block field entry: {"name":"...","type_handle":N,"default_expr_handle":N}
@@ -1710,7 +1710,7 @@ functions:
 	// events: / functions: methods) emitted via _emit_class_full, plus the
 	// request-time render export. A hydrated component (tag set, client !=
 	// off) also gets a module-scope state: instance.
-	integer expand_component_typed(integer ctx, string attrs_json, string body)
+	integer expand_component_typed(integer:32 ctx, string attrs_json, string body)
 		string tag = get_attr(attrs_json, "tag", "")
 		string name = get_attr(attrs_json, "name", "")
 		string client = get_attr(attrs_json, "client", "off")
@@ -1958,7 +1958,7 @@ functions:
 	//                           component declares it (element removed)
 	// Event handler exports and n_bind act on the current instance; the
 	// runtime selects the element's instance before calling them.
-	integer island_exports(integer ctx, string tag, string name, boolean has_unmount)
+	integer island_exports(integer:32 ctx, string tag, string name, boolean has_unmount)
 		string n = tag.replace("-", "")
 		string instance_var = "instance_" + tag.replace("-", "_")
 		string list_ref = islands_var(tag) + ".items"
@@ -2109,7 +2109,7 @@ functions:
 		return result
 
 	// component: dispatcher arm.
-	integer expand_component_stub(integer ctx, string attrs_json, string body)
+	integer expand_component_stub(integer:32 ctx, string attrs_json, string body)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_COMPONENT", "expand_component")
 		expand_component_typed(ctx, attrs_json, body)
 		_ctx_clear_error(ctx)
@@ -2119,7 +2119,7 @@ functions:
 	// that runs render_code (statements appending to `html`), wraps the result
 	// in the layout when one is set, and — for an HTML entry page with a
 	// companion — calls the companion's guard and load first.
-	integer expand_page_typed(integer ctx, string page_name, string path, string layout, string auth, string roles, string render_code, string companion_json)
+	integer expand_page_typed(integer:32 ctx, string page_name, string path, string layout, string auth, string roles, string render_code, string companion_json)
 		// -------- Build the class-spec `fields` array --------
 		string fields_json = "[" + spec_text_field("_path")
 		if layout != ""
@@ -2210,7 +2210,7 @@ functions:
 
 	// page: dispatcher arm. Attrs carry path/layout/auth/roles; the body is
 	// the page HTML.
-	integer expand_page_stub(integer ctx, string attrs_json, string body)
+	integer expand_page_stub(integer:32 ctx, string attrs_json, string body)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_PAGE", "expand_page")
 		string path = get_attr(attrs_json, "path", "/")
 		string layout = get_attr(attrs_json, "layout", "")
@@ -2230,7 +2230,7 @@ functions:
 
 	// html: dispatcher arm. expand_html_block returns the statements, which
 	// are emitted inline where the block stands.
-	integer expand_html_block_stub(integer ctx, string attrs_json, string body)
+	integer expand_html_block_stub(integer:32 ctx, string attrs_json, string body)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_HTML", "expand_html_block")
 		string source = expand_html_block(attrs_json, body)
 		if template_error_code(source) != ""
@@ -2238,7 +2238,7 @@ functions:
 		integer stmt_h = _emit_stmt_from_source(ctx, source, 0)
 		if stmt_h == 0
 			return plugin_error(ctx, "FRAME-UI-E001", "expand_html_block_stub: parse failed")
-		integer err = _emit_statement_inline(ctx, stmt_h)
+		integer err = _emit_statement_inline(ctx, stmt_h.toInteger())
 		if err != 0
 			return plugin_error(ctx, "FRAME-UI-E002", "expand_html_block_stub: inline emit failed")
 		_ctx_clear_error(ctx)
@@ -2828,7 +2828,7 @@ functions:
 
 	// Class-spec method entries for the computed fields, "" when there are
 	// none, or the E010 / E011 marker.
-	string computed_methods(integer ctx, string entries, string names)
+	string computed_methods(integer:32 ctx, string entries, string names)
 		string result = ""
 		string remaining = entries
 		while remaining.length() > 0
@@ -3347,7 +3347,7 @@ functions:
 			i = i + 1
 		return ""
 
-	integer template_error(integer ctx, string code)
+	integer template_error(integer:32 ctx, string code)
 		if code == "E004"
 			return plugin_error(ctx, "FRAME-UI-E004", "<script> is not allowed in frame.ui templates (frame-ui-semantics UI-C001). Page logic goes in Clean: a companion load() for data, functions: handlers wired with onclick=\"name\" and the ui.* bridges for DOM updates.")
 		if code == "E005"
@@ -4880,7 +4880,7 @@ functions:
 		//         _ast_list_functions returns [{name, file, line, return_type?}, ...]
 		// ------------------------------------------------------------------
 		list<string> declared_funcs = []
-		string funcs_json = _ast_list_functions(handle)
+		string funcs_json = _ast_list_functions(handle.toInteger())
 		integer fscan = 0
 		while fscan < funcs_json.length()
 			string ftail = funcs_json.substring(fscan, funcs_json.length())
@@ -4909,7 +4909,7 @@ functions:
 		integer bki = 0
 		while bki < block_kinds.length()
 			string bkind = block_kinds[bki]
-			string blocks_json = _ast_list_blocks(handle, bkind)
+			string blocks_json = _ast_list_blocks(handle.toInteger(), bkind)
 			integer bscan = 0
 			while bscan < blocks_json.length()
 				string btail = blocks_json.substring(bscan, blocks_json.length())
