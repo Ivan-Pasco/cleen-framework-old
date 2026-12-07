@@ -13,9 +13,7 @@
 //   LIVE  — connect with live.connect(url) from frame.client
 //   FEED  — subscribe with feed.open(url, onMsg, onError) or the cl-stream directive
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 // ── LIVE endpoint — two-way WebSocket (chat room) ────────────────────────────────────────
 //
@@ -33,7 +31,7 @@ endpoints:
 		live.onMessage:
 			// Each handler is its own function, so a message carries its room:
 			// {"room": ..., "user": ..., "text": ...}
-			any msg = json.tryTextToData(live.message())
+			any msg = json.textToData(live.message()) onError none
 			string room = msg.room.toString()
 			string reply = "{\"user\":\"" + msg.user.toString() + "\",\"text\":\"" + msg.text.toString() + "\"}"
 			// Broadcast to every client in the room, including the sender
@@ -55,7 +53,7 @@ endpoints:
 	// [member] guard: only authenticated users may subscribe.
 
 	FEED "/api/events/notifications" [member]:
-		any session = json.tryTextToData(auth.getSession())
+		any session = json.textToData(auth.getSession()) onError none
 		string user_id = session.userId.toString()
 		// Emit a connected confirmation so the client knows the stream is live
 		feed.emit("{\"type\":\"connected\",\"userId\":\"" + user_id + "\"}")

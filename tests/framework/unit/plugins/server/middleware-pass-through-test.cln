@@ -5,8 +5,7 @@
 // undeclared local (SEM007 "Undefined variable '__mw_0'") and the file did
 // not compile.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

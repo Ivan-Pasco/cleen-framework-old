@@ -17,8 +17,7 @@
 // `integer doubled = score * 2`, SEM001 on `if paused`); audio.*, scene.*,
 // page.set and `play tween` lines were sent to the statement parser.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 start:
 	print("canvas dsl expressions: start")

@@ -4,11 +4,7 @@
 // reads `{...}` in a string as interpolation; literal braces are `\{` / `\}`.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.jobs
-	frame.server
-	frame.data
-	frame.auth
+libraries: jobs, server, data, auth
 
 server:
 	port: 3400

@@ -8,8 +8,7 @@
 // The transport loop the plugin appends to start: uses HTTP on an ephemeral
 // port (port: 0) so it never reads the runner's stdin.
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "fail-tools":
 	version: "1.0.0"

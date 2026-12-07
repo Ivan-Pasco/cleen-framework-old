@@ -35,7 +35,7 @@ const pageState = new Map();
 globalThis.window.__cleanRuntime = { pageState, _providers: [] };
 const pageValue = (key) => (pageState.has(key) ? JSON.parse(pageState.get(key)) : undefined);
 
-const scene = (body) => `plugins:\n\tframe.canvas\n\ncanvasScene: id="screen" width=200 height=100\n\n${body}\n`;
+const scene = (body) => `libraries: canvas\n\ncanvasScene: id="screen" width=200 height=100\n\n${body}\n`;
 
 const sources = {
   Menu: scene(`\tstate:

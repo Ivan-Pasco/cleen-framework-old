@@ -4,9 +4,7 @@
 // Regression: only the `null` spelling was recognised, so `id != none` bound
 // a parameter and compared `id <> NULL`, which no row satisfies.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

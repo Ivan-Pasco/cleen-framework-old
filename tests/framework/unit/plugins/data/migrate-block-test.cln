@@ -9,9 +9,7 @@
 // Fixed: the insert names the key — `INTEGER PRIMARY KEY` only fills itself
 // in on SQLite, and the test is about the migration, not key generation.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

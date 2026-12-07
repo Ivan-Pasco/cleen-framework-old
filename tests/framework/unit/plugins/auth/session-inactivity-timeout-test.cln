@@ -8,9 +8,7 @@
 // after timeoutMinutes without a request (its last-access clock is reset on
 // every use).
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

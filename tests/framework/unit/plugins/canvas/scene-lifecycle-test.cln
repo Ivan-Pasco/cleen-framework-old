@@ -18,8 +18,7 @@
 // the runtime never passes; a `return` in onFrame: skipped draw: and the
 // state store; _frame_callback re-requested the animation loop every frame.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 start:
 	print("canvas lifecycle: start")

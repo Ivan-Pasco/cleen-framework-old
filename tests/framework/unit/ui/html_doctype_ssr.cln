@@ -1,8 +1,7 @@
 // Test: frame.ui/html_doctype_ssr
 // Verifies SSR001: <!DOCTYPE html> must not produce a spurious </!DOCTYPE> tag.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string page = buildPage()

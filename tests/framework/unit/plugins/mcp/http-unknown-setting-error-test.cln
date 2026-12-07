@@ -6,8 +6,7 @@
 // test-expect-compile-error: unknown setting 'path: "/x"' under transport: http:
 // test-expect-compile-error: the settings are port: and host:
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "s":
 	transport: http:

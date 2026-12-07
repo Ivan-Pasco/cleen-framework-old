@@ -5,8 +5,7 @@
 // failed to compile (SEM007). Fix landed once compiler 0.33.119 closed the
 // codegen gap.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3401

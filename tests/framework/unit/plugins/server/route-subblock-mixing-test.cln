@@ -5,9 +5,7 @@
 // the inline middleware() list runs before the middleware: list; cache: works
 // like cache(); returns: is documentation only.
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

@@ -6,8 +6,7 @@
 // Regression: the scoped style was copied verbatim, so its rules applied to
 // the whole page.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component: tag="ui-note"
 	html:

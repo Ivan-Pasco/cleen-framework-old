@@ -15,8 +15,7 @@
 // Semantic: primitive types (string, integer, boolean), string
 //           concatenation, method-call syntax on strings/integers.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

@@ -15,10 +15,7 @@
 //     403 {"ok":false,"err":{"code":"CSRF_FAIL",...}}.
 //   - GET and HEAD need no token, and neither do bearer-token (JWT) requests.
 
-plugins:
-	frame.server
-	frame.auth
-	frame.ui
+libraries: server, auth, ui
 
 auth:
 	session:
@@ -45,7 +42,7 @@ endpoints:
 	POST "/settings":
 		if not auth.isAuthenticated()
 			return unauthorized()
-		any form = json.tryTextToData(req.form())
+		any form = json.textToData(req.form()) onError none
 		if form is none or form.display_name is none
 			return badRequest("display_name is required")
 		string displayName = form.display_name.toString()

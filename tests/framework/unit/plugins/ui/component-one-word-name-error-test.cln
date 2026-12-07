@@ -5,8 +5,7 @@
 // test-expect-compile-error: component Card
 // test-expect-compile-error: use two words or set a tag
 
-plugins:
-	frame.ui
+libraries: ui
 
 component Card:
 	html:

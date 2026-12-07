@@ -5,8 +5,7 @@
 // row was returned)
 // test-expect-compile-error: Item.cursor: `perPage:` goes inside the cursor: clause
 
-plugins:
-	frame.data
+libraries: data
 
 data Item:
 	fields:

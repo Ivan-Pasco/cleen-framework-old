@@ -6,9 +6,7 @@
 //               offline) — always check res.ok first, then branch on res.status.
 // Target: browser (compile with --target browser).
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	loadUsers()

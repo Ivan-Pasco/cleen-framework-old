@@ -6,9 +6,7 @@
 // test-expect-compile-error: FRAME-JOBS-E007
 // test-expect-compile-error: Bulk: retry maxAttempts must be 1 to 100, got `500`
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 jobs:
 	Bulk:

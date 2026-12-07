@@ -7,8 +7,7 @@
 //     CSS rule did not compile. <style> is a raw-text element: its content
 //     is copied as written.
 
-plugins:
-	frame.ui
+libraries: ui
 
 page TextPage:
 	<div>

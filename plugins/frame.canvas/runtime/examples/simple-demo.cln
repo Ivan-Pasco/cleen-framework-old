@@ -1,6 +1,5 @@
 // Simple Canvas Demo - static scene
-plugins:
-	frame.canvas
+libraries: canvas
 
 canvasScene: width=800 height=600 id="main"
 

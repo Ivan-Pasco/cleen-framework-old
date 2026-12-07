@@ -3,8 +3,7 @@
 // returned by a middleware short-circuits the request: it becomes the HTTP
 // response and neither later middleware nor the handler body runs.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

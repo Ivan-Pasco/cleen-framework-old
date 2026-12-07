@@ -6,9 +6,7 @@
 // Semantic: gap JOB-17 (compile-time check accepts exactly the server's
 // forms), cleen-framework-old #93
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 server:
 	port: 3400

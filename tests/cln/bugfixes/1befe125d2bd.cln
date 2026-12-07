@@ -4,8 +4,7 @@
 // Fixed in: framework v3.0.12
 // Expected output: compiles cleanly, no PLUGIN013
 
-plugins:
-	frame.data
+libraries: data
 
 // Fixed: was a bare-field `data Widget:` block, frame-data.ebnf v2 requires
 // the `fields:` sub-block (DAT-M015).

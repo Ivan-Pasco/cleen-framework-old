@@ -4,8 +4,7 @@
 // no route)
 // test-expect-compile-error: the route path must be a quoted string
 
-plugins:
-	frame.server
+libraries: server
 
 endpoints:
 	GET /x :

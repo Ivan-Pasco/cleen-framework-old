@@ -4,8 +4,7 @@
 // Semantic: gap SRV-45, cleen-framework-old #63
 // test-expect-compile-error: server: unknown field `security:`
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	security:

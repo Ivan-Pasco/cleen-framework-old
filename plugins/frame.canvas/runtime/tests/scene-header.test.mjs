@@ -36,7 +36,7 @@ const DRAW = '\tdraw:\n\t\tcanvas.clear';
 let label = 0;
 
 function source(header, prelude = '') {
-  return `plugins:\n\tframe.canvas\n\n${prelude}canvasScene: ${header}\n\n${DRAW}\n`;
+  return `libraries: canvas\n\n${prelude}canvasScene: ${header}\n\n${DRAW}\n`;
 }
 
 // Compile and start `canvasScene: <header>`; returns the loader.

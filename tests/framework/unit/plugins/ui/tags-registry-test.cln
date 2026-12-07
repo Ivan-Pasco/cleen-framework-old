@@ -10,8 +10,7 @@
 // Regression: the tags: block was not a frame.ui block, so it did not
 // compile, and <app-header> named an undefined class.
 
-plugins:
-	frame.ui
+libraries: ui
 
 tags:
 	"app-header": "app/ui/web/components/Header"

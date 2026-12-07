@@ -7,8 +7,7 @@
 //   bridge call. For very large tables DON'T use paginate: at all — its COUNT
 //   scan is O(N); cursor: skips the count and seeks by an indexed column.
 
-plugins:
-	frame.data
+libraries: data
 
 data Post:
 	fields:

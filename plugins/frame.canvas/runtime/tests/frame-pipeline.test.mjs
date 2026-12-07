@@ -33,7 +33,7 @@ const { check } = result;
 // Compile `body` as the scene `canvasScene: <header>` and start it on its own
 // (no scene manager): the bridge runs its own animation loop.
 async function startScene(header, body) {
-  const source = `plugins:\n\tframe.canvas\n\ncanvasScene: ${header}\n\n${body}\n`;
+  const source = `libraries: canvas\n\ncanvasScene: ${header}\n\n${body}\n`;
   const loader = new CleanCanvasLoader();
   const quiet = console.log;
   console.log = () => {};

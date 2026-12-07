@@ -2,9 +2,7 @@
 // {query.X} is the query parameter X of the page URL, {name} a variable in
 // scope; both are percent-encoded.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 state:
 	string sort = "new/old"

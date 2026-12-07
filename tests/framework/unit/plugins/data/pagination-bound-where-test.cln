@@ -8,10 +8,7 @@
 // place; booleans became 'true' (matching no row) and the values' safety
 // rested on quoting alone.
 
-plugins:
-	frame.server
-	frame.auth
-	frame.data
+libraries: server, auth, data
 
 server:
 	port: 3400

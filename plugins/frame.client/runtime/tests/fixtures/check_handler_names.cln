@@ -1,9 +1,7 @@
 // Fixture for tests/framework/unit/plugins/client/handler-names-test.cln: unknown live.open / feed.open / feed.on handler names (#50).
 // Built through that test's package: manifest so the assemble checks run.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 state:
 	integer conn = 0

@@ -7,8 +7,7 @@
 // Before the fix `req.query` in the onConnect body failed CONC002, and a
 // live.onClose: block holding only comments failed to parse.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

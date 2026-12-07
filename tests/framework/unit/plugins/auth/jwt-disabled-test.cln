@@ -4,9 +4,7 @@
 // issuing tokens and auth.jwt.verify kept accepting them. auth.jwt.signRefresh
 // issues nothing either.
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

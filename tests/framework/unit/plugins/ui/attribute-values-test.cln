@@ -12,8 +12,7 @@
 //   - `data-x='say "hi"'` in an html: block failed to compile (SEM007): the
 //     double quote ended the generated string literal.
 
-plugins:
-	frame.ui
+libraries: ui
 
 page LinkPage:
 	<a href="{pageLink()}" title="Don't">go</a>

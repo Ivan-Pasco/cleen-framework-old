@@ -7,9 +7,7 @@
 // compiler does not parse the block form yet.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

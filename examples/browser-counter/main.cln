@@ -1,8 +1,7 @@
 // Clean Language Counter — Bridge Function Approach
 // Compiles to WASM, runs via loader.js runtime
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	integer s = ui.onEvent(".btn-increment", "click", "increment")

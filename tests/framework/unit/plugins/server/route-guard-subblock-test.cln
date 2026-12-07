@@ -8,9 +8,7 @@
 // AUTH_ERROR envelope without a session and the 403 PERMISSION_DENIED
 // envelope for the signed-in editor; the handle: body never runs.
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

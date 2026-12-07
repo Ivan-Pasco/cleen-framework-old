@@ -7,9 +7,7 @@
 // test-expect-compile-error: FRAME-MCP-E005
 // test-expect-compile-error: port: and host: under transport: http: do not apply in a build that serves frame.server endpoints
 
-plugins:
-	frame.mcp
-	frame.server
+libraries: mcp, server
 
 endpoints:
 	GET "/hello":

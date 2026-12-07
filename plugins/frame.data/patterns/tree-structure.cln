@@ -8,8 +8,7 @@
 //   per (ancestorId, descendantId, depth), so "all descendants" is a single
 //   indexed join.
 
-plugins:
-	frame.data
+libraries: data
 
 // Shallow tree (≤3 levels) — parentId is sufficient
 data Category:

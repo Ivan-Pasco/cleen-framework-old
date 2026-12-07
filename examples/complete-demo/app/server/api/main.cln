@@ -10,7 +10,7 @@ endpoints:
 
 	// Form post from register.html (application/x-www-form-urlencoded).
 	POST "/register":
-		any form = json.tryTextToData(req.form())
+		any form = json.textToData(req.form()) onError none
 		if form is none
 			return badRequest("Invalid form")
 		if form.username is none or form.email is none or form.password is none or form.password_confirm is none

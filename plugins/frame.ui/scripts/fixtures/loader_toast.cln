@@ -2,8 +2,7 @@
 // toast.success takes only the text (4 s, bottom-right); an unknown variant
 // or position is an error raised by the runtime.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	integer s = 0

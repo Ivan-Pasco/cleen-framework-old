@@ -32,8 +32,7 @@
 // Prefix class names with the component tag (.alert-banner .title, not .title):
 // frame.ui has no Shadow DOM, so unprefixed classes collide across components.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	integer s = ui.updateElement("#app", renderDashboard())

@@ -5,8 +5,7 @@
 // `no-cache, no-store, must-revalidate`)
 // test-expect-response-header: Cache-Control: no-store
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

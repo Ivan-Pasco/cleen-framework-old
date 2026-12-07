@@ -2,9 +2,7 @@
 // holds "~", "|" and the word "required"; the success callback name starts
 // with "clear". created() writes what the callback sees to #out.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 form: post "/api/tasks"
 	title required

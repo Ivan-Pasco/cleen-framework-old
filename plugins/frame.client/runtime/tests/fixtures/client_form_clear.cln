@@ -2,9 +2,7 @@
 // fields; a field is required only by the `required` word. The first
 // submit() has an empty `note` (optional) and must be sent.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 form: post "/api/notes"
 	note default="not required"

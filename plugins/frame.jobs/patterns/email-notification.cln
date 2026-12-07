@@ -7,9 +7,7 @@
 //   though the actual operation (e.g. account creation) succeeded. Always enqueue the job
 //   and return immediately. The job runner retries on failure without any user impact.
 
-plugins:
-	frame.server
-	frame.jobs
+libraries: server, jobs
 
 // Translation note: pass only serializable primitives (strings, integers, booleans)
 // in job args. Never pass a model object — it cannot be serialized across the job boundary.

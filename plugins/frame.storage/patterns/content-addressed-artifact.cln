@@ -16,9 +16,7 @@
 // integer handle (type-system.md §9b), which storage.write's string parameter
 // does not accept today.
 
-plugins:
-	frame.server
-	frame.storage
+libraries: server, storage
 
 endpoints:
 	POST "/api/v1/artifacts":

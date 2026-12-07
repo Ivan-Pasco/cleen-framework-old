@@ -8,9 +8,7 @@
 // own (auth.jwt.signRefresh has its own test, jwt-sign-refresh-test).
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

@@ -5,8 +5,7 @@
 // Regression: the interpolation ended at the first `}`, inside the string,
 // and the generated fragment failed with SYN001.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string out = render("Ana")

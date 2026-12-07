@@ -5,8 +5,7 @@
 // when the query ran)
 // test-expect-compile-error: Item has no field `nme` — fields: id, name
 
-plugins:
-	frame.data
+libraries: data
 
 start:
 	list<Item> xs = Item.find:

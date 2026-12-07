@@ -1,8 +1,7 @@
 // Test: frame.ui — event modifier chains produce correct handler markup.
 // Verify that .prevent, .stop, .once appear in rendered attributes.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string form = renderForm()

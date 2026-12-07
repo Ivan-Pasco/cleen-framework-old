@@ -8,8 +8,7 @@
 // send must fail at the connection step — not on the from address and not in
 // a TLS handshake.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

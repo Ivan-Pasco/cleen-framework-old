@@ -1,8 +1,7 @@
 // Test: frame.ui — html: block interpolation.
 // Uses the installed frame.ui plugin; MCP check cannot load plugin WASM.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string card = renderCard("Hello", "World")

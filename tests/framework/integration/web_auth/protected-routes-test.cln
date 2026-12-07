@@ -2,9 +2,7 @@
 // Runner drives GET /test unauthenticated → guard blocks → boot printed PASS.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

@@ -5,9 +5,7 @@
 //   the client times out. Send webhooks asynchronously, retry on failure,
 //   and always sign the payload with HMAC so recipients can verify authenticity.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 // Webhook delivery log — tracks every attempt for retry and auditing.
 // Times are Unix seconds (now()); 0 means "not yet".
@@ -44,8 +42,8 @@ functions:
 				id == delivery_id
 		WebhookDelivery delivery = foundDelivery!
 
-		string headers = "{\"Content-Type\":\"application/json\",\"X-Webhook-Signature\":\"" + delivery.signature + "\"}"
-		http.postWithHeaders(delivery.target_url, delivery.payload, headers)
+		pairs<string, string> headers = {"Content-Type": "application/json", "X-Webhook-Signature": delivery.signature}
+		string reply = http.post(delivery.target_url, delivery.payload, headers)
 		integer status_code = http.responseCode()
 		delivery.attempt_count = delivery.attempt_count + 1
 		delivery.last_attempted_at = now()

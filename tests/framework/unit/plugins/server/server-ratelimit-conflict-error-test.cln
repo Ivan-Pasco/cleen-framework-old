@@ -4,8 +4,7 @@
 // Semantic: gap SRV-44, cleen-framework-old #63
 // test-expect-compile-error: server: rateLimit: takes one of perSecond:, perMinute: or perHour:
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	host: "127.0.0.1"

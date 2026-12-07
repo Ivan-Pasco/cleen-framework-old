@@ -8,10 +8,7 @@
 // and the filter is a GET form, so every change is a new request that reads
 // only one page of rows. No client code is needed.
 
-plugins:
-	frame.ui
-	frame.server
-	frame.data
+libraries: ui, server, data
 
 data User:
 	fields:

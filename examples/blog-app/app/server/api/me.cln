@@ -6,7 +6,7 @@ endpoints:
 		return jsonResponse("{\"ok\": true, \"user\": " + session + "}")
 
 	PUT "/api/me" [user, admin]:
-		any data = json.tryTextToData(body())
+		any data = json.textToData(body()) onError none
 		if data is none
 			return badRequest("Invalid JSON")
 		integer userId = auth.userId()

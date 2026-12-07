@@ -9,9 +9,7 @@
 // test-request-header: Cookie: theme=dark; cl_locale=fr
 // test-request-query: locale=es
 
-plugins:
-	frame.locale
-	frame.server
+libraries: locale, server
 
 locale:
 	default = "en"

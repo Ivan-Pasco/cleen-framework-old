@@ -4,8 +4,7 @@
 // Semantic: gap SRV-50, cleen-framework-old #57
 // test-expect-compile-error: error: pages are not supported
 
-plugins:
-	frame.server
+libraries: server
 
 routes:
 	error: 404 → "pages/not-found.cln"

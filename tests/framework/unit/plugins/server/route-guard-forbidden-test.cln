@@ -6,9 +6,7 @@
 // __route_handler_<METHOD>_<path id>), first without a session, then as an
 // "editor" who lacks the "admin" role.
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

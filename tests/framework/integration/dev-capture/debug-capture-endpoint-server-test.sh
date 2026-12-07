@@ -49,8 +49,7 @@ if [ ! -x "$CLN" ]; then echo "SKIP: cln compiler not found at $CLN"; exit 0; fi
 # header; the `port: 3000` line it used to carry was never applied (the
 # compound form only expands routes) and is now a compile error.
 cat > "$WORK_DIR/main.cln" <<'EOF'
-plugins:
-	frame.server
+libraries: server
 
 start:
 	print("[boot] dev-capture-endpoint-server-test ready")

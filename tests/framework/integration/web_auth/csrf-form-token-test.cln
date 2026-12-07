@@ -8,10 +8,7 @@
 // now carries the session's current token, the one clean-server checks on
 // the form's POST.
 
-plugins:
-	frame.server
-	frame.auth
-	frame.ui
+libraries: server, auth, ui
 
 server:
 	port: 3400

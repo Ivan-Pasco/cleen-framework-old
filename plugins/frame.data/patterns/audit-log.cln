@@ -6,8 +6,7 @@
 //   every transition. Events are only ever inserted — never updated or
 //   deleted.
 
-plugins:
-	frame.data
+libraries: data
 
 // Current state — one row per order
 data Order:

@@ -11,8 +11,7 @@
 // this test can be migrated to declare `plugins: frame.client` explicitly.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.client
+libraries: client
 
 form: post "/api/tasks"
 	title required

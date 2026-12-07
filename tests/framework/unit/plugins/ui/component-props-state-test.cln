@@ -1,7 +1,6 @@
 // Test: frame.ui — component-style rendering with mixed prop types.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string html_out = renderCounter("Counter", "5")

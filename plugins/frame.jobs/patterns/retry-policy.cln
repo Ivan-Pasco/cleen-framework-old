@@ -12,9 +12,7 @@
 // `backoff: exponential` and `delay: 10` the waits between attempts are
 // 10, 20, 40 and 80 seconds.
 
-plugins:
-	frame.server
-	frame.jobs
+libraries: server, jobs
 
 jobs:
 	ChargeOrder:
@@ -29,11 +27,11 @@ jobs:
 			// Bad input never becomes good: fail now, no retries.
 			job.fail("ChargeOrder needs an orderId")
 		else
-			// http.postJson raises on a network error or a non-2xx answer.
+			// http.post raises on a network error or a non-2xx answer.
 			// The error is not caught here, so this attempt fails and the
 			// job runs again after the backoff wait; after attempt 5 it is
 			// failed for good.
-			string receipt = http.postJson("https://payments.example.com/charges", args)
+			string receipt = http.post("https://payments.example.com/charges", args, {"Content-Type": "application/json"})
 			print("ChargeOrder " + orderId + " charged on attempt " + job.attempt().toString())
 			job.succeed(receipt)
 

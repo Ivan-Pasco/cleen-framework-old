@@ -7,9 +7,7 @@
 //   preferred loaded locale). On the server, locale.set() lasts for the current request
 //   only — call it in the handler when a stored user preference must win.
 
-plugins:
-	frame.server
-	frame.locale
+libraries: server, locale
 
 // Translation files live at app/i18n/<locale>.json. Placeholders are written
 // {name}; tc() always provides {count}.

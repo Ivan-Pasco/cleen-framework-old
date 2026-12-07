@@ -9,8 +9,7 @@
 // value as a string literal (SEM001 on number parameters), and sent comment
 // lines to the statement parser (SYN001).
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 start:
 	_frame_callback(0)

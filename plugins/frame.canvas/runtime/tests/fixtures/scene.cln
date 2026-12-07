@@ -2,8 +2,7 @@
 // kind, compiled with the plugin in this directory and run against the
 // browser runtime.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 start:
 	print("boot")

@@ -5,8 +5,7 @@
 // test-expect-compile-error: tool "a" can reach the end of its body without returning
 // test-expect-compile-error: the path after `if params.x == 1` falls through
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "s":
 	transport: stdio

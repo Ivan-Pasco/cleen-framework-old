@@ -7,8 +7,7 @@
 //     input (UI-B011);
 //   - <p title="cl-if=hidden()"> was rendered only when hidden() held.
 
-plugins:
-	frame.ui
+libraries: ui
 
 page AttrPage:
 	<div>

@@ -4,8 +4,7 @@
 // Semantic: gap DAT-11, cleen-framework-old #90
 // test-expect-compile-error: data Item: `always:` is not allowed in a data block
 
-plugins:
-	frame.data
+libraries: data
 
 data Item:
 	fields:

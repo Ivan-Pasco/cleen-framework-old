@@ -33,10 +33,7 @@
 // browser is idle. frame.ui adds the browser runtime only to pages with a
 // hydrated island.
 
-plugins:
-	frame.ui
-	frame.server
-	frame.data
+libraries: ui, server, data
 
 data Product:
 	fields:

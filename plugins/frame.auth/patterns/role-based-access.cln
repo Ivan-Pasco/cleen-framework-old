@@ -6,9 +6,7 @@
 //   roles: block and put the allowed roles on the route header as an inline
 //   [role, role] modifier — the check runs before the handler body.
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 auth:
 	session:

@@ -77,7 +77,7 @@ A statement may `return` early; `auth.login()` then returns that value.
 **Example:**
 ```clean
 login:
-	any form = json.tryTextToData(body())
+	any form = json.textToData(body()) onError none
 	string loginEmail = ""
 	string submitted = ""
 	if form isnt none

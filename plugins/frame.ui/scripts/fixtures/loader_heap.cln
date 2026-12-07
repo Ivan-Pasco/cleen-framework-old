@@ -4,8 +4,7 @@
 // advance __heap_ptr past its own strings, the module would allocate over
 // them and the result written to #out would be corrupted.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string a = ui.getText("#src")

@@ -3,7 +3,7 @@
 
 endpoints:
 	POST "/auth/register":
-		any bodyData = json.tryTextToData(body())
+		any bodyData = json.textToData(body()) onError none
 		if bodyData is none
 			return badRequest("Invalid JSON")
 

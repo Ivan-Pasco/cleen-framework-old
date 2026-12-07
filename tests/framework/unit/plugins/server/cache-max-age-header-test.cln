@@ -3,8 +3,7 @@
 // Semantic: gap SRV-26 (what is written is what is sent; no `public,` added)
 // test-expect-response-header: Cache-Control: max-age=300
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

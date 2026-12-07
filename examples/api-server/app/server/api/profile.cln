@@ -15,7 +15,7 @@ endpoints:
 
 	PUT "/api/profile" [user, admin]:
 		integer userId = auth.userId()
-		any data = json.tryTextToData(body())
+		any data = json.textToData(body()) onError none
 		if data is none
 			return badRequest("Invalid JSON")
 		User? foundUser = User.first:

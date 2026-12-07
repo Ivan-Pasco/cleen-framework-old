@@ -7,8 +7,7 @@
 // (bypassing its guard). A `GET "` inside a handler line was also taken for
 // a new route header.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

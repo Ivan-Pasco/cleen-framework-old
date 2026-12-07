@@ -4,8 +4,7 @@
 // Regression: in a component the attributes stayed as written
 // (cl-stream='/api/feed/u1'), so the loader never connected.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component FeedBox: tag="feed-box"
 	inputs:

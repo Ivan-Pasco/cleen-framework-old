@@ -7,9 +7,7 @@
 // none (type-system.md §8), so a `first` result is held in a `T?` and
 // unwrapped with `!` before its fields are used.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

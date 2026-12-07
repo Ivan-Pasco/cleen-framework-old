@@ -34,7 +34,7 @@ let count = 0;
 // [ok, output].
 function compile(scene) {
   const file = join(work, `case${count++}.cln`);
-  writeFileSync(file, `plugins:\n\tframe.canvas\n\nstart:\n\tprint("boot")\n\ncanvasScene: id="c" width=100 height=100\n\n${scene}\n`);
+  writeFileSync(file, `libraries: canvas\n\nstart:\n\tprint("boot")\n\ncanvasScene: id="c" width=100 height=100\n\n${scene}\n`);
   try {
     const out = execFileSync(compiler, ['compile', file, '-o', file.replace(/\.cln$/, '.wasm'), '--target', 'browser',
       '--plugin-override', `frame.canvas=${pluginDir}`], { stdio: 'pipe' });
@@ -142,7 +142,7 @@ rejects('on layer in a scene without layers:', `\tonFrame: param="dt"\n\t\ton la
 
 {
   const file = join(work, `case${count++}.cln`);
-  const twoScenes = 'plugins:\n\tframe.canvas\n\ncanvasScene: id="menu" width=100 height=100\n\n\tdraw:\n\t\tcanvas.clear\n\n'
+  const twoScenes = 'libraries: canvas\n\ncanvasScene: id="menu" width=100 height=100\n\n\tdraw:\n\t\tcanvas.clear\n\n'
     + 'canvasScene: id="game" width=100 height=100\n\n\tdraw:\n\t\tcanvas.clear\n';
   writeFileSync(file, twoScenes);
   const run = (args) => {
@@ -160,7 +160,9 @@ rejects('on layer in a scene without layers:', `\tonFrame: param="dt"\n\t\ton la
     console.log(`FAIL: two canvasScene: blocks in one file fail with CVS-S011, not a class clash — ${built ? 'compiled' : `got: ${lines}`}`);
   }
   const [, lintOut] = run(['lint', file, '--plugin-override', `frame.canvas=${pluginDir}`]);
-  if (!/FRAME-CANVAS-E411\] \S+:9:1 .*CVS-S011/.test(lintOut)) {
+  // Updated: convergence decision 2.2 — `libraries: canvas` is one line, so
+  // the second scene starts on line 8.
+  if (!/FRAME-CANVAS-E411\] \S+:8:1 .*CVS-S011/.test(lintOut)) {
     failures++;
     console.log(`FAIL: cln lint reports the second canvasScene: at its line (CVS-S011) — got: ${lintOut.split('\n').filter((l) => /E411|error/.test(l)).slice(0, 2).join(' | ')}`);
   }

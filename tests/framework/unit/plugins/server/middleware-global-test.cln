@@ -6,9 +6,7 @@
 // guard would answer 401 — Gate must run before it, end the request, and the
 // handler must never run.
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

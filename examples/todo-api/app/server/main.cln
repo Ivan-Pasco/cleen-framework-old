@@ -1,10 +1,7 @@
 // Todo API - server entry point
 // Endpoints are discovered from app/server/api/.
 
-plugins:
-	frame.server
-	frame.data
-	frame.auth
+libraries: server, data, auth
 
 server:
 	port: 3000

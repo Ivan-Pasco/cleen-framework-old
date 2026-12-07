@@ -5,9 +5,7 @@
 // 'auth.getCurrentUser' not found in function map")
 // Server-shaped: runner drives /test to enter request context.
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 endpoints:
 	GET "/test":

@@ -4,8 +4,7 @@
 // helpers compiled in start:)
 // test-expect-compile-error: Function 'mcpText' not found
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "s":
 	transport: stdio

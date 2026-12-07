@@ -8,9 +8,7 @@
 //               the URL fills a path parameter.
 // File: app/ui/web/pages/task-detail.client.cln   Target: browser (--target browser).
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	// The server-rendered page carries the record id: <article id="task" data-id="42">

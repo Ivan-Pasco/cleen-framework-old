@@ -1,8 +1,7 @@
 // Test: frame.ui/html_class_attr
 // Verifies that html: blocks preserve class attribute names (FW001 regression).
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string out = renderCard("Hello")

@@ -1,8 +1,7 @@
 // Test: frame.server — Server-Sent Events endpoint (FEED method).
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

@@ -6,8 +6,7 @@
 // Before: a project with a `styles` block got <link rel="stylesheet"
 // href="/theme.css"> before every page's </head>.
 
-plugins:
-	frame.ui
+libraries: ui
 
 page ThemedPage:
 	<html>

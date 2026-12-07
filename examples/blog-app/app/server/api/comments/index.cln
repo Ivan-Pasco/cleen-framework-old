@@ -16,7 +16,7 @@ endpoints:
 		return json({ok: true, comments: comments})
 
 	POST "/api/comments" [user, admin]:
-		any data = json.tryTextToData(body())
+		any data = json.textToData(body()) onError none
 		if data is none
 			return badRequest("Invalid JSON")
 		if data.post_id is none or data.body is none

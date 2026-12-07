@@ -15,9 +15,7 @@ Client-side communication plugin for Clean Language. Provides HTTP API calls, We
 An `api.*` request is awaited with `later`: the statements after it run when the response has arrived, and the response is read on the variable.
 
 ```clean
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	integer s = ui.onEvent("#load-btn", "click", "loadUsers")

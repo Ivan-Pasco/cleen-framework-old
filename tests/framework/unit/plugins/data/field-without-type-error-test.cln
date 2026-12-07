@@ -4,8 +4,7 @@
 // text column)
 // test-expect-compile-error: data Item: field `name` has no type
 
-plugins:
-	frame.data
+libraries: data
 
 start:
 	Item.migrate()

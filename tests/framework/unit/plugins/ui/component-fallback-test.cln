@@ -3,8 +3,7 @@
 // cleen-framework-old #79).
 // Regression: the stored text started with the literal `html:` line.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component UserWidget: tag="user-widget"
 	inputs:

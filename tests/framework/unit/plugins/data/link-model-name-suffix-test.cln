@@ -5,9 +5,7 @@
 // cleen-framework-old #88 (`Role.` was replaced inside `UserRole.`, giving
 // "no such column: Userroles")
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

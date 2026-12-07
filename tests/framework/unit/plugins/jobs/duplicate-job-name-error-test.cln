@@ -6,9 +6,7 @@
 // test-expect-compile-error: FRAME-JOBS-E008
 // test-expect-compile-error: job `report` is declared twice
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 jobs:
 	report:

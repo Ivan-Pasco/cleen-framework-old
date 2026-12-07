@@ -2,8 +2,7 @@
 // Browser module: build with `cln compile app/canvas/particles.cln`.
 // It draws into the page's <canvas id="particles"> element.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 canvasScene: id="particles" width=800 height=400 fps=60 background="#0d1117"
 

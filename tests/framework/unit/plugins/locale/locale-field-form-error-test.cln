@@ -5,8 +5,7 @@
 // test-expect-compile-error: FRAME-LOCALE-E013
 // test-expect-compile-error: locale: `default: "fr"` — a locale setting is written `default = "fr"`
 
-plugins:
-	frame.locale
+libraries: locale
 
 locale:
 	default: "fr"

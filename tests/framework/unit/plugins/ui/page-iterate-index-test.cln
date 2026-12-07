@@ -8,8 +8,7 @@
 //     element was not repeated. Each repeated copy now applies its cl-if,
 //     as the host's request-time renderer does.
 
-plugins:
-	frame.ui
+libraries: ui
 
 page IteratePage:
 	<ul>

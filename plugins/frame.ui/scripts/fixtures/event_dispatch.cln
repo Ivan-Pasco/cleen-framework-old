@@ -4,8 +4,7 @@
 // reach the DOM as written (onclick="increment"). Every top-level handler
 // appends its name to `log` and writes it to #log; the test reads it back.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	integer s = ui.updateElement("#screen-host", Counter.render())

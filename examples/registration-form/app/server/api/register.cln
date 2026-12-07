@@ -4,7 +4,7 @@
 endpoints:
 	POST "/api/register":
 		string body = body()
-		any bodyData = json.tryTextToData(body)
+		any bodyData = json.textToData(body) onError none
 		if bodyData is none
 			return badRequest("Invalid JSON")
 

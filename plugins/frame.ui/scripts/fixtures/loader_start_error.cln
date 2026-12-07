@@ -1,8 +1,7 @@
 // Fixture for test_loader_runtime.mjs — start: fails; the page's error
 // boundaries show their fallback.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	integer s = ui.updateElement("#out", "before")

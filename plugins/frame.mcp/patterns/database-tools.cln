@@ -8,9 +8,7 @@
 // Anti-pattern: returning hand-built JSON strings or raw SQL text — return the
 //   model values through mcpJson() so every call has a consistent schema.
 
-plugins:
-	frame.mcp
-	frame.data
+libraries: mcp, data
 
 data Post:
 	fields:

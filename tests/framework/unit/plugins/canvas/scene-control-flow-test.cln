@@ -16,8 +16,7 @@
 // not exist; canvas.sprite / canvas.image / path commands were passed to the
 // statement parser as plain Clean code.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 start:
 	print("canvas control flow: start")

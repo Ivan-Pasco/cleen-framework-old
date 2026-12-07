@@ -14,9 +14,7 @@
 // cannot be made from here: clean-server refuses HTTP client requests to
 // private addresses, its own included.)
 
-plugins:
-	frame.mcp
-	frame.server
+libraries: mcp, server
 
 mcp "side-by-side":
 	version: "1.0.0"

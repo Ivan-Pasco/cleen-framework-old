@@ -3,8 +3,7 @@
 // Semantic: cleen-framework-old #63 (unknown server: fields were ignored)
 // test-expect-compile-error: server: cors: unknown option `allowOrigins:`
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	cors:

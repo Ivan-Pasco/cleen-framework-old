@@ -8,9 +8,7 @@
 // few milliseconds retries on every worker poll and reaches attempt 4 in
 // under 5 s; a default read as 1000 s never reaches attempt 4.
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 server:
 	port: 3400

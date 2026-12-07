@@ -6,9 +6,7 @@
 // Regression: `like` / `in` right-hand sides and `a or b` lines were passed
 // to SQL unparsed, and `Model.findOrFail:` was not handled at all (SEM001).
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

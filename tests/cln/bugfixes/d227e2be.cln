@@ -8,8 +8,7 @@
 //   Persist conformance, which fails at codegen if the plugin doesn't emit
 //   "cans":["Persist"] in the class spec.
 
-plugins:
-	frame.data
+libraries: data
 
 // Fixed: was a bare-field `data Widget:` block and the positional
 // `Widget(0, "test")` constructor, frame-data.ebnf v2 requires the `fields:`

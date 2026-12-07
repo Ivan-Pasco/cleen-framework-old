@@ -6,8 +6,7 @@
 // SYN001 messages about generated code)
 // test-expect-compile-error: data Item: `functions:` is not allowed in a data block
 
-plugins:
-	frame.data
+libraries: data
 
 data Item:
 	fields:

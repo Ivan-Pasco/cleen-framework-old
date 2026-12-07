@@ -46,8 +46,7 @@ if [ ! -x "$CLN" ]; then echo "SKIP: cln compiler not found at $CLN"; exit 0; fi
 
 # ── Test app ────────────────────────────────────────────────────────────
 cat > "$WORK_DIR/main.cln" <<'EOF'
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3000

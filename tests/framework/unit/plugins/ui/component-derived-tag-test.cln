@@ -9,8 +9,7 @@
 // Regression: a component without `tag` was a class only — no render
 // export, no components.json entry — and its tag passed through unrendered.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component ClockTicker: client="on"
 	inputs:

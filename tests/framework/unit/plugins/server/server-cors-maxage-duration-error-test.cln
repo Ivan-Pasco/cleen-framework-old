@@ -5,8 +5,7 @@
 // (`maxAge: 24h` trapped the plugin with PLUGIN009)
 // test-expect-compile-error: server: cors: maxAge: `24h` must be whole seconds
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	cors:

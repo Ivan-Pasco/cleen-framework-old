@@ -13,10 +13,7 @@
 // A POST form in a page gets a CSRF input (csrf_generate() from frame.auth), so
 // frame.auth is listed and configured: its helpers come with the auth: block.
 
-plugins:
-	frame.ui
-	frame.server
-	frame.auth
+libraries: ui, server, auth
 
 auth:
 	session:
@@ -51,7 +48,7 @@ endpoints:
 		return html(page.render())
 
 	POST "/register":
-		any form = json.tryTextToData(req.form())
+		any form = json.textToData(req.form()) onError none
 		if form isnt none
 			if form.name isnt none
 				name = form.name.toString().trim()

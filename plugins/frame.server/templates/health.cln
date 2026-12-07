@@ -1,9 +1,8 @@
 // Health Check Endpoint
 // Public endpoint for service health monitoring
 
-plugins:
-	frame.server
+libraries: server
 
 endpoints:
 	GET "/health":
-		return json({ "status": "ok", "timestamp": _time_now() })
+		return json({ status: "ok", timestamp: _time_now() })

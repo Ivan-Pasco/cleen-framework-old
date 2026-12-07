@@ -9,8 +9,7 @@
 // This test drives the validation path only — it returns before the
 // request is sent, so it runs without a browser host.
 
-plugins:
-	frame.client
+libraries: client
 
 form: post "/api/tasks"
 	title required

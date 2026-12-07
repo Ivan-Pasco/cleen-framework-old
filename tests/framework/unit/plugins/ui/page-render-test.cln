@@ -1,9 +1,7 @@
 // Test: frame.ui — page render with interpolation.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.ui
-	frame.server
+libraries: ui, server
 
 server:
 	port: 3400

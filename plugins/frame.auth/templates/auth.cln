@@ -1,8 +1,7 @@
 // Authentication Configuration
 // Configure session, JWT, and role-based access control
 
-plugins:
-	frame.auth
+libraries: auth
 
 auth:
 	session:

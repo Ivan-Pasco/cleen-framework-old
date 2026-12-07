@@ -4,8 +4,7 @@
 // Semantic: cleen-framework-old #41
 // test-expect-compile-error: unknown setting 'bogus: 1' under transport: http:
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "s":
 	transport: http:

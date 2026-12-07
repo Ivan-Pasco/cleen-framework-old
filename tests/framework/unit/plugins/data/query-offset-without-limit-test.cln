@@ -6,9 +6,7 @@
 // find: below and for the queries: method; the run checks the behaviour.
 // SQLite :memory: (test default). Server-shaped: runner drives /test.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

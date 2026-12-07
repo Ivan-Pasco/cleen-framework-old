@@ -11,8 +11,7 @@
 //   - A form without a method attribute (a GET form) got the CSRF input,
 //     which is for non-GET forms only.
 
-plugins:
-	frame.ui
+libraries: ui
 
 page DirectivePage:
 	<div>

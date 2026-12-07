@@ -4,9 +4,7 @@
 // unwrapped with `!` before its fields are used.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

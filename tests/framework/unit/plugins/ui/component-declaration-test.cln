@@ -12,8 +12,7 @@
 //     "Method 'onMount' not found", and _html_escape was declared server-only
 //     although the browser loader provides it (BRIDGE-HOST-MISMATCH).
 
-plugins:
-	frame.ui
+libraries: ui
 
 component UserCard:
 	inputs:

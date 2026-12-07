@@ -6,9 +6,7 @@
 // writes of a failed body stayed in the table. Needs a clean-server whose
 // statements join the open transaction.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

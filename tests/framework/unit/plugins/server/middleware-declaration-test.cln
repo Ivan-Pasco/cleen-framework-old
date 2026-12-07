@@ -6,8 +6,7 @@
 // Inspect checks the Request it is given and passes the request on; Deny
 // ends it; Never (a zero-argument middleware) and the handler must not run.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

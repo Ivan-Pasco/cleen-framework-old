@@ -7,8 +7,7 @@
 // test-expect-compile-error: css="..."
 // test-expect-compile-error: <link rel="stylesheet"
 
-plugins:
-	frame.ui
+libraries: ui
 
 component: tag="other-card" css="/css/shared/cards.css"
 	html:

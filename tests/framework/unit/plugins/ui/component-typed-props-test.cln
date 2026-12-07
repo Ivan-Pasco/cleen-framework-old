@@ -5,8 +5,7 @@
 // so a component with a non-string input failed to compile (SEM001).
 // `{expr}` values keep their expression type.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component: tag="ui-meter"
 	inputs:

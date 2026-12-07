@@ -7,9 +7,7 @@
 //   suffix). Always use locale.formatCurrency(), locale.formatNumber(), and
 //   locale.formatDate() so the server emits correctly formatted strings for each caller.
 
-plugins:
-	frame.server
-	frame.locale
+libraries: server, locale
 
 // detection = "header": each request's locale comes from its Accept-Language
 // header, matched against the translation files loaded from path (every
@@ -40,9 +38,9 @@ endpoints:
 		string avg_order_formatted = locale.formatCurrency(avg_order_value, "USD", locale.current())
 
 		return json({
-			"revenue": revenue_formatted,
-			"orders": orders_formatted,
-			"avgOrder": avg_order_formatted
+			revenue: revenue_formatted,
+			orders: orders_formatted,
+			avgOrder: avg_order_formatted
 		})
 
 	// GET /api/products/:id — returns product detail with locale-formatted price and dates.
@@ -62,8 +60,8 @@ endpoints:
 		string updated_medium = locale.formatDate(updated_ts, "medium", locale.current())
 
 		return json({
-			"id": product_id,
-			"price": price_formatted,
-			"createdAt": created_long,
-			"updatedAt": updated_medium
+			id: product_id,
+			price: price_formatted,
+			createdAt: created_long,
+			updatedAt: updated_medium
 		})

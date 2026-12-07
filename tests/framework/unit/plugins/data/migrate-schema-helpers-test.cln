@@ -10,9 +10,7 @@
 // SQLite :memory: (test default) or MySQL (FRAMEWORK_TEST_MYSQL_URL): the
 // schema checks read the engine's catalog. Server-shaped: runner drives /test.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

@@ -3,8 +3,7 @@
 // handler, timers and an iframe message handler. Each handler appends to
 // #log.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	integer s = ui.onEvent(".area", "wheel:passive", "onPassiveWheel")

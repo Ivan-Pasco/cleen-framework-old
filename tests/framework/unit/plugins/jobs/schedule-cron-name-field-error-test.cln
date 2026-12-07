@@ -6,9 +6,7 @@
 // test-expect-compile-error: FRAME-JOBS-E002
 // test-expect-compile-error: schedule nightly: "0 0 * mon *" — month `mon` is not a number or a month name (jan-dec)
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 jobs:
 	schedule nightly "0 0 * mon *":

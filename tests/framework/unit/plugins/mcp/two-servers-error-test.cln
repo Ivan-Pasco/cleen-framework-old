@@ -7,8 +7,7 @@
 // test-expect-compile-error: FRAME-MCP-E004
 // test-expect-compile-error: mcp "second" is a second MCP server in this build — mcp "first" was declared first
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "first":
 	transport: stdio

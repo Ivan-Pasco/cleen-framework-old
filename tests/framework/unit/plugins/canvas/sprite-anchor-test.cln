@@ -14,8 +14,7 @@
 // checked against the browser runtime in
 // plugins/frame.canvas/runtime/tests/scene-runtime.test.mjs.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 start:
 	print("canvas sprite anchors: start")

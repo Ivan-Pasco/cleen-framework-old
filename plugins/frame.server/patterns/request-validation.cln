@@ -8,8 +8,7 @@
 //   (frame-server-semantics.md SRV-I002); badRequest(message) builds it
 //   without the field member.
 
-plugins:
-	frame.server
+libraries: server
 
 endpoints:
 	POST "/users":

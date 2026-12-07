@@ -5,8 +5,7 @@
 // Runs inside clean-server; start: calls the generated dispatcher. HTTP on an
 // ephemeral port (port: 0) keeps the transport loop off the runner's stdin.
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "model-tools":
 	transport: http:

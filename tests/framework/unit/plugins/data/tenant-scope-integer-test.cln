@@ -7,10 +7,7 @@
 // generated tenant fill and tenant filter converted it with toInteger(),
 // which raises on "" (compiler 0.33.184). The integer tenant is 0 then.
 
-plugins:
-	frame.server
-	frame.auth
-	frame.data
+libraries: server, auth, data
 
 server:
 	port: 3400

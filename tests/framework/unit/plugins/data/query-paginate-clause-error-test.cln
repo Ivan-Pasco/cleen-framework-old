@@ -5,8 +5,7 @@
 // run time with a SQL error)
 // test-expect-compile-error: Item.paginate: `page:` goes inside the paginate: clause
 
-plugins:
-	frame.data
+libraries: data
 
 data Item:
 	fields:

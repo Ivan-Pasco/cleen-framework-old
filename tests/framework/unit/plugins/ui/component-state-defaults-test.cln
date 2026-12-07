@@ -5,8 +5,7 @@
 // `integer visits = 2` must start at 2; an input default holds until the
 // component tag sets the input. Fields without a default start empty.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component: tag="ui-visits"
 	state:

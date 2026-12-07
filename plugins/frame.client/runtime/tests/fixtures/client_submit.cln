@@ -1,9 +1,7 @@
 // Fixture for client-runtime.test.mjs — api.submit sends a form: repeated
 // fields as an array, a chosen file as multipart form data.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 functions:
 	void sendForm()

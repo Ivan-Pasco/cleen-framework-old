@@ -2,9 +2,7 @@
 // Spec: foundation/spec/framework/grammar/frame-locale.ebnf §2–§4 (i18n.*
 //       aliases); plugin.toml [aliases].
 
-plugins:
-	frame.locale
-	frame.server
+libraries: locale, server
 
 locale:
 	default = "en"

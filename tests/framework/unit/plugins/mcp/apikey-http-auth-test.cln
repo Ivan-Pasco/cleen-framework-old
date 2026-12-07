@@ -18,8 +18,7 @@
 // from this runner, because start: never returns once the loop runs and the
 // runner only drives GET "/test" on the app's own listener.
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "secured-tools":
 	version: "1.0.0"

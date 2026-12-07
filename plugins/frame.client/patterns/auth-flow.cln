@@ -6,9 +6,7 @@
 //               sends it automatically until api.clearAuth() is called.
 // Target: browser (compile with --target browser).
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	integer s = ui.updateElement("#auth-host", renderLogin())

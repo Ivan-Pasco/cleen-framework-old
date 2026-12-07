@@ -2,8 +2,7 @@
 // host (HOST_BRIDGE.md §Async). The `later` call runs when its variable is
 // read; the `background` call runs after start returns.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	print("start begins")

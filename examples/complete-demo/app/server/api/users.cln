@@ -10,11 +10,11 @@ endpoints:
 		// Never send password_hash to the client.
 		list<any> rows = []
 		iterate u in users
-			rows.add({ "id": u.id, "email": u.email, "username": u.username, "is_active": u.is_active })
+			rows.add({ id: u.id, email: u.email, username: u.username, is_active: u.is_active })
 		return json(rows)
 
 	POST "/api/users":
-		any body = json.tryTextToData(body())
+		any body = json.textToData(body()) onError none
 		if body is none
 			return badRequest("Invalid JSON")
 
@@ -43,7 +43,7 @@ endpoints:
 		if not Database.save(user)
 			return badRequest("Insert failed")
 
-		return json({ "ok": true, "id": user.id, "email": email, "username": username })
+		return json({ ok: true, id: user.id, email: email, username: username })
 
 	GET "/api/users/:id":
 		string userId = param("id")
@@ -58,7 +58,7 @@ endpoints:
 			return notFound()
 		User user = foundUser!
 
-		return json({ "id": user.id, "email": user.email, "username": user.username, "is_active": user.is_active })
+		return json({ id: user.id, email: user.email, username: user.username, is_active: user.is_active })
 
 	DELETE "/api/users/:id":
 		string userId = param("id")
@@ -71,10 +71,10 @@ endpoints:
 			return notFound()
 		User user = foundUser!
 		Database.delete(user)
-		return json({ "ok": true, "message": "User deleted" })
+		return json({ ok: true, message: "User deleted" })
 
 	POST "/api/users/login":
-		any body = json.tryTextToData(body())
+		any body = json.textToData(body()) onError none
 		if body is none
 			return badRequest("Invalid JSON")
 
@@ -102,4 +102,4 @@ endpoints:
 		if not auth.verifyPassword(password, user.password_hash)
 			return unauthorized()
 
-		return json({ "ok": true, "user": { "id": user.id, "email": user.email, "username": user.username } })
+		return json({ ok: true, user: { id: user.id, email: user.email, username: user.username } })

@@ -8,9 +8,7 @@
 // default of 3 attempts Once is still `pending` (waiting for attempt 2)
 // or runs again; with the default of 1 it is `failed`.
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 server:
 	port: 3400

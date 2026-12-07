@@ -5,8 +5,7 @@
 // Semantic: gap DAT-03, cleen-framework-old #92
 // test-expect-compile-error: data Event: the key `id` cannot be optional
 
-plugins:
-	frame.data
+libraries: data
 
 data Event:
 	fields:

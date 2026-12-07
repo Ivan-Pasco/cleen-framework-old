@@ -5,9 +5,7 @@
 //   your service is ready to receive traffic. They will send requests to crashed
 //   or cold instances. Always expose GET /health.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 endpoints:
 	// Liveness probe — is the process alive?

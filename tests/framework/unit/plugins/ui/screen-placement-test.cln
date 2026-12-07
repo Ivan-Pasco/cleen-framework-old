@@ -5,8 +5,7 @@
 // it renders the screen's own scoped `X.render()` inside a wrapper element.
 // Two screens may both declare render() — each tag renders its own screen.
 
-plugins:
-	frame.ui
+libraries: ui
 
 page ScreensPage:
 	<main>

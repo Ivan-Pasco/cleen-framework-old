@@ -6,9 +6,7 @@
 // test-expect-compile-error: FRAME-JOBS-E002
 // test-expect-compile-error: schedule nightly: "*/0 * * * *" — minute step `0` must be a whole number of at least 1
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 jobs:
 	schedule nightly "*/0 * * * *":

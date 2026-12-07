@@ -1,7 +1,6 @@
 // Test: frame.ui — cl-bind two-way binding directive.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string form = renderInput()

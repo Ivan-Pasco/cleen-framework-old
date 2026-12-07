@@ -7,8 +7,7 @@
 // CLEAN_FS_WRITE_ROOT pointing at (or above) the directory the server runs in.
 // The test deletes everything it writes.
 
-plugins:
-	frame.storage
+libraries: storage
 
 start:
 	integer failures = 0

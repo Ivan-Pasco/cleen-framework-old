@@ -1190,7 +1190,7 @@ functions:
 	// __mcp_handle(message) — the JSON-RPC 2.0 entry point. Returns the
 	// response JSON, or "" for notifications (requests without an id).
 	integer emit_handle_function(integer ctx, string init_tail, string tools_json, string resources_json, string prompts_json)
-		string src = "any __req = json.tryTextToData(message)\n"
+		string src = "any __req = json.textToData(message) onError none\n"
 		src = src + "string __reqtext = json.dataToText(__req)\n"
 		src = src + tpl("if not __reqtext.startsWith('\\\{')\n\treturn __mcp_err('null', -32700, 'Parse error')\n")
 		src = src + "any __idv = json.get(__req, \"id\")\n"

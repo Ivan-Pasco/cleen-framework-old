@@ -1,8 +1,7 @@
 // Test: frame.ui — form rendering with html: block produces expected
 // form structure (input names, form action).
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string login = renderLoginForm()

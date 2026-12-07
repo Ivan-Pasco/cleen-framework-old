@@ -6,8 +6,7 @@
 // test-expect-compile-error: SEM009
 // test-expect-compile-error: Undefined type 'Locale'
 
-plugins:
-	frame.locale
+libraries: locale
 
 start:
 	Locale tag = "fr"

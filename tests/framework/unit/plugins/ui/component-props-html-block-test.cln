@@ -6,8 +6,7 @@
 // through as raw markup, so the browser showed an empty element and the
 // `label` prop never reached the component.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component: tag="ui-card"
 	inputs:

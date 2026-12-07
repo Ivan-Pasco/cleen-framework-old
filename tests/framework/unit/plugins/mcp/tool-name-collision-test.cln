@@ -6,8 +6,7 @@
 // `_`, so "get-user" and "get_user" got one handler and one tool answered
 // with the other's code.
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "names":
 	version: "1.0.0"

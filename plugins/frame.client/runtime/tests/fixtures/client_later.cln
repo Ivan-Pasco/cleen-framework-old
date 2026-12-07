@@ -3,9 +3,7 @@
 // each iteration, and each response keeps its own body. Two calls of the
 // same function overlap: each continues with its own values.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	load("a", 2)

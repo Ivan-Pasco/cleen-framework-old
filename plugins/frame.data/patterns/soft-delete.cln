@@ -6,8 +6,7 @@
 //   deleted?". Store the deletion time instead: 0 means active, any other
 //   value is the Unix time of the deletion.
 
-plugins:
-	frame.data
+libraries: data
 
 data User:
 	fields:

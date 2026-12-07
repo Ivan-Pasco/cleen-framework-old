@@ -8,8 +8,7 @@
 // test-expect-compile-error: '__route_handler_GET__sbodyless' does not return a value on every path
 // test-expect-compile-error: '__route_handler_GET__sbranch' does not return a value on every path
 
-plugins:
-	frame.server
+libraries: server
 
 endpoints:
 	GET "/ok":

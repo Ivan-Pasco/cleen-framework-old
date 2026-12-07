@@ -42,8 +42,7 @@ function compile(name, source, overrides) {
 }
 
 // The page layer: frame.ui frontend code.
-const frontend = compile('frontend', `plugins:
-\tframe.ui
+const frontend = compile('frontend', `libraries: ui
 
 start:
 \tinteger s = ui.setState("difficulty", "\\"hard\\"")
@@ -54,8 +53,7 @@ functions:
 `, [`frame.ui=${join(plugins, 'frame.ui')}`]);
 
 // The canvas scene: writes its score and reads the page's difficulty.
-const game = compile('Game', `plugins:
-\tframe.canvas
+const game = compile('Game', `libraries: canvas
 
 canvasScene: id="game" width=100 height=50
 

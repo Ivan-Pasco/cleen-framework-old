@@ -5,7 +5,9 @@
 // this file is a package: manifest for it, because the checks run in the
 // plugin assemble hook, which the compiler calls for package builds only.
 // test-expect-compile-error: FRAME-CLIENT-E201
-// test-expect-compile-error: check_duplicate_form.cln:11: second form: block
+// test-expect-compile-error: check_duplicate_form.cln:9: second form: block
+// Updated: convergence decision 2.2 — the one-line `libraries:` replaced the
+// `plugins:` block, so the reported line moved up.
 
 package:
 	entry: "../../../../../plugins/frame.client/runtime/tests/fixtures/check_duplicate_form.cln"

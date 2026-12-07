@@ -3,8 +3,7 @@
 // Declare tools, resources, and prompts inside the mcp: block.
 // The frame.mcp plugin handles all JSON-RPC 2.0 protocol machinery.
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "my-app-tools":
 	version: "1.0.0"

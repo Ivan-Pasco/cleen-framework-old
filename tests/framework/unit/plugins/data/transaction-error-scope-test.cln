@@ -8,9 +8,7 @@
 // That the failed body's writes are gone is checked by
 // transaction-rollback-undoes-writes-test.cln.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

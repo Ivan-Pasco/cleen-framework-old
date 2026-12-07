@@ -6,9 +6,7 @@
 // field setting was stored but never read (auth.tenant.getId() always read
 // the tenantId claim).
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

@@ -8,8 +8,7 @@
 // Regression: the computed: section was dropped, so reading a computed
 // field failed with SEM007.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component: tag="ui-cart"
 	state:

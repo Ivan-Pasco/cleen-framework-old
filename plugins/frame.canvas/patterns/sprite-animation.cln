@@ -5,8 +5,7 @@
 //   frame-rate dependent. Use animSprite: clips for frame sequences and
 //   animState: FSM for state transitions — the engine handles all timing.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 canvasScene: width=800 height=400 fps=60
 

@@ -11,10 +11,7 @@
 // (frame-jobs.ebnf §3); the cron expression has 5 fields
 // (minute hour day-of-month month day-of-week).
 
-plugins:
-	frame.server
-	frame.jobs
-	frame.data
+libraries: server, jobs, data
 
 data Session:
 	fields:

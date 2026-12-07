@@ -7,10 +7,7 @@
 // placeholders, and the filter used a `tenant_id` column the model did not
 // declare.
 
-plugins:
-	frame.server
-	frame.auth
-	frame.data
+libraries: server, auth, data
 
 server:
 	port: 3400

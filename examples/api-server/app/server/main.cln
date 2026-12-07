@@ -1,9 +1,6 @@
 // API server entry — server and auth configuration.
 
-plugins:
-	frame.server
-	frame.data
-	frame.auth
+libraries: server, data, auth
 
 server:
 	port: 3000

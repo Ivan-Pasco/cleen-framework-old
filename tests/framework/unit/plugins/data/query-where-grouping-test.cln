@@ -5,9 +5,7 @@
 // was stripped although it did not match), and `or` inside a group split
 // the line at the wrong place.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

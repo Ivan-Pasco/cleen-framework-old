@@ -3,8 +3,7 @@
 // no limit on the number of routes. Before the fix the expansion stopped
 // after 100 routes, silently dropping the rest (GET "/test" is route 101).
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

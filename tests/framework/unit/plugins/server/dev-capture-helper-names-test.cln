@@ -6,8 +6,7 @@
 // those names failed to compile (other signature) or silently replaced the
 // capture route's helper (same signature).
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

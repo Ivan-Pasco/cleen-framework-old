@@ -7,9 +7,7 @@
 //   ordinary endpoint, e.g. GET "/api/search/users?q=..." returning
 //   {"results":[{"id":1,"name":"Ann","email":"ann@example.com"}]} with at most 10 rows.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	integer s = ui.updateElement("#search-host", renderSearch())

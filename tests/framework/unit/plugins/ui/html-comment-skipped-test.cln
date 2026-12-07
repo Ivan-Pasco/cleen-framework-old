@@ -2,8 +2,7 @@
 // treated as component tags (`<!-- ... -->` used to become a component
 // named `!` and break the generated render function).
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string html_out = renderHero("Clean")

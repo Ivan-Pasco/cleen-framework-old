@@ -20,7 +20,7 @@ endpoints:
 		if foundPost is none
 			return notFound()
 		Post post = foundPost!
-		any data = json.tryTextToData(body())
+		any data = json.textToData(body()) onError none
 		if data is none
 			return badRequest("Invalid JSON")
 		if data.title isnt none

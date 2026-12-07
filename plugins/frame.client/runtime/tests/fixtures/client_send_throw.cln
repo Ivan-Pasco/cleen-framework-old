@@ -1,9 +1,7 @@
 // Fixture for client-runtime.test.mjs — a success callback that fails after
 // recording its run in #out. It must run once, not again as an error.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	ping()

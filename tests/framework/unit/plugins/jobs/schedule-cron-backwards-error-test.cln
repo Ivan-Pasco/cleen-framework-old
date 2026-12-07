@@ -6,9 +6,7 @@
 // test-expect-compile-error: FRAME-JOBS-E002
 // test-expect-compile-error: schedule nightly: "5-1 * * * *" — minute range `5-1` runs backwards
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 jobs:
 	schedule nightly "5-1 * * * *":

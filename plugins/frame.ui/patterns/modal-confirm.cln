@@ -10,9 +10,7 @@
 //   <li id="user-42">Ann <button onclick="askDelete" data-id="42" data-name="Ann">Delete</button></li>
 //   <div id="confirm-modal"></div>
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 state:
 	string targetId = ""

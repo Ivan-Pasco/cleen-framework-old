@@ -2,8 +2,7 @@
 // (frame-ui-semantics UI-S009). Pages of a project that declares no
 // `styles` block are rendered unchanged.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string doc = renderDoc()

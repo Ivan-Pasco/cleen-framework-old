@@ -5,8 +5,7 @@
 // Anti-pattern: adding database queries just to follow a pattern — keep tool
 //   bodies simple when nothing needs to persist.
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "math-tools":
 	version: "1.0.0"

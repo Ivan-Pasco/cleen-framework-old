@@ -7,9 +7,7 @@
 //               keep the returned connId in state so the connection can be closed.
 // Target: browser (compile with --target browser).
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	integer s = ui.updateElement("#bell-host", renderBell())

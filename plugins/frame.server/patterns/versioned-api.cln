@@ -5,8 +5,7 @@
 //   drop a parameter) you break every client. Prefix all public routes with
 //   /v1/ from day one. Adding /v2/ later is trivial; retrofitting it is not.
 
-plugins:
-	frame.server
+libraries: server
 
 // v1 — original contract, must never change shape while clients depend on it
 endpoints:
@@ -16,7 +15,7 @@ endpoints:
 
 	POST "/v1/users":
 		string bodyRaw = body()
-		any body = json.tryTextToData(bodyRaw)
+		any body = json.textToData(bodyRaw) onError none
 		// v1 only has name + email
 		any nameField = body.name
 		any emailField = body.email
@@ -31,7 +30,7 @@ endpoints:
 
 	POST "/v2/users":
 		string bodyRaw = body()
-		any body = json.tryTextToData(bodyRaw)
+		any body = json.textToData(bodyRaw) onError none
 		any firstNameField = body.first_name
 		any lastNameField = body.last_name
 		any emailField = body.email

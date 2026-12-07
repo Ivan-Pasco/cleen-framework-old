@@ -5,8 +5,7 @@
 //   app-side deserialization on every read. Use a separate translations
 //   table — one row per (articleId, locale) pair — so SQL does the filtering.
 
-plugins:
-	frame.data
+libraries: data
 
 // Language-neutral metadata only — no content fields here
 data Article:

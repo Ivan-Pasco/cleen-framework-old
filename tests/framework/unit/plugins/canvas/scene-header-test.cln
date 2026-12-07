@@ -16,8 +16,7 @@
 // Regressions covered: id="de\"cl" kept its backslash; a value after a
 // comma-separated attribute became part of the previous value.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 start:
 	print("canvas header: start")

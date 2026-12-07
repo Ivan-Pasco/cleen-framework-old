@@ -6,9 +6,7 @@
 // claims below (test-request-bearer); the request has no session cookie.
 // test-request-bearer: {"sub":"9","role":"user"}
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

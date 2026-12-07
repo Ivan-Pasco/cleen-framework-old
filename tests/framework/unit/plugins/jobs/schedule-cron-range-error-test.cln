@@ -6,9 +6,7 @@
 // test-expect-compile-error: FRAME-JOBS-E002
 // test-expect-compile-error: schedule nightly: "0 8 * * 9" — day-of-week `9` is outside 0-7
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 jobs:
 	schedule nightly "0 8 * * 9":

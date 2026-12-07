@@ -1,9 +1,7 @@
 // Fixture for tests/framework/unit/plugins/client/block-in-component-test.cln: load: / send: inside a component body (#49).
 // Built through that test's package: manifest so the assemble checks run.
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 component PostsPage:
 	tag = "posts-page"

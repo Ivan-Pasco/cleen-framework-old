@@ -6,9 +6,7 @@
 // `session_create`, ... compiled and clashed with app names)
 // test-expect-compile-error: hasRole
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 auth:
 	session:

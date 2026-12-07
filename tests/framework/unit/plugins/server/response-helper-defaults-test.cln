@@ -9,8 +9,7 @@
 // Before the fix `notFound("…")`, `badRequest()` and `redirect(url, status)`
 // were arity errors (FUNC002) and newlines reached the envelope unescaped.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

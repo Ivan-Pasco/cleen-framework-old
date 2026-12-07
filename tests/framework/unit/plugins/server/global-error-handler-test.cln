@@ -10,8 +10,7 @@
 // error fell through to the default 500; only the identifier `err` was
 // recognised; and `req.*` inside the handler failed CONC002.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3400

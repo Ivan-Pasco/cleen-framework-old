@@ -4,9 +4,7 @@
 // Regression: a non-literal limit:/offset: value was spliced into the SQL
 // text with toString(), so a string holding SQL ran as part of the query.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

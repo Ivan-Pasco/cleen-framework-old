@@ -26,7 +26,7 @@ endpoints:
 		return json({ok: true, data: item})
 
 	POST "/todos" [user, admin]:
-		any bodyData = json.tryTextToData(body())
+		any bodyData = json.textToData(body()) onError none
 		if bodyData is none
 			return badRequest("Invalid JSON")
 

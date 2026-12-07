@@ -6,9 +6,7 @@
 // test-expect-compile-error: FRAME-JOBS-E002
 // test-expect-compile-error: schedule nightly: "60 * * * *" — minute `60` is outside 0-59
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 jobs:
 	schedule nightly "60 * * * *":

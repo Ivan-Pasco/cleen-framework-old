@@ -5,8 +5,7 @@
 //   Assign different scroll multipliers per layer (far=0.1, mid=0.3, near=0.6)
 //   and use the layers: block to ensure correct draw order (back to front).
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 canvasScene: width=800 height=500 fps=60
 

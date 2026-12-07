@@ -4,8 +4,7 @@
 // the test injects it into the DOM as the page body, then loads the browser
 // half (event_dispatch.cln) through runtime/loader.js.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	EventsPage page = EventsPage()

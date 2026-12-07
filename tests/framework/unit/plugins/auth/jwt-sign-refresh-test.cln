@@ -6,9 +6,7 @@
 // Before signRefresh existed an application could only get a refresh token
 // from the login: block's jwt flow (Ivan-Pasco/cleen-framework-old#19).
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

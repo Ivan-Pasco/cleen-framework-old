@@ -2,9 +2,7 @@
 // Server-shaped: runner drives /test to enter request context.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 server:
 	port: 3400

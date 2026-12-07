@@ -18,8 +18,7 @@
 //     nothing.
 // Regression: both directives were parsed and dropped.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component: tag="ui-profile" client="on"
 	state:

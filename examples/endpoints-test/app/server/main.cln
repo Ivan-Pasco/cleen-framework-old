@@ -1,7 +1,6 @@
 // Server entry — endpoints are discovered from app/server/api/.
 
-plugins:
-	frame.server
+libraries: server
 
 server:
 	port: 3000

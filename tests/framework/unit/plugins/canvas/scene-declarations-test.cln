@@ -19,8 +19,7 @@
 // a `tween "x"` step inside a timeline was taken for a new sub-block; the
 // sub-block order check matched keywords anywhere in the body.
 
-plugins:
-	frame.canvas
+libraries: canvas
 
 start:
 	print("canvas declarations: start")

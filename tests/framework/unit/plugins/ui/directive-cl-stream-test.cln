@@ -1,7 +1,6 @@
 // Test: frame.ui — cl-stream directive emits SSE wiring.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string live_html = renderLiveFeed()

@@ -5,8 +5,7 @@
 // client="on" keeps the server render inside the wrapper.
 // Regression: every mode rendered the component on the server.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component LiveChat: client="on"
 	state:

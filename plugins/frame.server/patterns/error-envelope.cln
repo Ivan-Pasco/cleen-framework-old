@@ -12,8 +12,7 @@
 //   Messages are JSON-escaped for you. For an extra member (e.g. the input
 //   field that failed) send the envelope yourself with httpStatus(code, json).
 
-plugins:
-	frame.server
+libraries: server
 
 endpoints:
 	POST "/orders":

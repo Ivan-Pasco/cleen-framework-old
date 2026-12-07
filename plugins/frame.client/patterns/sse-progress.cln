@@ -6,9 +6,7 @@
 //               reconnection, and feed.on() routes named events to Clean handlers.
 // Target: browser (compile with --target browser).
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	integer s = ui.updateElement("#import-host", renderImport())

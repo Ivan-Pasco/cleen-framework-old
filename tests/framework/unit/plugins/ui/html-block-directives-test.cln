@@ -5,8 +5,7 @@
 // attributes — every element rendered once, whatever its condition or
 // collection.
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	list<string> two = ["a", "b"]

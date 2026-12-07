@@ -1162,7 +1162,7 @@ functions:
 		src = src + "__mw_req.path = _req_path()\n"
 		src = src + "__mw_req.ip = _req_ip()\n"
 		src = src + "string __mw_raw = _req_body()\n"
-		src = src + "any __mw_body = json.tryTextToData(__mw_raw)\n"
+		src = src + "any __mw_body = json.textToData(__mw_raw) onError none\n"
 		src = src + "if __mw_body is none\n\t__mw_body = __mw_raw\n"
 		src = src + "__mw_req.body = __mw_body\n"
 		src = src + "__mw_req.headers = json.textToData(_req_headers())\n"

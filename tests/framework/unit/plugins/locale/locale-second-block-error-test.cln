@@ -5,8 +5,7 @@
 // test-expect-compile-error: FRAME-LOCALE-E014
 // test-expect-compile-error: a second locale: block
 
-plugins:
-	frame.locale
+libraries: locale
 
 locale:
 	default = "en"

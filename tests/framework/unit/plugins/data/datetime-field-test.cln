@@ -9,9 +9,7 @@
 // again, could not be saved.
 // SQLite :memory: (test default). Server-shaped: runner drives /test.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

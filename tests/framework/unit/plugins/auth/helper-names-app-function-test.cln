@@ -5,9 +5,7 @@
 // Semantic: gap AUT-45, cleen-framework-old #34
 // Server-shaped: runner drives /test to enter request context.
 
-plugins:
-	frame.server
-	frame.auth
+libraries: server, auth
 
 auth:
 	session:

@@ -5,8 +5,7 @@
 // the class that element already has. A component whose outer element has
 // no class gets one.
 
-plugins:
-	frame.ui
+libraries: ui
 
 component: tag="ui-badge"
 	html:

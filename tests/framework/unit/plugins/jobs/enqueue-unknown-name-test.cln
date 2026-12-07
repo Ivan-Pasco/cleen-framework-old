@@ -4,9 +4,7 @@
 // Semantic: gap JOB-10 (unknown job name: failure at run time),
 // cleen-framework-old #44
 
-plugins:
-	frame.jobs
-	frame.server
+libraries: jobs, server
 
 server:
 	port: 3400

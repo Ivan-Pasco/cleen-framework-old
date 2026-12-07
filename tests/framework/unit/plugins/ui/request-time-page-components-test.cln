@@ -13,9 +13,7 @@
 // Regression: the generated setInput converted it with toInteger(), which
 // raises on "" (compiler 0.33.184).
 
-plugins:
-	frame.ui
-	frame.server
+libraries: ui, server
 
 server:
 	port: 3400

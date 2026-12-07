@@ -6,9 +6,7 @@
 //               automatically (repeated fields as arrays, files as multipart).
 // Target: browser (compile with --target browser).
 
-plugins:
-	frame.ui
-	frame.client
+libraries: ui, client
 
 start:
 	integer s = ui.updateElement("#user-form-host", renderForm())

@@ -9,8 +9,7 @@
 //   DON'T hardcode any user-visible string in Clean code — all copy lives in
 //   PageField rows.
 
-plugins:
-	frame.data
+libraries: data
 
 // Language-neutral page registry — no content here
 data Page:

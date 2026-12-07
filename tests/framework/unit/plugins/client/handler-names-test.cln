@@ -6,11 +6,13 @@
 // this file is a package: manifest for it, because the checks run in the
 // plugin assemble hook, which the compiler calls for package builds only.
 // test-expect-compile-error: FRAME-CLIENT-E204
-// test-expect-compile-error: check_handler_names.cln:14: live.open handler "onMesage"
-// test-expect-compile-error: check_handler_names.cln:15: feed.open handler "onEror"
-// test-expect-compile-error: check_handler_names.cln:16: feed.on handler "onDone"
+// test-expect-compile-error: check_handler_names.cln:12: live.open handler "onMesage"
+// test-expect-compile-error: check_handler_names.cln:13: feed.open handler "onEror"
+// test-expect-compile-error: check_handler_names.cln:14: feed.on handler "onDone"
 // test-expect-compile-error: FRAME-CLIENT-E205
-// test-expect-compile-error: check_handler_names.cln:17: live.open handler "withParam"
+// test-expect-compile-error: check_handler_names.cln:15: live.open handler "withParam"
+// Updated: convergence decision 2.2 — the one-line `libraries:` replaced the
+// `plugins:` block, so the reported line moved up.
 
 package:
 	entry: "../../../../../plugins/frame.client/runtime/tests/fixtures/check_handler_names.cln"

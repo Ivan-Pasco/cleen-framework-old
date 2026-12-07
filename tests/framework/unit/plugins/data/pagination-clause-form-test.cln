@@ -5,9 +5,7 @@
 // grammar's `page: 2` was ignored (page 1, 20 per page) and `by: id` read a
 // variable named `id`.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

@@ -8,8 +8,7 @@
 // transport loop the plugin appends to start: runs afterwards; it uses HTTP on
 // an ephemeral port (port: 0) so it never reads the runner's stdin.
 
-plugins:
-	frame.mcp
+libraries: mcp
 
 mcp "test-tools":
 	version: "1.2.3"

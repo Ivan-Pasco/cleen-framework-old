@@ -1,8 +1,7 @@
 // Fixture for test_loader_runtime.mjs — string bridges with length-prefixed
 // arguments: .replace (string_replace) and .toNumber (string_to_float).
 
-plugins:
-	frame.ui
+libraries: ui
 
 start:
 	string t = ui.getText("#src")

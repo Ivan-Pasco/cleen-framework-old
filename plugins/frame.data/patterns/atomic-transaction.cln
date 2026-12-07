@@ -7,8 +7,7 @@
 //   whole sequence in transaction:; any error inside rolls everything back
 //   (DAT-T002). transaction: blocks are flat — never nest them (DAT-T003).
 
-plugins:
-	frame.data
+libraries: data
 
 data Account:
 	fields:

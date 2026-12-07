@@ -6,9 +6,7 @@
 // Each failure is a database constraint: a duplicate unique owner, and an
 // update that breaks the same constraint.
 
-plugins:
-	frame.server
-	frame.data
+libraries: server, data
 
 server:
 	port: 3400

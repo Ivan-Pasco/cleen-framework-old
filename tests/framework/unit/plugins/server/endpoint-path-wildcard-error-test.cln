@@ -4,8 +4,7 @@
 // compiled but never matched any request)
 // test-expect-compile-error: route GET "/files/*": `*` wildcards are not supported in endpoint paths
 
-plugins:
-	frame.server
+libraries: server
 
 endpoints:
 	GET "/files/*" :

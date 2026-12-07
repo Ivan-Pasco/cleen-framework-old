@@ -13,8 +13,7 @@
 //   The v2 type mapping also hard-coded `string`, causing a SEM001 unification error
 //   for `id: integer`. Both are covered by this test — multi-field and single-field.
 
-plugins:
-	frame.data
+libraries: data
 
 data Page:
 	fields:
