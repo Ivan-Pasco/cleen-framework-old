@@ -7,7 +7,7 @@ license = "MIT"
 
 [compatibility]
 # Landing B floor: _emit_stmt_from_source available.
-min_compiler_version = "0.33.220"
+min_compiler_version = "0.33.219"
 # Plugin Contracts v2 — runtime-abi.md §4. ABI version stamped into WASM at
 # compile time when built with --target=plugin; loader verifies it when
 # present. "1.0.0" is the initial declared value per migration.md §1.5.
