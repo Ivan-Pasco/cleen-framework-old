@@ -621,6 +621,9 @@ functions:
 	// §6.1 / §6.1a).
 	integer:32 assemble_typed(integer:32 ctx, string ctx_json)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_ASSEMBLE", "assemble")
+		// frame.server reads it: the routes: error: and rewrite: rules name
+		// pages, which this plugin routes (gap SRV-50).
+		_build_state_set("frame.ui.loaded", "1")
 		boolean has_server = ctx_json.indexOf("\"has_frame_server\":true") != -1
 		list<string> source_files = parse_source_files(ctx_json)
 
@@ -798,6 +801,67 @@ functions:
 						route_registrations = route_registrations + "\t_http_route(\"GET\", \"" + h_url + "\", \"" + h_module + "_render\")\n"
 						pages_emitted = pages_emitted + 1
 			hi = hi + 1
+
+		// -------- Phase 2c: routes: error: and rewrite: (gap SRV-50) --------
+		// An error page is registered with the server for its status; a
+		// rewrite routes its URL pattern to the page, after its resolve:
+		// lines found their values.
+		if has_server
+			string page_rules = ""
+			integer pri = 0
+			while pri < source_files.length()
+				string prf = source_files[pri]
+				if extract_json_field(prf, "path").endsWith(".cln")
+					page_rules = page_rules + routes_page_rules(decode_json_string(extract_json_field_escaped(prf, "content")))
+				pri = pri + 1
+			string not_found_module = ""
+			list<string> rule_lines = page_rules.split("\n")
+			integer rli = 0
+			while rli < rule_lines.length()
+				string rl = rule_lines[rli]
+				if rl.startsWith("E\t")
+					list<string> ef = rl.split("\t")
+					string e_path = page_file(source_files, ef[2])
+					string e_module = derive_module_name(e_path)
+					if e_path == "" or route_registrations.indexOf("\"" + e_module + "_render\"") == -1
+						plugin_error(ctx, "FRAME-UI-E034", "routes: error: " + ef[1] + " to \"" + ef[2] + "\": " + page_rule_missing(e_path, ef[2]))
+						_ctx_clear_error(ctx)
+						return 0
+					if ef[1] == "404"
+						not_found_module = e_module
+					route_registrations = route_registrations + "\t_http_error_page(" + ef[1] + ", \"" + e_module + "_render\")\n"
+				rli = rli + 1
+			integer rewrite_index = 0
+			rli = 0
+			while rli < rule_lines.length()
+				string wl = rule_lines[rli]
+				if wl.startsWith("W\t")
+					list<string> wf = wl.split("\t")
+					string w_path = page_file(source_files, wf[2])
+					string w_module = derive_module_name(w_path)
+					if w_path == "" or route_registrations.indexOf("\"" + w_module + "_render\"") == -1
+						plugin_error(ctx, "FRAME-UI-E034", "routes: rewrite: \"" + wf[1] + "\" to \"" + wf[2] + "\": " + page_rule_missing(w_path, wf[2]))
+						_ctx_clear_error(ctx)
+						return 0
+					// The resolve: lines that follow the rule.
+					string resolvers = ""
+					integer rsi = rli + 1
+					boolean more_resolvers = true
+					while more_resolvers and rsi < rule_lines.length()
+						if rule_lines[rsi].startsWith("R\t")
+							resolvers = resolvers + rule_lines[rsi] + "\n"
+							rsi = rsi + 1
+						else
+							more_resolvers = false
+					string w_html_path = derive_html_path(w_path)
+					string w_cln = page_source(source_files, w_html_path.substring(0, w_html_path.length() - 5) + ".cln")
+					boolean w_load = w_cln.indexOf("any load(") != -1
+					boolean w_guard = w_cln.indexOf("any guard(") != -1
+					string w_fn = w_module + "_rewrite" + rewrite_index.toString()
+					route_fn_defs = route_fn_defs + rewrite_render_fn(w_fn, w_module, wf[1], w_html_path, w_load, w_guard, routes_guard_table, page_source(source_files, w_html_path), resolvers, not_found_module)
+					route_registrations = route_registrations + "\t_http_route(\"GET\", \"" + wf[1] + "\", \"" + w_fn + "_render\")\n"
+					rewrite_index = rewrite_index + 1
+				rli = rli + 1
 
 		// -------- Phase 3: compose one Clean source string --------
 		// start: block (route registrations). Emitted only when we have
@@ -4987,6 +5051,130 @@ functions:
 			return "/"
 		return out
 
+	// The error: and rewrite: rules of the routes: blocks of a file, one per
+	// line (gap SRV-50): "E<tab>code<tab>page", "W<tab>pattern<tab>page", and
+	// after a rewrite its resolve: lines, "R<tab>name<tab>expression".
+	// frame.server has checked their form.
+	string routes_page_rules(string content)
+		string out = ""
+		list<string> lines = content.split("\n")
+		boolean in_routes = false
+		integer i = 0
+		while i < lines.length()
+			string line = lines[i]
+			if line.startsWith("routes:")
+				in_routes = true
+			else if line.trim().length() > 0 and not line.startsWith("\t")
+				in_routes = false
+			else if in_routes
+				string t = line.trim()
+				if t.startsWith("error:")
+					string rest = t.substring(6, t.length()).trim()
+					integer to_at = rest.indexOf(" to ")
+					if to_at != -1
+						out = out + "E\t" + rest.substring(0, to_at).trim() + "\t" + unquote(rest.substring(to_at + 4, rest.length()).trim()) + "\n"
+				else if t.startsWith("rewrite:")
+					string rest = t.substring(8, t.length()).trim()
+					integer to_at = rest.indexOf("\" to \"")
+					if to_at != -1
+						out = out + "W\t" + unquote(rest.substring(0, to_at + 1)) + "\t" + unquote(rest.substring(to_at + 5, rest.length()).trim()) + "\n"
+				else if t.startsWith("resolve:")
+					string rest = t.substring(8, t.length()).trim()
+					integer to_at = rest.indexOf(" to ")
+					if to_at != -1
+						out = out + "R\t" + rest.substring(0, to_at).trim() + "\t" + rest.substring(to_at + 4, rest.length()).trim() + "\n"
+			i = i + 1
+		return out
+
+	// The function frame.server emits for the resolve: line of `name` under
+	// the rewrite: rule of `pattern`: "__resolve" + the pattern with every
+	// character but a letter or digit as "_" + "__" + name. frame.server
+	// derives the same name.
+	string resolver_function_name(string pattern, string name)
+		string out = "__resolve"
+		integer i = 0
+		while i < pattern.length()
+			string ch = pattern.substring(i, i + 1)
+			if (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9")
+				out = out + ch
+			else
+				out = out + "_"
+			i = i + 1
+		return out + "__" + name
+
+	// "text" without its quotes.
+	string unquote(string quoted)
+		if quoted.length() >= 2 and quoted.startsWith("\"") and quoted.endsWith("\"")
+			return quoted.substring(1, quoted.length() - 1)
+		return quoted
+
+	// The project path of the page a routes: rule names (relative to
+	// app/ui/web/, e.g. "pages/not-found.cln"): the file itself or its .html
+	// / .cln twin; "" when there is none.
+	string page_file(list<string> source_files, string ref)
+		string stem = ref
+		if stem.endsWith(".cln") or stem.endsWith(".html")
+			stem = stem.substring(0, stem.lastIndexOf("."))
+		integer i = 0
+		while i < source_files.length()
+			string path = extract_json_field(source_files[i], "path")
+			if path.endsWith("ui/web/" + stem + ".html") or path.endsWith("ui/web/" + stem + ".cln")
+				return path
+			i = i + 1
+		return ""
+
+	// Why a routes: rule's page cannot be used.
+	string page_rule_missing(string path, string ref)
+		if path == ""
+			return "there is no page app/ui/web/" + ref
+		if path.indexOf("pages/") == -1
+			return "app/ui/web/" + ref + " is not under app/ui/web/pages/"
+		return "the page is not routed (an endpoint declares its URL)"
+
+	// The render function of a rewrite: rule (functions:-block indent):
+	// like the target page's own (page_render_fn), for the rule's URL
+	// pattern. Each resolve: line runs first: frame.server emitted it in the
+	// routes: file as a function of the URL segment's text
+	// (resolver_function_name); a resolved value of none answers 404 — the
+	// 404 error page when one is declared — and otherwise the value takes
+	// the segment's place in req.params of the page's guard()/load().
+	string rewrite_render_fn(string fn_name, string module_name, string url, string html_path, boolean has_load, boolean has_guard, string guard_table, string page_html, string resolvers, string not_found_module)
+		string body = ""
+		string roles = lookup_routes_guard(url, guard_table)
+		if roles.length() > 0
+			body = body + emit_routes_guard_check(roles)
+		body = body + emit_page_access_check(extract_page_attr(page_html, "auth"), extract_page_attr(page_html, "roles"))
+		string resolved = ","
+		list<string> rlines = resolvers.split("\n")
+		integer i = 0
+		while i < rlines.length()
+			if rlines[i].startsWith("R\t")
+				list<string> rf = rlines[i].split("\t")
+				string name = rf[1]
+				body = body + "\tany __rv_" + name + " = " + resolver_function_name(url, name) + "(_req_param(\"" + name + "\"))\n"
+				body = body + "\tif __rv_" + name + " is none\n"
+				if not_found_module != ""
+					body = body + "\t\treturn _http_respond(404, \"text/html; charset=utf-8\", " + not_found_module + "_render())\n"
+				else
+					body = body + "\t\treturn __server_notFound()\n"
+				resolved = resolved + name + ","
+			i = i + 1
+		if has_load or has_guard
+			body = body + emit_page_request_resolved(url, resolved)
+		if has_guard
+			body = body + "\tany __g = " + module_name + "_guard(__req)\n"
+			body = body + "\tif __g is string\n"
+			body = body + "\t\treturn __g\n"
+			body = body + "\tif __g isnt none\n"
+			body = body + "\t\treturn json.dataToText(__g)\n"
+		if has_load
+			body = body + "\tany __rd = " + module_name + "_load(__req)\n"
+			body = body + "\tstring __d = json.dataToText(__rd)\n"
+			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", __d))\n"
+		else
+			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", \"\\\{\\\}\"))\n"
+		return "\tstring " + fn_name + "_render()\n" + indent_lines(body) + "\n"
+
 	// One page render function (functions:-block indent): routes-guard role
 	// check, the page's own <page auth / roles> checks (UI-B015 / UI-B016),
 	// companion guard(request) / load(request), then the page rendered
@@ -5021,6 +5209,11 @@ functions:
 	// segment of the page URL), path, method, headers, ip, body and auth
 	// (loggedIn, userId, role from the current session).
 	string emit_page_request(string url)
+		return emit_page_request_resolved(url, ",")
+
+	// emit_page_request where each name of resolved (",a,b,") takes the
+	// value its resolve: line found, `__rv_<name>` (gap SRV-50).
+	string emit_page_request_resolved(string url, string resolved)
 		string params = ""
 		list<string> segs = url.split("/")
 		integer i = 0
@@ -5030,7 +5223,10 @@ functions:
 				string pname = seg.substring(1, seg.length())
 				if params.length() > 0
 					params = params + ", "
-				params = params + pname + ": _req_param(\"" + pname + "\")"
+				if resolved.indexOf("," + pname + ",") != -1
+					params = params + pname + ": __rv_" + pname
+				else
+					params = params + pname + ": _req_param(\"" + pname + "\")"
 			i = i + 1
 		string b = ""
 		if params.length() > 0

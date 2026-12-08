@@ -4,6 +4,15 @@ Extracted from plugin.toml description on 2026-07-19. Each entry below was previ
 
 > Intro (pre-versioned): Server plugin for Clean Language - provides routing, request context, response helpers, and authentication guards.
 
+## v3.1.0
+
+Phase 5 server follow-up (convergence decision 04-libraries, gaps SRV-28, SRV-30, SRV-50). Needs compiler 0.33.225 (the `_http_error_page` registry entry) and clean-server 1.9.146.
+
+- `stream` in a `STREAM` handler is an `EventStream`, and `conn` and `message` in a `LIVE` handler are a `LiveConnection` and a `LiveMessage`: objects the handler can pass to the functions it calls (`sendSteps(stream, 3)`, `welcome(conn)`). The methods are unchanged. A stream is valid until its handler returns or `stream.close()`, a connection until it closes, a message during its `onMessage:`. A program gets `EventStream` when it declares a `STREAM` route and the other two with a `LIVE` route (their methods import the SSE and WebSocket bridges).
+- `routes:` `error: <status> to "pages/<file>"` (400-599): the server renders the page, with that status, for an error answer it makes itself — no route, an unhandled failure — to a `GET`/`HEAD` request whose `Accept` names `text/html`; an API client keeps the JSON envelope (`_http_error_page`).
+- `routes:` `rewrite: "/pattern" to "pages/<file>"` serves the page at the pattern; each `resolve: <param> to <expression>` line under it runs first with the URL segment's text, and its value takes the segment's place in `req.params` of the page's `guard()` / `load()`; a value of none answers 404 (the 404 error page when one is declared). The expression is compiled in the routes file.
+- `error:` and `rewrite:` need the ui library (`FRAME-SERVER-E011` without it); a `resolve:` names a `:param` of its rewrite, once.
+
 ## v3.0.0
 
 The `bytes` type (convergence decision 02 TYP-02; gaps SRV-09, SRV-19, SRV-20, SRV-33). Needs compiler 0.33.222 and clean-server 1.9.143. `cln migrate` (rule `bytes-body`) rewrites old code.

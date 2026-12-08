@@ -1,0 +1,24 @@
+// Test: frame.server — the stream of a STREAM handler is an EventStream
+// value: the handler passes it to a function, which sends with it.
+// Grammar: frame-server.ebnf §3.10 STREAM route
+// Semantic: gap SRV-28 (decided New: stream can be passed to functions)
+
+libraries: server
+
+server:
+	port: 3400
+
+endpoints:
+	STREAM "/test":
+		sendTicks(stream, 2)
+		print("PASS: server-sse-stream-value")
+		stream.close()
+
+start:
+	print("[boot] server-sse-stream-value server ready")
+
+functions:
+	sendTicks(EventStream events, integer count)
+		iterate tick in 1 to count
+			if events.isConnected()
+				events.emitEvent("tick", tick.toString())

@@ -1,12 +1,12 @@
 [plugin]
 name = "frame.server"
-version = "3.0.0"
+version = "3.1.0"
 description = "HTTP endpoints, routing, middleware, and request/response helpers for Clean Language server-side applications. See CHANGELOG.md for release history."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.33.222"
+min_compiler_version = "0.33.225"
 requires = "clean-server"
 # Plugin Contracts v2 — foundation/spec/plugins/contracts/runtime-abi.md.
 # Compiler stamps plugin.wasm with this value in the `clean.abi_version`
@@ -96,6 +96,7 @@ functions = [
   # onConnect — the handler that runs with the upgrade request in scope.
   { name = "_http_route", params = ["string", "string", "string"], returns = "i32", description = "Register route: method, path, handler function name", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
   { name = "_http_redirect_route", params = ["string", "string", "string", "integer"], returns = "i32", description = "Register static redirect: method, from-path, to-path, status (301/302/…). No WASM handler needed.", expand_strings = true, hosts = ["server"] },
+  { name = "_http_error_page", params = ["integer", "string"], returns = "i32", description = "Register the render handler of the error page of a status (routes: error: <code> to \"<page>\", gap SRV-50): the server renders it for an error answer it makes itself to a GET/HEAD request accepting text/html. 0, or -1 for a status outside 400-599 or an empty name", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 1 },
   { name = "_http_route_protected", params = ["string", "string", "string", "string"], returns = "i32", description = "Register protected route: method, path, handler name, required role", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
   # §FEXT-4: SSE route registration — sets Content-Type: text/event-stream and keeps connection open
   { name = "_http_route_csrf_exempt", params = ["string", "string"], returns = "boolean", description = "Exempt a registered route (method, path pattern) from the CSRF check: the route is declared csrf(\"exempt\") (decision AUT-14)", expand_strings = true, hosts = ["server"] },
@@ -330,6 +331,9 @@ types = [
   { name = "Request", description = "HTTP request context passed to a page companion's guard()/load()", fields = [{name="auth", type="RequestAuth", description="Authentication context (loggedIn, userId, role, roles)"}, {name="query", type="any", description="Query-string parameters object"}, {name="body", type="any", description="Parsed request body (JSON object or raw string)"}, {name="params", type="any", description="URL path parameters object"}, {name="headers", type="any", description="Request headers object"}, {name="method", type="string", description="HTTP method (GET, POST, etc.)"}, {name="path", type="string", description="Request URL path"}, {name="ip", type="string", description="Client IP address"}] },
   { name = "Response", description = "HTTP response (the type a middleware's handle returns)" },
   { name = "UploadedFile", description = "A file uploaded in a multipart/form-data body (req.files(), req.file(name)), held in memory", fields = [{name="fieldName", type="string", description="The <input name> attribute"}, {name="fileName", type="string", description="The file name the client sent, directory part removed"}, {name="declaredContentType", type="string", description="The media type the client declared. Untrusted"}, {name="size", type="integer", description="Length of content in bytes"}, {name="content", type="bytes", description="The file's bytes"}] },
+  { name = "EventStream", description = "The open event stream of a STREAM handler (`stream`): emit(data), emitEvent(name, data), retry(milliseconds), close(), isConnected(). A handler may pass it to the functions it calls; valid until the handler returns or close()" },
+  { name = "LiveConnection", description = "A WebSocket connection (`conn` in a LIVE handler): id(), reply(text), replyBytes(data), close(code, reason), join(room), leave(room). A handler may pass it to the functions it calls; valid until the connection closes" },
+  { name = "LiveMessage", description = "The message an onMessage: handler received (`message`): isText(), text(), bytes(). May be passed to the functions the handler calls" },
 ]
 
 # Built-in functions/expressions. One name per operation (decisions 4.1,
@@ -399,20 +403,20 @@ functions = [
   # STREAM and LIVE: stream, conn and message are the values a STREAM or
   # LIVE handler holds (SRV-28, SRV-30); their methods are listed for
   # tools. live.server.* act on any connection by id (SRV-32).
-  { name = "stream.emit", signature = "stream.emit(data)", description = "Send data: {data} to the client (STREAM handlers); raises an error when the client is gone" },
-  { name = "stream.emitEvent", signature = "stream.emitEvent(name, data)", description = "Send event: {name} with data: {data} (STREAM handlers); raises an error when the client is gone" },
-  { name = "stream.close", signature = "stream.close()", description = "Close the stream (STREAM handlers)" },
-  { name = "stream.retry", signature = "stream.retry(milliseconds)", description = "Tell the client to reconnect after this many milliseconds (STREAM handlers)" },
-  { name = "stream.isConnected", signature = "stream.isConnected() -> boolean", description = "false when the client has gone (STREAM handlers)" },
-  { name = "conn.id", signature = "conn.id() -> string", description = "Id (UUIDv4 text) of this connection (LIVE handlers)" },
-  { name = "conn.reply", signature = "conn.reply(text)", description = "Send a text message on this connection (LIVE handlers); raises an error when it is closed" },
-  { name = "conn.replyBytes", signature = "conn.replyBytes(data)", description = "Send a binary message (bytes) on this connection (LIVE handlers); raises an error when it is closed" },
-  { name = "conn.close", signature = "conn.close(code, reason)", description = "Close this connection; code 1000 or 3000-4999 (LIVE handlers)" },
-  { name = "conn.join", signature = "conn.join(room)", description = "Add this connection to a room (LIVE handlers)" },
-  { name = "conn.leave", signature = "conn.leave(room) -> boolean", description = "Remove this connection from a room; true when it was in it (LIVE handlers)" },
-  { name = "message.text", signature = "message.text() -> string", description = "Text of the received message; raises an error on a binary message (onMessage:)" },
-  { name = "message.isText", signature = "message.isText() -> boolean", description = "true for a text message (onMessage:)" },
-  { name = "message.bytes", signature = "message.bytes() -> bytes", description = "Bytes of the received message; a text message gives its UTF-8 bytes (onMessage:)" },
+  { name = "stream.emit", signature = "stream.emit(data)", description = "Send data: {data} to the client (stream, an EventStream); raises an error when the client is gone" },
+  { name = "stream.emitEvent", signature = "stream.emitEvent(name, data)", description = "Send event: {name} with data: {data} (stream, an EventStream); raises an error when the client is gone" },
+  { name = "stream.close", signature = "stream.close()", description = "Close the stream (stream, an EventStream)" },
+  { name = "stream.retry", signature = "stream.retry(milliseconds)", description = "Tell the client to reconnect after this many milliseconds (stream, an EventStream)" },
+  { name = "stream.isConnected", signature = "stream.isConnected() -> boolean", description = "false when the client has gone (stream, an EventStream)" },
+  { name = "conn.id", signature = "conn.id() -> string", description = "Id (UUIDv4 text) of this connection (conn, a LiveConnection)" },
+  { name = "conn.reply", signature = "conn.reply(text)", description = "Send a text message on this connection (conn, a LiveConnection); raises an error when it is closed" },
+  { name = "conn.replyBytes", signature = "conn.replyBytes(data)", description = "Send a binary message (bytes) on this connection (conn, a LiveConnection); raises an error when it is closed" },
+  { name = "conn.close", signature = "conn.close(code, reason)", description = "Close this connection; code 1000 or 3000-4999 (conn, a LiveConnection)" },
+  { name = "conn.join", signature = "conn.join(room)", description = "Add this connection to a room (conn, a LiveConnection)" },
+  { name = "conn.leave", signature = "conn.leave(room) -> boolean", description = "Remove this connection from a room; true when it was in it (conn, a LiveConnection)" },
+  { name = "message.text", signature = "message.text() -> string", description = "Text of the received message; raises an error on a binary message (message, a LiveMessage)" },
+  { name = "message.isText", signature = "message.isText() -> boolean", description = "true for a text message (message, a LiveMessage)" },
+  { name = "message.bytes", signature = "message.bytes() -> bytes", description = "Bytes of the received message; a text message gives its UTF-8 bytes (message, a LiveMessage)" },
   { name = "live.server.send", signature = "live.server.send(id, message)", description = "Send a text message to the connection with this id", maps_to_helper = "__live_server_send", params = ["string", "string"], returns = "void" },
   { name = "live.server.closeClient", signature = "live.server.closeClient(id, code, reason)", description = "Close the connection with this id", maps_to_helper = "__live_server_closeClient", params = ["string", "integer", "string"], returns = "void" },
   { name = "live.server.roomAdd", signature = "live.server.roomAdd(id, room)", description = "Add the connection with this id to a room", maps_to_helper = "__live_server_roomAdd", params = ["string", "string"], returns = "void" },
@@ -571,4 +575,4 @@ anti_pattern = "polling the server with repeated GET requests on a timer — use
 example = "patterns/live-feed-realtime.cln"
 
 [build]
-built_with_compiler = "0.33.224"
+built_with_compiler = "0.33.225"

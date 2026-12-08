@@ -1,13 +1,15 @@
-// Test: frame.server — routes: error: and rewrite: rules are compile errors
-// until they are implemented (they used to be accepted and ignored).
+// Test: frame.server — routes: error: and rewrite: name pages, which the ui
+// library routes: without it they are a compile error, not ignored.
+// Updated: convergence decision 04-libraries SRV-50 — error: and rewrite:
+// are implemented (they were rejected until then); the separator is `to`.
 // Grammar: frame-server.ebnf §10.3 error_rule, §10.4 rewrite_rule
 // Semantic: gap SRV-50, cleen-framework-old #57
-// test-expect-compile-error: error: pages are not supported
+// test-expect-compile-error: names a page: pages come from the ui library
 
 libraries: server
 
 routes:
-	error: 404 → "pages/not-found.cln"
+	error: 404 to "pages/not-found.cln"
 
 endpoints:
 	GET "/about" :

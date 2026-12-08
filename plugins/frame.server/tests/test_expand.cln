@@ -71,10 +71,18 @@ functions:
 		expectTrue(validate_block("endpoints", "\{\}", "\tGET /x :\n\t\treturn \"a\"\n").contains("must be a quoted string"))
 		expectTrue(validate_block("endpoints", "\{\}", "\tget \"/x\":\n\t\treturn \"a\"\n").contains("is not a route declaration"))
 		expectTrue(validate_block("endpoints", "\{\}", "\t// a comment\n\tGET \"/a\":\n\t\treturn \"a\"\n") == "")
-		// routes: error: and rewrite: are rejected, not ignored
-		// (cleen-framework-old #57, gap SRV-50).
-		expectTrue(validate_block("routes", "\{\}", "\terror: 404 to \"pages/not-found.cln\"\n").contains("error: pages are not supported"))
-		expectTrue(validate_block("routes", "\{\}", "\trewrite: \"/:u\" to \"pages/p.cln\"\n\t\tresolve: u to User.first(x)\n").contains("rewrite: rules are not supported"))
+		// Updated: convergence decision 04-libraries SRV-50 — routes: error:
+		// and rewrite: with resolve: lines are implemented (they were
+		// rejected until then); their form is checked here.
+		expectTrue(validate_block("routes", "\{\}", "\terror: 404 to \"pages/not-found.cln\"\n") == "")
+		expectTrue(validate_block("routes", "\{\}", "\terror: 700 to \"pages/x.cln\"\n").contains("400 to 599"))
+		expectTrue(validate_block("routes", "\{\}", "\terror: 404 → \"pages/x.cln\"\n").contains("error: <status> to"))
+		expectTrue(validate_block("routes", "\{\}", "\trewrite: \"/:u\" to \"pages/p.cln\"\n\t\tresolve: u to User.first(x)\n") == "")
+		expectTrue(validate_block("routes", "\{\}", "\trewrite: \"/:u\" to \"pages/p.cln\"\n\t\tresolve: v to find(v)\n").contains("is not a :v segment"))
+		expectTrue(validate_block("routes", "\{\}", "\trewrite: \"/:u\" to \"pages/p.cln\"\n\t\tresolve: u to f(u)\n\t\tresolve: u to g(u)\n").contains("resolved twice"))
+		expectTrue(validate_block("routes", "\{\}", "\tguard: \"/a/*\" [admin]\n\tresolve: u to f(u)\n").contains("belongs under a rewrite:"))
+		expectTrue(validate_block("routes", "\{\}", "\trewrite: /u to \"pages/p.cln\"\n").contains("rewrite: \"/pattern\" to"))
+		expectTrue(resolver_function_name("/u/:username", "username") == "__resolve_u__username__username")
 		expectTrue(validate_block("routes", "\{\}", "\tguard: \"/admin/*\" [admin]\n\tredirect: \"/a\" to \"/b\"\n") == "")
 		expectTrue(validate_block("routes", "\{\}", "\tforward: \"/a\"\n").contains("is not a routes: rule"))
 
@@ -83,18 +91,22 @@ functions:
 		expectTrue(wrap_returns_with_json("return server.json(x)\n", false) == "return server.json(x)\n")
 		expectTrue(wrap_returns_with_json("return value\n", true) == "return value\n")
 		expectTrue(wrap_returns_with_json("return \"plain\"\n", true) == "return __route_default_body(\"plain\")\n")
-		// Updated: convergence decision 04-libraries SRV-28/SRV-30 — the stream,
-		// conn and message values are read in their handlers.
-		expectTrue(stream_forms("stream.emit(\"x\")\nstream.close()\n") == "__stream_emit(\"x\")\n__stream_close()\n")
+		// Updated: convergence decision 04-libraries SRV-28/SRV-30 — stream,
+		// conn and message are EventStream, LiveConnection and LiveMessage
+		// objects bound at the top of the handler, so the handler can pass
+		// them to functions; they are bound only where the code names them.
+		expectTrue(stream_forms("stream.emit(\"x\")\nsend(stream)\n") == "EventStream stream = EventStream()\nstream.emit(\"x\")\nsend(stream)\n")
 		expectTrue(stream_forms("mystream.emit(\"x\")\nprint(\"stream.emit(\")\n") == "mystream.emit(\"x\")\nprint(\"stream.emit(\")\n")
-		expectTrue(live_forms("conn.join(r)\nstring t = message.text()\n") == "__live_join(r)\nstring t = __live_message()\n")
+		expectTrue(live_forms("conn.join(r)\nstring t = message.text()\n") == "LiveConnection conn = LiveConnection(_ws_conn_id())\nLiveMessage message = LiveMessage()\nconn.join(r)\nstring t = message.text()\n")
+		expectTrue(live_forms("welcome(conn)\n") == "LiveConnection conn = LiveConnection(_ws_conn_id())\nwelcome(conn)\n")
+		expectTrue(live_forms("x.conn.join(r)\nprint(\"message\")\n") == "x.conn.join(r)\nprint(\"message\")\n")
 		expectTrue(request_forms("string i = req.params.id\n", "/u/:id") == "string i = req.params.id\n")
 		expectTrue(request_forms("string i = req.params.idd\n", "/u/:id").startsWith("!req.params.idd"))
 		// Updated: convergence decision 02 TYP-02 — req.body is bytes, so the
 		// JSON body is decoded from its text.
 		expectTrue(request_forms("User u = req.json(User)\n", "/u") == "User u = User.fromData(json.textToData(req.body.toText()))\n")
-		// Binary messages (TYP-02, SRV-33).
-		expectTrue(live_forms("conn.replyBytes(d)\nbytes b = message.bytes()\nboolean t = message.isText()\n") == "__live_reply_bytes(d)\nbytes b = __live_message_bytes()\nboolean t = __live_message_is_text()\n")
+		// Binary messages (TYP-02, SRV-33): methods of the bound objects.
+		expectTrue(live_forms("bytes b = message.bytes()\n") == "LiveMessage message = LiveMessage()\nbytes b = message.bytes()\n")
 		expectTrue(contains_response_call("return res.binary(data, \"application/pdf\")\n"))
 		// Response helpers are matched as whole identifiers.
 		expectTrue(contains_response_call("string s = user_status(u)\n") == false)

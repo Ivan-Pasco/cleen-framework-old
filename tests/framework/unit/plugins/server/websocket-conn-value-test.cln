@@ -1,0 +1,24 @@
+// Test: frame.server — the conn of a LIVE handler is a LiveConnection
+// value: the handler passes it to a function, which uses it.
+// Grammar: frame-server.ebnf §3.11 LIVE route
+// Semantic: gap SRV-30 (decided New: conn can be passed to functions)
+
+libraries: server
+
+server:
+	port: 3400
+
+endpoints:
+	LIVE "/test":
+		welcome(conn)
+
+start:
+	print("[boot] server-websocket-conn-value server ready")
+
+functions:
+	welcome(LiveConnection connection)
+		connection.join("lobby")
+		if connection.id().length() == 36
+			print("PASS: server-websocket-conn-value")
+		else
+			print("FAIL: server-websocket-conn-value id " + connection.id())

@@ -92,7 +92,7 @@ jobs:
           # Each script ends with one PASS:/FAIL: verdict line (a SKIP: line
           # means a prerequisite is missing, which is a failure in CI).
           failed=0
-          for t in tests/framework/integration/dev-capture/*-test.sh tests/framework/integration/web_auth/*-test.sh; do
+          for t in tests/framework/integration/dev-capture/*-test.sh tests/framework/integration/web_auth/*-test.sh tests/framework/integration/web_routes/*-test.sh; do
             out="$(bash "$t" 2>&1)" || true
             echo "$out"
             echo "$out" | tail -1 | grep -q '^PASS:' || failed=1

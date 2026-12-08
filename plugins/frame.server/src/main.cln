@@ -58,6 +58,11 @@ external:
 	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 	// Pass-through bridge for user-authored handler bodies (typed-emission.md §3.11)
 	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	// A whole class from a JSON spec (typed-emission.md §3.17); flags 1 =
+	// public methods. The spec is passed as a batch string handle.
+	integer:32 _batch_stringLit(integer:32 ctx, string value)
+	integer:32 _emit_class_full(integer:32 ctx, integer:32 class_spec_handle_or_lp, integer:32 flags)
+	integer:32 _ctx_had_error(integer:32 ctx)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT — emit_module_helpers_typed (Plugin Contracts v3)
@@ -131,30 +136,8 @@ functions:
 		if emit_source_helper(ctx, "__server_form", "[]", _type_pairs(ctx, _type_string(ctx), _type_string(ctx)), request_pairs_source("_req_form_names", "_req_body_field")) != 0
 			return 1
 
-		// ── STREAM: the stream value's methods (SRV-28, SRV-29). A send to
-		// a client that is gone raises an error.
-		if emit_source_helper(ctx, "__stream_emit", "[" + param_entry("data", _type_string(ctx)) + "]", _type_void(ctx), "if _sse_emit(data) != 0\n\terror(\"stream.emit: the client is gone\")\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__stream_emitEvent", "[" + param_entry("name", _type_string(ctx)) + "," + param_entry("data", _type_string(ctx)) + "]", _type_void(ctx), "if _sse_emit_event(name, data) != 0\n\terror(\"stream.emitEvent: the client is gone\")\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__stream_retry", "[" + param_entry("milliseconds", _type_integer(ctx)) + "]", _type_void(ctx), "if _sse_retry(milliseconds) != 0\n\terror(\"stream.retry: the client is gone\")\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__stream_close", "[]", _type_void(ctx), "_sse_close()\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__stream_isConnected", "[]", _type_boolean(ctx), "return _sse_is_connected() == 1\n") != 0
-			return 1
-
-		// ── LIVE: the conn and message values (SRV-30 to SRV-33) and
-		// live.server.* for any connection. Ids are UUID text.
-		if emit_source_helper(ctx, "__live_id", "[]", _type_string(ctx), "return _ws_conn_id()\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__live_message", "[]", _type_string(ctx), "if not _ws_message_is_text()\n\terror(\"message.text: the message is binary, read it with message.bytes()\")\nreturn _ws_message()\n") != 0
-			return 1
-		// Binary messages (decision TYP-02, gap SRV-33).
-		if emit_source_helper(ctx, "__live_message_is_text", "[]", _type_boolean(ctx), "return _ws_message_is_text()\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__live_message_bytes", "[]", _type_class_ref(ctx, "bytes"), "return _ws_message_bytes()\n") != 0
-			return 1
+		// ── LIVE: live.server.* for any connection (SRV-31, SRV-32). Ids
+		// are UUID text.
 		if emit_source_helper(ctx, "__live_server_send", "[" + param_entry("id", _type_string(ctx)) + "," + param_entry("message", _type_string(ctx)) + "]", _type_void(ctx), "if _ws_send_to(id, message) != 0\n\terror(\"live: no open connection \" + id)\n") != 0
 			return 1
 		if emit_source_helper(ctx, "__live_server_closeClient", "[" + param_entry("id", _type_string(ctx)) + "," + param_entry("code", _type_integer(ctx)) + "," + param_entry("reason", _type_string(ctx)) + "]", _type_void(ctx), live_close_source()) != 0
@@ -163,15 +146,10 @@ functions:
 			return 1
 		if emit_source_helper(ctx, "__live_server_roomRemove", "[" + param_entry("id", _type_string(ctx)) + "," + param_entry("room", _type_string(ctx)) + "]", _type_boolean(ctx), "integer removed = _ws_room_remove(id, room)\nif removed < 0\n\terror(\"live: no open connection \" + id)\nreturn removed == 1\n") != 0
 			return 1
-		if emit_source_helper(ctx, "__live_reply", "[" + param_entry("text", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_send(_ws_conn_id(), text)\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__live_close", "[" + param_entry("code", _type_integer(ctx)) + "," + param_entry("reason", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_closeClient(_ws_conn_id(), code, reason)\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__live_reply_bytes", "[" + param_entry("data", _type_class_ref(ctx, "bytes")) + "]", _type_void(ctx), "string id = _ws_conn_id()\nif _ws_send_bytes_to(id, data) != 0\n\terror(\"live: no open connection \" + id)\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__live_join", "[" + param_entry("room", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_roomAdd(_ws_conn_id(), room)\n") != 0
-			return 1
-		if emit_source_helper(ctx, "__live_leave", "[" + param_entry("room", _type_string(ctx)) + "]", _type_boolean(ctx), "return __live_server_roomRemove(_ws_conn_id(), room)\n") != 0
+
+		// ── The stream, conn and message values of STREAM and LIVE
+		// handlers are objects (SRV-28 to SRV-30, SRV-33).
+		if emit_connection_classes(ctx) != 0
 			return 1
 
 		// ── Email (SRV-36, SRV-37): the Message-ID, or an error. ──
@@ -262,6 +240,64 @@ functions:
 		src = src + "\t\tfound[name] = " + value_bridge + "(name)\n"
 		src = src + "return found\n"
 		return src
+
+	// EventStream, LiveConnection and LiveMessage (gaps SRV-28, SRV-30,
+	// SRV-33): `stream` in a STREAM handler, `conn` and `message` in a LIVE
+	// handler are objects of these classes, so the handler can pass them to
+	// the functions it calls. A stream is valid until its handler returns or
+	// stream.close(); a connection until it closes; a message during its
+	// onMessage:. A send to a client that is gone raises an error.
+	//
+	// Only a program with a STREAM route gets EventStream, and one with a
+	// LIVE route LiveConnection and LiveMessage: their methods import the
+	// SSE and WebSocket bridges, which no other program needs.
+	integer emit_connection_classes(integer:32 ctx)
+		string routes = "\n" + _build_state_get("frame.server:routes")
+		if routes.indexOf("\nLIVE ") != -1
+			if emit_live_classes(ctx) != 0
+				return 1
+		if routes.indexOf("\nSTREAM ") == -1
+			return 0
+		string methods = class_method(ctx, "emit", "[" + method_param("data", "string") + "]", "void", "if _sse_emit(data) != 0\n\terror(\"stream.emit: the client is gone\")\n")
+		methods = methods + "," + class_method(ctx, "emitEvent", "[" + method_param("name", "string") + "," + method_param("data", "string") + "]", "void", "if _sse_emit_event(name, data) != 0\n\terror(\"stream.emitEvent: the client is gone\")\n")
+		methods = methods + "," + class_method(ctx, "retry", "[" + method_param("milliseconds", "integer") + "]", "void", "if _sse_retry(milliseconds) != 0\n\terror(\"stream.retry: the client is gone\")\n")
+		methods = methods + "," + class_method(ctx, "close", "[]", "void", "_sse_close()\n")
+		methods = methods + "," + class_method(ctx, "isConnected", "[]", "boolean", "return _sse_is_connected() == 1\n")
+		return emit_class(ctx, "EventStream", "", methods)
+
+	integer emit_live_classes(integer:32 ctx)
+		// A connection holds its id: its methods reach it through the
+		// live.server.* helpers from any function.
+		string id_field = "\{\"name\":\"connectionId\",\"type\":\"string\",\"visibility\":\"private\"\}"
+		string methods = class_method(ctx, "id", "[]", "string", "return connectionId\n")
+		methods = methods + "," + class_method(ctx, "reply", "[" + method_param("text", "string") + "]", "void", "__live_server_send(connectionId, text)\n")
+		methods = methods + "," + class_method(ctx, "replyBytes", "[" + method_param("data", "bytes") + "]", "void", "if _ws_send_bytes_to(connectionId, data) != 0\n\terror(\"live: no open connection \" + connectionId)\n")
+		methods = methods + "," + class_method(ctx, "close", "[" + method_param("code", "integer") + "," + method_param("reason", "string") + "]", "void", "__live_server_closeClient(connectionId, code, reason)\n")
+		methods = methods + "," + class_method(ctx, "join", "[" + method_param("room", "string") + "]", "void", "__live_server_roomAdd(connectionId, room)\n")
+		methods = methods + "," + class_method(ctx, "leave", "[" + method_param("room", "string") + "]", "boolean", "return __live_server_roomRemove(connectionId, room)\n")
+		if emit_class(ctx, "LiveConnection", id_field, methods) != 0
+			return 1
+
+		methods = class_method(ctx, "isText", "[]", "boolean", "return _ws_message_is_text()\n")
+		methods = methods + "," + class_method(ctx, "text", "[]", "string", "if not _ws_message_is_text()\n\terror(\"message.text: the message is binary, read it with message.bytes()\")\nreturn _ws_message()\n")
+		methods = methods + "," + class_method(ctx, "bytes", "[]", "bytes", "return _ws_message_bytes()\n")
+		return emit_class(ctx, "LiveMessage", "", methods)
+
+	// One method of a class spec: its body is Clean source the plugin wrote.
+	string class_method(integer:32 ctx, string name, string params_json, string return_type, string src)
+		integer body = _emit_stmt_from_source(ctx, src, 0)
+		return "\{\"name\":\"" + name + "\",\"params\":" + params_json + ",\"return_type\":\"" + return_type + "\",\"body_handle\":" + body.toString() + "\}"
+
+	string method_param(string name, string type_name)
+		return "\{\"name\":\"" + name + "\",\"type\":\"" + type_name + "\"\}"
+
+	integer emit_class(integer:32 ctx, string name, string fields, string methods)
+		string class_spec = "\{\"name\":\"" + name + "\",\"parent\":null,\"fields\":[" + fields + "],\"methods\":[" + methods + "]\}"
+		_emit_class_full(ctx, _batch_stringLit(ctx, class_spec), 1)
+		if _ctx_had_error(ctx) != 0 or methods.indexOf("\"body_handle\":0") != -1
+			_emit_error(ctx, 2, "FRAME-SERVER-E002", "failed to build the class " + name, "\{\"start\":0,\"end\":0,\"source\":\"plugin\"\}")
+			return 1
+		return 0
 
 	string live_close_source()
 		string src = "integer closed = _ws_close_client(id, code, reason)\n"
@@ -1433,11 +1469,31 @@ functions:
 functions:
 	integer expand_routes_typed(integer:32 ctx, string body)
 		list<string> route_lines = body.split("\n")
+		// The pattern of the rewrite: rule the next resolve: lines belong to.
+		string rewrite_pattern = ""
 		iterate li in 0 to route_lines.length() - 1
 			string trimmed = route_lines[li].trim()
 			if trimmed.length() == 0
 				continue
-			if trimmed.startsWith("error:")
+			// error: and rewrite: (with its resolve: lines) name pages:
+			// frame.ui registers them when it routes the pages (gap SRV-50).
+			if trimmed.startsWith("error:") or trimmed.startsWith("rewrite:") or trimmed.startsWith("resolve:")
+				if _build_state_get("frame.ui.loaded") != "1"
+					_emit_error(ctx, 2, "FRAME-SERVER-E011", "routes: `" + trimmed + "` names a page: pages come from the ui library — write libraries: server, ui", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
+					return 1
+				if trimmed.startsWith("rewrite:")
+					string w_rest = trimmed.substring(8, trimmed.length()).trim()
+					rewrite_pattern = w_rest.substring(1, w_rest.indexOf("\" to \""))
+				// A resolve: line is a function of its URL segment's text in
+				// this file, so its expression sees what the file sees; the
+				// rewrite's render function (frame.ui) calls it by name.
+				if trimmed.startsWith("resolve:")
+					string r_rest = trimmed.substring(8, trimmed.length()).trim()
+					integer r_to = r_rest.indexOf(" to ")
+					string r_name = r_rest.substring(0, r_to).trim()
+					string r_expr = r_rest.substring(r_to + 4, r_rest.length()).trim()
+					if emit_source_helper(ctx, resolver_function_name(rewrite_pattern, r_name), "[" + param_entry(r_name, _type_string(ctx)) + "]", _type_any(ctx), "return " + r_expr + "\n") != 0
+						return 1
 				continue
 
 			if trimmed.startsWith("guard:")
@@ -2271,22 +2327,79 @@ functions:
 			i = i + 1
 		return true
 
+	// The function a resolve: line of `name` under the rewrite: rule of
+	// `pattern` becomes: "__resolve" + the pattern with every character but
+	// a letter or digit as "_" + "__" + name. frame.ui calls it by this name.
+	string resolver_function_name(string pattern, string name)
+		string out = "__resolve"
+		integer i = 0
+		while i < pattern.length()
+			string ch = pattern.substring(i, i + 1)
+			if (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9")
+				out = out + ch
+			else
+				out = out + "_"
+			i = i + 1
+		return out + "__" + name
+
+	// "" when the text after `error:` is `<code> to "<page>"` with a code
+	// 400-599, else what is wrong.
+	string error_rule_problem(string rest)
+		integer to_at = rest.indexOf(" to ")
+		if to_at == -1
+			return "an error page is error: <status> to \"pages/<file>\""
+		string code = rest.substring(0, to_at).trim()
+		string page = rest.substring(to_at + 4, rest.length()).trim()
+		if not all_digits(code) or code.length() != 3 or code < "400" or code > "599"
+			return "the status of an error page is 400 to 599"
+		if page.length() < 3 or not page.startsWith("\"") or not page.endsWith("\"")
+			return "an error page is error: <status> to \"pages/<file>\""
+		return ""
+
 	string validate_routes(string body)
 		if body.trim().length() == 0
 			return "routes: block is empty"
 
 		list<string> lines = body.split("\n")
+		// The pattern of the rewrite: rule the next resolve: lines belong
+		// to, and the names they resolved.
+		string rewrite_pattern = ""
+		string resolved_names = ","
 		iterate li in 0 to lines.length() - 1
 			string trimmed = lines[li].trim()
 			if trimmed.length() == 0
 				continue
-			// error: pages and rewrite: rules are not implemented; reject
-			// them rather than accept and ignore them (gap SRV-50,
-			// cleen-framework-old #57).
+			// error: pages and rewrite: rules name pages, which frame.ui
+			// routes (gap SRV-50).
 			if trimmed.startsWith("error:")
-				return "routes: `" + trimmed + "`: error: pages are not supported — answer the status from the endpoint or page instead"
-			if trimmed.startsWith("rewrite:") or trimmed.startsWith("resolve:")
-				return "routes: `" + trimmed + "`: rewrite: rules are not supported — declare the page or endpoint at the public path instead"
+				string error_problem = error_rule_problem(trimmed.substring(6, trimmed.length()).trim())
+				if error_problem != ""
+					return "routes: `" + trimmed + "`: " + error_problem
+				rewrite_pattern = ""
+				continue
+			if trimmed.startsWith("rewrite:")
+				string rest = trimmed.substring(8, trimmed.length()).trim()
+				integer to_at = rest.indexOf("\" to \"")
+				if not rest.startsWith("\"/") or to_at == -1 or not rest.endsWith("\"")
+					return "routes: `" + trimmed + "`: a rewrite is rewrite: \"/pattern\" to \"pages/<file>\""
+				rewrite_pattern = rest.substring(1, to_at)
+				resolved_names = ","
+				continue
+			if trimmed.startsWith("resolve:")
+				string rest = trimmed.substring(8, trimmed.length()).trim()
+				integer to_at = rest.indexOf(" to ")
+				if rewrite_pattern == ""
+					return "routes: `" + trimmed + "`: resolve: belongs under a rewrite: rule"
+				if to_at == -1 or rest.substring(to_at + 4, rest.length()).trim() == ""
+					return "routes: `" + trimmed + "`: a resolver is resolve: <name> to <expression>"
+				string name = rest.substring(0, to_at).trim()
+				if ("/" + rewrite_pattern + "/").indexOf("/:" + name + "/") == -1
+					return "routes: `" + trimmed + "`: `" + name + "` is not a :" + name + " segment of \"" + rewrite_pattern + "\""
+				if resolved_names.indexOf("," + name + ",") != -1
+					return "routes: `" + trimmed + "`: `" + name + "` is resolved twice"
+				resolved_names = resolved_names + name + ","
+				continue
+			rewrite_pattern = ""
 			if trimmed.startsWith("guard:")
 				continue
 
@@ -2302,7 +2415,7 @@ functions:
 				continue
 			if trimmed.startsWith("//")
 				continue
-			return "routes: `" + trimmed + "` is not a routes: rule — use redirect: or guard:"
+			return "routes: `" + trimmed + "` is not a routes: rule — use redirect:, guard:, error: or rewrite:"
 
 		return ""
 
@@ -2389,26 +2502,41 @@ functions:
 			at = indexFrom(blank, "req.json(", copied)
 		return out + code.substring(copied, code.length())
 
-	// The stream value of a STREAM handler (SRV-28).
+	// The stream value of a STREAM handler (SRV-28): an EventStream the
+	// handler may pass on.
 	string stream_forms(string code)
-		string out = replace_name(code, "stream.emitEvent(", "__stream_emitEvent(")
-		out = replace_name(out, "stream.emit(", "__stream_emit(")
-		out = replace_name(out, "stream.close(", "__stream_close(")
-		out = replace_name(out, "stream.retry(", "__stream_retry(")
-		return replace_name(out, "stream.isConnected(", "__stream_isConnected(")
+		if uses_name(code, "stream")
+			return "EventStream stream = EventStream()\n" + code
+		return code
 
-	// The conn and message values of a LIVE handler (SRV-30); binary
+	// The conn and message values of a LIVE handler (SRV-30): a
+	// LiveConnection and a LiveMessage the handler may pass on; binary
 	// messages are bytes (SRV-33).
 	string live_forms(string code)
-		string out = replace_name(code, "conn.id(", "__live_id(")
-		out = replace_name(out, "conn.replyBytes(", "__live_reply_bytes(")
-		out = replace_name(out, "conn.reply(", "__live_reply(")
-		out = replace_name(out, "conn.close(", "__live_close(")
-		out = replace_name(out, "conn.join(", "__live_join(")
-		out = replace_name(out, "conn.leave(", "__live_leave(")
-		out = replace_name(out, "message.text(", "__live_message(")
-		out = replace_name(out, "message.bytes(", "__live_message_bytes(")
-		return replace_name(out, "message.isText(", "__live_message_is_text(")
+		string out = code
+		if uses_name(code, "message")
+			out = "LiveMessage message = LiveMessage()\n" + out
+		if uses_name(code, "conn")
+			out = "LiveConnection conn = LiveConnection(_ws_conn_id())\n" + out
+		return out
+
+	// Whether code names `name` as a whole word outside string literals (not
+	// part of a longer name, not a field or method of another value).
+	boolean uses_name(string code, string name)
+		string blank = blank_string_literals(code)
+		integer at = blank.indexOf(name)
+		while at >= 0
+			boolean whole = true
+			if at > 0
+				string b = blank.substring(at - 1, at)
+				whole = not (is_name_char(b) or b == ".")
+			integer name_end = at + name.length()
+			if whole and name_end < blank.length()
+				whole = not is_name_char(blank.substring(name_end, name_end + 1))
+			if whole
+				return true
+			at = indexFrom(blank, name, name_end)
+		return false
 
 	// "" when a route body is well formed, else the error.
 	string check_route_body(string method, string path, string region)
