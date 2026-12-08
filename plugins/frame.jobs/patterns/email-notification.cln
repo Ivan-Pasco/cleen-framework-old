@@ -13,7 +13,7 @@ libraries: server, jobs
 // in job args. Never pass a model object — it cannot be serialized across the job boundary.
 // Fetch the record inside the job handler using the id you pass.
 
-// Job args arrive as the JSON text given to queue.enqueue (job.args()).
+// Job args arrive as the JSON text given to queue.enqueue (job.args).
 
 jobs:
 	SendWelcomeEmail:
@@ -22,7 +22,7 @@ jobs:
 			backoff: exponential
 			delay: 5
 		timeout: 30
-		any args = json.textToData(job.args())
+		any args = json.textToData(job.args)
 		string to_email = args.email.asString() onError ""
 		string to_name = args.name.asString() onError ""
 		string subject = "Welcome to the platform, " + to_name + "!"

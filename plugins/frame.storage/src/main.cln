@@ -1,33 +1,71 @@
-// frame.storage plugin - Server-side Filesystem Storage Bridge
+// frame.storage plugin - Server-side Filesystem Storage
 // Provides: storage.write / storage.read / storage.exists / storage.delete
-//           for persisting binary artifacts (tarballs, uploaded images,
-//           generated PDFs, WASM cache) under a host-configured storage root.
-// Version: 1.0.0
+//           for persisting artifacts (uploaded files, generated documents,
+//           cached exports) under a host-configured storage root.
+// Version: 2.0.0
 // ABI: Plugin Contracts v3 — typed AST emission (typed-emission.md)
 //
-// This is a BRIDGE-ONLY plugin (plugin-contract.md §2.2). There are no
-// DSL blocks to expand. All calls resolve via the [aliases] table in
-// plugin.toml, which maps storage.* Clean-language names to the underlying
-// _fs_* WASM imports that the host runtime implements.
+// A function-only plugin (plugin-contract.md §2.2): there are no DSL blocks.
+// Every storage.* name maps to a helper this plugin emits (plugin.toml
+// `maps_to_helper`). A helper calls the host's _fs_* bridge, then asks the
+// host for the failure of that call (`_fs_last_error`) and raises it, so a
+// failure is never a status number or an empty text the program can ignore
+// (decision STO-02, gaps STO-03, STO-06, STO-09):
 //
-// The typed-emission lifecycle slot exists because every plugin declaring
-// expansion_version = "3.0.0" must export a typed variant for each lifecycle
-// slot it declares. This plugin declares only module_helpers, which emits
-// nothing, so it imports no typed-emission bridges.
+//   void    __storage_write(string path, string content)
+//   string  __storage_read(string path)
+//   boolean __storage_exists(string path)
+//   boolean __storage_delete(string path)
+//
+// The raised text is `storage.<name>: <case>: <detail>`, where <case> is one
+// of invalidPath, notFound, tooLarge, notADirectory, permissionDenied,
+// noSpace, unavailable, io.
+
+external:
+	integer:32 _type_void(integer:32 ctx)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _stmt_block(integer:32 ctx, string stmts_json)
+	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 
 // ============================================================================
 // V3 LIFECYCLE SLOT: emit_module_helpers_typed
 // ============================================================================
 // foundation/spec/framework/contracts/typed-emission.md §7
 // foundation/spec/framework/contracts/lifecycle.md §3.1
-//
-// frame.storage has no module-scope helpers to emit. The storage.* functions
-// are bridge aliases resolved from plugin.toml [aliases]; they need no
-// generated wrapper code. Returns 0 = success, emits nothing.
 
 functions:
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
+		string p_path = param_entry("path", _type_string(ctx))
+		string p_content = param_entry("content", _type_string(ctx))
+		if emit_helper(ctx, "__storage_write", "[" + p_path + "," + p_content + "]", _type_void(ctx), "_fs_write_bytes(path, content)\n" + raise_source("write")) != 0
+			return 1
+		if emit_helper(ctx, "__storage_read", "[" + param_entry("path", _type_string(ctx)) + "]", _type_string(ctx), "string content = _fs_read_bytes(path)\n" + raise_source("read") + "return content\n") != 0
+			return 1
+		if emit_helper(ctx, "__storage_exists", "[" + param_entry("path", _type_string(ctx)) + "]", _type_boolean(ctx), "boolean found = _fs_exists(path)\n" + raise_source("exists") + "return found\n") != 0
+			return 1
+		if emit_helper(ctx, "__storage_delete", "[" + param_entry("path", _type_string(ctx)) + "]", _type_boolean(ctx), "boolean removed = _fs_delete(path)\n" + raise_source("delete") + "return removed\n") != 0
+			return 1
 		return 0
+
+	// Raise the failure of the bridge call just made, if there was one.
+	string raise_source(string name)
+		string src = "string failure = _fs_last_error()\n"
+		return src + "if failure != \"\"\n\terror(\"storage." + name + ": \" + failure)\n"
+
+	string param_entry(string name, integer type_handle)
+		return "{\"name\":\"" + name + "\",\"type_handle\":" + type_handle.toString() + "}"
+
+	// `<name>(<params>) -> <ret>` whose body is Clean source this plugin
+	// wrote (no user text in it).
+	integer emit_helper(integer:32 ctx, string name, string params_json, integer return_type, string src)
+		integer body = _emit_stmt_from_source(ctx, src, 0)
+		if body == 0
+			_emit_error(ctx, 2, "FRAME-STORAGE-E001", "failed to build the helper " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
+			return 1
+		return _emit_function(ctx, name, params_json, return_type.toInteger(), _stmt_block(ctx, "[" + body.toString() + "]"), 2)
 
 // ============================================================================
 // KEYWORD DISCOVERY EXPORT

@@ -5,7 +5,9 @@
 // Anti-pattern: DON'T catch the failure and return normally — the job is
 //   marked succeeded and the work is lost. Let the attempt fail (an unhandled
 //   error, or error(...)) so the job retries with the backoff of its retry:
-//   block; call job.fail(reason) for a failure no retry can fix.
+//   block; call job.retryAfter(seconds) when the service says how long to
+//   wait, and job.fail(reason) for a failure no retry can fix. Both end the
+//   handler at once: no line after them runs.
 //
 // Without a retry: block a job runs once: a failed attempt is final
 // (maxAttempts defaults to 1; it may be 1 to 100). With
@@ -21,19 +23,23 @@ jobs:
 			backoff: exponential
 			delay: 10
 		timeout: 30
-		any args = json.textToData(job.args())
+		any args = json.textToData(job.args)
 		string orderId = args.orderId.asString() onError ""
 		if orderId.length() == 0
 			// Bad input never becomes good: fail now, no retries.
 			job.fail("ChargeOrder needs an orderId")
-		else
-			// http.post raises on a network error or a non-2xx answer.
-			// The error is not caught here, so this attempt fails and the
-			// job runs again after the backoff wait; after attempt 5 it is
-			// failed for good.
-			string receipt = http.post("https://payments.example.com/charges", args, {"Content-Type": "application/json"})
-			print("ChargeOrder " + orderId + " charged on attempt " + job.attempt().toString())
-			job.succeed(receipt)
+		// A rate-limited provider: try again in a minute instead of the
+		// backoff wait (this ends the attempt; attempts still count).
+		string open = http.get("https://payments.example.com/status")
+		if open.contains("rate-limited")
+			job.retryAfter(60)
+		// http.post raises on a network error or a non-2xx answer. The
+		// error is not caught here, so this attempt fails and the job runs
+		// again after the backoff wait; after attempt 5 it is failed for
+		// good.
+		string receipt = http.post("https://payments.example.com/charges", args, {"Content-Type": "application/json"})
+		print("ChargeOrder " + orderId + " charged on attempt " + job.attempt.toString())
+		job.succeed(receipt)
 
 endpoints:
 	POST "/orders/charge":

@@ -1,13 +1,13 @@
 [plugin]
 name = "frame.jobs"
-version = "1.1.0"
-description = "Background job queue with retry, scheduling, and monitoring. v1.1.0: Plugin Contracts v3 typed-emission migration — atomic switch from v1 string emission to v3 typed AST emission. User-authored job handler bodies pass through _emit_stmt_from_source (§3.11). Also fixes MANIFEST-DRIFT-002 by aligning [handles].expressions with declared aliases. See foundation/spec/plugins/contracts/typed-emission.md."
+version = "2.0.0"
+description = "Background job queue with retry, scheduling, and monitoring. v2.0.0 (Phase 5 slice 5.5): job.args / job.id / job.attempt / job.scheduledAt are values (JOB-01, JOB-07); job.fail / job.succeed / job.retryAfter end the handler at once and retryAfter is itself a retry (JOB-08, JOB-09); queue.result is string? and queue.error gives a failed job's reason (JOB-15); schedule.cron / schedule.cancel removed — schedules are declared in jobs: (JOB-13)."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
 # Landing B floor: _emit_stmt_from_source available.
-min_compiler_version = "0.30.412"
+min_compiler_version = "0.33.220"
 # Plugin Contracts v2 — runtime-abi.md §4. ABI version stamped into WASM at
 # compile time when built with --target=plugin; loader verifies it when
 # present. "1.0.0" is the initial declared value per migration.md §1.5.
@@ -42,10 +42,12 @@ server_init = "emit_server_init_typed"
 [handles]
 blocks = ["jobs"]
 # Aligned with [aliases] entries below (MANIFEST-DRIFT-002 fix): only expressions
-# that actually resolve through the alias table belong here. queue.enqueue and
-# queue.enqueueAt map to the generated __jobs_enqueue / __jobs_enqueue_at
-# helpers instead (they fail on an unknown job name, gap JOB-10).
-expressions = ["queue.cancel", "queue.status", "queue.result", "schedule.cron", "schedule.cancel"]
+# that actually resolve through the alias table belong here. queue.enqueue,
+# queue.enqueueAt, queue.result and queue.error map to generated helpers
+# instead (__jobs_enqueue / __jobs_enqueue_at fail on an unknown job name,
+# gap JOB-10; __jobs_result / __jobs_error read a finished job, JOB-15). The
+# job.* values (field = "value") map to bridges with maps_to.
+expressions = ["queue.cancel", "queue.status"]
 
 # Plugin Contracts v3 — typed-emission.md §2.1. Every block routes through
 # expand_block_typed; version = 3 is required when expansion_version = "3.0.0".
@@ -74,11 +76,11 @@ functions = [
   { name = "_job_current_id", params = [], returns = "string", hosts = ["server"] },
   { name = "_job_current_args", params = [], returns = "string", hosts = ["server"] },
   { name = "_job_current_attempt", params = [], returns = "integer", hosts = ["server"] },
+  { name = "_job_scheduled_at", params = [], returns = "integer", hosts = ["server"] },
   { name = "_job_retry_after", params = ["integer"], returns = "void", hosts = ["server"] },
   { name = "_job_fail", params = ["string"], returns = "void", expand_strings = true, hosts = ["server"] },
   { name = "_job_succeed", params = ["string"], returns = "void", expand_strings = true, hosts = ["server"] },
   { name = "_schedule_cron", params = ["string", "string", "string"], returns = "string", expand_strings = true, hosts = ["server"] },
-  { name = "_schedule_cancel", params = ["string"], returns = "boolean", expand_strings = true, hosts = ["server"] },
   { name = "_job_register", params = ["string", "string", "integer", "string", "integer", "integer", "string"], returns = "void", expand_strings = true, hosts = ["server"] },
 ]
 
@@ -101,21 +103,23 @@ types = [
 functions = [
   { name = "queue.enqueue", signature = "queue.enqueue(jobName, argsJson) -> string", description = "Enqueue a job immediately. Returns job ID; fails when no job of that name is declared.", maps_to_helper = "__jobs_enqueue", params = ["string", "string"], returns = "string", registered_literal = { arg = 0, registered_by = "_job_register", registered_arg = 0, message = "queue.enqueue: no job named '{value}' is declared in a jobs: block" } },
   { name = "queue.enqueueAt", signature = "queue.enqueueAt(jobName, argsJson, timestamp) -> string", description = "Schedule a job to run at a future Unix timestamp in seconds. Returns job ID; fails when no job of that name is declared.", maps_to_helper = "__jobs_enqueue_at", params = ["string", "string", "number"], returns = "string", registered_literal = { arg = 0, registered_by = "_job_register", registered_arg = 0, message = "queue.enqueueAt: no job named '{value}' is declared in a jobs: block" } },
-  { name = "queue.cancel", signature = "queue.cancel(jobId) -> boolean", description = "Cancel a pending job.", maps_to = "_job_cancel", params = ["string"], returns = "boolean" },
-  { name = "queue.status", signature = "queue.status(jobId) -> string", description = "Get job status JSON.", maps_to = "_job_status", params = ["string"], returns = "string" },
-  { name = "queue.result", signature = "queue.result(jobId) -> string", description = "Get job result payload.", maps_to = "_job_result", params = ["string"], returns = "string" },
-  { name = "job.id", signature = "job.id() -> string", description = "Current job ID (inside handler).", maps_to = "_job_current_id", params = [], returns = "string" },
-  { name = "job.args", signature = "job.args() -> string", description = "Current job args JSON (inside handler).", maps_to = "_job_current_args", params = [], returns = "string" },
-  { name = "job.attempt", signature = "job.attempt() -> integer", description = "Current attempt number, 1-based (inside handler).", maps_to = "_job_current_attempt", params = [], returns = "integer" },
-  { name = "job.retryAfter", signature = "job.retryAfter(seconds)", description = "Request the next retry after N seconds, overriding the configured backoff.", maps_to = "_job_retry_after", params = ["integer"], returns = "void" },
-  { name = "job.fail", signature = "job.fail(reason)", description = "Mark job failed with reason.", maps_to = "_job_fail", params = ["string"], returns = "void" },
-  { name = "job.succeed", signature = "job.succeed(resultJson)", description = "Mark job succeeded with result.", maps_to = "_job_succeed", params = ["string"], returns = "void" },
-  { name = "schedule.cron", signature = "schedule.cron(scheduleName, cronExpr, handlerName) -> string", description = "Register a cron schedule that calls the named Clean function. Returns a registration ID.", maps_to = "_schedule_cron", params = ["string", "string", "string"], returns = "string" },
-  { name = "schedule.cancel", signature = "schedule.cancel(scheduleId) -> boolean", description = "Cancel a cron schedule.", maps_to = "_schedule_cancel", params = ["string"], returns = "boolean" },
+  { name = "queue.cancel", signature = "queue.cancel(jobId) -> boolean", description = "Cancel a pending job; true when this call cancelled it, false when the job is unknown or no longer pending.", maps_to = "_job_cancel", params = ["string"], returns = "boolean" },
+  { name = "queue.status", signature = "queue.status(jobId) -> string", description = "The job's status: pending, running, succeeded, failed, cancelled, or not_found for an unknown id.", maps_to = "_job_status", params = ["string"], returns = "string" },
+  { name = "queue.result", signature = "queue.result(jobId) -> string?", description = "The result of a succeeded job (the job.succeed text, empty when it returned normally); none for any other status (JOB-15).", maps_to_helper = "__jobs_result", params = ["string"], returns = "string?" },
+  { name = "queue.error", signature = "queue.error(jobId) -> string?", description = "Why a failed job failed (the job.fail reason or the error of its last attempt); none for any other status (JOB-15).", maps_to_helper = "__jobs_error", params = ["string"], returns = "string?" },
+  { name = "job.id", signature = "job.id", description = "The running job's id (UUID text); empty inside a schedule body.", maps_to = "_job_current_id", params = [], returns = "string", field = "value" },
+  { name = "job.args", signature = "job.args", description = "The text the job was enqueued with (JSON by convention).", maps_to = "_job_current_args", params = [], returns = "string", field = "value" },
+  { name = "job.attempt", signature = "job.attempt", description = "The attempt number, 1-based.", maps_to = "_job_current_attempt", params = [], returns = "integer", field = "value" },
+  { name = "job.scheduledAt", signature = "job.scheduledAt", description = "The Unix time in seconds the job was scheduled for (its enqueue time, or the time given to queue.enqueueAt; the same on every retry); in a schedule body, the firing minute (JOB-07).", maps_to = "_job_scheduled_at", params = [], returns = "integer", field = "value" },
+  { name = "job.retryAfter", signature = "job.retryAfter(seconds)", description = "End this attempt now and retry the job after N seconds (instead of the backoff); on the last attempt the job fails.", maps_to = "_job_retry_after", params = ["integer"], returns = "void" },
+  { name = "job.fail", signature = "job.fail(reason)", description = "End the job now as failed with reason; no more retries.", maps_to = "_job_fail", params = ["string"], returns = "void" },
+  { name = "job.succeed", signature = "job.succeed(result)", description = "End the job now as succeeded, storing result (read with queue.result).", maps_to = "_job_succeed", params = ["string"], returns = "void" },
+  { name = "schedule.cron", signature = "schedule.cron", description = "Removed: declare a schedule entry in a jobs: block (JOB-13)", removed = "a `schedule <name> \"<cron>\":` entry in a jobs: block" },
+  { name = "schedule.cancel", signature = "schedule.cancel", description = "Removed: remove the schedule entry from its jobs: block (JOB-13)", removed = "removing the `schedule` entry from its jobs: block" },
 ]
 completions = [
   { trigger = "jobs:", insert = "jobs:\n\t${1:JobName}:\n\t\tretry:\n\t\t\tmaxAttempts: ${2:3}\n\t\t\tbackoff: exponential\n\t\t\tdelay: ${3:5}\n\t\t${4:// handler body}" },
-  { trigger = "queue.", insert = "queue.enqueue(\"${1:JobName}\", json.encode(${2:args}))" },
+  { trigger = "queue.", insert = "queue.enqueue(\"${1:jobName}\", ${2:args})" },
 ]
 
 [paths]
@@ -128,15 +132,9 @@ implicit_import = true
 functions = [
   { clean_name = "queue.cancel", bridge_name = "_job_cancel" },
   { clean_name = "queue.status", bridge_name = "_job_status" },
-  { clean_name = "queue.result", bridge_name = "_job_result" },
-  { clean_name = "job.id", bridge_name = "_job_current_id" },
-  { clean_name = "job.args", bridge_name = "_job_current_args" },
-  { clean_name = "job.attempt", bridge_name = "_job_current_attempt" },
   { clean_name = "job.retryAfter", bridge_name = "_job_retry_after" },
   { clean_name = "job.fail", bridge_name = "_job_fail" },
   { clean_name = "job.succeed", bridge_name = "_job_succeed" },
-  { clean_name = "schedule.cron", bridge_name = "_schedule_cron" },
-  { clean_name = "schedule.cancel", bridge_name = "_schedule_cancel" },
 ]
 
 [ai]
@@ -156,14 +154,14 @@ example = "patterns/email-notification.cln"
 [[ai.patterns]]
 name = "scheduled-cleanup"
 use_when = "recurring maintenance tasks (expiring sessions, archiving old records, sending weekly digests) that must run on a fixed cadence independent of user traffic"
-anti_pattern = "triggering cleanup from a user-facing endpoint with a cron-like timer check — that ties cleanup to traffic and fails silently when the endpoint is not called. Use schedule.cron() at server boot to register a cron expression, or queue.enqueueAt(name, args, timestamp) to schedule a one-shot future run."
+anti_pattern = "triggering cleanup from a user-facing endpoint with a cron-like timer check — that ties cleanup to traffic and fails silently when the endpoint is not called. Declare a `schedule <name> \"<cron>\":` entry in a jobs: block for a recurring run, or call queue.enqueueAt(name, args, timestamp) for a one-shot future run."
 example = "patterns/scheduled-cleanup.cln"
 
 [[ai.patterns]]
 name = "retry-policy"
 use_when = "a job handler calls a flaky external service (payment provider, third-party API, SMTP relay) and transient failures should be retried with backoff rather than dropped"
-anti_pattern = "catching the error and returning silently — the job is marked succeeded and the work is lost. Declare retry: (maxAttempts 1 to 100; without it a job runs once) and let the attempt fail — an unhandled error or error(...) — so the job retries with the configured backoff; call job.fail(reason) for a failure no retry can fix."
+anti_pattern = "catching the error and returning silently — the job is marked succeeded and the work is lost. Declare retry: (maxAttempts 1 to 100; without it a job runs once) and let the attempt fail — an unhandled error or error(...) — so the job retries with the configured backoff; call job.retryAfter(seconds) to retry after a wait you choose, or job.fail(reason) for a failure no retry can fix (both end the handler at once)."
 example = "patterns/retry-policy.cln"
 
 [build]
-built_with_compiler = "0.33.219"
+built_with_compiler = "0.33.220"

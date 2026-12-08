@@ -18,16 +18,16 @@ start:
 
 jobs:
 	Once:
-		integer attempt = job.attempt()
+		integer attempt = job.attempt
 		if attempt > 1
 			print("FAIL: jobs-retry-default-attempts — Once ran attempt " + attempt.toString() + " without a retry: block")
 		else
 			integer at = time.now() + 2
-			queue.enqueueAt("Verify", job.id(), at.toNumber())
+			queue.enqueueAt("Verify", job.id, at.toNumber())
 			error("planned failure on attempt 1")
 
 	Verify:
-		string status = queue.status(job.args())
+		string status = queue.status(job.args)
 		if status.contains("failed")
 			print("PASS: jobs-retry-default-attempts")
 		else

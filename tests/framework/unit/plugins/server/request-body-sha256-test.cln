@@ -1,0 +1,21 @@
+// Test: frame.server — req.bodySha256() is the host's SHA-256 (lowercase
+// hex) of the raw request body: the same as hashing req.body when the body
+// is text (gap STO-13, decision 04-libraries Group 1).
+
+libraries: server
+
+server:
+	port: 3400
+
+start:
+	print("[boot] request-body-sha256 server ready")
+
+endpoints:
+	GET "/test":
+		string host = req.bodySha256()
+		string mine = crypto.hash_sha256(req.body)
+		if host == mine and host.length() == 64
+			print("PASS: request-body-sha256")
+		else
+			print("FAIL: request-body-sha256 — host {host}, expected {mine}")
+		return server.json({ok: true})

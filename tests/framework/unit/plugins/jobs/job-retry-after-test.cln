@@ -1,0 +1,41 @@
+// Test: frame.jobs — job.retryAfter(n) is itself the outcome "retry after
+// n seconds": the attempt ends at once (the line after it never runs) and
+// the job runs again; the second attempt succeeds and queue.result gives
+// its text.
+// Semantic: gaps JOB-08, JOB-09, decision 04-libraries Group 1
+//
+// Again schedules Verify 4 s later with its own id on attempt 1, then
+// asks for a retry 1 s later.
+
+libraries: jobs, server
+
+server:
+	port: 3400
+
+start:
+	print("[boot] jobs-retry-after server ready")
+
+jobs:
+	Again:
+		retry:
+			maxAttempts: 2
+		if job.attempt == 1
+			integer at = time.now() + 4
+			queue.enqueueAt("Verify", job.id, at.toNumber())
+			job.retryAfter(1)
+			print("FAIL: jobs-retry-after — the line after job.retryAfter ran")
+		job.succeed("attempt {job.attempt}")
+
+	Verify:
+		string id = job.args
+		string status = queue.status(id)
+		string result = queue.result(id) default "(none)"
+		if status == "succeeded" and result == "attempt 2"
+			print("PASS: jobs-retry-after")
+		else
+			print("FAIL: jobs-retry-after — status {status}, result {result}")
+
+endpoints:
+	GET "/test":
+		string jid = queue.enqueue("Again", "\{\}")
+		return server.json({ok: true, jobId: jid})

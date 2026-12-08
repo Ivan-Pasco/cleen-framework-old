@@ -1,6 +1,14 @@
-// Test: frame.jobs — schedule.cron registers a cron entry.
+// Test: frame.jobs — a schedule is declared in a jobs: block and registered
+// when the program starts; there is no run-time schedule API.
+// Grammar: frame-jobs.ebnf §3 schedule_entry
+// Semantic: gap JOB-13 (schedule.cron / schedule.cancel removed),
+// decision 04-libraries Group 1
+//
+// Updated: convergence decision lib-jobs JOB-13 — this test called
+// schedule.cron / schedule.cancel, which were removed; a schedule is now a
+// `schedule <name> "<cron>":` entry. The server registers it at start and
+// boots; the entry's body runs at 03:00 UTC.
 
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: jobs, server
 
 server:
@@ -10,23 +18,17 @@ start:
 	print("[boot] jobs-scheduled-cron server ready")
 
 jobs:
+	schedule nightlyReport "0 3 * * *":
+		print("nightly report for {job.scheduledAt}")
+
 	NightlyReport:
 		job.succeed("\{\}")
 
 endpoints:
 	GET "/test":
-		// Fixed: was schedule.cron(cronExpr, jobName, argsJson), spec requires
-		// schedule.cron(scheduleName, cronExpr, handlerName)
-		// (function-registry.toml `_schedule_cron`, HOST_BRIDGE.md).
-		string sid = schedule.cron("nightly-report", "0 3 * * *", "nightlyReport")
-		boolean ok_sid = sid.length() > 0
-		boolean ok_cancel = schedule.cancel(sid)
-		if ok_sid and ok_cancel
+		string jid = queue.enqueue("NightlyReport", "\{\}")
+		if jid.length() > 0
 			print("PASS: jobs-scheduled-cron")
 		else
 			print("FAIL: jobs-scheduled-cron")
 		return server.json({ok: true})
-
-functions:
-	void nightlyReport()
-		print("nightly report")
