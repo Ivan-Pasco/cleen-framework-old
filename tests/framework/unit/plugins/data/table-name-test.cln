@@ -14,6 +14,10 @@
 // brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
 // for the text of a number or boolean).
 
+// Updated: convergence decision 04-libraries.md 4.3 — `data PersonRecordData:`
+// is the data companion of the entity class `PersonRecord`; its table comes
+// from a migration (DAT-31), its default name drops `Data` (person_records).
+
 libraries: server, data
 
 server:
@@ -25,6 +29,14 @@ data Person:
 		integer id primary generated
 		string name required
 
+start:
+	print("[boot] data-table-name server ready")
+
+class PersonRecord
+	public:
+		integer? id
+		string label
+
 data PersonRecordData:
 	fields:
 		integer id primary generated
@@ -33,12 +45,10 @@ data PersonRecordData:
 endpoints:
 	GET "/test":
 		Person.migrate()
-		PersonRecordData.migrate()
 		Person p = Person()
 		p.name = "Ada"
 		Database.save(p)
-		PersonRecordData r = PersonRecordData()
-		r.label = "first"
+		PersonRecord r = PersonRecord(label: "first")
 		Database.save(r)
 
 		string people = db.query("SELECT COUNT(*) AS n FROM people", "[]")
@@ -58,5 +68,8 @@ endpoints:
 			print("FAIL: data-table-name override=" + ok_override.toString() + " default=" + ok_default.toString() + " query=" + ok_query.toString())
 		return server.json({ok: true})
 
-start:
-	print("[boot] data-table-name server ready")
+migrate "001_person_records":
+	up:
+		createTable("person_records", "integer id primary generated", "string label required")
+	down:
+		dropTable("person_records")

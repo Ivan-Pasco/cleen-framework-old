@@ -1,0 +1,15 @@
+// Test: frame.data — a data companion pairs with a declared entity class.
+// Grammar: frame-data.ebnf §2 data_block (companion `<Entity>Data`)
+// Semantic: decision 04-libraries.md 4.3 (DATA005)
+// test-expect-compile-error: DATA005
+// test-expect-compile-error: `data OrderData` pairs with the class `Order`, which is not declared
+
+libraries: data
+
+start:
+	print("x")
+
+data OrderData:
+	fields:
+		integer id primary generated
+		string ref required

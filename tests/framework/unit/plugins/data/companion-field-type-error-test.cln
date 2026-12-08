@@ -1,0 +1,21 @@
+// Test: frame.data — a companion field has the entity field's type.
+// Grammar: frame-data.ebnf §2 data_block (companion `<Entity>Data`)
+// Semantic: decision 04-libraries.md 4.3, gaps DAT-03 / DAT-06 (DATA002: a
+// generated key is `integer?` on the entity, none until the first save)
+// test-expect-compile-error: DATA002
+// test-expect-compile-error: `data NoteData` stores `id` as `integer?`, but class `Note` declares it `integer`
+
+libraries: data
+
+start:
+	Database.save(Note(id: 0, body: "x"))
+
+class Note
+	public:
+		integer id
+		string body
+
+data NoteData:
+	fields:
+		integer id primary generated
+		string body required

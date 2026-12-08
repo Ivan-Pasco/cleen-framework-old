@@ -67,15 +67,15 @@ functions:
 		// class that declares `can Persist` must implement save() and delete()
 		// (SEM011 fires otherwise).
 		string persist_spec = "{\"name\":\"Persist\",\"methods\":["
-		persist_spec = persist_spec + "{\"name\":\"save\",\"params\":[],\"return_type\":\"boolean\"}"
-		persist_spec = persist_spec + ",{\"name\":\"delete\",\"params\":[],\"return_type\":\"boolean\"}"
+		persist_spec = persist_spec + "{\"name\":\"__frame_data_save\",\"params\":[],\"return_type\":\"boolean\"}"
+		persist_spec = persist_spec + ",{\"name\":\"__frame_data_delete\",\"params\":[],\"return_type\":\"boolean\"}"
 		persist_spec = persist_spec + "]}"
 		_emit_capability(ctx, persist_spec)
 		if _ctx_had_error(ctx) != 0
 			return 1
 
 		// Method body for Database.save(Persist target): return target.save()
-		string save_src = "return target.save()\n"
+		string save_src = "return target.__frame_data_save()\n"
 		integer save_body_h = _emit_stmt_from_source(ctx, save_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
@@ -83,7 +83,7 @@ functions:
 			return 1
 
 		// Method body for Database.delete(Persist target): return target.delete()
-		string delete_src = "return target.delete()\n"
+		string delete_src = "return target.__frame_data_delete()\n"
 		integer delete_body_h = _emit_stmt_from_source(ctx, delete_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
@@ -95,7 +95,7 @@ functions:
 		//   if not ok
 		//     error("NOT_FOUND")
 		//   return ok
-		string dof_src = "boolean ok = target.delete()\nif not ok\n\terror(\"NOT_FOUND\")\nreturn ok\n"
+		string dof_src = "boolean ok = target.__frame_data_delete()\nif not ok\n\terror(\"NOT_FOUND: no row to delete\")\nreturn ok\n"
 		integer dof_body_h = _emit_stmt_from_source(ctx, dof_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
@@ -108,7 +108,7 @@ functions:
 		//     if target.save()
 		//       count = count + 1
 		//   return count
-		string sa_src = "integer count = 0\niterate target in targets\n\tif target.save()\n\t\tcount = count + 1\nreturn count\n"
+		string sa_src = "integer count = 0\niterate target in targets\n\tif target.__frame_data_save()\n\t\tcount = count + 1\nreturn count\n"
 		integer sa_body_h = _emit_stmt_from_source(ctx, sa_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
@@ -121,7 +121,7 @@ functions:
 		//     if target.delete()
 		//       count = count + 1
 		//   return count
-		string da_src = "integer count = 0\niterate target in targets\n\tif target.delete()\n\t\tcount = count + 1\nreturn count\n"
+		string da_src = "integer count = 0\niterate target in targets\n\tif target.__frame_data_delete()\n\t\tcount = count + 1\nreturn count\n"
 		integer da_body_h = _emit_stmt_from_source(ctx, da_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
@@ -235,25 +235,51 @@ functions:
 		if emit_fn(ctx, "__frame_data_params", string_param(ctx, "b"), _type_string(ctx), pm) != 0
 			return 1
 
+		// __frame_data_case(result): the data-error case of a failed
+		// _db_query result (data.md §4.2), from the host's error code.
+		string cs = "any __err = __frame_data_decode(result).err\n"
+		cs = cs + "string __code = __frame_data_text(__err.code)\n"
+		cs = cs + "string __msg = __frame_data_text(__err.message).toLowerCase()\n"
+		cs = cs + "if __msg.contains(\"serializ\") or __msg.contains(\"deadlock\")\n\treturn \"serialization-failure\"\n"
+		cs = cs + "if __code == \"VALIDATION_ERROR\"\n\treturn \"constraint-violation\"\n"
+		cs = cs + "if __code == \"QUERY_ERROR\"\n\treturn \"syntax-error\"\n"
+		cs = cs + "if __code == \"NO_DB\"\n\treturn \"backend-unavailable\"\n"
+		cs = cs + "if __code == \"CONNECTION_ERROR\"\n\treturn \"connection-lost\"\n"
+		cs = cs + "if __code == \"TIMEOUT\"\n\treturn \"timeout\"\n"
+		cs = cs + "return \"query-failed\"\n"
+		if emit_fn(ctx, "__frame_data_case", string_param(ctx, "result"), _type_string(ctx), cs) != 0
+			return 1
+
+		// __frame_data_fail(what, result): raise the failure of a _db_query
+		// result as `<data-error case>: <what>: <database message>` (DAT-19).
+		string fl = "error(__frame_data_case(result) + \": \" + what + __frame_data_text(__frame_data_decode(result).err.message))\n"
+		fl = fl + "return result\n"
+		if emit_fn(ctx, "__frame_data_fail", string_params2(ctx, "what", "result"), _type_string(ctx), fl) != 0
+			return 1
+
 		// __frame_data_written(model, result): the _db_query result of a
-		// write, or a raised DB_ERROR naming the model and the
-		// database's message (DAT-19, cleen-framework-old #87).
+		// write, or the raised failure (DAT-19).
 		string wr = "if result.startsWith(\"\{\\\"ok\\\":true\")\n"
 		wr = wr + "\treturn result\n"
-		wr = wr + "string __msg = __frame_data_text(__frame_data_decode(result).err.message)\n"
-		wr = wr + "error(\"DB_ERROR: \" + model + \" was not saved: \" + __msg)\n"
-		wr = wr + "return result\n"
+		wr = wr + "return __frame_data_fail(model + \" was not saved: \", result)\n"
 		if emit_fn(ctx, "__frame_data_written", string_params2(ctx, "model", "result"), _type_string(ctx), wr) != 0
 			return 1
 
-		// __frame_data_affected(model, n): the row count of a _db_execute
-		// write; a negative count (the database refused the statement) is a
-		// raised DB_ERROR (DAT-19).
-		string af = "if n < 0\n"
-		af = af + "\terror(\"DB_ERROR: \" + model + \" was not saved: the database refused the write\")\n"
-		af = af + "return n\n"
-		string af_params = "[{\"name\":\"model\",\"type_handle\":" + _type_string(ctx).toString() + "},{\"name\":\"n\",\"type_handle\":" + _type_integer(ctx).toString() + "}]"
-		if emit_fn(ctx, "__frame_data_affected", af_params, _type_integer(ctx), af) != 0
+		// __frame_data_check(what, result): the result, or the raised
+		// failure (`db.execute:`, DAT-27).
+		string ck = "if result.startsWith(\"\{\\\"ok\\\":true\")\n"
+		ck = ck + "\treturn result\n"
+		ck = ck + "return __frame_data_fail(what, result)\n"
+		if emit_fn(ctx, "__frame_data_check", string_params2(ctx, "what", "result"), _type_string(ctx), ck) != 0
+			return 1
+
+		// __frame_data_affected(model, result): the affected row count of a
+		// write run through _db_query, or the raised failure (DAT-19).
+		string af = "string __r = __frame_data_written(model, result)\n"
+		af = af + "string __n = __frame_data_text(__frame_data_decode(__r).data.affected_rows)\n"
+		af = af + "if __n == \"\"\n\treturn 0\n"
+		af = af + "return __n.toInteger()\n"
+		if emit_fn(ctx, "__frame_data_affected", string_params2(ctx, "model", "result"), _type_integer(ctx), af) != 0
 			return 1
 
 		return 0
@@ -279,6 +305,8 @@ functions:
 			string err = validate_data_model(model_name, body)
 			if err.length() > 0
 				return plugin_error(ctx, "FRAME-DATA-E018", err).toInteger()
+			if is_companion_name(model_name)
+				return expand_companion(ctx, model_name, body).toInteger()
 			return expand_data_model(ctx, model_name, body).toInteger()
 
 		if block_name == "migrate"
@@ -295,6 +323,9 @@ functions:
 
 		if block_name == "db.query"
 			return expand_raw_query(ctx, body).toInteger()
+
+		if block_name == "db.execute"
+			return expand_raw_execute(ctx, body).toInteger()
 
 		if block_name.startsWith("db.queryAs")
 			return expand_typed_query(ctx, block_name, body).toInteger()
@@ -418,6 +449,19 @@ functions:
 		if body_h == 0
 			return 1
 		_emit_function(ctx, name, params_json, return_type.toInteger(), body_h.toInteger(), 0)
+		if _ctx_had_error(ctx) != 0
+			return 1
+		return 0
+
+	// Emit `<return_type> <name>(string __json)` whose body is `src`; the
+	// return type is written as Clean type text.
+	integer emit_json_fn(integer:32 ctx, string name, string return_type, string src)
+		integer body_h = body_from_source(ctx, src)
+		if body_h == 0
+			return 1
+		string fspec = "\{\"functions\":[\{\"name\":\"" + name + "\",\"params\":[\{\"name\":\"__json\",\"type\":\"string\"\}],\"return_type\":\"" + return_type + "\",\"body_handle\":" + body_h.toString() + "\}]\}"
+		if _emit_helpers_batch(ctx, _batch_stringLit(ctx, fspec), 0) != 0
+			return 1
 		if _ctx_had_error(ctx) != 0
 			return 1
 		return 0
@@ -2016,11 +2060,11 @@ functions:
 		string update_call = ""
 		if set_sql.length() > 0
 			// $1..$n are the key and the fields.
-			update_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_execute(__frame_data_sql(" + clean_str("UPDATE " + table_name + " SET " + set_sql) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), " + (other_count + 1).toString() + "), __to_update_params()))"
+			update_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_query(__frame_data_sql(" + clean_str("UPDATE " + table_name + " SET " + set_sql) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), " + (other_count + 1).toString() + "), __to_update_params()))"
 		string insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ") VALUES ($1)"
 		if other_count > 0
 			insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ", " + other_cols + ") VALUES (" + placeholders_sql(other_count + 1) + ")"
-		string insert_all_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_execute(" + clean_str(insert_all_sql) + ", __to_update_params()))"
+		string insert_all_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_query(" + clean_str(insert_all_sql) + ", __to_update_params()))"
 
 		string src = ""
 		if pk_kind == "auto"
@@ -2060,7 +2104,7 @@ functions:
 		else
 			src = "if " + pk + " == \"\"\n\treturn false\n"
 		string pk_col = column_of(field_names, field_columns, pk_field)
-		src = src + "return __frame_data_affected(" + clean_str(model_name) + ", _db_execute(__frame_data_sql(" + clean_str("DELETE FROM " + table_name) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), 1), \"[\" + " + field_param_expr(pk_field, pk_type) + " + \"]\")) > 0\n"
+		src = src + "return __frame_data_affected(" + clean_str(model_name) + ", _db_query(__frame_data_sql(" + clean_str("DELETE FROM " + table_name) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), 1), \"[\" + " + field_param_expr(pk_field, pk_type) + " + \"]\")) > 0\n"
 		return src
 
 	// Body of `boolean migrate()` (DAT-C005): CREATE TABLE IF NOT EXISTS,
@@ -2138,12 +2182,21 @@ functions:
 		integer save_h = body_from_source(ctx, save_source(model_name, table_name, field_names, field_types, field_columns, pk_field, pk_kind))
 		if save_h == 0
 			return ""
-		string methods = "[" + method_entry("save", "[]", "boolean", save_h)
+		string methods = "[" + method_entry("__frame_data_save", "[]", "boolean", save_h)
 
 		integer del_h = body_from_source(ctx, delete_source(model_name, table_name, field_names, field_types, field_columns, pk_field, pk_kind))
 		if del_h == 0
 			return ""
-		methods = methods + "," + method_entry("delete", "[]", "boolean", del_h)
+		methods = methods + "," + method_entry("__frame_data_delete", "[]", "boolean", del_h)
+		// The one-class form's own save()/delete() (removed with that form).
+		integer wsave_h = body_from_source(ctx, "return __frame_data_save()\n")
+		if wsave_h == 0
+			return ""
+		methods = methods + "," + method_entry("save", "[]", "boolean", wsave_h)
+		integer wdel_h = body_from_source(ctx, "return __frame_data_delete()\n")
+		if wdel_h == 0
+			return ""
+		methods = methods + "," + method_entry("delete", "[]", "boolean", wdel_h)
 
 		integer mig_h = body_from_source(ctx, migrate_source(table_name, field_defs, indexes_sql, pk_col, pk_kind))
 		if mig_h == 0
@@ -2192,7 +2245,7 @@ functions:
 	// errors instead of answering as if no row matched).
 	string raise_on_db_error(string json_var)
 		string src = "if __frame_data_text(__frame_data_decode(" + json_var + ").ok) == \"false\"\n"
-		src = src + "\terror(\"DB_ERROR: \" + __frame_data_text(__frame_data_decode(" + json_var + ").err.message))\n"
+		src = src + "\t__frame_data_fail(\"\", " + json_var + ")\n"
 		return src
 
 	// Source lines (one tab deep) copying each primitive column of the row
@@ -2315,6 +2368,28 @@ functions:
 	//   __M_count(w, p) / __M_exists(w, p)  (DAT-Q004 / DAT-Q003); p holds
 	//                        the bound where: values (comma-separated JSON)
 	integer emit_model_helpers(integer:32 ctx, string model_name, string table_name, string field_names, string field_types, string field_columns)
+		if emit_shared_model_helpers(ctx, model_name, table_name, field_names, field_columns) != 0
+			return 1
+		string pa = "list<" + model_name + "> __result = []\n"
+		pa = pa + raise_on_db_error("__json")
+		// Rows are read up to the first missing (or JSON null) one.
+		pa = pa + "any __pa_rows = __frame_data_decode(__json).data.rows\n"
+		pa = pa + "integer __i = 0\n"
+		pa = pa + "any __row_data = __pa_rows[0]\n"
+		pa = pa + "while __row_data isnt none\n"
+		pa = pa + "\t" + model_name + " __row = " + model_name + "()\n"
+		pa = pa + row_field_assignments(field_names, field_types, field_columns)
+		pa = pa + "\t__result.add(__row)\n"
+		pa = pa + "\t__i = __i + 1\n"
+		pa = pa + "\t__row_data = __pa_rows[__i]\n"
+		pa = pa + "return __result\n"
+		integer list_t = _type_array(ctx, _type_class_ref(ctx, model_name))
+		if emit_fn(ctx, "__parse_as_" + model_name, string_param(ctx, "__json"), list_t, pa) != 0
+			return 1
+		return emit_row_readers(ctx, model_name, table_name)
+
+	// __M_table, __M_cols, __M_cond and __M_where.
+	integer emit_shared_model_helpers(integer:32 ctx, string model_name, string table_name, string field_names, string field_columns)
 		integer t_str = _type_string(ctx)
 		if emit_fn(ctx, "__" + model_name + "_table", "[]", t_str, "return " + clean_str(table_name) + "\n") != 0
 			return 1
@@ -2334,24 +2409,11 @@ functions:
 		where_src = where_src + "return \" WHERE \" + __c\n"
 		if emit_fn(ctx, "__" + model_name + "_where", string_param(ctx, "w"), _type_string(ctx), where_src) != 0
 			return 1
+		return 0
 
-		string pa = "list<" + model_name + "> __result = []\n"
-		pa = pa + raise_on_db_error("__json")
-		// Rows are read up to the first missing (or JSON null) one.
-		pa = pa + "any __pa_rows = __frame_data_decode(__json).data.rows\n"
-		pa = pa + "integer __i = 0\n"
-		pa = pa + "any __row_data = __pa_rows[0]\n"
-		pa = pa + "while __row_data isnt none\n"
-		pa = pa + "\t" + model_name + " __row = " + model_name + "()\n"
-		pa = pa + row_field_assignments(field_names, field_types, field_columns)
-		pa = pa + "\t__result.add(__row)\n"
-		pa = pa + "\t__i = __i + 1\n"
-		pa = pa + "\t__row_data = __pa_rows[__i]\n"
-		pa = pa + "return __result\n"
-		integer list_t = _type_array(ctx, _type_class_ref(ctx, model_name))
-		if emit_fn(ctx, "__parse_as_" + model_name, string_param(ctx, "__json"), list_t, pa) != 0
-			return 1
-
+	// __first_as_M, __find_or_fail_as_M, __M_count and __M_exists, over
+	// __parse_as_M.
+	integer emit_row_readers(integer:32 ctx, string model_name, string table_name)
 		string fa = "list<" + model_name + "> __fa_rows = __parse_as_" + model_name + "(__json)\n"
 		fa = fa + "if __fa_rows.length() == 0\n\treturn none\n"
 		fa = fa + "return __fa_rows[0]\n"
@@ -2361,7 +2423,7 @@ functions:
 			return 1
 
 		string ff = "list<" + model_name + "> __ff_rows = __parse_as_" + model_name + "(__json)\n"
-		ff = ff + "if __ff_rows.length() == 0\n\terror(\"NOT_FOUND\")\n"
+		ff = ff + "if __ff_rows.length() == 0\n\terror(" + clean_str("NOT_FOUND: no " + model_name + " matches the query") + ")\n"
 		ff = ff + "return __ff_rows[0]\n"
 		if emit_fn(ctx, "__find_or_fail_as_" + model_name, string_param(ctx, "__json"), _type_class_ref(ctx, model_name), ff) != 0
 			return 1
@@ -2657,6 +2719,369 @@ functions:
 		if emit_pagination_classes(ctx, model_name) != 0
 			return 1
 		return 0
+
+// ============================================================================
+// DATA COMPANIONS (decision 4.3, gap DAT-01): entity + `<Entity>Data`
+// ============================================================================
+// `data UserData:` is the data companion of the entity class `User`, an
+// ordinary class the program declares (app/entities/User.cln). The
+// companion emits:
+//   - a class extension of User (typed-emission.md §3.13.1): the methods
+//     Database.save / Database.delete dispatch to (`can Persist`). Its
+//     fields are the fields User must declare, with these types
+//     (DATA001 missing, DATA002 other type, DATA005 no class User);
+//   - the class UserData holding the `queries:` methods, called as
+//     `User.data.<method>(...)` (data.md §3.5);
+//   - the helpers every query on User uses (__User_table, __parse_as_User,
+//     ...), rows built with User.fromData;
+//   - PagedResult_User / CursorResult_User.
+// A companion creates no table: tables come from `migrate` blocks (DAT-31).
+
+functions:
+	// True when `data <name>:` declares a data companion `<Entity>Data`.
+	boolean is_companion_name(string name)
+		if name.length() <= 4 or not name.endsWith("Data")
+			return false
+		string first = name.substring(0, 1)
+		return first >= "A" and first <= "Z"
+
+	// The entity a companion pairs with: its name without `Data`.
+	string companion_entity(string name)
+		return name.substring(0, name.length() - 4)
+
+	// The type the entity declares for a stored field of companion type
+	// `ftype`: text-held storage types are `string`; a key the database or
+	// the library generates is optional, none until the first save (DAT-03).
+	string entity_field_type(string ftype, boolean generated_key)
+		string t = ftype
+		if t == "datetime" or t == "date" or t == "text" or t == "uuid" or t == "json"
+			t = "string"
+		if generated_key and not t.endsWith("?")
+			t = t + "?"
+		return t
+
+	// The type without a trailing `?`.
+	string base_type(string t)
+		if t.endsWith("?")
+			return t.substring(0, t.length() - 1)
+		return t
+
+	// Parallel csv of the entity-side types of every stored field.
+	string entity_field_types(string field_names, string field_types, string pk_field, string pk_kind)
+		string result = ""
+		integer pos = 0
+		integer tpos = 0
+		while pos < field_names.length()
+			integer comma = indexFrom(field_names, ",", pos)
+			if comma == -1
+				comma = field_names.length()
+			integer tcomma = indexFrom(field_types, ",", tpos)
+			if tcomma == -1
+				tcomma = field_types.length()
+			string field = field_names.substring(pos, comma).trim()
+			string ftype = field_types.substring(tpos, tcomma).trim()
+			boolean gen = field == pk_field and pk_kind != "assigned"
+			if result.length() > 0
+				result = result + ","
+			result = result + entity_field_type(ftype, gen)
+			pos = comma + 1
+			tpos = tcomma + 1
+		return result
+
+	// The JSON bind value of entity field `ref` (a plain, non-optional
+	// value) of companion type `ftype`.
+	string entity_value_expr(string ref, string ftype)
+		string t = base_type(ftype)
+		if t == "datetime"
+			return "__frame_data_datetime(" + ref + ")"
+		if t == "integer" or t == "number" or t == "boolean"
+			return ref + ".toString()"
+		return "json.dataToText(" + ref + ")"
+
+	// Source lines appending the bind values of every field but `skip_field`
+	// to `params`; an optional field binds null when it is none.
+	string entity_field_serialization(string field_names, string field_types, string entity_types, string skip_field, boolean skip_first)
+		string result = ""
+		integer pos = 0
+		integer tpos = 0
+		integer epos = 0
+		boolean added = false
+		while pos < field_names.length()
+			integer comma = indexFrom(field_names, ",", pos)
+			if comma == -1
+				comma = field_names.length()
+			integer tcomma = indexFrom(field_types, ",", tpos)
+			if tcomma == -1
+				tcomma = field_types.length()
+			integer ecomma = indexFrom(entity_types, ",", epos)
+			if ecomma == -1
+				ecomma = entity_types.length()
+			string field = field_names.substring(pos, comma).trim()
+			string ftype = field_types.substring(tpos, tcomma).trim()
+			string etype = entity_types.substring(epos, ecomma).trim()
+			if field != skip_field
+				string sep = ""
+				if skip_first or added
+					sep = ", "
+				if etype.endsWith("?")
+					result = result + "if " + field + " is none\n"
+					result = result + "\tparams = params + \"" + sep + "null\"\n"
+					result = result + "else\n"
+					result = result + "\tparams = params + \"" + sep + "\" + " + entity_value_expr(field + "!", ftype) + "\n"
+				else
+					result = result + "params = params + \"" + sep + "\" + " + entity_value_expr(field, ftype) + "\n"
+				added = true
+			pos = comma + 1
+			tpos = tcomma + 1
+			epos = ecomma + 1
+		return result
+
+	// Body of `boolean __frame_data_save()` on the entity (DAT-S001):
+	//   auto      key none: INSERT ... RETURNING, store the generated key;
+	//             otherwise UPDATE by key.
+	//   uuid      key none: set a UUID v4, INSERT; otherwise UPDATE.
+	//   assigned  UPDATE by key, INSERT when no row was updated.
+	// A write the database refuses raises (DAT-19).
+	string entity_save_source(string entity, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind)
+		string pk_col = column_of(field_names, field_columns, pk_field)
+		string other_cols = columns_without(field_names, field_columns, pk_field)
+		integer other_count = count_fields(csv_without(field_names, pk_field))
+		string set_sql = generate_update_set_sql(field_names, field_columns, pk_field)
+		string update_call = ""
+		if set_sql.length() > 0
+			update_call = "__frame_data_affected(" + clean_str(entity) + ", _db_query(__frame_data_sql(" + clean_str("UPDATE " + table_name + " SET " + set_sql) + " + __" + entity + "_where(" + clean_str(pk_col + " = $1") + "), " + (other_count + 1).toString() + "), __frame_data_update_params()))"
+		string insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ") VALUES ($1)"
+		if other_count > 0
+			insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ", " + other_cols + ") VALUES (" + placeholders_sql(other_count + 1) + ")"
+		string insert_all_call = "__frame_data_affected(" + clean_str(entity) + ", _db_query(" + clean_str(insert_all_sql) + ", __frame_data_update_params()))"
+		string src = ""
+		if pk_kind == "auto"
+			string insert_sql = "INSERT INTO " + table_name + " DEFAULT VALUES RETURNING " + pk_col
+			if other_count > 0
+				insert_sql = "INSERT INTO " + table_name + " (" + other_cols + ") VALUES (" + placeholders_sql(other_count) + ") RETURNING " + pk_col
+			src = "if " + pk_field + " is none\n"
+			src = src + "\t" + pk_field + " = __" + entity + "_extract_id(__frame_data_written(" + clean_str(entity) + ", _db_query(" + clean_str(insert_sql) + ", __frame_data_insert_params())))\n"
+			src = src + "\treturn true\n"
+		else if pk_kind == "uuid"
+			src = "if " + pk_field + " is none\n"
+			src = src + "\tstring __h = _crypto_random_hex(16)\n"
+			src = src + "\tinteger __vi = \"0123456789abcdef\".indexOf(__h.substring(16, 17))\n"
+			src = src + "\t" + pk_field + " = __h.substring(0, 8) + \"-\" + __h.substring(8, 12) + \"-4\" + __h.substring(13, 16) + \"-\" + \"89ab89ab89ab89ab\".substring(__vi, __vi + 1) + __h.substring(17, 20) + \"-\" + __h.substring(20, 32)\n"
+			src = src + "\treturn " + insert_all_call + " > 0\n"
+		else
+			if update_call.length() > 0
+				src = src + "if " + update_call + " > 0\n\treturn true\n"
+			return src + "return " + insert_all_call + " > 0\n"
+		if update_call.length() == 0
+			return src + "return true\n"
+		return src + "return " + update_call + " > 0\n"
+
+	// Body of `boolean __frame_data_delete()` on the entity (DAT-S003):
+	// false when the entity was never saved or no row was removed.
+	string entity_delete_source(string entity, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind)
+		string pk_col = column_of(field_names, field_columns, pk_field)
+		string key = pk_field
+		string src = ""
+		if pk_kind != "assigned"
+			src = "if " + pk_field + " is none\n\treturn false\n"
+			key = pk_field + "!"
+		string ftype = field_type_of(field_names, field_types, pk_field)
+		src = src + "return __frame_data_affected(" + clean_str(entity) + ", _db_query(__frame_data_sql(" + clean_str("DELETE FROM " + table_name) + " + __" + entity + "_where(" + clean_str(pk_col + " = $1") + "), 1), \"[\" + " + entity_value_expr(key, ftype) + " + \"]\")) > 0\n"
+		return src
+
+	// Source lines (one tab deep) building `__p`, the pairs of one row of
+	// `__row_data` keyed by field name, the shape User.fromData takes.
+	// A NULL or missing column leaves an optional field none; any other
+	// field takes its zero value (a column a `select:` left out).
+	string entity_row_pairs(string field_names, string field_types, string entity_types, string field_columns)
+		string src = "\tpairs<string, any> __p = \{\}\n"
+		integer pos = 0
+		integer tpos = 0
+		integer epos = 0
+		while pos < field_names.length()
+			integer comma = indexFrom(field_names, ",", pos)
+			if comma == -1
+				comma = field_names.length()
+			integer tcomma = indexFrom(field_types, ",", tpos)
+			if tcomma == -1
+				tcomma = field_types.length()
+			integer ecomma = indexFrom(entity_types, ",", epos)
+			if ecomma == -1
+				ecomma = entity_types.length()
+			string field = field_names.substring(pos, comma).trim()
+			string etype = entity_types.substring(epos, ecomma).trim()
+			string t = base_type(etype)
+			boolean optional = etype.endsWith("?")
+			string col = column_of(field_names, field_columns, field)
+			string cell = "__row_data[" + clean_str(col) + "]"
+			string v = "__v_" + field
+			string key = "__p[" + clean_str(field) + "]"
+			src = src + "\tstring " + v + " = __frame_data_text(" + cell + ")\n"
+			string value = v
+			if t == "integer"
+				value = v + ".toInteger()"
+			else if t == "number"
+				value = v + ".toNumber()"
+			else if t == "boolean"
+				value = "(" + v + " == \"true\") or (" + v + " == \"1\")"
+			if optional
+				src = src + "\tif " + cell + " isnt none\n\t\t" + key + " = " + value + "\n"
+			else if t == "integer" or t == "number"
+				src = src + "\tif " + v + " != \"\"\n\t\t" + key + " = " + value + "\n"
+				src = src + "\telse\n\t\t" + key + " = " + zero_value_source(t) + "\n"
+			else
+				src = src + "\t" + key + " = " + value + "\n"
+			pos = comma + 1
+			tpos = tcomma + 1
+			epos = ecomma + 1
+		return src
+
+	// The class-spec fields of the extension: every stored field with the
+	// type the entity must declare.
+	string extension_fields_json(string field_names, string entity_types)
+		string result = "["
+		integer pos = 0
+		integer epos = 0
+		while pos < field_names.length()
+			integer comma = indexFrom(field_names, ",", pos)
+			if comma == -1
+				comma = field_names.length()
+			integer ecomma = indexFrom(entity_types, ",", epos)
+			if ecomma == -1
+				ecomma = entity_types.length()
+			if result.length() > 1
+				result = result + ","
+			result = result + "\{\"name\":\"" + field_names.substring(pos, comma).trim() + "\",\"type\":\"" + entity_types.substring(epos, ecomma).trim() + "\"\}"
+			pos = comma + 1
+			epos = ecomma + 1
+		return result + "]"
+
+	// __<Entity>_extract_id(result): the generated key of an INSERT ...
+	// RETURNING result (Postgres: `"<key column>":N`; SQLite:
+	// `"last_insert_id":N`).
+	string extract_id_source(string pk_col)
+		string src = "integer id_pos = result.indexOf(" + clean_str("\"" + pk_col + "\":") + ")\n"
+		src = src + "integer key_len = " + (pk_col.length() + 3).toString() + "\n"
+		src = src + "if id_pos == -1\n"
+		src = src + "\tid_pos = result.indexOf(\"\\\"last_insert_id\\\":\")\n"
+		src = src + "\tkey_len = 17\n"
+		src = src + "if id_pos == -1\n"
+		src = src + "\treturn 0\n"
+		src = src + "integer value_start = id_pos + key_len\n"
+		src = src + "integer value_end = value_start\n"
+		src = src + "while value_end < result.length()\n"
+		src = src + "\tstring ch = result.substring(value_end, value_end + 1)\n"
+		src = src + "\tif ch == \",\" or ch == \"}\" or ch == \" \"\n"
+		src = src + "\t\tbreak\n"
+		src = src + "\tvalue_end = value_end + 1\n"
+		src = src + "return result.substring(value_start, value_end).toInteger()\n"
+		return src
+
+	// Expand `data <Entity>Data:` (decision 4.3).
+	integer expand_companion(integer:32 ctx, string companion, string body)
+		string entity = companion_entity(companion)
+		_ctx_set_error_context(ctx, "PLUGIN-DATA-MODEL", "expand_companion for " + companion)
+		string orig_body = body
+		string fields_body = extract_v2_sub_block(body, "fields")
+		if extract_v2_field_names(fields_body).length() == 0
+			return plugin_error(ctx, "DATA028", "data " + companion + ": `fields:` sub-block is missing or empty")
+		body = synthesize_v1_body_from_v2_fields(fields_body)
+		if not body_has_id_field(body) and not body_has_pk_field(body)
+			body = "integer id\n" + body
+		string table_name = default_table_name(companion)
+		string declared_table = extract_v2_table_line(orig_body)
+		if declared_table.length() > 0
+			table_name = declared_table
+		string field_names = extract_field_names(body)
+		string field_types = extract_field_types(body)
+		string field_columns = extract_field_columns(body)
+		_build_state_set("frame.data:fields:" + entity, field_names)
+		string pk_field = pk_field_of(body)
+		string pk_kind = pk_kind_of(body, pk_field, base_type(field_type_of(field_names, field_types, pk_field)))
+		string pk_col = column_of(field_names, field_columns, pk_field)
+		string entity_types = entity_field_types(field_names, field_types, pk_field, pk_kind)
+
+		// The extension of the entity: Persist methods and bind values.
+		integer save_h = body_from_source(ctx, entity_save_source(entity, table_name, field_names, field_types, field_columns, pk_field, pk_kind))
+		if save_h == 0
+			return 1
+		string methods = "[" + method_entry("__frame_data_save", "[]", "boolean", save_h)
+		integer del_h = body_from_source(ctx, entity_delete_source(entity, table_name, field_names, field_types, field_columns, pk_field, pk_kind))
+		if del_h == 0
+			return 1
+		methods = methods + "," + method_entry("__frame_data_delete", "[]", "boolean", del_h)
+		string ip_src = "string params = \"[\"\n" + entity_field_serialization(field_names, field_types, entity_types, pk_field, false) + "return params + \"]\"\n"
+		integer ip_h = body_from_source(ctx, ip_src)
+		if ip_h == 0
+			return 1
+		methods = methods + "," + method_entry("__frame_data_insert_params", "[]", "string", ip_h)
+		string key_ref = pk_field
+		if pk_kind != "assigned"
+			key_ref = pk_field + "!"
+		string up_src = "string params = \"[\"\n"
+		if pk_kind != "assigned"
+			up_src = up_src + "if " + pk_field + " is none\n\treturn \"[]\"\n"
+		up_src = up_src + "params = params + " + entity_value_expr(key_ref, field_type_of(field_names, field_types, pk_field)) + "\n"
+		up_src = up_src + entity_field_serialization(field_names, field_types, entity_types, pk_field, true) + "return params + \"]\"\n"
+		integer up_h = body_from_source(ctx, up_src)
+		if up_h == 0
+			return 1
+		methods = methods + "," + method_entry("__frame_data_update_params", "[]", "string", up_h) + "]"
+		string ext = "\{\"name\":\"" + entity + "\""
+		ext = ext + ",\"extend\":\{\"origin\":\"data " + companion + "\",\"missing_class_code\":\"DATA005\",\"missing_field_code\":\"DATA001\",\"field_type_code\":\"DATA002\"\}"
+		ext = ext + ",\"parent\":null,\"fields\":" + extension_fields_json(field_names, entity_types)
+		ext = ext + ",\"methods\":" + methods + ",\"cans\":[\"Persist\"]\}"
+		_emit_class_full(ctx, _batch_stringLit(ctx, ext), 1)
+		if _ctx_had_error(ctx) != 0
+			return 1
+
+		if emit_fn(ctx, "__" + entity + "_extract_id", string_param(ctx, "result"), _type_integer(ctx), extract_id_source(pk_col)) != 0
+			return 1
+		if emit_entity_helpers(ctx, entity, table_name, field_names, field_types, entity_types, field_columns) != 0
+			return 1
+		string relations_tuples = parse_v2_relations_body(extract_v2_sub_block(orig_body, "relations"))
+		if emit_relation_helpers(ctx, entity, table_name, field_names, field_columns, pk_field, relations_tuples) != 0
+			return 1
+		if emit_pagination_classes(ctx, entity) != 0
+			return 1
+
+		// The companion class: the queries: methods (DAT-A006), called as
+		// `<Entity>.data.<method>(...)`.
+		string queries_entries = ""
+		string queries_body = extract_v2_sub_block(orig_body, "queries")
+		if queries_body.length() > 0
+			queries_entries = emit_queries_methods_json(ctx, queries_body, entity)
+			if _ctx_had_error(ctx) != 0
+				return 1
+		string q_methods = "[]"
+		if queries_entries.length() > 0
+			q_methods = "[" + queries_entries.substring(1, queries_entries.length()) + "]"
+		string cspec = "\{\"name\":\"" + companion + "\",\"parent\":null,\"fields\":[],\"methods\":" + q_methods + "\}"
+		_emit_class_full(ctx, _batch_stringLit(ctx, cspec), 1)
+		if _ctx_had_error(ctx) != 0
+			return 1
+		return 0
+
+	// The query helpers of an entity, as emit_model_helpers emits them for a
+	// `data M:` model, with rows built by `<Entity>.fromData`.
+	integer emit_entity_helpers(integer:32 ctx, string entity, string table_name, string field_names, string field_types, string entity_types, string field_columns)
+		if emit_shared_model_helpers(ctx, entity, table_name, field_names, field_columns) != 0
+			return 1
+		string pa = "list<" + entity + "> __result = []\n"
+		pa = pa + raise_on_db_error("__json")
+		pa = pa + "any __pa_rows = __frame_data_decode(__json).data.rows\n"
+		pa = pa + "integer __i = 0\n"
+		pa = pa + "any __row_data = __pa_rows[0]\n"
+		pa = pa + "while __row_data isnt none\n"
+		pa = pa + entity_row_pairs(field_names, field_types, entity_types, field_columns)
+		pa = pa + "\t__result.add(" + entity + ".fromData(__p))\n"
+		pa = pa + "\t__i = __i + 1\n"
+		pa = pa + "\t__row_data = __pa_rows[__i]\n"
+		pa = pa + "return __result\n"
+		integer list_t = _type_array(ctx, _type_class_ref(ctx, entity))
+		if emit_fn(ctx, "__parse_as_" + entity, string_param(ctx, "__json"), list_t, pa) != 0
+			return 1
+		return emit_row_readers(ctx, entity, table_name)
 
 // ============================================================================
 // QUERY DSL PARSING (frame-data.ebnf §5)
@@ -4062,15 +4487,15 @@ functions:
 		while i < lines.length()
 			string t = lines[i].trim()
 			if t.length() > 0 and not t.startsWith("//") and data_line_indent(lines[i]) == baseValue
-				string prefix = "data " + model_name + ": "
+				string prefix = "DATA004: data " + model_name + ": "
 				if t == "functions:" or t.startsWith("functions:")
-					return prefix + "`functions:` is not allowed in a data block; write derived values as functions outside the block that take the model (gap DAT-11)"
+					return prefix + "`functions:` is not allowed in a data block; methods belong on the entity class (decision 4.3)"
 				if t == "always:" or t.startsWith("always:") or t.startsWith("always ")
-					return prefix + "`always:` is not allowed in a data block; a data model has no invariants, check the values before Database.save (gap DAT-11)"
+					return prefix + "`always:` is not allowed in a data block; invariants belong on the entity class (decision 4.3)"
 				if t.startsWith("constructor")
-					return prefix + "`constructor` is not allowed in a data block; create the model with `" + model_name + "()` and set its fields (gap DAT-11)"
+					return prefix + "`constructor` is not allowed in a data block; a data block is not instantiable, the entity class is (decision 4.3)"
 				if is_v2_sub_block_form(body) and not is_v2_sub_block_header(t)
-					return prefix + "`" + t + "` is not allowed in a data block; a data block holds `table`, `fields:`, `indexes:`, `relations:` and `queries:` (gap DAT-11)"
+					return prefix + "`" + t + "` is not allowed in a data block; a data block holds `table`, `fields:`, `indexes:`, `relations:` and `queries:`"
 			i = i + 1
 		return ""
 
@@ -4100,8 +4525,10 @@ functions:
 			pk = "id"
 			pk_type = id_type
 		if pk_type.endsWith("?")
-			string base_type = pk_type.substring(0, pk_type.length() - 1)
-			return "data " + model_name + ": the key `" + pk + "` cannot be optional (`" + pk_type + " " + pk + "`); write `" + base_type + " " + pk + "` — an unsaved model has 0 or \"\" there (gap DAT-03)"
+			string stored = pk_type.substring(0, pk_type.length() - 1)
+			if is_companion_name(model_name)
+				return "data " + model_name + ": write the stored type of the key, `" + stored + " " + pk + "`; the entity class declares `" + pk_type + " " + pk + "` (none until the first save)"
+			return "data " + model_name + ": the key `" + pk + "` cannot be optional (`" + pk_type + " " + pk + "`); write `" + stored + " " + pk + "` — an unsaved model has 0 or \"\" there (gap DAT-03)"
 		return ""
 
 	string validate_data_model(string model_name, string body)
@@ -4124,7 +4551,7 @@ functions:
 				return "data " + model_name + ": `fields:` sub-block must declare at least one field (spec DAT-M015)"
 			string untyped = untyped_v2_field(fields_body)
 			if untyped.length() > 0
-				return "data " + model_name + ": field `" + untyped + "` has no type — write the type first, e.g. `string " + untyped + "` (gap DAT-07)"
+				return "DATA028: data " + model_name + ": field `" + untyped + "` has no type — write the type first, e.g. `string " + untyped + "`"
 
 			// Local queries: check — malformed method declarations.
 			// A non-empty trimmed line is either a method declaration (matches
@@ -4331,22 +4758,22 @@ functions:
 	// transaction) is not routed through the rollback handler and keeps its
 	// own message.
 	string build_transaction_src(string body)
-		string result = "if not db.begin()\n"
-		result = result + "\terror(\"transaction could not begin\")\n"
+		string result = "if _db_begin() == 0\n"
+		result = result + "\terror(\"backend-unavailable: transaction could not begin\")\n"
 		result = result + "if true\n"
 		result = result + indent_lines(dedent_block_body(body))
 		result = result + "\tonError:\n"
-		result = result + "\t\tdb.rollback()\n"
-		result = result + "\t\terror(\"transaction failed\")\n"
-		result = result + "if not db.commit()\n"
-		result = result + "\terror(\"transaction could not commit\")\n"
+		result = result + "\t\t_db_rollback()\n"
+		result = result + "\t\terror(error)\n"
+		result = result + "if _db_commit() == 0\n"
+		result = result + "\terror(\"transaction-finished: transaction could not commit\")\n"
 		return result
 
 	integer expand_transaction(integer:32 ctx, string body)
 		_ctx_set_error_context(ctx, "FRAME-DATA-E014", "expand_transaction")
 		// DAT-T003: transactions are flat.
 		if has_nested_transaction(body)
-			return plugin_error(ctx, "FRAME-DATA-E023", "transaction: blocks cannot be nested — merge the inner block into the outer one (spec DAT-T003)")
+			return plugin_error(ctx, "DATA003", "transaction: blocks cannot be nested — merge the inner block into the outer one (spec DAT-T003)")
 		integer stmt = _emit_stmt_from_source(ctx, build_transaction_src(body), 0)
 		if _ctx_had_error(ctx) != 0 or stmt == 0
 			return plugin_error(ctx, "FRAME-DATA-E014", "expand_transaction failed")
@@ -4369,13 +4796,74 @@ functions:
 		string params = extract_subblock(body, "params:").trim()
 		if params.length() == 0 or params == "[]"
 			params = "\"[]\""
-		else if params.startsWith("[")
-			params = "json.dataToText(" + params + ")"
+		else if params.startsWith("[") and params.endsWith("]")
+			// Each value is bound on its own, so the list may mix types.
+			list<string> items = split_list_items(params.substring(1, params.length() - 1))
+			string joined = "\"[\""
+			integer i = 0
+			while i < items.length()
+				if i > 0
+					joined = joined + " + \",\""
+				joined = joined + " + json.dataToText(" + items[i] + ")"
+				i = i + 1
+			params = joined + " + \"]\""
 		return "_db_query(" + sql + ", " + params + ")"
 
+	// The comma-separated items of a list literal's inside, split outside
+	// quotes and brackets.
+	list<string> split_list_items(string inner)
+		list<string> items = []
+		integer depth = 0
+		string quote = ""
+		integer start_at = 0
+		integer i = 0
+		while i < inner.length()
+			string ch = inner.substring(i, i + 1)
+			if quote != ""
+				if ch == "\\"
+					i = i + 1
+				else if ch == quote
+					quote = ""
+			else if ch == "\"" or ch == "'"
+				quote = ch
+			else if ch == "(" or ch == "[" or ch == "\{"
+				depth = depth + 1
+			else if ch == ")" or ch == "]" or ch == "}"
+				depth = depth - 1
+			else if ch == "," and depth == 0
+				items.add(inner.substring(start_at, i).trim())
+				start_at = i + 1
+			i = i + 1
+		string last = inner.substring(start_at, inner.length()).trim()
+		if last.length() > 0
+			items.add(last)
+		return items
+
+	// `db.query:` (DAT-26): the rows as `list<pairs<string, any>>`.
 	integer expand_raw_query(integer:32 ctx, string body)
 		_ctx_set_error_context(ctx, "FRAME-DATA-E015", "expand_raw_query")
-		return emit_binding_stmt(ctx, body, build_raw_query_expr(strip_binding_line(body)), "FRAME-DATA-E015")
+		string rq = "list<pairs<string, any>> __result = []\n"
+		rq = rq + raise_on_db_error("__json")
+		rq = rq + "any __rows = __frame_data_decode(__json).data.rows\n"
+		rq = rq + "integer __i = 0\n"
+		rq = rq + "any __row = __rows[0]\n"
+		rq = rq + "while __row isnt none\n"
+		rq = rq + "\t__result.add(__row.asPairs())\n"
+		rq = rq + "\t__i = __i + 1\n"
+		rq = rq + "\t__row = __rows[__i]\n"
+		rq = rq + "return __result\n"
+		if emit_json_fn(ctx, "__frame_data_rows", "list<pairs<string, any>>", rq) != 0
+			return 1
+		return emit_binding_stmt(ctx, body, "__frame_data_rows(" + build_raw_query_expr(strip_binding_line(body)) + ")", "FRAME-DATA-E015")
+
+	// `db.execute:` (DAT-27): a raw write with `sql:` / `params:`, shaped
+	// like the reads; it returns nothing and a failure raises.
+	integer expand_raw_execute(integer:32 ctx, string body)
+		_ctx_set_error_context(ctx, "FRAME-DATA-E015", "expand_raw_execute")
+		if extract_binding_line(body).length() > 0
+			return plugin_error(ctx, "FRAME-DATA-E015", "db.execute: returns nothing; write it as a statement (a failed write raises)")
+		string expr = "__frame_data_check(\"db.execute: \", " + build_raw_query_expr(body) + ")"
+		return emit_binding_stmt(ctx, body, expr, "FRAME-DATA-E015")
 
 	integer expand_typed_query(integer:32 ctx, string block_name, string body)
 		_ctx_set_error_context(ctx, "FRAME-DATA-E016", "expand_typed_query")
@@ -4384,7 +4872,21 @@ functions:
 		if paren_start == -1 or paren_end <= paren_start + 1
 			return plugin_error(ctx, "FRAME-DATA-E016", "db.queryAs needs a model type: db.queryAs(Model):")
 		string type_name = block_name.substring(paren_start + 1, paren_end).trim()
-		string expr = "__parse_as_" + type_name + "(" + build_raw_query_expr(strip_binding_line(body)) + ")"
+		// Any class is a row type (report classes, DAT-26): each row is
+		// built with <T>.fromData, columns matched to fields by name.
+		string ra = "list<" + type_name + "> __result = []\n"
+		ra = ra + raise_on_db_error("__json")
+		ra = ra + "any __rows = __frame_data_decode(__json).data.rows\n"
+		ra = ra + "integer __i = 0\n"
+		ra = ra + "any __row = __rows[0]\n"
+		ra = ra + "while __row isnt none\n"
+		ra = ra + "\t__result.add(" + type_name + ".fromData(__row))\n"
+		ra = ra + "\t__i = __i + 1\n"
+		ra = ra + "\t__row = __rows[__i]\n"
+		ra = ra + "return __result\n"
+		if emit_json_fn(ctx, "__frame_data_rows_as_" + type_name, "list<" + type_name + ">", ra) != 0
+			return 1
+		string expr = "__frame_data_rows_as_" + type_name + "(" + build_raw_query_expr(strip_binding_line(body)) + ")"
 		return emit_binding_stmt(ctx, body, expr, "FRAME-DATA-E016")
 
 // ============================================================================

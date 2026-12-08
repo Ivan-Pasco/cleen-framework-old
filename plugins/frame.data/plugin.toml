@@ -1,6 +1,6 @@
 [plugin]
 name = "frame.data"
-version = "3.0.19"
+version = "3.1.0"
 description = "ORM and database plugin for Clean Language: data models with save/delete/migrate, the query DSL (find, first, findOrFail, count, exists, paginate, cursor), transactions, migrations and raw SQL."
 author = "Clean Language Team"
 license = "MIT"
@@ -68,7 +68,8 @@ expressions = [
   "*.cursor:",
   "transaction:",
   "db.query:",
-  "db.queryAs"
+  "db.queryAs",
+  "db.execute:"
 ]
 
 # Per-block typed-emission declarations (typed-emission.md §2.1).
@@ -229,7 +230,7 @@ completions = [
 
 [paths]
 # Folders owned by this plugin - auto-created on plugin import
-owns = ["app/data", "app/data/models", "app/data/queries", "app/data/migrations", "app/data/repositories", "app/data/seeds"]
+owns = ["app/entities", "app/data", "app/data/reports", "app/data/models", "app/data/queries", "app/data/migrations", "app/data/repositories", "app/data/seeds"]
 
 # Automatically create folders when plugin is imported
 auto_create = true

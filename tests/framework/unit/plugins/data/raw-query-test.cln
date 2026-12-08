@@ -29,8 +29,10 @@ data Item:
 start:
 	print("[boot] data-raw-query server ready")
 
+// Updated: convergence decision 04-libraries.md DAT-26 — `db.query:` gives
+// the rows as list<pairs<string, any>>.
 functions:
-	string namesAbove(integer minQty)
+	list<pairs<string, any>> namesAbove(integer minQty)
 		return db.query:
 			sql: "SELECT name FROM items WHERE qty > ? ORDER BY name"
 			params: [minQty]
@@ -59,8 +61,8 @@ endpoints:
 		// answers with JSON text); the count must be 2 (apple, cherry).
 		boolean ok_shape = json.dataToText(json.textToData(result).data.rows[0].cnt) == "2"
 
-		string names = namesAbove(6)
-		boolean ok_block = (json.textToData(names).data.rows[1].name.asString() onError "") == "cherry"
+		list<pairs<string, any>> names = namesAbove(6)
+		boolean ok_block = (names[1]["name"].asString() onError "") == "cherry"
 
 		if ok_shape and ok_block
 			print("PASS: data-raw-query")

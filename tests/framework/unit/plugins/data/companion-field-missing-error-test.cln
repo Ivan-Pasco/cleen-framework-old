@@ -1,0 +1,21 @@
+// Test: frame.data — every field a companion stores exists on the entity.
+// Grammar: frame-data.ebnf §2 data_block (companion `<Entity>Data`)
+// Semantic: decision 04-libraries.md 4.3, gap DAT-06 (DATA001)
+// test-expect-compile-error: DATA001
+// test-expect-compile-error: `data NoteData` stores the field `title`, which class `Note` does not declare
+
+libraries: data
+
+start:
+	Database.save(Note(body: "x"))
+
+class Note
+	public:
+		integer? id
+		string body
+
+data NoteData:
+	fields:
+		integer id primary generated
+		string body required
+		string title required

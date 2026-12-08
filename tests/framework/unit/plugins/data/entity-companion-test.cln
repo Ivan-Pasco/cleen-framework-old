@@ -1,0 +1,134 @@
+// Test: frame.data — an entity class and its data companion (two-part model).
+// Grammar: frame-data.ebnf §2 data_block (companion `<Entity>Data`)
+// Semantic: decision 04-libraries.md 4.3 (gap DAT-01), DAT-03 (optional key,
+// none until the first save), DAT-04/05 (invariants and methods on the
+// entity), DAT-12 (query verbs on the entity name), DAT-22 / CLS-09
+// (`User.data.<query>` reaches the companion), DAT-16 (findOrFail names the
+// entity), DAT-19 (a failed write raises its data-error case).
+
+libraries: server, data
+
+server:
+	port: 3400
+
+start:
+	print("[boot] data-entity-companion server ready")
+
+class Member
+	public:
+		integer? id
+		string email
+		string status = "pending"
+		string joinedAt = "2026-12-01 10:00:00"
+
+	always:
+		status == "pending" or status == "active"
+
+	functions:
+		public:
+			void activate()
+				status = "active"
+
+			string domain()
+				integer at = email.indexOf("@")
+				return email.substring(at + 1, email.length())
+
+data MemberData:
+	table "members"
+	fields:
+		integer id primary generated
+		string email required unique
+		string status required
+		datetime joinedAt as "joined_at" required
+	queries:
+		Member? findByEmail(string address)
+			return Member.first:
+				where:
+					email == address
+
+		list<Member> findByStatus(string wanted)
+			return Member.find:
+				where:
+					status == wanted
+				order:
+					id desc
+
+migrate "001_members":
+	up:
+		createTable("members", "integer id primary generated", "string email required unique", "string status required", "string joined_at required")
+	down:
+		dropTable("members")
+
+endpoints:
+	GET "/test":
+		integer failures = 0
+		Member ana = Member(email: "ana@example.com")
+		if ana.id isnt none
+			print("FAIL: a new entity has no id")
+			failures = failures + 1
+		Database.save(ana)
+		if ana.id is none
+			print("FAIL: Database.save sets the id")
+			failures = failures + 1
+		Member bea = Member(email: "bea@example.org")
+		Database.save(bea)
+		ana.activate()
+		Database.save(ana)
+
+		Member? found = Member.data.findByEmail("ana@example.com")
+		if found is none
+			print("FAIL: Member.data.findByEmail finds the saved member")
+			failures = failures + 1
+		else
+			Member f = found!
+			string status = f.status
+			string joined = f.joinedAt
+			string dom = f.domain()
+			if status != "active" or joined != "2026-12-01 10:00:00" or dom != "example.com"
+				print("FAIL: loaded member: {status} {joined} {dom}")
+				failures = failures + 1
+
+		list<Member> pending = Member.data.findByStatus("pending")
+		integer pendingCount = pending.length()
+		if pendingCount != 1
+			print("FAIL: one pending member, got {pendingCount}")
+			failures = failures + 1
+
+		integer total = Member.count:
+			where:
+				id > 0
+		if total != 2
+			print("FAIL: two members, got {total}")
+			failures = failures + 1
+
+		string missing = "none"
+		Member nobody = Member.findOrFail:
+			where:
+				email == "zed@example.com"
+		onError:
+			missing = error
+			nobody = ana
+		if missing != "NOT_FOUND: no Member matches the query"
+			print("FAIL: findOrFail error: {missing}")
+			failures = failures + 1
+
+		string dupError = ""
+		Database.save(Member(email: "ana@example.com")) onError:
+			dupError = error
+		if not dupError.startsWith("constraint-violation: Member was not saved: ")
+			print("FAIL: a duplicate raises constraint-violation, got: {dupError}")
+			failures = failures + 1
+
+		Database.delete(bea)
+		integer left = Member.count:
+			where:
+				id > 0
+		if left != 1
+			print("FAIL: one member left, got {left}")
+			failures = failures + 1
+
+		if failures == 0
+			print("PASS: data-entity-companion")
+		else
+			print("FAIL: data-entity-companion")
+		return server.json({ok: true})

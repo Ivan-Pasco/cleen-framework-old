@@ -1,0 +1,96 @@
+// Test: frame.data — db.execute: raw writes, db.query: rows and report classes.
+// Grammar: frame-data.ebnf §8 raw_query (db.execute:, db.query:, db.queryAs)
+// Semantic: gap DAT-27 (one raw write form shaped like the reads, returning
+// nothing, failures raise), DAT-26 (db.query: rows as pairs; any class is a
+// db.queryAs row type), DAT-19 (a failed statement raises its case).
+
+libraries: server, data
+
+server:
+	port: 3400
+
+start:
+	print("[boot] data-raw-execute-report server ready")
+
+class Score
+	public:
+		integer? id
+		string player
+		integer points
+
+data ScoreData:
+	table "scores"
+	fields:
+		integer id primary generated
+		string player required
+		integer points required
+
+class PlayerTotal
+	public:
+		string player
+		integer total
+
+class Leaderboard
+	functions:
+		public:
+			list<PlayerTotal> totals(integer minimum)
+				return db.queryAs(PlayerTotal):
+					sql: "SELECT player, SUM(points) AS total FROM scores GROUP BY player HAVING SUM(points) >= $1 ORDER BY player"
+					params: [minimum]
+
+			string failedWrite()
+				string problem = ""
+				db.execute:
+					sql: "UPDATE no_such_table SET x = 1"
+				onError:
+					problem = error
+				return problem
+
+migrate "001_scores":
+	up:
+		createTable("scores", "integer id primary generated", "string player required", "integer points required")
+	down:
+		dropTable("scores")
+
+endpoints:
+	GET "/test":
+		integer failures = 0
+		Database.save(Score(player: "ana", points: 5))
+		Database.save(Score(player: "ana", points: 7))
+		Database.save(Score(player: "bea", points: 3))
+
+		db.execute:
+			sql: "UPDATE scores SET points = points + $1 WHERE player = $2"
+			params: [10, "bea"]
+
+		list<pairs<string, any>> rows = db.query:
+			sql: "SELECT points FROM scores WHERE player = $1"
+			params: ["bea"]
+		integer beaPoints = rows[0]["points"].asInteger() onError -1
+		if beaPoints != 13
+			print("FAIL: db.execute: added 10 points, got {beaPoints}")
+			failures = failures + 1
+
+		list<PlayerTotal> board = Leaderboard().totals(12)
+		integer boardSize = board.length()
+		if boardSize != 2
+			print("FAIL: two players reach 12, got {boardSize}")
+			failures = failures + 1
+		else
+			PlayerTotal first = board[0]
+			string firstName = first.player
+			integer firstTotal = first.total
+			if firstName != "ana" or firstTotal != 12
+				print("FAIL: first row {firstName} {firstTotal}")
+				failures = failures + 1
+
+		string badError = Leaderboard().failedWrite()
+		if not badError.contains("db.execute: ")
+			print("FAIL: a failed db.execute: raises, got: {badError}")
+			failures = failures + 1
+
+		if failures == 0
+			print("PASS: data-raw-execute-report")
+		else
+			print("FAIL: data-raw-execute-report")
+		return server.json({ok: true})
