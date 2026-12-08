@@ -332,13 +332,15 @@ async function main() {
 		const mem = imports().memory_runtime;
 		const list = mem.mem_alloc(0, 16 + 2 * 8 + 8);
 		let dv = new DataView(rt.getMemory().buffer);
-		dv.setInt32(list, 2, true); dv.setInt32(list + 4, 2, true);
+		// Updated: #145 — the header holds the address of the elements at
+		// offset 8, and capacity counts 4-byte slots (two per f64).
+		dv.setInt32(list, 2, true); dv.setInt32(list + 4, 4, true); dv.setInt32(list + 8, list + 16, true);
 		dv.setFloat64(list + 16 + 16, 99.5, true); // the bytes after the list
 		imports().env['list.push_f64'](list, 1.25);
 		dv = new DataView(rt.getMemory().buffer);
 		eq(dv.getInt32(list, true), 2, 'length of a full list');
 		eq(dv.getFloat64(list + 32, true), 99.5, 'bytes after the list');
-		dv.setInt32(list + 4, 3, true);
+		dv.setInt32(list + 4, 6, true);
 		imports().env['list.push_f64'](list, 1.25);
 		dv = new DataView(rt.getMemory().buffer);
 		eq(dv.getInt32(list, true), 3, 'length after a push with room');

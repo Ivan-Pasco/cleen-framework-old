@@ -1540,7 +1540,7 @@
 
 	// --- allocBytes: fixed-size blocks in WASM linear memory ---
 	// Used by the _v2 JSON bridges to allocate boxed-Any blocks (12 bytes),
-	// list headers (16 + N*4 bytes), and pairs headers (8 + N*8 bytes).
+	// and list blocks (16-byte header + N*4 bytes).
 	// IMPORTANT: callers MUST refresh any DataView they hold after any call to
 	// allocBytes or writeString, because either can grow WASM memory and
 	// invalidate existing DataView snapshots.
@@ -2298,8 +2298,8 @@
 				const dv = new DataView(memory.buffer);
 				dv.setInt32(listPtr,      count, true); // length
 				dv.setInt32(listPtr + 4,  count, true); // capacity
-				dv.setInt32(listPtr + 8,  1,     true); // type_id = 1 (string)
-				dv.setInt32(listPtr + 12, 0,     true); // padding
+				dv.setInt32(listPtr + 8,  listPtr + 16, true); // data: elements after the header
+				dv.setInt32(listPtr + 12, 0,     true); // behavior flags
 				for (let i = 0; i < count; i++) {
 					new DataView(memory.buffer).setInt32(listPtr + 16 + i * 4, ptrs[i], true);
 				}
@@ -2492,19 +2492,23 @@
 				return writeBoxedAny(parsed);
 			},
 
-			// List operations — layout: [length:i32][capacity:i32][type_id:i32][pad:i32][elements...]
-			// A full list (length == capacity) is left as it is, like
-			// clean-server: writing past the capacity would overwrite whatever
-			// the heap holds after the list.
+			// List operations — layout: [length:i32][capacity:i32][data:i32][flags:i32];
+			// the elements are at `data` and capacity counts their 4-byte
+			// slots, two per f64 (MEMORY_MODEL.md). A full list is left as it
+			// is, like clean-server: only list literals call this, and they
+			// are sized up front.
 			'list.push_f64': (listPtr, value) => {
 				const dv = new DataView(memory.buffer);
 				const len = dv.getInt32(listPtr, true);
 				const capacity = dv.getInt32(listPtr + 4, true);
-				if (len >= capacity) {
+				if ((len + 1) * 2 > capacity) {
 					console.error('[frame.ui] list.push_f64: list is full (length=' + len + ', capacity=' + capacity + ')');
 					return listPtr;
 				}
-				dv.setFloat64(listPtr + 16 + len * 8, value, true);
+				// A module built before compiler 0.33.219 keeps a type id (below
+				// 16) in the data word and its elements right after the header.
+				const data = dv.getInt32(listPtr + 8, true);
+				dv.setFloat64((data < 16 ? listPtr + 16 : data) + len * 8, value, true);
 				dv.setInt32(listPtr, len + 1, true);
 				return listPtr;
 			},
