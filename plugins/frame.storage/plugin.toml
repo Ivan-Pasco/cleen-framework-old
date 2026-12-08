@@ -1,103 +1,91 @@
 [plugin]
 name = "frame.storage"
-version = "1.0.0"
-description = "Server-side filesystem storage bridge for binary artifacts (tarballs, uploaded blobs, generated PDFs, WASM cache). Bridge-only plugin — no DSL block. Exposes storage.write/read/exists/delete for a host-configured filesystem root. Ships the plugin contract; the clean-server host implements the _fs_* bridge functions."
+version = "2.0.0"
+description = "Server-side filesystem storage for artifacts (uploaded files, generated documents, cached exports) under a host-configured root. Function-only plugin — no DSL block. storage.write/read/exists/delete raise an error with a case (invalidPath, notFound, tooLarge, notADirectory, permissionDenied, noSpace, unavailable, io) when they fail. v2.0.0: failures raise instead of returning a status code, an empty text or false (decision STO-02); absolute paths are refused (STO-04)."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.30.411"
+min_compiler_version = "0.33.219"
 # Plugin Contracts v2 — runtime-abi.md §4.
 abi_version = "1.0.0"
-# Plugin Contracts v3 — typed-emission.md §2.1.
-# Bridge-only plugin: no [blocks] section, but expansion_version is still
-# declared for atomic-migration consistency. The compiler never dispatches
-# expand_block_typed on this plugin because [handles].blocks is empty.
+# Plugin Contracts v3 — typed-emission.md §2.1. Function-only plugin: no
+# [blocks] section; the compiler never dispatches expand_block_typed on it
+# because [handles].blocks is empty.
 expansion_version = "3.0.0"
 emission_ops_hash = "60d06836a7068ee66a330e8c26ca59bc47cc44991b4f31d56e95e06c707eeaf0"
 
 [lifecycle]
-# Plugin Contracts v3 — lifecycle.md §3.1 + §6.
-# Bridge-only plugins still need a lifecycle declaration. This plugin has
-# no module-scope helpers to emit; the typed slot returns 0. The
-# module_helpers_are_roots flag is preserved for symmetry with other
-# bridge-only plugins (no helpers actually emitted).
+# Plugin Contracts v3 — lifecycle.md §3.1 + §6. The slot emits the four
+# helpers behind storage.* (src/main.cln); they are roots because user code
+# reaches them only through the language names.
 module_helpers_are_roots = true
 # v3 typed variant — emit_module_helpers_typed(ctx, ctx_json) -> integer.
-# Returns 0 (no module-scope declarations to emit for frame.storage).
 module_helpers = "emit_module_helpers_typed"
 
 [handles]
-# Bridge-only plugin (plugin-contract.md §2.2). No block handlers.
+# Function-only plugin (plugin-contract.md §2.2). No block handlers. The
+# storage.* names map to emitted helpers ([language] maps_to_helper), not to
+# bridge aliases.
 blocks = []
-# All calls resolve through the [aliases] table below.
-expressions = ["storage.write", "storage.read", "storage.exists", "storage.delete"]
+expressions = []
 
 [exports]
-# Bridge-only plugin — no expand function. get_keywords is provided so LSP
-# completions show the storage.* namespace.
+# No expand function. get_keywords is provided so LSP completions show the
+# storage.* namespace.
 get_keywords = "get_keywords"
 
 # Bridge function declarations
 #
 # Plugin Contracts v2 — foundation/spec/framework/contracts/bridge-host-classes.md §2.
-# Every bridge here is server-only: the filesystem write root is a
-# server-config value (FRAME_STORAGE_ROOT env or [storage] app config),
-# never guest-controlled. A browser-mode build that pulls one of these
-# in is a bug — tag every entry hosts=["server"] so the compiler raises
-# BRIDGE-HOST-MISMATCH instead of a runtime LinkError.
+# Every bridge here is server-only: the storage root is a server setting
+# (FRAME_STORAGE_ROOT), never guest-controlled. A browser-mode build that
+# pulls one of these in is a bug — tag every entry hosts=["server"] so the
+# compiler raises BRIDGE-HOST-MISMATCH instead of a runtime LinkError.
 #
-# fails_by_status: each function reports a failure through its result (a
-# status code, "" or false) and never raises an error, so the compiler
-# rejects `onError` after a call to it (it could never run).
+# Only the plugin's helpers call these bridges. Each helper calls one, then
+# _fs_last_error(), and raises the failure it names (decision STO-02).
 #
-# Wire format for binary payloads (params/returns of type "ptr"):
-#   [4-byte LE length][UTF-8 or raw bytes] — same layout as _req_body_bytes
-#   and _crypto_sha256_bytes so bytes flow through verbatim without a
-#   UTF-8 detour. See foundation/spec/platform/HOST_BRIDGE.md §Binary I/O.
+# Wire format for byte payloads (params/returns of type "ptr"):
+#   [4-byte LE length][bytes] — the layout of a Clean string. See
+#   foundation/spec/platform/HOST_BRIDGE.md §Binary I/O.
 [bridge]
 functions = [
-  { name = "_fs_write_bytes", params = ["string", "ptr"], returns = "i32",     expand_strings = true, hosts = ["server"], fails_by_status = true, description = "Write raw bytes atomically to path under the host storage root. Returns 0 on success, 1=permission, 2=disk full, 3=invalid path, 4=parent not dir, 5=I/O." },
-  { name = "_fs_read_bytes",  params = ["string"],        returns = "ptr",     expand_strings = true, hosts = ["server"], fails_by_status = true, description = "Read raw bytes from path under storage root. Returns length-prefixed ptr; empty buffer when file is missing." },
-  { name = "_fs_exists",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], fails_by_status = true, description = "True if the file exists under storage root and is a regular file." },
-  { name = "_fs_delete",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], fails_by_status = true, description = "Delete a file under storage root. Returns true on success, false when the file did not exist or removal failed." },
+  { name = "_fs_write_bytes", params = ["string", "ptr"], returns = "i32",     expand_strings = true, hosts = ["server"], description = "Write bytes atomically to path under the host storage root. 0 on success; on failure non-zero, and _fs_last_error() names the case." },
+  { name = "_fs_read_bytes",  params = ["string"],        returns = "ptr",     expand_strings = true, hosts = ["server"], description = "Read the bytes of the file at path under the storage root; on failure an empty buffer, and _fs_last_error() names the case (notFound for a missing file)." },
+  { name = "_fs_exists",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], description = "True if a regular file exists at path under the storage root; a missing file or a folder is false with no failure." },
+  { name = "_fs_delete",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], description = "Delete the file at path under the storage root. True when removed, false when there was no file (no failure)." },
+  { name = "_fs_last_error",  params = [],                returns = "string",  hosts = ["server"], description = "The failure of the last _fs_* call as '<case>: <detail>', or an empty text when it succeeded." },
 ]
 
 [language]
-# No block-level keywords — this plugin adds function symbols only.
+# No block-level keywords — this plugin adds function names only.
 blocks = []
 keywords = []
 types = []
 functions = [
-  { name = "storage.write",  signature = "storage.write(path, bytes) -> integer",  description = "Write bytes to path under the host storage root. Returns 0 on success, non-zero error code on failure." },
-  { name = "storage.read",   signature = "storage.read(path) -> string",           description = "Read bytes from path under the host storage root. Returns empty string when missing." },
-  { name = "storage.exists", signature = "storage.exists(path) -> boolean",        description = "Check if a file exists under the host storage root." },
-  { name = "storage.delete", signature = "storage.delete(path) -> boolean",        description = "Delete a file under the host storage root. Returns true on success." },
+  { name = "storage.write",  signature = "storage.write(path, content)",    description = "Write content to path under the host storage root, creating missing folders and replacing an existing file (atomic). Raises on failure: invalidPath, tooLarge, notADirectory, permissionDenied, noSpace, unavailable, io.", maps_to_helper = "__storage_write", params = ["string", "string"], returns = "void" },
+  { name = "storage.read",   signature = "storage.read(path) -> string",    description = "The content of the file at path under the host storage root. Raises notFound for a missing file, and invalidPath, permissionDenied, unavailable, io.", maps_to_helper = "__storage_read", params = ["string"], returns = "string" },
+  { name = "storage.exists", signature = "storage.exists(path) -> boolean", description = "True when a regular file is at path (a folder or a missing file is false). Raises invalidPath, permissionDenied, unavailable, io.", maps_to_helper = "__storage_exists", params = ["string"], returns = "boolean" },
+  { name = "storage.delete", signature = "storage.delete(path) -> boolean", description = "Delete the file at path. True when it was removed, false when there was no file. Raises invalidPath, permissionDenied, unavailable, io.", maps_to_helper = "__storage_delete", params = ["string"], returns = "boolean" },
 ]
 completions = [
-  { trigger = "storage.", insert = "storage.write(\"${1:path}\", ${2:bytes})" },
-]
-
-[aliases]
-functions = [
-  { clean_name = "storage.write",  bridge_name = "_fs_write_bytes" },
-  { clean_name = "storage.read",   bridge_name = "_fs_read_bytes" },
-  { clean_name = "storage.exists", bridge_name = "_fs_exists" },
-  { clean_name = "storage.delete", bridge_name = "_fs_delete" },
+  { trigger = "storage.", insert = "storage.write(\"${1:path}\", ${2:content})" },
 ]
 
 [ai]
-description = "Server-side filesystem storage plugin. Use storage.write(path, bytes) to persist binary artifacts (reproduction tarballs, uploaded images, generated PDFs, WASM cache) under a host-configured storage root. The host rejects path traversal (../) at the bridge boundary; per-request write size cap is enforced by the host. Never treat the path as guest-controlled — it is resolved relative to FRAME_STORAGE_ROOT."
+description = "Server-side filesystem storage plugin. storage.write(path, content) persists an artifact (uploaded file, generated document, cached export) under a host-configured storage root; storage.read / storage.exists / storage.delete read, test and remove it. Paths are relative to the root (no leading /, no '..'). Every failure raises an error naming its case (storage.read of a missing file raises notFound), so wrap calls that may fail in onError."
 constraints = [
   "Never pass a user-supplied path directly to storage.write — always compute the destination from a validated content hash (e.g. SHA-256 of the payload) or a namespaced fixed prefix",
-  "Do not stream large uploads through Clean linear memory — for very large payloads (>200 MB), split into chunked writes or extend frame.server with _req_body_stream_to() instead",
-  "storage.read returns an empty string for missing files — check storage.exists() first when you need to distinguish missing from empty",
+  "Paths are relative to the storage root: never start one with / and never use '..' (both raise invalidPath)",
+  "A single write is capped at 200 MB by default (FRAME_STORAGE_MAX_WRITE_MB); a larger one raises tooLarge",
+  "storage.read raises notFound for a missing file — use storage.exists() first, or onError, when the file may be missing",
 ]
 
 [[ai.patterns]]
 name = "content-addressed-artifact"
 use_when = "persisting an uploaded artifact (report, export, generated document) whose canonical name is derived from a hash of its contents"
-anti_pattern = "using a client-supplied filename as the storage path — client-supplied names cause collisions between users, allow overwrites of other users' artifacts, and open path-traversal escape holes even when the host rejects '..'. Always hash the content (crypto.hash_sha256) and compose the path as '<prefix>/<hash>.<ext>' before calling storage.write."
+anti_pattern = "using a client-supplied filename as the storage path — client-supplied names cause collisions between users, allow overwrites of other users' artifacts, and open path-traversal escape holes even when the host rejects '..'. Always hash the content (req.bodySha256() or crypto.hash_sha256) and compose the path as '<prefix>/<hash>.<ext>' before calling storage.write."
 example = "patterns/content-addressed-artifact.cln"
 
 [build]

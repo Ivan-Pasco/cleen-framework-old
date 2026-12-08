@@ -21,10 +21,10 @@ jobs:
 		retry:
 			maxAttempts: 4
 			backoff: exponential
-		integer attempt = job.attempt()
+		integer attempt = job.attempt
 		if attempt < 4
 			error("planned failure on attempt " + attempt.toString())
-		integer started = job.args().toInteger()
+		integer started = job.args.toInteger()
 		integer now = time.now()
 		integer elapsed = now - started
 		print("[jobs-retry-default-delay] attempt 4 after " + elapsed.toString() + " s")

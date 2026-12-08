@@ -39,7 +39,7 @@ start:
 
 jobs:
 	SendReminder:
-		string args = job.args()
+		string args = job.args
 		if args.length() > 0
 			job.succeed("\{\"sent\":true\}")
 

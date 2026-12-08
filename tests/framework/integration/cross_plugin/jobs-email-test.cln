@@ -20,7 +20,7 @@ jobs:
 	SendWelcome:
 		// Fixed: was a variable named `to`, spec reserves `to` as a keyword
 		// (grammar.ebnf keyword list).
-		string recipient = job.args()
+		string recipient = job.args
 		// Updated: convergence decision 04-libraries SRV-36 — email.send
 		// returns the Message-ID and raises an error when the send fails.
 		boolean sent = true

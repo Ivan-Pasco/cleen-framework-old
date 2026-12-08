@@ -1,6 +1,6 @@
 // frame.jobs plugin - Background Job Queue DSL
 // Provides: jobs block with named handlers, retry config, scheduling, and monitoring
-// Version: 1.1.0
+// Version: 2.0.0
 // ABI: Plugin Contracts v3 — typed AST emission (typed-emission.md)
 
 // ============================================================================
@@ -37,6 +37,7 @@ external:
 	integer:32 _type_void(integer:32 ctx)
 	integer:32 _type_string(integer:32 ctx)
 	integer:32 _type_number(integer:32 ctx)
+	integer:32 _type_optional(integer:32 ctx, integer:32 inner)
 	// Declaration emitters (typed-emission.md §3.1, §3.5)
 	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
 	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
@@ -61,6 +62,11 @@ external:
 // cleen-framework-old #44):
 //   string __jobs_enqueue(string jobName, string argsJson)
 //   string __jobs_enqueue_at(string jobName, string argsJson, number timestamp)
+// and the helpers behind queue.result / queue.error, which read a finished
+// job as string? — the result of a succeeded job, the reason of a failed
+// one, none otherwise (gap JOB-15):
+//   string? __jobs_result(string jobId)
+//   string? __jobs_error(string jobId)
 // Job handler functions are user-authored and emitted per-jobs-block from
 // expand_block_typed; the Job/JobStatus types are declarative descriptors
 // that the runtime consumes via _job_register's arguments.
@@ -76,7 +82,25 @@ functions:
 		string p_ts = "{\"name\":\"timestamp\",\"type_handle\":" + _type_number(ctx).toString() + "}"
 		if emit_enqueue_helper(ctx, "__jobs_enqueue_at", "queue.enqueueAt", "[" + p_name + "," + p_args + "," + p_ts + "]", "_job_enqueue_at(jobName, argsJson, timestamp)") != 0
 			return 1
+		if emit_finished_helper(ctx, "__jobs_result", "succeeded") != 0
+			return 1
+		if emit_finished_helper(ctx, "__jobs_error", "failed") != 0
+			return 1
 		return 0
+
+	// One queue.result / queue.error helper: the host's _job_result text
+	// when the job's status is `status`, none otherwise. A finished status
+	// never changes, so reading the status first is safe.
+	integer emit_finished_helper(integer:32 ctx, string name, string status)
+		string src = "if _job_status(jobId) == \"" + status + "\"\n"
+		src = src + "\treturn _job_result(jobId)\n"
+		src = src + "return none\n"
+		integer body = _emit_stmt_from_source(ctx, src, 0)
+		if body == 0
+			return 1
+		integer blk = _stmt_block(ctx, "[" + body.toString() + "]")
+		string p_id = "{\"name\":\"jobId\",\"type_handle\":" + _type_string(ctx).toString() + "}"
+		return _emit_function(ctx, name, "[" + p_id + "]", _type_optional(ctx, _type_string(ctx)), blk.toInteger(), 2)
 
 	// One enqueue helper: call the bridge, fail on an unknown job name.
 	integer emit_enqueue_helper(integer:32 ctx, string name, string surface, string params_json, string bridge_call)
@@ -160,7 +184,7 @@ functions:
 
 functions:
 	string get_keywords()
-		return "[\"jobs\", \"schedule\", \"retry\", \"maxAttempts\", \"backoff\", \"delay\", \"timeout\", \"queue\", \"job.id\", \"job.args\", \"job.attempt\", \"job.retryAfter\", \"job.fail\", \"job.succeed\", \"queue.enqueue\", \"queue.enqueueAt\", \"queue.cancel\", \"queue.status\", \"queue.result\", \"schedule.cron\", \"schedule.cancel\"]"
+		return "[\"jobs\", \"schedule\", \"retry\", \"maxAttempts\", \"backoff\", \"delay\", \"timeout\", \"queue\", \"job.id\", \"job.args\", \"job.attempt\", \"job.scheduledAt\", \"job.retryAfter\", \"job.fail\", \"job.succeed\", \"queue.enqueue\", \"queue.enqueueAt\", \"queue.cancel\", \"queue.status\", \"queue.result\", \"queue.error\"]"
 
 // ============================================================================
 // JOBS BLOCK TYPED EXPANSION
