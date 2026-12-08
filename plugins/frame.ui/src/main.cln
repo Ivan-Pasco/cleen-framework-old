@@ -3973,6 +3973,13 @@ functions:
 		string stream_url = extract_attr_value("<" + tag_content + ">", "cl-stream")
 		if stream_url != ""
 			attrs = join_attrs(attrs, "data-cl-stream='" + attr_value_fragment(stream_url) + "'")
+		// cl-transition="name" (the element's view-transition-name, gap
+		// UI-66) and cl-boundary (an error boundary, gap UI-30).
+		string transition_name = extract_attr_value("<" + tag_content + ">", "cl-transition")
+		if transition_name != ""
+			attrs = join_attrs(attrs, "data-cl-transition='" + attr_value_fragment(transition_name) + "'")
+		if has_attr("<" + tag_content + ">", "cl-boundary")
+			attrs = join_attrs(attrs, "data-cl-boundary='true'")
 		if variant == "hidden"
 			attrs = hide_attrs(attrs)
 		// <style scoped> in a component template (UI-B017): every element of
@@ -4210,8 +4217,9 @@ functions:
 	// cl-show) and cl-preview / cl-stream (render_element adds their
 	// data-cl-* markers) are dropped.
 	string html_attributes(string tag_content, boolean page_mode)
-		// cl-preview / cl-stream become data-cl-* markers in every mode.
-		string structural = ",cl-if,cl-else,cl-iterate,cl-show,cl-preview,cl-stream,"
+		// cl-preview / cl-stream / cl-transition / cl-boundary become
+		// data-cl-* markers in every mode.
+		string structural = ",cl-if,cl-else,cl-iterate,cl-show,cl-preview,cl-stream,cl-transition,cl-boundary,"
 		string directives = ",cl-if,cl-else,cl-iterate,cl-bind,cl-client,cl-show,cl-validate,cl-slot,cl-preview,cl-stream,cl-transition,cl-boundary,error-message,"
 		string dropped = structural
 		if page_mode

@@ -105,3 +105,9 @@ functions:
 	void storeOff()
 		string? v = storage.session.get("k") onError:
 			note(error)
+
+	void copy()
+		ui.clipboardWrite("secret", "", "onCopyFailed")
+
+	void onCopyFailed(string reason)
+		note("copy:" + reason)

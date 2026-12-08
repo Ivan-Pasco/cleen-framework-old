@@ -3562,15 +3562,23 @@
 
 	// --- §14: Client-Side Navigation ---
 
+	// cl-transition="name" (data-cl-transition) is the element's
+	// view-transition-name (gap UI-66).
+	function applyTransitionNames(root) {
+		const scope = root || document;
+		const els = scope.querySelectorAll ? Array.from(scope.querySelectorAll('[data-cl-transition]')) : [];
+		if (scope.nodeType === 1 && scope.hasAttribute('data-cl-transition')) els.push(scope);
+		els.forEach((el) => {
+			const name = (el.getAttribute('data-cl-transition') || '').trim();
+			if (name && el.style) el.style.viewTransitionName = name;
+		});
+	}
+
 	async function navigate(path, replaceState) {
 		const main = document.querySelector('main') || document.querySelector('#app');
 		if (!main) {
 			window.location.href = path;
 			return;
-		}
-
-		if (main.hasAttribute('data-cl-transition') || document.querySelector('[cl-transition]')) {
-			main.classList.add('cl-leaving');
 		}
 
 		// The page is fetched once. An HTML answer is swapped in whatever its
@@ -3611,15 +3619,22 @@
 			window.history.pushState({}, '', finalPath);
 		}
 
-		const tmp = document.createElement('div');
-		tmp.innerHTML = safeHtml(newMain.innerHTML);
-		patchNode(main, tmp);
-
-		main.classList.remove('cl-leaving');
-		main.classList.add('cl-entering');
-		setTimeout(() => { main.classList.remove('cl-entering'); }, 150);
-
-		window.scrollTo(0, 0);
+		const swap = () => {
+			const tmp = document.createElement('div');
+			tmp.innerHTML = safeHtml(newMain.innerHTML);
+			patchNode(main, tmp);
+			applyTransitionNames(main);
+			window.scrollTo(0, 0);
+		};
+		// Each navigation is a view transition when the browser has the API
+		// (elements with the same cl-transition name morph); a plain swap
+		// otherwise.
+		if (typeof document.startViewTransition === 'function') {
+			const transition = document.startViewTransition(swap);
+			if (transition && transition.updateCallbackDone) await transition.updateCallbackDone;
+		} else {
+			swap();
+		}
 
 		initIslands(main);
 		initStreamElements(main);
@@ -3645,9 +3660,12 @@
 			}
 			if (!el) return;
 			if (el.tagName !== 'A') return;
-			if (el.target) return;
+			// Only links that open in this tab: no target, or _self (UI-66).
+			const target = (el.getAttribute('target') || '').trim().toLowerCase();
+			if (target !== '' && target !== '_self') return;
 			if (el.hasAttribute('download')) return;
-			if (el.hasAttribute('cl-external')) return;
+			// data-reload opts a link out: a full page load (UI-66).
+			if (el.hasAttribute('data-reload')) return;
 
 			const href = el.getAttribute('href');
 			if (!href) return;
@@ -3867,7 +3885,9 @@
 		// §FEXT-3: cl-preview — inject selection runtime script into preview iframes.
 		initPreviewIframes(document);
 
-		// §14: Client-side navigation — intercept same-origin link clicks.
+		// §14: Client-side navigation — intercept same-origin link clicks;
+		// cl-transition names for the view transitions.
+		applyTransitionNames(document);
 		initNavigation();
 
 		// §16: Error boundaries — attach cl-error listeners to data-fallback elements.

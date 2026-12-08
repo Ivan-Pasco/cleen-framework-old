@@ -418,6 +418,19 @@ async function main() {
 		eq(domLog(doc).join(';'), 'msg:https://preview.example:hi;msg:null:srcdoc', '#log');
 	});
 
+	await test('clipboard: onError gets permission-denied, needs-user-gesture or not-supported (UI-65)', async () => {
+		const denied = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+		const run = async (navigator) => {
+			const { win, doc } = await boot(domBody, domWasm, { globals: { navigator } });
+			domCall(win, 'copy');
+			await wait(5);
+			return domLog(doc).join(';');
+		};
+		eq(await run({}), 'copy:not-supported', 'no clipboard API');
+		eq(await run({ clipboard: { writeText: denied }, userActivation: { isActive: false } }), 'copy:needs-user-gesture', 'no gesture');
+		eq(await run({ clipboard: { writeText: denied }, userActivation: { isActive: true } }), 'copy:permission-denied', 'denied');
+	});
+
 	// A localStorage stand-in; full=true makes setItem throw QuotaExceededError.
 	function fakeStorage(entries = {}, full = false) {
 		const m = new Map(Object.entries(entries));
@@ -586,6 +599,42 @@ async function main() {
 		eq(doc.querySelector('#m').textContent, 'LOGIN', 'redirected content');
 		eq(pushed[pushed.length - 1], '/login', 'history after a redirect');
 		eq(win.location.href, 'http://localhost/', 'no full navigation');
+	});
+
+	await test('navigation: data-reload and other targets are left to the browser; target="_self" is intercepted (UI-66)', async () => {
+		const body = '<main id="m"><a id="reload" href="/next" data-reload>r</a><a id="blank" href="/next" target="_blank">b</a>' +
+			'<a id="self" href="/next" target="_self">s</a><a id="ext" href="/next" cl-external>e</a></main>';
+		const { doc, fetches } = await boot(body, startErrorWasm, { fetch: navFetch });
+		eq(click(doc.querySelector('#reload')).defaultPrevented, false, 'data-reload prevented');
+		eq(click(doc.querySelector('#blank')).defaultPrevented, false, '_blank prevented');
+		await settle();
+		eq(fetches.length, 0, 'fetches for opted-out links');
+		eq(click(doc.querySelector('#self')).defaultPrevented, true, '_self intercepted');
+		await wait(10);
+		eq(doc.querySelector('#m').textContent, 'NEXT', 'main content');
+	});
+
+	await test('navigation: cl-transition names the element view-transition; each navigation runs in document.startViewTransition', async () => {
+		const body = '<main id="m"><img id="hero" src="/a.jpg" data-cl-transition="hero-image"><a id="next" href="/hero">n</a></main>';
+		const heroFetch = async (url) => ({ ok: true, status: 200, redirected: false, url, headers: new Map([['content-type', 'text/html']]),
+			text: async () => '<html><body><main><img id="big" src="/b.jpg" data-cl-transition="hero-image"></main></body></html>' });
+		const transitions = [];
+		const { doc } = await boot(body, startErrorWasm, {
+			fetch: heroFetch,
+			setup: (w, d) => {
+				d.startViewTransition = (update) => {
+					transitions.push(d.querySelector('#hero') ? 'old-present' : 'old-gone');
+					const done = Promise.resolve().then(update);
+					return { updateCallbackDone: done, finished: done };
+				};
+			},
+		});
+		eq(doc.querySelector('#hero').style.viewTransitionName, 'hero-image', 'name on the current page');
+		click(doc.querySelector('#next'));
+		await wait(10);
+		eq(transitions.join(','), 'old-present', 'one view transition, started before the swap');
+		const big = doc.querySelector('#big');
+		eq(big ? big.style.viewTransitionName : null, 'hero-image', 'name on the new page');
 	});
 
 	await test('a non-HTML answer is opened by the browser (no second request from the runtime)', async () => {
