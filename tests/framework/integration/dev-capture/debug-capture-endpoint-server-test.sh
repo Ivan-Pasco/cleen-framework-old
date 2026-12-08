@@ -56,9 +56,9 @@ start:
 
 endpoints server:
 	GET "/ok":
-		return http.respond(200, "text/plain", "ok")
+		return res.text("ok", "text/plain")
 	GET "/fail":
-		return http.respond(500, "text/plain", "boom")
+		return res.text("boom", "text/plain", 500)
 EOF
 
 if ! "$CLN" compile --plugins "$WORK_DIR/main.cln" -o "$WORK_DIR/main.wasm" > "$WORK_DIR/compile.log" 2>&1; then
