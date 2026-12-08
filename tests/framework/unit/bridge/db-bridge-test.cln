@@ -2,16 +2,22 @@
 // Uses SQLite :memory: (framework default for tests) — no fixtures required.
 // A raw SELECT of a literal is the minimum call that exercises the bridge
 // round-trip: it goes through the compiler, WASM host, clean-server db
-// bridge, SQLite driver, and back as a JSON envelope.
+// bridge, SQLite driver, and back as rows.
+// Updated: convergence decision 04-libraries.md DAT-26 — the raw read is the
+// db.query: block, which gives the rows as list<pairs<string, any>>.
+
+libraries: data
 
 start:
 	// SELECT of a literal — needs no table, no schema, no migrations.
-	string one_json = db.query("SELECT 1 as v", "")
-	boolean ok_shape = one_json.length() > 0
+	list<pairs<string, any>> one = db.query:
+		sql: "SELECT 1 AS v"
+	boolean ok_shape = (one[0]["v"].asInteger() onError 0) == 1
 
 	// Consecutive queries must not corrupt each other.
-	string two_json = db.query("SELECT 2 as v", "")
-	boolean ok_second = two_json.length() > 0
+	list<pairs<string, any>> two = db.query:
+		sql: "SELECT 2 AS v"
+	boolean ok_second = (two[0]["v"].asInteger() onError 0) == 2
 
 	if ok_shape and ok_second
 		print("PASS: bridge-db")

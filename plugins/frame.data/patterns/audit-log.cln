@@ -9,7 +9,15 @@
 libraries: data
 
 // Current state — one row per order
-data Order:
+class Order
+	public:
+		integer? id
+		integer customerId = 0
+		string status = ""
+		integer totalCents = 0
+		integer updatedAt = 0
+
+data OrderData:
 	fields:
 		integer id primary generated
 		integer customerId required
@@ -18,7 +26,17 @@ data Order:
 		integer updatedAt default: 0
 
 // Append-only history — one row per state transition
-data OrderEvent:
+class OrderEvent
+	public:
+		integer? id
+		integer orderId = 0
+		integer actorId = 0
+		string previousStatus = ""
+		string newStatus = ""
+		string metadata = ""
+		integer occurredAt = 0
+
+data OrderEventData:
 	fields:
 		integer id primary generated
 		integer orderId required
@@ -58,7 +76,8 @@ functions:
 		return OrderEvent.find:
 			where:
 				orderId == orderId
-			order: occurredAt asc
+			order:
+				occurredAt asc
 
 	// Status at a point in time: the last event at or before it.
 	string statusAt(integer orderId, integer pointInTime)
@@ -66,7 +85,8 @@ functions:
 			where:
 				orderId == orderId
 				occurredAt <= pointInTime
-			order: occurredAt desc
+			order:
+				occurredAt desc
 		if foundEvent is none
 			return "unknown"
 		OrderEvent event = foundEvent!

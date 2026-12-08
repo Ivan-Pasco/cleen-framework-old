@@ -1,0 +1,10 @@
+// User model
+class User
+	public:
+		integer? id
+		string email = ""
+		string password_hash = ""
+		string name = ""
+		string bio = ""
+		string role = "user"
+		string created_at = ""

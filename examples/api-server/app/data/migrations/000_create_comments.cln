@@ -1,0 +1,7 @@
+libraries: data
+
+migrate "000_create_comments":
+	up:
+		createTable("comments", "integer id primary generated", "integer post_id", "integer user_id required", "string content required", "string created_at")
+	down:
+		dropTable("comments")

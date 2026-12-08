@@ -1,0 +1,9 @@
+libraries: data
+
+data TodoData:
+	fields:
+		integer id primary generated
+		string title required
+		string details default: "" as "description"
+		integer completed default: 0
+		string created_at

@@ -7,12 +7,4 @@ server:
 	port: 3000
 
 start:
-	User users = User()
-	users.migrate()
-	Todo todos = Todo()
-	todos.migrate()
-	Category categories = Category()
-	categories.migrate()
-	TodoCategory todoCategories = TodoCategory()
-	todoCategories.migrate()
 	print("Todo API ready on port 3000")

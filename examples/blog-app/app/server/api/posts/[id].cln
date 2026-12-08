@@ -1,5 +1,8 @@
 // Single post endpoints
 
+import:
+	app/entities/Post
+
 endpoints:
 	GET "/api/posts/:id":
 		integer postId = req.params.id.toInteger()

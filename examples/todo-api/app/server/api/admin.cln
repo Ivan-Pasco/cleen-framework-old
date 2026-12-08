@@ -1,12 +1,22 @@
 // Admin Endpoints
 // User management for administrators
 
+import:
+	app/entities/User
+	app/entities/Todo
+
 endpoints:
 	GET "/admin/users" [admin]:
 		// Project only public columns so password hashes never leave the server.
 		list<User> results = User.find:
-			select: id, email, name, role, created_at
-			order: created_at desc
+			select:
+				id
+				email
+				name
+				role
+				created_at
+			order:
+				created_at desc
 
 		return server.json({ok: true, data: results})
 

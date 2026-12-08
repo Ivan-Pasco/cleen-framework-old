@@ -1,5 +1,8 @@
 // Single Todo API
 
+import:
+	app/entities/Todo
+
 endpoints:
 	GET "/api/todos/:id":
 		integer todoId = req.params.id.toInteger()

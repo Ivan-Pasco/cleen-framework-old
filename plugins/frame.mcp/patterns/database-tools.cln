@@ -10,14 +10,28 @@
 
 libraries: mcp, data
 
-data Post:
+class Post
+	public:
+		integer? id
+		string title = ""
+		string content = ""
+		boolean published = false
+
+data PostData:
 	fields:
 		integer id primary generated
 		string title required
 		string content required
 		boolean published required
 
-data Comment:
+class Comment
+	public:
+		integer? id
+		integer postId = 0
+		string authorName = ""
+		string body = ""
+
+data CommentData:
 	fields:
 		integer id primary generated
 		integer postId required
@@ -38,8 +52,7 @@ mcp "blog-tools":
 				published == true
 			order:
 				id desc
-			limit:
-				params.limit
+			limit: params.limit
 		return mcp.json(posts)
 
 	tool "get_post":
@@ -107,8 +120,7 @@ mcp "blog-tools":
 				published == true
 			order:
 				id desc
-			limit:
-				10
+			limit: 10
 		return mcp.json(posts)
 
 	resource "stats://posts":

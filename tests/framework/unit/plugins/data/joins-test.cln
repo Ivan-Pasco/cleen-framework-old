@@ -1,4 +1,7 @@
-// Test: frame.data — multi-table joins (raw query — Rule A).
+// Test: frame.data — multi-table joins: a raw query and a report class.
+// Updated: convergence decision 04-libraries.md DAT-38 — the query DSL's
+// `join:` was removed; a query that joins under an alias returns rows that
+// are not an entity, so it is a report class with db.queryAs.
 // Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Fixed: `first` returns `Model?` (frame-data DAT-Q001) and only a `T?` holds
 // none (type-system.md §8), so a `first` result is held in a `T?` and
@@ -15,26 +18,61 @@ libraries: server, data
 server:
 	port: 3400
 
+start:
+	print("[boot] data-joins server ready")
+
+migrate "000_create_categories":
+	up:
+		createTable("categories", "integer id primary generated", "string name required")
+	down:
+		dropTable("categories")
+
+migrate "000_create_products":
+	up:
+		createTable("products", "integer id primary generated", "string title required", "integer categoryId required")
+	down:
+		dropTable("products")
+
 // Fixed: was bare-field `data` blocks and `Model.insert:` block mutations,
 // frame-data.ebnf v2 requires the `fields:` sub-block (DAT-M015) and writes
 // through `Database.save(entity)` (DAT-S001).
-data Category:
+class Category
+	public:
+		integer? id
+		string name = ""
+
+data CategoryData:
 	fields:
 		integer id primary generated
 		string name required
 
-data Product:
+class Product
+	public:
+		integer? id
+		string title = ""
+		integer categoryId = 0
+
+data ProductData:
 	fields:
 		integer id primary generated
 		string title required
 		integer categoryId required
 
+class CategoryProduct
+	public:
+		string title
+		string category
+
+class CatalogReport
+	functions:
+		public:
+			list<CategoryProduct> inCategory(string name)
+				return db.queryAs(CategoryProduct):
+					sql: "SELECT products.title AS title, categories.name AS category FROM products INNER JOIN categories ON products.categoryId = categories.id WHERE categories.name = $1 ORDER BY products.title"
+					params: [name]
+
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Category.migrate()
-		Product.migrate()
-
 		Category electronics = Category()
 		electronics.name = "electronics"
 		Database.save(electronics)
@@ -45,29 +83,23 @@ endpoints:
 
 		Product phone = Product()
 		phone.title = "phone"
-		phone.categoryId = cat.id
+		phone.categoryId = cat.id!
 		Database.save(phone)
 		Product laptop = Product()
 		laptop.title = "laptop"
-		laptop.categoryId = cat.id
+		laptop.categoryId = cat.id!
 		Database.save(laptop)
 
 		// Raw multi-table INNER JOIN.
 		// Fixed: joined on `products.category_id`, but the column is named
 		// after the field, `categoryId` (DAT-M017), and only checked that some
 		// text came back — a failed query also answers with JSON text.
-		string joined = db.query("SELECT products.title, categories.name FROM products INNER JOIN categories ON products.categoryId = categories.id ORDER BY products.title", "")
-		boolean ok_shape = (json.textToData(joined).data.rows[1].title.asString() onError "") == "phone" and (json.textToData(joined).data.rows[0].name.asString() onError "") == "electronics"
+		list<pairs<string, any>> joined = db.query:
+			sql: "SELECT products.title, categories.name FROM products INNER JOIN categories ON products.categoryId = categories.id ORDER BY products.title"
+		boolean ok_shape = (joined[1]["title"].asString() onError "") == "phone" and (joined[0]["name"].asString() onError "") == "electronics"
 
-		// The same join through the query DSL (frame-data.ebnf §5.6, DAT-Q017).
-		list<Product> inCategory = Product.find:
-			join:
-				Category as c:
-					on:
-						c.id == Product.categoryId
-			where:
-				c.name == "electronics"
-			order: title
+		// The same join as a report class (data.md §3.9).
+		list<CategoryProduct> inCategory = CatalogReport().inCategory("electronics")
 		boolean ok_dsl = inCategory.length() == 2 and inCategory[0].title == "laptop"
 
 		if ok_shape and ok_dsl
@@ -75,6 +107,3 @@ endpoints:
 		else
 			print("FAIL: data-joins")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-joins server ready")

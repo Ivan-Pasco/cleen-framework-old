@@ -1,0 +1,11 @@
+libraries: data
+
+data TodoCategoryData:
+	table "todo_categories"
+	fields:
+		integer id primary generated
+		integer todo_id required
+		integer category_id required
+
+	indexes:
+		(todo_id, category_id) unique

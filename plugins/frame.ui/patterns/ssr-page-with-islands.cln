@@ -35,7 +35,15 @@
 
 libraries: ui, server, data
 
-data Product:
+class Product
+	public:
+		integer? id
+		string category = ""
+		string name = ""
+		string price = ""
+		integer stock = 0
+
+data ProductData:
 	fields:
 		integer id primary generated
 		string category required
@@ -50,7 +58,8 @@ functions:
 		list<Product> products = Product.find:
 			where:
 				category == category
-			order: name asc
+			order:
+				name asc
 		return { category: category, count: products.length(), products: products }
 
 // ─── 3a. STATIC COMPONENTS (client="off"): plain HTML, zero JS ────────────────

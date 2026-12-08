@@ -12,7 +12,22 @@ libraries: server, data
 server:
 	port: 3400
 
-data Person:
+start:
+	print("[boot] data-query-value-quoting server ready")
+
+migrate "000_create_persons":
+	up:
+		createTable("persons", "integer id primary generated", "string name required", "string note")
+	down:
+		dropTable("persons")
+
+class Person
+	public:
+		integer? id
+		string name = ""
+		string note = ""
+
+data PersonData:
 	fields:
 		integer id primary generated
 		string name required
@@ -20,7 +35,6 @@ data Person:
 
 endpoints:
 	GET "/test":
-		Person.migrate()
 		Person a = Person()
 		a.name = "O'Brien"
 		a.note = "say \"hi\" \\ done"
@@ -39,7 +53,7 @@ endpoints:
 		Person? byLit = Person.first:
 			where:
 				name == "O'Brien"
-		boolean ok_lit = byLit isnt none and byLit!.id == a.id
+		boolean ok_lit = byLit isnt none and byLit!.id! == a.id!
 
 		// A value that would end the SQL string early must stay a value.
 		string attack = "x' OR '1'='1"
@@ -54,7 +68,7 @@ endpoints:
 		Database.save(toUpdate)
 		Person again = Person.findOrFail:
 			where:
-				id == a.id
+				id == a.id!
 		boolean ok_update = again.note == "it's \"fine\""
 
 		if ok_var and ok_lit and ok_inject and ok_update
@@ -62,6 +76,3 @@ endpoints:
 		else
 			print("FAIL: data-query-value-quoting var=" + ok_var.toString() + " lit=" + ok_lit.toString() + " inject=" + ok_inject.toString() + " update=" + ok_update.toString())
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-query-value-quoting server ready")

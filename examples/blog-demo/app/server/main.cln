@@ -2,4 +2,3 @@
 // CREATE TABLE IF NOT EXISTS (frame-data-semantics.md DAT-C005).
 
 start:
-	Post.migrate()

@@ -1,9 +1,13 @@
 // Todos API - List and Create
 
+import:
+	app/entities/Todo
+
 endpoints:
 	GET "/api/todos":
 		list<Todo> results = Todo.find:
-			order: created_at desc
+			order:
+				created_at desc
 
 		return server.json(results)
 
@@ -27,4 +31,4 @@ endpoints:
 
 		Database.save(item)
 
-		return server.json(json.textToData("{\"ok\":true,\"id\":" + item.id.toString() + "}"))
+		return server.json(json.textToData("{\"ok\":true,\"id\":" + item.id!.toString() + "}"))

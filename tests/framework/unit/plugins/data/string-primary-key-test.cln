@@ -15,12 +15,37 @@ libraries: server, data
 server:
 	port: 3400
 
-data Token:
+start:
+	print("[boot] data-string-primary-key server ready")
+
+migrate "000_create_tokens":
+	up:
+		createTable("tokens", "uuid id primary generated", "string label required")
+	down:
+		dropTable("tokens")
+
+migrate "000_create_countries":
+	up:
+		createTable("countries", "string code primary", "string name required")
+	down:
+		dropTable("countries")
+
+class Token
+	public:
+		string? id
+		string label = ""
+
+data TokenData:
 	fields:
 		uuid id primary generated
 		string label required
 
-data Country:
+class Country
+	public:
+		string code = ""
+		string name = ""
+
+data CountryData:
 	fields:
 		string code primary
 		string name required
@@ -28,22 +53,20 @@ data Country:
 endpoints:
 	GET "/test":
 		integer failures = 0
-		Token.migrate()
-		Country.migrate()
 
 		// Generated UUID key: set in place on the first save.
 		Token t = Token()
 		t.label = "first"
 		Database.save(t)
-		if t.id.length() != 36 or t.id.substring(8, 9) != "-" or t.id.substring(14, 15) != "4"
-			print("FAIL: generated key is not a UUID v4: '" + t.id + "'")
+		if t.id!.length() != 36 or t.id!.substring(8, 9) != "-" or t.id!.substring(14, 15) != "4"
+			print("FAIL: generated key is not a UUID v4: '" + t.id! + "'")
 			failures = failures + 1
-		string first_id = t.id
+		string first_id = t.id!
 
 		Token t2 = Token()
 		t2.label = "second"
 		Database.save(t2)
-		if t2.id == first_id or t2.id.length() != 36
+		if t2.id! == first_id or t2.id!.length() != 36
 			print("FAIL: second generated key is not a fresh UUID")
 			failures = failures + 1
 
@@ -56,13 +79,13 @@ endpoints:
 			failures = failures + 1
 		else
 			Token found = foundRow!
-			if found.label != "first" or found.id != first_id
+			if found.label != "first" or found.id! != first_id
 				print("FAIL: uuid row not hydrated")
 				failures = failures + 1
 			// save of a loaded row updates it, never inserts a copy.
 			found.label = "renamed"
 			Database.save(found)
-			if found.id != first_id
+			if found.id! != first_id
 				print("FAIL: update changed the key")
 				failures = failures + 1
 		integer tokens = Token.count
@@ -77,7 +100,11 @@ endpoints:
 			failures = failures + 1
 
 		// delete by the string key.
-		boolean removed = Database.delete(t2)
+		// Updated: convergence decision 04-libraries.md DAT-20 — Database.delete
+		// returns nothing; the count shows the row is gone.
+		boolean removed = true
+		Database.delete(t2) onError:
+			removed = false
 		integer tokens_after = Token.count
 		if not removed or tokens_after != 1
 			print("FAIL: delete by uuid key")
@@ -100,7 +127,9 @@ endpoints:
 		if c.name != "Aotearoa New Zealand" or c.code != "NZ"
 			print("FAIL: assigned key row not updated")
 			failures = failures + 1
-		boolean c_removed = Database.delete(c)
+		boolean c_removed = true
+		Database.delete(c) onError:
+			c_removed = false
 		integer countries_after = Country.count
 		if not c_removed or countries_after != 0
 			print("FAIL: delete by assigned string key")
@@ -111,6 +140,3 @@ endpoints:
 		else
 			print("FAIL: data-string-primary-key")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-string-primary-key server ready")

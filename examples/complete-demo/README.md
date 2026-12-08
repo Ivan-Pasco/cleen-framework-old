@@ -72,7 +72,16 @@ User JSON returned by the API never includes `password_hash`.
 
 ```clean
 // app/data/models/User.cln
-data User:
+class User
+	public:
+		integer? id
+		string email = ""
+		string username = ""
+		string password_hash = ""
+		string created_at = ""
+		boolean is_active = true
+
+data UserData:
 	fields:
 		integer id primary generated
 		string email required unique
@@ -91,7 +100,7 @@ user.email = email
 user.username = username
 user.password_hash = auth.hashPassword(password)
 user.is_active = true
-if not Database.save(user)
+Database.save(user) onError:
 	return server.badRequest("Insert failed")
 ```
 

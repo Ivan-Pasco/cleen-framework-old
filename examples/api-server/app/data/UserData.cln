@@ -1,0 +1,11 @@
+libraries: data
+
+data UserData:
+	fields:
+		integer id primary generated
+		string email required unique
+		string password_hash required
+		string name
+		string role default: "user"
+		boolean active default: true
+		string created_at

@@ -9,31 +9,37 @@ libraries: server, data
 server:
 	port: 3400
 
-data Person:
+start:
+	print("[boot] data-query-limit-integer server ready")
+
+class Person
+	public:
+		integer? id
+		string name = ""
+
+data PersonData:
 	fields:
 		integer id primary generated
 		string name required
 
-start:
-	print("[boot] data-query-limit-integer server ready")
-
 functions:
 	integer limitedCount(string lim)
 		list<Person> rows = Person.find:
-			order: id
+			order:
+				id
 			limit: lim
 		return rows.length()
 
 	integer offsetCount(string off)
 		list<Person> rows = Person.find:
-			order: id
+			order:
+				id
 			limit: 10
 			offset: off
 		return rows.length()
 
 endpoints:
 	GET "/test":
-		Person.migrate()
 		Person a = Person()
 		a.name = "a"
 		Database.save(a)
@@ -61,3 +67,9 @@ endpoints:
 		else
 			print("FAIL: data-query-limit-integer digits=" + ok_digits.toString() + " limit=" + ok_limit.toString() + " offset=" + ok_offset.toString() + " fraction=" + ok_fraction.toString() + " table=" + ok_table.toString())
 		return server.json({ok: true})
+
+migrate "000_create_persons":
+	up:
+		createTable("persons", "integer id primary generated", "string name required")
+	down:
+		dropTable("persons")

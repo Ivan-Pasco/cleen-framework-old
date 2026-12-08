@@ -1,5 +1,8 @@
 // Admin: delete user endpoint
 
+import:
+	app/entities/User
+
 endpoints:
 	DELETE "/api/admin/user" [admin]:
 		any data = json.textToData(req.body.toText()) onError none

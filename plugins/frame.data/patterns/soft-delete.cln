@@ -8,7 +8,15 @@
 
 libraries: data
 
-data User:
+class User
+	public:
+		integer? id
+		string email = ""
+		string name = ""
+		integer deletedAt = 0
+		integer createdAt = 0
+
+data UserData:
 	fields:
 		integer id primary generated
 		string email required unique
@@ -21,36 +29,38 @@ data User:
 
 	queries:
 		list<User> active()
-			return find:
+			return User.find:
 				where:
 					deletedAt == 0
-				order: name asc
+				order:
+					name asc
 
 functions:
 	// Soft-delete: load, mark, save — the row stays in the table.
-	boolean softDeleteUser(integer userId)
+	void softDeleteUser(integer userId)
 		User user = User.findOrFail:
 			where:
 				id == userId
 		user.deletedAt = now()
-		return Database.save(user)
+		Database.save(user)
 
 	// Restore a soft-deleted user.
-	boolean restoreUser(integer userId)
+	void restoreUser(integer userId)
 		User user = User.findOrFail:
 			where:
 				id == userId
 		user.deletedAt = 0
-		return Database.save(user)
+		Database.save(user)
 
 	// Admin view: every user, deleted ones last.
 	list<User> listAllUsersWithStatus()
 		return User.find:
-			order: deletedAt asc
+			order:
+				deletedAt asc
 
 	// Hard delete only when legally required (e.g. GDPR right to erasure).
-	boolean hardDeleteUser(integer userId)
+	void hardDeleteUser(integer userId)
 		User user = User.findOrFail:
 			where:
 				id == userId
-		return Database.deleteOrFail(user)
+		Database.deleteOrFail(user)

@@ -1,5 +1,8 @@
 // User profile endpoints
 
+import:
+	app/entities/User
+
 endpoints:
 	GET "/api/profile" [user, admin]:
 		integer userId = auth.require(req).userId.toInteger()
@@ -11,7 +14,7 @@ endpoints:
 		if foundUser is none
 			return server.notFound()
 		User user = foundUser!
-		return server.json({ok: true, user: {id: user.id, email: user.email, name: user.name, role: user.role}})
+		return server.json({ok: true, user: {id: user.id!, email: user.email, name: user.name, role: user.role}})
 
 	PUT "/api/profile" [user, admin]:
 		integer userId = auth.require(req).userId.toInteger()

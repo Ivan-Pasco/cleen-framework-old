@@ -9,17 +9,11 @@ libraries: server, data
 server:
 	port: 3400
 
-data Item:
-	fields:
-		integer id primary generated
-		string label required
-
 start:
 	print("[boot] data-query-where-none server ready")
 
 endpoints:
 	GET "/test":
-		Item.migrate()
 		Item a = Item()
 		a.label = "a"
 		Database.save(a)
@@ -50,3 +44,19 @@ endpoints:
 		else
 			print("FAIL: data-query-where-none present=" + present.toString() + " absent=" + absent.toString() + " alias=" + presentAlias.toString() + " find=" + listed.length().toString())
 		return server.json({ok: true})
+
+migrate "000_create_items":
+	up:
+		createTable("items", "integer id primary generated", "string label required")
+	down:
+		dropTable("items")
+
+class Item
+	public:
+		integer? id
+		string label = ""
+
+data ItemData:
+	fields:
+		integer id primary generated
+		string label required

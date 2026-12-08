@@ -1,5 +1,8 @@
 // Login endpoint
 
+import:
+	app/entities/User
+
 endpoints:
 	POST "/api/login":
 		any data = json.textToData(req.body.toText()) onError none
@@ -24,7 +27,7 @@ endpoints:
 
 		// An access token for API calls; the refresh token goes to the
 		// HttpOnly frame.refresh cookie (POST /api/refresh uses it).
-		TokenPair pair = auth.jwt.issue(user.id.toString(), roles: [user.role])
+		TokenPair pair = auth.jwt.issue(user.id!.toString(), roles: [user.role])
 		return server.json({ok: true, token: pair.accessToken, expiresAt: pair.expiresAt})
 
 	POST "/api/refresh":

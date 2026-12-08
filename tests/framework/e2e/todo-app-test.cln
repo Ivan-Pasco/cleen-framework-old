@@ -6,23 +6,11 @@ libraries: server, data
 server:
 	port: 3400
 
-// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
-// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
-// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
-// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
-// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
-data Todo:
-	fields:
-		integer id primary generated
-		string title required
-		boolean done required
-
 start:
 	print("[boot] e2e-todo-app server ready")
 
 endpoints:
 	GET "/test":
-		Todo.migrate()
 
 		Todo todo = Todo()
 		todo.title = "buy milk"
@@ -51,3 +39,26 @@ endpoints:
 		else
 			print("FAIL: e2e-todo-app")
 		return server.json({ok: true})
+
+migrate "000_create_todos":
+	up:
+		createTable("todos", "integer id primary generated", "string title required", "boolean done required")
+	down:
+		dropTable("todos")
+
+// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
+// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
+// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
+// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
+// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
+class Todo
+	public:
+		integer? id
+		string title = ""
+		boolean done = false
+
+data TodoData:
+	fields:
+		integer id primary generated
+		string title required
+		boolean done required

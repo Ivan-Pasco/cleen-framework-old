@@ -41,7 +41,15 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 
 ```clean
 // app/data/models/Todo.cln
-data Todo:
+class Todo
+	public:
+		integer? id
+		string title = ""
+		string details = ""
+		integer completed = 0
+		string created_at = ""
+
+data TodoData:
 	fields:
 		integer id primary generated
 		string title required

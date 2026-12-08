@@ -1,9 +1,13 @@
 // Tasks API
 
+import:
+	app/entities/Task
+
 endpoints:
 	GET "/api/tasks" [user, admin]:
 		list<Task> tasks = Task.find:
-			order: status asc
+			order:
+				status asc
 		return server.json({ok: true, tasks: tasks})
 
 	POST "/api/tasks" [user, admin]:

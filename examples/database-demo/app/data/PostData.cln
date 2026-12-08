@@ -1,0 +1,9 @@
+libraries: data
+
+data PostData:
+	fields:
+		integer id primary generated
+		string title required
+		integer author_id
+		string author
+		string date

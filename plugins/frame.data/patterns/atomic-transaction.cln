@@ -9,13 +9,26 @@
 
 libraries: data
 
-data Account:
+class Account
+	public:
+		integer? id
+		string owner = ""
+		integer balanceCents = 0
+
+data AccountData:
 	fields:
 		integer id primary generated
 		string owner required unique
 		integer balanceCents required
 
-data Transfer:
+class Transfer
+	public:
+		integer? id
+		integer fromAccountId = 0
+		integer toAccountId = 0
+		integer amountCents = 0
+
+data TransferData:
 	fields:
 		integer id primary generated
 		integer fromAccountId required

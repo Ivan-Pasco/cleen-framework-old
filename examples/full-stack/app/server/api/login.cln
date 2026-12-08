@@ -1,5 +1,8 @@
 // Login endpoint
 
+import:
+	app/entities/User
+
 endpoints:
 	POST "/api/login":
 		any data = json.textToData(req.body.toText()) onError none
@@ -21,5 +24,5 @@ endpoints:
 			return server.json(json.textToData("{\"ok\": false, \"error\": \"invalid credentials\"}"))
 		User user = foundUser!
 		// auth.login starts the session and sets the session cookie.
-		auth.login(req, user.id.toString(), roles: [user.role])
+		auth.login(req, user.id!.toString(), roles: [user.role])
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"logged in\"}"))

@@ -1,5 +1,8 @@
 // Current user endpoints
 
+import:
+	app/entities/User
+
 endpoints:
 	GET "/api/me" [user, admin]:
 		Identity me = auth.require(req)

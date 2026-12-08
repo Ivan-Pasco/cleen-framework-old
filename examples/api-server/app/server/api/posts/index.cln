@@ -1,11 +1,15 @@
 // Posts list and create endpoints
 
+import:
+	app/entities/Post
+
 endpoints:
 	GET "/api/posts":
 		list<Post> posts = Post.find:
 			where:
 				published == true
-			order: created_at desc
+			order:
+				created_at desc
 		return server.json({ok: true, posts: posts})
 
 	POST "/api/posts" [user, admin]:

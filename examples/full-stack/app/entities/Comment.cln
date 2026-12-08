@@ -1,0 +1,8 @@
+// Comment model
+class Comment
+	public:
+		integer? id
+		integer post_id = 0
+		integer user_id = 0
+		string content = ""
+		string created_at = ""

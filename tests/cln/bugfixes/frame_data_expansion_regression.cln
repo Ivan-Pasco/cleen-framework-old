@@ -15,14 +15,23 @@
 
 libraries: data
 
-data Page:
+start:
+	print("PASS: frame_data_expansion_regression")
+
+class Page
+	public:
+		integer? id
+
+data PageData:
 	fields:
 		id: integer pk auto
 
-data User:
+class User
+	public:
+		integer? id
+		string email = ""
+
+data UserData:
 	fields:
 		id: integer pk auto
 		email: string unique
-
-start:
-	print("PASS: frame_data_expansion_regression")

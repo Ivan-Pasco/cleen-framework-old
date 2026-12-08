@@ -25,14 +25,6 @@ auth:
 roles:
 	user: ["notes.write"]
 
-// Fixed: was a bare-field `data Note:` block, frame-data.ebnf v2 requires
-// the `fields:` sub-block (DAT-M015).
-data Note:
-	fields:
-		integer id primary generated
-		integer authorId required
-		string title required
-
 start:
 	print("[boot] integration-full-stack server ready")
 
@@ -41,8 +33,6 @@ endpoints:
 		auth.login(req, "1", roles: ["user"])
 		boolean ok_auth = auth.user(req) isnt none and auth.can(req, "notes.write")
 
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Note.migrate()
 
 		// Fixed: was `Note.insert_id:`, frame-data.ebnf v2 requires
 		// `Database.save(entity)` then reading `entity.id` (DAT-Q014).
@@ -50,7 +40,7 @@ endpoints:
 		note.authorId = auth.require(req).userId.toInteger()
 		note.title = "my note"
 		Database.save(note)
-		integer nid = note.id
+		integer nid = note.id!
 		boolean ok_insert = nid > 0
 
 		Note? foundN = Note.first:
@@ -64,3 +54,23 @@ endpoints:
 		else
 			print("FAIL: integration-full-stack")
 		return server.json({noteId: nid, title: n.title})
+
+migrate "000_create_notes":
+	up:
+		createTable("notes", "integer id primary generated", "integer authorId required", "string title required")
+	down:
+		dropTable("notes")
+
+// Fixed: was a bare-field `data Note:` block, frame-data.ebnf v2 requires
+// the `fields:` sub-block (DAT-M015).
+class Note
+	public:
+		integer? id
+		integer authorId = 0
+		string title = ""
+
+data NoteData:
+	fields:
+		integer id primary generated
+		integer authorId required
+		string title required

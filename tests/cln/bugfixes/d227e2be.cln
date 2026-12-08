@@ -10,20 +10,30 @@
 
 libraries: data
 
-// Fixed: was a bare-field `data Widget:` block and the positional
-// `Widget(0, "test")` constructor, frame-data.ebnf v2 requires the `fields:`
-// sub-block (DAT-M015); data classes are built field by field.
-data Widget:
-	fields:
-		integer id primary generated
-		string name
-
 start:
 	// Updated: convergence decision 04-libraries.md DAT-19 — a save the
 	// database refuses (here: no table) now raises instead of returning
 	// false, so the table is created first.
-	Widget.migrate()
 	Widget w = Widget()
 	w.name = "test"
 	Database.save(w)
 	print("PASS: d227e2be")
+
+migrate "000_create_widgets":
+	up:
+		createTable("widgets", "integer id primary generated", "string name")
+	down:
+		dropTable("widgets")
+
+// Fixed: was a bare-field `data Widget:` block and the positional
+// `Widget(0, "test")` constructor, frame-data.ebnf v2 requires the `fields:`
+// sub-block (DAT-M015); data classes are built field by field.
+class Widget
+	public:
+		integer? id
+		string name = ""
+
+data WidgetData:
+	fields:
+		integer id primary generated
+		string name

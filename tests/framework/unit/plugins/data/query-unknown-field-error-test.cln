@@ -14,7 +14,12 @@ start:
 	string xsLength = xs.length().toString()
 	print("found {xsLength}")
 
-data Item:
+class Item
+	public:
+		integer? id
+		string name = ""
+
+data ItemData:
 	fields:
 		integer id primary generated
 		string name

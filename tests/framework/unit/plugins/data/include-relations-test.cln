@@ -12,33 +12,11 @@ libraries: server, data
 server:
 	port: 3400
 
-data Author:
-	fields:
-		integer id primary generated
-		string name required
-
-	relations:
-		books: has_many Book on writerId
-
-data Book:
-	table "library_books"
-
-	fields:
-		integer id primary generated
-		string title required
-		integer writerId required
-		boolean inPrint
-
-	relations:
-		writer: belongs_to Author on writerId
-
 start:
 	print("[boot] data-include-relations server ready")
 
 endpoints:
 	GET "/test":
-		Author.migrate()
-		Book.migrate()
 		Author ann = Author()
 		ann.name = "Ann"
 		Database.save(ann)
@@ -50,51 +28,59 @@ endpoints:
 		Database.save(cy)
 		Book b1 = Book()
 		b1.title = "A1"
-		b1.writerId = ann.id
+		b1.writerId = ann.id!
 		b1.inPrint = true
 		Database.save(b1)
 		Book b2 = Book()
 		b2.title = "A2"
-		b2.writerId = ann.id
+		b2.writerId = ann.id!
 		b2.inPrint = true
 		Database.save(b2)
 		Book b3 = Book()
 		b3.title = "B1"
-		b3.writerId = bob.id
+		b3.writerId = bob.id!
 		b3.inPrint = false
 		Database.save(b3)
 
 		// has_many: Ann matches through two books but appears once.
 		list<Author> printed = Author.find:
-			include: books
+			include:
+				books
 			where:
 				books.inPrint == true
-			order: name
+			order:
+				name
 		boolean ok_many = printed.length() == 1 and printed[0].name == "Ann"
 
 		// Without a where: every author once, including Cy (no books).
 		list<Author> everyone = Author.find:
-			include: books
-			order: name
+			include:
+				books
+			order:
+				name
 		boolean ok_all = everyone.length() == 3
 
 		string wanted = "B1"
 		integer n_count = Author.count:
-			include: books
+			include:
+				books
 			where:
 				books.title == wanted or books.title == "A1"
 		boolean ok_count = n_count == 2
 
 		// belongs_to: the declared foreign key on the child.
 		list<Book> annsBooks = Book.find:
-			include: writer
+			include:
+				writer
 			where:
 				writer.name == "Ann"
-			order: title
+			order:
+				title
 		boolean ok_belongs = annsBooks.length() == 2 and annsBooks[0].title == "A1"
 
 		boolean has_bob = Book.exists:
-			include: writer
+			include:
+				writer
 			where:
 				writer.name == "Bob"
 		boolean ok_exists = has_bob
@@ -104,3 +90,47 @@ endpoints:
 		else
 			print("FAIL: data-include-relations many=" + ok_many.toString() + " all=" + ok_all.toString() + " count=" + ok_count.toString() + " belongs=" + ok_belongs.toString() + " exists=" + ok_exists.toString())
 		return server.json({ok: true})
+
+migrate "000_create_authors":
+	up:
+		createTable("authors", "integer id primary generated", "string name required")
+	down:
+		dropTable("authors")
+
+migrate "000_create_library_books":
+	up:
+		createTable("library_books", "integer id primary generated", "string title required", "integer writerId required", "boolean inPrint")
+	down:
+		dropTable("library_books")
+
+class Author
+	public:
+		integer? id
+		string name = ""
+
+data AuthorData:
+	fields:
+		integer id primary generated
+		string name required
+
+	relations:
+		books: has_many Book on writerId
+
+class Book
+	public:
+		integer? id
+		string title = ""
+		integer writerId = 0
+		boolean inPrint = false
+
+data BookData:
+	table "library_books"
+
+	fields:
+		integer id primary generated
+		string title required
+		integer writerId required
+		boolean inPrint
+
+	relations:
+		writer: belongs_to Author on writerId

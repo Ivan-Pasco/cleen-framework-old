@@ -28,17 +28,6 @@ auth:
 		alg = "HS256"
 		ttlMinutes = 15
 
-// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
-// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
-// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
-// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
-// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
-data User:
-	fields:
-		integer id primary generated
-		string email required
-		string passwordHash required
-
 start:
 	print("[boot] e2e-auth-flow server ready")
 
@@ -46,12 +35,11 @@ endpoints:
 	GET "/test":
 		// Register
 		string hash = auth.hashPassword("hunter2")
-		User.migrate()
 		User account = User()
 		account.email = "alice@example.com"
 		account.passwordHash = hash
 		Database.save(account)
-		integer uid = account.id
+		integer uid = account.id!
 		boolean ok_register = uid > 0
 
 		// Login: fetch by email, verify password, set session.
@@ -77,3 +65,26 @@ endpoints:
 		else
 			print("FAIL: e2e-auth-flow")
 		return server.json({ok: true})
+
+migrate "000_create_users":
+	up:
+		createTable("users", "integer id primary generated", "string email required", "string passwordHash required")
+	down:
+		dropTable("users")
+
+// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
+// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
+// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
+// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
+// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
+class User
+	public:
+		integer? id
+		string email = ""
+		string passwordHash = ""
+
+data UserData:
+	fields:
+		integer id primary generated
+		string email required
+		string passwordHash required

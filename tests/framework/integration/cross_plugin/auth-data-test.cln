@@ -25,21 +25,11 @@ auth:
 roles:
 	user: ["profile.view"]
 
-// Fixed: was a bare-field `data Profile:` block, frame-data.ebnf v2 requires
-// the `fields:` sub-block (DAT-M015).
-data Profile:
-	fields:
-		integer id primary generated
-		integer userId required
-		string bio required
-
 start:
 	print("[boot] integration-auth-data server ready")
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Profile.migrate()
 
 		// Fixed: was `Profile.insert:`, frame-data.ebnf v2 requires
 		// `Database.save(entity)` (DAT-S001).
@@ -62,3 +52,23 @@ endpoints:
 		else
 			print("FAIL: integration-auth-data")
 		return server.json({bio: p.bio})
+
+migrate "000_create_profiles":
+	up:
+		createTable("profiles", "integer id primary generated", "integer userId required", "string bio required")
+	down:
+		dropTable("profiles")
+
+// Fixed: was a bare-field `data Profile:` block, frame-data.ebnf v2 requires
+// the `fields:` sub-block (DAT-M015).
+class Profile
+	public:
+		integer? id
+		integer userId = 0
+		string bio = ""
+
+data ProfileData:
+	fields:
+		integer id primary generated
+		integer userId required
+		string bio required

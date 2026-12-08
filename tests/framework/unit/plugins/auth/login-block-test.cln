@@ -24,15 +24,22 @@ auth:
 		admin: ["*"]
 		user: ["post.read"]
 
-data Account:
+start:
+	print("[boot] auth-login-block server ready")
+
+class Account
+	public:
+		integer? id
+		string email = ""
+		string passwordHash = ""
+		string role = ""
+
+data AccountData:
 	fields:
 		integer id primary generated
 		string email required
 		string passwordHash required
 		string role
-
-start:
-	print("[boot] auth-login-block server ready")
 
 functions:
 	// The account a login form names, when its password matches. An unknown
@@ -51,7 +58,6 @@ functions:
 
 endpoints:
 	GET "/test":
-		Account.migrate()
 		Account acc = Account()
 		acc.email = "ann@example.com"
 		acc.passwordHash = auth.hashPassword("correct-horse")
@@ -68,10 +74,10 @@ endpoints:
 		boolean ok_signed = match isnt none
 		if match isnt none
 			Account found = match!
-			auth.login(req, found.id.toString(), roles: [found.role], claims: {email: found.email})
+			auth.login(req, found.id!.toString(), roles: [found.role], claims: {email: found.email})
 		Identity me = auth.require(req)
 		string email = me.claims["email"] default ""
-		boolean ok_user = me.userId == acc.id.toString() and me.roles.contains("admin") and email == "ann@example.com"
+		boolean ok_user = me.userId == acc.id!.toString() and me.roles.contains("admin") and email == "ann@example.com"
 		boolean ok_can = auth.can(req, "post.delete")
 
 		if ok_wrong and ok_unknown and ok_anon and ok_signed and ok_user and ok_can
@@ -79,3 +85,9 @@ endpoints:
 		else
 			print("FAIL: auth-login-block wrong={ok_wrong} unknown={ok_unknown} anon={ok_anon} signed={ok_signed} user={ok_user} can={ok_can}")
 		return server.json({ok: true})
+
+migrate "000_create_accounts":
+	up:
+		createTable("accounts", "integer id primary generated", "string email required", "string passwordHash required", "string role")
+	down:
+		dropTable("accounts")

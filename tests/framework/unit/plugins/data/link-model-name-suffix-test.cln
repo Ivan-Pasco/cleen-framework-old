@@ -10,24 +10,11 @@ libraries: server, data
 server:
 	port: 3400
 
-data Role:
-	fields:
-		integer id primary generated
-		string name required
-
-data UserRole:
-	fields:
-		integer id primary generated
-		integer userId required
-		integer roleId required
-
 start:
 	print("[boot] data-link-model-name-suffix server ready")
 
 endpoints:
 	GET "/test":
-		Role.migrate()
-		UserRole.migrate()
 		Role member = Role()
 		member.name = "member"
 		Database.save(member)
@@ -36,7 +23,7 @@ endpoints:
 		Database.save(admin)
 		UserRole ur = UserRole()
 		ur.userId = 7
-		ur.roleId = member.id
+		ur.roleId = member.id!
 		Database.save(ur)
 		list<Role> roles = Role.find:
 			link:
@@ -50,3 +37,37 @@ endpoints:
 		else
 			print("FAIL: data-link-model-name-suffix count=" + roles.length().toString())
 		return server.json({ok: true})
+
+migrate "000_create_roles":
+	up:
+		createTable("roles", "integer id primary generated", "string name required")
+	down:
+		dropTable("roles")
+
+migrate "000_create_user_roles":
+	up:
+		createTable("user_roles", "integer id primary generated", "integer userId required", "integer roleId required")
+	down:
+		dropTable("user_roles")
+
+class Role
+	public:
+		integer? id
+		string name = ""
+
+data RoleData:
+	fields:
+		integer id primary generated
+		string name required
+
+class UserRole
+	public:
+		integer? id
+		integer userId = 0
+		integer roleId = 0
+
+data UserRoleData:
+	fields:
+		integer id primary generated
+		integer userId required
+		integer roleId required

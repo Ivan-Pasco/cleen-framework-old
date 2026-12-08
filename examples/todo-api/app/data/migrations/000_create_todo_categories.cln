@@ -1,0 +1,8 @@
+libraries: data
+
+migrate "000_create_todo_categories":
+	up:
+		createTable("todo_categories", "integer id primary generated", "integer todo_id required", "integer category_id required")
+		createIndex("todo_categories", ["todo_id", "category_id"], unique)
+	down:
+		dropTable("todo_categories")

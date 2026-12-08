@@ -28,15 +28,22 @@ migrate "001_create_widgets":
 
 endpoints:
 	GET "/test":
-		db.execute("INSERT INTO widgets (id, label) VALUES (1, 'a')", "[]")
-		string rows = db.query("SELECT COUNT(*) AS n FROM widgets", "[]")
-		boolean ok_table = json.dataToText(json.textToData(rows).data.rows[0].n) == "1"
+		db.execute:
+			sql: "INSERT INTO widgets (id, label) VALUES (1, 'a')"
+		list<pairs<string, any>> rows = db.query:
+			sql: "SELECT COUNT(*) AS n FROM widgets"
+		boolean ok_table = json.dataToText(rows[0]["n"]) == "1"
 		string idx_sql = "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'idx_widgets_label'"
-		string probe = db.query("SELECT sqlite_version() AS v", "[]")
-		if json.dataToText(json.textToData(probe).ok) != "true"
+		boolean onSqlite = true
+		list<pairs<string, any>> probe = db.query:
+			sql: "SELECT sqlite_version() AS v"
+		onError:
+			onSqlite = false
+		if not onSqlite
 			idx_sql = "SELECT COUNT(DISTINCT INDEX_NAME) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME = 'idx_widgets_label'"
-		string idx = db.query(idx_sql, "[]")
-		boolean ok_index = json.dataToText(json.textToData(idx).data.rows[0].n) == "1"
+		list<pairs<string, any>> idx = db.query:
+			sql: idx_sql
+		boolean ok_index = json.dataToText(idx[0]["n"]) == "1"
 
 		if ok_table and ok_index
 			print("PASS: data-migrate-block")

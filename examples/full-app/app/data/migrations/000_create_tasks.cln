@@ -1,0 +1,9 @@
+libraries: data
+
+migrate "000_create_tasks":
+	up:
+		createTable("tasks", "integer id primary generated", "string title required", "string details as \"description\"", "string status default: \"pending\"", "integer project_id", "integer assignee_id")
+		createIndex("tasks", ["status"])
+		createIndex("tasks", ["project_id"])
+	down:
+		dropTable("tasks")

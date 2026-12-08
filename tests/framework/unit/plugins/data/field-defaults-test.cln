@@ -11,7 +11,19 @@ libraries: server, data
 server:
 	port: 3400
 
-data Ticket:
+class Ticket
+	public:
+		integer? id
+		string title = ""
+		string status = "in review"
+		string owner = "nobody"
+		integer priority = 3
+		number weight = 1.5
+		boolean open = true
+		boolean archived = false
+		string note = ""
+
+data TicketData:
 	fields:
 		integer id primary generated
 		string title required
@@ -26,7 +38,6 @@ data Ticket:
 endpoints:
 	GET "/test":
 		integer failures = 0
-		Ticket.migrate()
 
 		Ticket fresh = Ticket()
 		if fresh.status != "in review"
@@ -78,3 +89,9 @@ endpoints:
 		else
 			print("FAIL: data-field-defaults (" + failures.toString() + " failure(s))")
 		return res.text("done", "text/plain")
+
+migrate "000_create_tickets":
+	up:
+		createTable("tickets", "integer id primary generated", "string title required", "string status default: \"in review\"", "string owner default: \"nobody\"", "integer priority default: 3", "number weight default: 1.5", "boolean open default: true", "boolean archived default: false", "string note")
+	down:
+		dropTable("tickets")

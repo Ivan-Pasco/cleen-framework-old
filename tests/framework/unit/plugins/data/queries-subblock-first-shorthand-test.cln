@@ -1,7 +1,12 @@
-// Test: frame.data — v2 queries: sub-block with model-less `return first:` shorthand.
+// Test: frame.data — a queries: method returning `first:` is called through
+// the entity, `Page.data.bySlug(...)`.
 // Regression guard for dashboard #543847a2 (FRAME-DATA-DSL-NO-USABLE-PATH-3012):
-// `return first:` inside a queries: method body must resolve its receiver to
-// the enclosing model, not fail with SYN001 on the plugin-emitted fragment.
+// `return Page.first:` inside a queries: method body must not fail with SYN001
+// on the plugin-emitted fragment.
+// Updated: convergence decision 04-libraries.md 4.3 / DAT-22 (CLS-09) — the
+// query names the entity (`return Page.first:`) and the companion's queries
+// are reached as `Page.data.<query>`; the instance link field
+// (`PageEntity.data`) of the one-class form is gone.
 // Fixed: `first` returns `Model?` (frame-data DAT-Q001) and only a `T?` holds
 // none (type-system.md §8), so a `first` result is held in a `T?` and
 // unwrapped with `!` before its fields are used.
@@ -12,11 +17,20 @@ libraries: server, data
 server:
 	port: 3401
 
+start:
+	print("[boot] data-queries-subblock-first-shorthand server ready")
+
 // Fixed: was `name: type pk auto` field lines, frame-data.ebnf v2 requires
 // `type_ref identifier {constraint}` with `primary` / `generated` (§2.2).
 // Fixed: was the inline `where slug == s and ...` query line, frame-data.ebnf
 // §5.1 requires `where:` with one condition per line (AND-ed, DAT-Q009).
-data Page:
+class Page
+	public:
+		integer? id
+		string slug = ""
+		boolean is_active = false
+
+data PageData:
 	fields:
 		integer id primary generated
 		string slug unique
@@ -24,30 +38,13 @@ data Page:
 
 	queries:
 		Page? bySlug(string s)
-			return first:
+			return Page.first:
 				where:
 					slug == s
 					is_active == true
 
-start:
-	print("[boot] data-queries-subblock-first-shorthand server ready")
-
-// Fixed: was `Page.data.bySlug(...)` on the data class itself, frame-data.ebnf
-// v2.1.1 dispatches `.data.<method>` through an entity whose link field is
-// named exactly `data` and typed with the data class (DAT-A006, DAT-A007).
-// Fixed: the entity declared only the link field; DAT-P004 requires every
-// `fields:` entry of the data class on the entity (FRAME-DATA-E026 at lint).
-class PageEntity
-	public:
-		Page data
-		integer id
-		string slug
-		boolean is_active
-
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Page.migrate()
 
 		// Fixed: was `Page.insert:`, frame-data.ebnf v2 requires
 		// `Database.save(entity)` (DAT-S001).
@@ -60,9 +57,8 @@ endpoints:
 		gone.is_active = false
 		Database.save(gone)
 
-		PageEntity pages = PageEntity(data: Page(), id: 0, slug: "", is_active: false)
-		Page? found = pages.data.bySlug("hello")
-		Page? missing = pages.data.bySlug("gone")
+		Page? found = Page.data.bySlug("hello")
+		Page? missing = Page.data.bySlug("gone")
 
 		boolean ok = found isnt none and missing is none
 		if ok
@@ -70,3 +66,9 @@ endpoints:
 		else
 			print("FAIL: data-queries-subblock-first-shorthand")
 		return server.json({ok: ok})
+
+migrate "000_create_pages":
+	up:
+		createTable("pages", "integer id primary generated", "string slug unique", "boolean is_active")
+	down:
+		dropTable("pages")

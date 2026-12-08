@@ -1,0 +1,6 @@
+// Junction table linking todos to categories (many-to-many)
+class TodoCategory
+	public:
+		integer? id
+		integer todo_id = 0
+		integer category_id = 0

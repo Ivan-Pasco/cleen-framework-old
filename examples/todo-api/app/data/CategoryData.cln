@@ -1,0 +1,11 @@
+libraries: data
+
+data CategoryData:
+	fields:
+		integer id primary generated
+		string name required
+		string color default: "#3B82F6"
+		integer owner_id
+
+	relations:
+		owner: belongs_to User on owner_id

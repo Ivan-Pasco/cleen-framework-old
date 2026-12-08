@@ -6,10 +6,25 @@ libraries: server, data
 server:
 	port: 3400
 
+start:
+	print("[boot] data-query-where-order-limit server ready")
+
+migrate "000_create_posts":
+	up:
+		createTable("posts", "integer id primary generated", "string title required", "integer views required")
+	down:
+		dropTable("posts")
+
 // Fixed: was a bare-field `data Post:` block and `Post.insert:` block
 // mutations, frame-data.ebnf v2 requires the `fields:` sub-block (DAT-M015)
 // and writes through `Database.save(entity)` (DAT-S001).
-data Post:
+class Post
+	public:
+		integer? id
+		string title = ""
+		integer views = 0
+
+data PostData:
 	fields:
 		integer id primary generated
 		string title required
@@ -17,8 +32,6 @@ data Post:
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Post.migrate()
 
 		Post a = Post()
 		a.title = "A"
@@ -43,8 +56,7 @@ endpoints:
 				views > 10
 			order:
 				views desc
-			limit:
-				2
+			limit: 2
 		boolean ok_len = hot.length() == 2
 		boolean ok_order = hot[0].title == "B" and hot[1].title == "C"
 
@@ -59,6 +71,3 @@ endpoints:
 		else
 			print("FAIL: data-query-where-order-limit")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-query-where-order-limit server ready")

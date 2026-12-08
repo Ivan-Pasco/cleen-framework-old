@@ -1,9 +1,13 @@
 // Comments API
 
+import:
+	app/entities/Comment
+
 endpoints:
 	GET "/api/comments":
 		list<Comment> comments = Comment.find:
-			order: created_at desc
+			order:
+				created_at desc
 		return server.json({ok: true, comments: comments})
 
 	POST "/api/comments" [user, admin]:

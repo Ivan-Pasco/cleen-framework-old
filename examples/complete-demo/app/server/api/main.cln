@@ -1,6 +1,9 @@
 // Page routes and the registration form handler.
 // /dashboard is registered by frame.ui from the dashboard.cln page companion.
 
+import:
+	app/entities/User
+
 endpoints:
 	GET "/":
 		return render("index")
@@ -30,7 +33,7 @@ endpoints:
 		user.email = email
 		user.password_hash = auth.hashPassword(password)
 		user.is_active = true
-		if not Database.save(user)
+		Database.save(user) onError:
 			return server.badRequest("An account with that email already exists")
 
 		server.redirect("/dashboard", 303)

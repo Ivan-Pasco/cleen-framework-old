@@ -4,33 +4,45 @@
 // real database) is covered by tests/framework/unit/plugins/data/.
 // Fixed: called expand_block(), which v3 typed emission removed; the tests
 // now exercise the helpers behind expand_block_typed.
+// Updated: convergence decision 04-libraries.md 4.3 and gaps DAT-13, DAT-14,
+// DAT-18, DAT-38 — a data block is the companion `<Entity>Data`, query
+// clauses follow the one-line rule with flat paginate/cursor clauses, and
+// join:/group:/having:/JSON paths were removed.
 
 start:
 	integer failures = 0
-	failures = failures + check(validate_block("data", "User", "").contains("at least one field is required"), "validate: empty data block")
+	failures = failures + check(validate_block("data", "UserData", "").contains("at least one field is required"), "validate: empty data block")
 	failures = failures + check(validate_block("data", "", "fields:\n\tstring name").contains("model name is required"), "validate: missing model name")
-	failures = failures + check(validate_block("data", "User", "fields:\n\tstring name\nrelations:\n\tposts: has_lots Post on userId").contains("invalid cardinality"), "validate: relation cardinality")
-	failures = failures + check(validate_block("data", "User", "fields:\n\tstring name\nindexes:\n\temail").contains("email"), "validate: index on unknown column")
+	failures = failures + check(validate_block("data", "UserData", "fields:\n\tstring name\nrelations:\n\tposts: has_lots Post on userId").contains("invalid cardinality"), "validate: relation cardinality")
+	failures = failures + check(validate_block("data", "UserData", "fields:\n\tstring name\nindexes:\n\temail").contains("email"), "validate: index on unknown column")
 	failures = failures + check(validate_block("migrate", "\"001\"", "up:\n\t\"CREATE TABLE t (id INTEGER)\"").contains("down:"), "validate: migrate needs down:")
-	failures = failures + check(validate_block("data", "User", "fields:\n\tstring name required") == "", "validate: valid data block")
+	failures = failures + check(validate_block("data", "UserData", "fields:\n\tstring name required") == "", "validate: valid data block")
 	// A field without a type is an error (gap DAT-07, cleen-framework-old #91).
-	failures = failures + check(validate_block("data", "{\"model_name\":\"Item\"}", "fields:\n\tinteger id primary generated\n\tname required").contains("data Item: field `name` has no type"), "validate: untyped field")
-	failures = failures + check(validate_block("data", "User", "fields:\n\tname").contains("field `name` has no type"), "validate: bare field name")
-	failures = failures + check(validate_block("data", "User", "fields:\n\tinteger parentId default: 0\n\tstring slug required unique") == "", "validate: typed fields with constraints")
+	failures = failures + check(validate_block("data", "{\"model_name\":\"ItemData\"}", "fields:\n\tinteger id primary generated\n\tname required").contains("DATA028: data ItemData: field `name` has no type"), "validate: untyped field")
+	failures = failures + check(validate_block("data", "{\"model_name\":\"Item\"}", "fields:\n\tinteger id primary generated").contains("the one-class form was removed"), "validate: one-class form")
+	failures = failures + check(validate_block("data", "UserData", "fields:\n\tstring name\nfunctions:\n\tstring x()").contains("DATA004"), "validate: functions in a data block")
+	failures = failures + check(validate_block("data", "UserData", "fields:\n\tname").contains("field `name` has no type"), "validate: bare field name")
+	failures = failures + check(validate_block("data", "UserData", "fields:\n\tinteger parentId default: 0\n\tstring slug required unique") == "", "validate: typed fields with constraints")
 
-	// Query clauses (cleen-framework-old #89): page:/perPage: belong in
-	// paginate:, after:/perPage:/by: in cursor:, unknown clause names fail.
-	failures = failures + check(query_clause_error("Item", "paginate", "\tpage: 1\n\tperPage: 2\n").contains("`page:` goes inside the paginate: clause"), "clauses: paginate page")
-	failures = failures + check(query_clause_error("Item", "cursor", "\tafter: x\n").contains("`after:` goes inside the cursor: clause"), "clauses: cursor after")
-	failures = failures + check(query_clause_error("Item", "find", "\twhere:\n\t\tid == 1\n\tsort: id\n").contains("unknown clause `sort:`"), "clauses: unknown")
-	failures = failures + check(query_clause_error("Item", "find", "\tpaginate:\n\t\tpage: 1\n").contains("`paginate:` is only a clause of Item.paginate:"), "clauses: paginate under find")
-	failures = failures + check(query_clause_error("Item", "paginate", "\twhere:\n\t\tid > 1\n\tpaginate:\n\t\tpage: 1\n\t\tperPage: 5\n") == "", "clauses: valid paginate")
-	failures = failures + check(query_clause_error("Item", "find", "\twhere:\n\t\tid == 1\n\torder: id desc\n\tlimit: 3\n") == "", "clauses: valid find")
+	// Query clauses (gaps DAT-13, DAT-14, DAT-18, DAT-38).
+	failures = failures + check(query_clause_error("Item", "paginate", "\twhere:\n\t\tid > 1\n\tpage: 1\n\tperPage: 5\n") == "", "clauses: valid paginate")
+	failures = failures + check(query_clause_error("Item", "cursor", "\tafter: x\n\tperPage: 2\n\tby: id\n") == "", "clauses: valid cursor")
+	failures = failures + check(query_clause_error("Item", "paginate", "\tpaginate:\n\t\tpage: 1\n").contains("the `paginate:` sub-block was removed"), "clauses: paginate sub-block")
+	failures = failures + check(query_clause_error("Item", "cursor", "\tcursor:\n\t\tafter: x\n").contains("the `cursor:` sub-block was removed"), "clauses: cursor sub-block")
+	failures = failures + check(query_clause_error("Item", "find", "\tpage: 1\n").contains("is a clause of paginate: / cursor: queries"), "clauses: page under find")
+	failures = failures + check(query_clause_error("Item", "find", "\twhere:\n\t\tid == 1\n\tsort:\n\t\tid\n").contains("unknown clause `sort:`"), "clauses: unknown")
+	failures = failures + check(query_clause_error("Item", "find", "\twhere:\n\t\tid == 1\n\torder:\n\t\tid desc\n\tlimit: 3\n") == "", "clauses: valid find")
+	failures = failures + check(query_clause_error("Item", "find", "\torder: id desc\n").contains("`order:` takes a list"), "clauses: one-line order")
+	failures = failures + check(query_clause_error("Item", "find", "\tlimit:\n\t\t3\n").contains("`limit:` takes one value"), "clauses: limit block")
+	failures = failures + check(query_clause_error("Item", "find", "\tjoin:\n\t\tUser as u:\n").contains("`join:` was removed"), "clauses: join removed")
+	failures = failures + check(query_clause_error("Item", "find", "\tgroup:\n\t\tid\n").contains("`group:` was removed"), "clauses: group removed")
+	failures = failures + check(query_clause_error("Item", "find", "\twhere:\n\t\tprops.color == \"red\"\n").contains("JSON-path conditions were removed"), "clauses: json path removed")
+	failures = failures + check(query_clause_error("Item", "find", "\tinclude:\n\t\ttags\n\twhere:\n\t\ttags.name == \"x\"\n\t\tItem.id > 1\n") == "", "clauses: relation and entity qualifiers")
 	// Unknown where:/order: fields (DAT-23).
 	failures = failures + check(query_field_error("Item", "id,name", "\twhere:\n\t\tnme == \"a\"\n").contains("Item has no field `nme`"), "fields: unknown where field")
-	failures = failures + check(query_field_error("Item", "id,name", "\twhere:\n\t\t(name == \"a\" or id > 2) and lower(name) == \"x\"\n\torder: name desc\n") == "", "fields: known fields")
-	failures = failures + check(query_field_error("Item", "id,name", "\torder: nme desc\n").contains("no field `nme`"), "fields: unknown order field")
-	failures = failures + check(query_field_error("Item", "id,name", "\tjoin:\n\t\tUser as u:\n\t\t\tu.id == id\n\twhere:\n\t\temail == \"x\"\n") == "", "fields: joins are not checked")
+	failures = failures + check(query_field_error("Item", "id,name", "\twhere:\n\t\t(name == \"a\" or id > 2) and lower(name) == \"x\"\n\torder:\n\t\tname desc\n") == "", "fields: known fields")
+	failures = failures + check(query_field_error("Item", "id,name", "\torder:\n\t\tnme desc\n").contains("no field `nme`"), "fields: unknown order field")
+	failures = failures + check(query_field_error("Item", "id,name", "\tlink:\n\t\tTag itemId == id\n\twhere:\n\t\temail == \"x\"\n") == "", "fields: link queries are not checked")
 
 	// Model qualifiers are whole words (cleen-framework-old #88).
 	failures = failures + check(replace_qualifier("UserRole.userId == 7 and Role.id == 1", "Role", "R") == "UserRole.userId == 7 and R.id == 1", "qualifier: whole word")
@@ -49,11 +61,14 @@ start:
 	// json.get path strings were removed.
 	// Updated: convergence decision 04-libraries.md DAT-19 — a failed query
 	// raises its data-error case through __frame_data_fail.
-	failures = failures + check(raise_on_db_error("__json") == "if __frame_data_text(__frame_data_decode(__json).ok) == \"false\"\n\t__frame_data_fail(\"\", __json)\n", "db error check")
-	string row_src = row_field_assignments("id,title,score,done", "integer,string,number,boolean", "id,title,score,done")
-	failures = failures + check(row_src.contains("\tstring __v_id = __frame_data_text(__row_data[\"id\"])\n"), "integer column read as text")
-	failures = failures + check(row_src.contains("\t__row.title = __frame_data_text(__row_data[\"title\"])\n"), "string column")
-	failures = failures + check(row_src.contains("\tstring __b_done = __frame_data_text(__row_data[\"done\"])\n"), "boolean column read as text")
+	failures = failures + check(raise_on_db_error("__json") == "if not __json.startsWith(\"\{\\\"ok\\\":true\")\n\t__frame_data_fail(\"\", __json)\n", "db error check")
+	// Entity rows are built as pairs for <Entity>.fromData (decision 4.3).
+	string row_src = entity_row_pairs("id,title,score,done", "integer,string,number,boolean", "integer?,string,number,boolean", "id,title,score,done")
+	failures = failures + check(row_src.contains("\tif __row_data[\"id\"] isnt none\n\t\t__p[\"id\"] = __v_id.toInteger()\n"), "optional key left none")
+	failures = failures + check(row_src.contains("\t__p[\"title\"] = __v_title\n"), "string column")
+	failures = failures + check(row_src.contains("\t__p[\"done\"] = (__v_done == \"true\") or (__v_done == \"1\")\n"), "boolean column from 0/1 or true/false")
+	failures = failures + check(entity_field_type("integer", true) == "integer?" and entity_field_type("datetime", false) == "string", "entity field types")
+	failures = failures + check(is_companion_name("UserData") and not is_companion_name("Data") and not is_companion_name("User"), "companion names")
 
 	string lit_where = build_where_expr("name == \"O'Brien\"", "", "sql")
 	failures = failures + check(lit_where == "\"name = 'O''Brien'\"", "where: literal quote doubled")
@@ -76,48 +91,41 @@ start:
 	failures = failures + check(build_where_expr("deletedAt == null", "", "sql") == "\"deletedAt IS NULL\"", "where: == null")
 	failures = failures + check(build_where_expr("status in [\"a\", \"b\"]", "", "sql").contains("IN ('a', 'b')"), "where: in list")
 	failures = failures + check(build_where_expr("a == 1 or b == 2", "", "sql").startsWith("\"(\""), "where: or grouped")
-	failures = failures + check(build_where_expr("props.color == \"red\"", "", "sql").contains("JSON_EXTRACT(props, '$.color')"), "where: json path")
-	failures = failures + check(build_where_expr("c.name == \"x\"", "c", "sql").contains("c.name = 'x'"), "where: join alias kept")
+	failures = failures + check(build_where_expr("tags.name == \"x\"", "tags", "sql").contains("tags.name = 'x'"), "where: relation qualifier kept")
 	failures = failures + check(build_where_expr("expiresAt > time.now().add_seconds(900)", "", "sql").contains("NOW() + INTERVAL '900 seconds'"), "where: datetime arithmetic")
 
-	string find_expr = query_expr("Post", "find", "where:\n\tviews > 10\norder: views desc\nlimit: n")
+	string find_expr = query_expr("Post", "find", "where:\n\tviews > 10\norder:\n\tviews desc\nlimit: n")
 	failures = failures + check(find_expr.startsWith("__parse_as_Post(_db_query("), "find: materialized as list<Post>")
 	failures = failures + check(find_expr.contains("__Post_table()"), "find: table through __Post_table()")
 	failures = failures + check(find_expr.contains(" ORDER BY views DESC"), "find: order")
 	failures = failures + check(find_expr.contains("__frame_data_row_count(\"limit\", (n).toString())"), "find: limit expression checked as a row count")
 	failures = failures + check(find_expr.contains("__frame_data_params(json.dataToText(10))") == false, "find: literal where value not bound")
-	// having: (frame-data.ebnf §5.7) is a bound condition like where:.
-	string having_expr = query_expr("Post", "find", "group: views\nhaving: views > minViews")
-	failures = failures + check(having_expr.contains(" HAVING \" + \"views > ?\""), "having: placeholder")
-	failures = failures + check(having_expr.contains("__frame_data_params(json.dataToText(minViews))"), "having: value bound")
 	// include: (DAT-Q008/Q020) uses the declared relation helper.
-	string inc_expr = query_expr("Author", "find", "include: books\nwhere:\n\tbooks.title == t")
+	string inc_expr = query_expr("Author", "find", "include:\n\tbooks\nwhere:\n\tbooks.title == t")
 	failures = failures + check(inc_expr.contains("__Author_include_books()"), "include: declared relation join")
 	failures = failures + check(inc_expr.contains(" IN (SELECT "), "include: parents once (semi-join)")
-	failures = failures + check(include_scope_error("Author", "include: books\norder: books.title") != "", "include: order by relation column rejected")
-	failures = failures + check(include_scope_error("Author", "include: books\ngroup: id\norder: books.title") == "", "include: grouped query may use relation columns")
-	failures = failures + check(query_expr("Post", "first", "order: id desc").contains(" LIMIT 1"), "first: LIMIT 1")
+	failures = failures + check(include_scope_error("Author", "include:\n\tbooks\norder:\n\tbooks.title") != "", "include: order by relation column rejected")
+	failures = failures + check(query_expr("Post", "first", "order:\n\tid desc").contains(" LIMIT 1"), "first: LIMIT 1")
 	failures = failures + check(query_expr("Post", "findOrFail", "").startsWith("__find_or_fail_as_Post("), "findOrFail helper")
 	failures = failures + check(query_expr("Post", "count", "") == "__Post_count(\"\", \"\")", "count helper")
-	failures = failures + check(query_expr("Post", "paginate", "paginate:\n\tpage: p\n\tperPage: 10").contains(", p, 10))"), "paginate: page/perPage")
+	failures = failures + check(query_expr("Post", "paginate", "page: p\nperPage: 10").contains(", p, 10))"), "paginate: page/perPage")
 	// paginate:/cursor: where: values travel in `__params` and are bound by
 	// the host; the `__where` text has numbered placeholders, never values.
 	// Updated: convergence decision 04-libraries AUT-39 (gap DAT-37) — there
 	// is no hidden tenant scope, so no tenant value leads the parameters.
-	string pag_expr = query_expr("Post", "paginate", "where:\n\ttitle == t\n\tviews > minViews\npaginate:\n\tpage: 1\n\tperPage: 10")
+	string pag_expr = query_expr("Post", "paginate", "where:\n\ttitle == t\n\tviews > minViews\npage: 1\nperPage: 10")
 	failures = failures + check(pag_expr.contains("__frame_data_sql(__Post_cond(\"title = ?\" + \" AND \" + \"views > ?\"), 0)"), "paginate: where values are placeholders")
 	failures = failures + check(pag_expr.contains("\",\\\"__params\\\":\" + __frame_data_params(json.dataToText(t) + \",\" + json.dataToText(minViews))"), "paginate: where values in __params")
 	failures = failures + check(pag_expr.contains(".replace(") == false, "paginate: no value quoted into SQL")
-	string cur_expr = query_expr("Post", "cursor", "where:\n\tauthor == who\ncursor:\n\tafter: c\n\tperPage: 5")
+	string cur_expr = query_expr("Post", "cursor", "where:\n\tauthor == who\nafter: c\nperPage: 5")
 	failures = failures + check(cur_expr.contains("__frame_data_params(json.dataToText(who))") and cur_expr.contains(".replace(") == false, "cursor: where values in __params")
 	// Fixed: expected `, 5, c, "id")` — the cursor column goes through
 	// __Post_cols (DAT-M017 `as "column"`); this file was only type-checked
 	// before, so the stale expectation never ran.
-	failures = failures + check(query_expr("Post", "cursor", "cursor:\n\tafter: c\n\tperPage: 5\n\tby: id").contains(", 5, c, __Post_cols(\"id\")), c)"), "cursor: by identifier quoted, column resolved")
-	string join_expr = query_expr("Post", "find", "join:\n\tUser as author left:\n\t\ton:\n\t\t\tauthor.id == Post.authorId")
-	failures = failures + check(join_expr.contains("LEFT JOIN \" + __User_table() + \" author ON author.id = \" + __Post_table() + \".authorId"), "join: aliased left join")
+	failures = failures + check(query_expr("Post", "cursor", "after: c\nperPage: 5\nby: id").contains(", 5, c, __Post_cols(\"id\")), c)"), "cursor: by identifier quoted, column resolved")
 
-	failures = failures + check(rewrite_query_method_body("return find:\n\twhere:\n\t\tx == 1\n", "Post").startsWith("return __parse_as_Post("), "queries: model-less find")
+	failures = failures + check(rewrite_query_method_body("return Post.find:\n\twhere:\n\t\tx == 1\n", "Post").startsWith("return __parse_as_Post("), "queries: find on the entity")
+	failures = failures + check(rewrite_query_method_body("return Post.find:\n\torder: x\n", "Post").startsWith("ERR:"), "queries: clause rules apply")
 	failures = failures + check(rewrite_query_method_body("return db.query(\"SELECT 1\", \"[]\")\n", "Post") == "", "queries: plain body untouched")
 
 	failures = failures + check(has_nested_transaction("a = 1\ntransaction:\n\tb = 2"), "transaction: nesting detected")
@@ -140,7 +148,7 @@ start:
 	// DAT-M017 `as "column"`, DAT-E002 primary keys.
 	string renamed = synthesize_v1_body_from_v2_fields("integer id primary generated\nstring passwordHash as \"password_hash\" required\n")
 	failures = failures + check(extract_field_columns(renamed) == "id,password_hash", "as: column names")
-	failures = failures + check(generate_field_definitions(renamed, "id", "auto") == "password_hash TEXT NOT NULL", "as: column definition")
+	failures = failures + check(column_def_sql("string passwordHash = \"\" : col=\"password_hash\", required", false).startsWith("password_hash TEXT"), "as: column definition")
 	string keyed = synthesize_v1_body_from_v2_fields("uuid id primary generated\nstring label\n")
 	failures = failures + check(pk_kind_of(keyed, pk_field_of(keyed), "uuid") == "uuid", "primary: generated uuid key")
 	string assigned = synthesize_v1_body_from_v2_fields("string code primary\nstring name\n")
@@ -148,7 +156,7 @@ start:
 
 	// DAT-Q006: offset: without limit: warns, and still returns every
 	// remaining row (SQLite needs a LIMIT before OFFSET).
-	failures = failures + check(offset_without_limit("order: id asc\noffset: 2"), "offset: without limit detected")
+	failures = failures + check(offset_without_limit("order:\n\tid asc\noffset: 2"), "offset: without limit detected")
 	failures = failures + check(not offset_without_limit("limit: 5\noffset: 2"), "offset: with limit accepted")
 	failures = failures + check(query_expr("Post", "find", "offset: 2").contains("LIMIT 9223372036854775807\" + \" OFFSET 2"), "offset: without limit keeps every remaining row")
 

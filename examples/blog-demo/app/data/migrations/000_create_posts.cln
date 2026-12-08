@@ -1,0 +1,7 @@
+libraries: data
+
+migrate "000_create_posts":
+	up:
+		createTable("posts", "integer id primary generated", "string slug required unique", "string title required", "string excerpt", "string content", "string author", "integer read_time", "string created_at")
+	down:
+		dropTable("posts")

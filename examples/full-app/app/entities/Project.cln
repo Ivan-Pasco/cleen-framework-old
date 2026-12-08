@@ -1,0 +1,5 @@
+class Project
+	public:
+		integer? id
+		string name = ""
+		string details = ""

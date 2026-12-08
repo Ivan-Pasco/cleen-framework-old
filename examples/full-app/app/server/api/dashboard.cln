@@ -1,9 +1,15 @@
 // Dashboard statistics API
 
+import:
+	app/entities/Task
+	app/entities/Project
+
 endpoints:
 	GET "/api/dashboard" [user, admin]:
 		list<Task> tasks = Task.find:
-			order: status asc
+			order:
+				status asc
 		list<Project> projects = Project.find:
-			order: name asc
+			order:
+				name asc
 		return server.json({ok: true, tasks: tasks, projects: projects})

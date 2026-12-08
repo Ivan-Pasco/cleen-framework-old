@@ -18,10 +18,4 @@ roles:
 	user: ["post.write", "comment.write", "profile.edit"]
 
 start:
-	User userSchema = User()
-	userSchema.migrate()
-	Post postSchema = Post()
-	postSchema.migrate()
-	Comment commentSchema = Comment()
-	commentSchema.migrate()
 	print("API server ready on port 3000")

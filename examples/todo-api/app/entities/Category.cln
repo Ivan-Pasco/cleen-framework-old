@@ -1,0 +1,6 @@
+class Category
+	public:
+		integer? id
+		string name = ""
+		string color = "#3B82F6"
+		integer owner_id = 0

@@ -12,7 +12,15 @@
 libraries: data
 
 // Language-neutral page registry — no content here
-data Page:
+class Page
+	public:
+		integer? id
+		string slug = ""
+		string template = ""
+		boolean isActive = true
+		integer sortOrder = 0
+
+data PageData:
 	fields:
 		integer id primary generated
 		string slug required unique
@@ -20,7 +28,15 @@ data Page:
 		boolean isActive default: true
 		integer sortOrder default: 0
 
-data Language:
+class Language
+	public:
+		integer? id
+		string code = ""
+		string name = ""
+		boolean isDefault = false
+		boolean isActive = true
+
+data LanguageData:
 	fields:
 		integer id primary generated
 		string code required unique     // ISO 639-1: "en", "es", "fr"
@@ -33,7 +49,15 @@ data Language:
 //   Scalars:  "hero_title", "hero_subtitle", "meta_description"
 //   Arrays:   "features_0_title", "features_0_description", "features_1_title"
 //   UI chrome lives on slug "ui": "nav_home", "footer_docs", "copy_toast"
-data PageField:
+class PageField
+	public:
+		integer? id
+		integer pageId = 0
+		integer languageId = 0
+		string fieldKey = ""
+		string fieldValue = ""
+
+data PageFieldData:
 	fields:
 		integer id primary generated
 		integer pageId required
@@ -48,24 +72,34 @@ data PageField:
 		page: belongs_to Page on pageId
 		language: belongs_to Language on languageId
 
+// A report row: one field of one page in one language (app/data/reports/).
+class PageFieldValue
+	public:
+		string fieldKey
+		string fieldValue
+
+// The page content queries that join tables are a report class
+// (app/data/reports/PageContent.cln): their rows are not entities.
+class PageContent
+	functions:
+		public:
+			// All content of one page in one language, in a single query.
+			list<PageFieldValue> fieldsOf(string slug, string lang)
+				return db.queryAs(PageFieldValue):
+					sql: "SELECT f.fieldKey AS fieldKey, f.fieldValue AS fieldValue FROM page_fields f JOIN pages p ON p.id = f.pageId JOIN languages l ON l.id = f.languageId WHERE p.slug = $1 AND l.code = $2 AND p.isActive = $3 AND l.isActive = $3"
+					params: [slug, lang, true]
+
+			// Keys present in the default language but missing in `languageId`.
+			list<pairs<string, any>> missingTranslations(integer pageId, integer languageId, integer defaultLanguageId)
+				return db.query:
+					sql: "SELECT d.fieldKey FROM page_fields d WHERE d.pageId = $1 AND d.languageId = $2 AND NOT EXISTS (SELECT 1 FROM page_fields t WHERE t.pageId = d.pageId AND t.languageId = $3 AND t.fieldKey = d.fieldKey)"
+					params: [pageId, defaultLanguageId, languageId]
+
 functions:
-	// All content of one page in one language, in a single query.
+	// All content of one page in one language, by field key.
 	pairs<string, string> pageContent(string slug, string lang)
-		list<PageField> rows = PageField.find:
-			join:
-				Page as p:
-					on:
-						p.id == PageField.pageId
-				Language as l:
-					on:
-						l.id == PageField.languageId
-			where:
-				p.slug == slug
-				l.code == lang
-				p.isActive == true
-				l.isActive == true
 		pairs<string, string> fields = {}
-		iterate row in rows
+		iterate row in PageContent().fieldsOf(slug, lang)
 			fields[row.fieldKey] = row.fieldValue
 		return fields
 
@@ -79,8 +113,9 @@ functions:
 			title = c["features_" + i.toString() + "_title"] default ""
 		return i
 
-	// Write path: update the field translation or create it.
-	boolean saveField(integer pageId, integer languageId, string fieldKey, string fieldValue)
+	// Write path: update the field translation or create it. A failed write
+	// raises.
+	void saveField(integer pageId, integer languageId, string fieldKey, string fieldValue)
 		PageField? existing = PageField.first:
 			where:
 				pageId == pageId
@@ -92,8 +127,4 @@ functions:
 			field.languageId = languageId
 			field.fieldKey = fieldKey
 		field.fieldValue = fieldValue
-		return Database.save(field)
-
-	// Keys present in the default language but missing in `languageId`.
-	string missingTranslations(integer pageId, integer languageId, integer defaultLanguageId)
-		return db.query("SELECT d.fieldKey FROM page_fields d WHERE d.pageId = ? AND d.languageId = ? AND NOT EXISTS (SELECT 1 FROM page_fields t WHERE t.pageId = d.pageId AND t.languageId = ? AND t.fieldKey = d.fieldKey)", json.dataToText([pageId, defaultLanguageId, languageId]))
+		Database.save(field)

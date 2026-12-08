@@ -23,14 +23,19 @@ libraries: server, data
 server:
 	port: 3400
 
-data Person:
+start:
+	print("[boot] data-table-name server ready")
+
+class Person
+	public:
+		integer? id
+		string name = ""
+
+data PersonData:
 	table "people"
 	fields:
 		integer id primary generated
 		string name required
-
-start:
-	print("[boot] data-table-name server ready")
 
 class PersonRecord
 	public:
@@ -44,17 +49,18 @@ data PersonRecordData:
 
 endpoints:
 	GET "/test":
-		Person.migrate()
 		Person p = Person()
 		p.name = "Ada"
 		Database.save(p)
 		PersonRecord r = PersonRecord(label: "first")
 		Database.save(r)
 
-		string people = db.query("SELECT COUNT(*) AS n FROM people", "[]")
-		boolean ok_override = json.dataToText(json.textToData(people).data.rows[0].n) == "1"
-		string records = db.query("SELECT COUNT(*) AS n FROM person_records", "[]")
-		boolean ok_default = json.dataToText(json.textToData(records).data.rows[0].n) == "1"
+		list<pairs<string, any>> people = db.query:
+			sql: "SELECT COUNT(*) AS n FROM people"
+		boolean ok_override = json.dataToText(people[0]["n"]) == "1"
+		list<pairs<string, any>> records = db.query:
+			sql: "SELECT COUNT(*) AS n FROM person_records"
+		boolean ok_default = json.dataToText(records[0]["n"]) == "1"
 
 		Person? found = Person.first:
 			where:
@@ -73,3 +79,9 @@ migrate "001_person_records":
 		createTable("person_records", "integer id primary generated", "string label required")
 	down:
 		dropTable("person_records")
+
+migrate "000_create_people":
+	up:
+		createTable("people", "integer id primary generated", "string name required")
+	down:
+		dropTable("people")

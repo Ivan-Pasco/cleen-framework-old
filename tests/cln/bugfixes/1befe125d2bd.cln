@@ -6,13 +6,19 @@
 
 libraries: data
 
+start:
+	print("PASS: 1befe125d2bd")
+
 // Fixed: was a bare-field `data Widget:` block, frame-data.ebnf v2 requires
 // the `fields:` sub-block (DAT-M015).
-data Widget:
+class Widget
+	public:
+		integer? id
+		string name = ""
+		boolean is_active = false
+
+data WidgetData:
 	fields:
 		integer id primary generated
 		string name
 		boolean is_active
-
-start:
-	print("PASS: 1befe125d2bd")

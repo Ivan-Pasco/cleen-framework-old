@@ -1,9 +1,13 @@
 // Projects API
 
+import:
+	app/entities/Project
+
 endpoints:
 	GET "/api/projects" [user, admin]:
 		list<Project> projects = Project.find:
-			order: name asc
+			order:
+				name asc
 		return server.json({ok: true, projects: projects})
 
 	POST "/api/projects" [user, admin]:

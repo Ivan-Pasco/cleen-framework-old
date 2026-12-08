@@ -1,0 +1,10 @@
+// User model
+// Fixed: was a bare-field `data User` block, frame-data.ebnf v2 requires the
+// `fields:` sub-block (DAT-M015).
+class User
+	public:
+		integer? id
+		string name = ""
+		string email = ""
+		string role = ""
+		boolean active = false
