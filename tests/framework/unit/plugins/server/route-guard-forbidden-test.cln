@@ -6,6 +6,9 @@
 // __route_handler_<METHOD>_<path id>), first without a session, then as an
 // "editor" who lacks the "admin" role.
 
+// Updated: convergence decision 04-libraries AUT-21/AUT-37/AUT-46 — sessions start with
+// auth.login(req, ...); auth.setSession, auth.requireAuth and auth.hasRole were removed
+// (auth.user(req), the identity's roles).
 libraries: server, auth
 
 server:
@@ -30,14 +33,15 @@ endpoints:
 		return server.json({route: "clause"})
 
 	GET "/expression" :
-		if not (auth.hasRole("admin"))
-			if auth.requireAuth()
-				return server.forbidden()
+		Identity? who = auth.user(req)
+		if who is none
 			return server.unauthorized()
+		if not who!.roles.contains("admin")
+			return server.forbidden()
 		return server.json({route: "expression"})
 
 	GET "/signedin" :
-		if not auth.requireAuth()
+		if auth.user(req) is none
 			return server.unauthorized()
 		return server.json({route: "signedin"})
 
@@ -46,7 +50,7 @@ endpoints:
 		boolean ok_anon = __route_handler_POST__sinline().contains("AUTH_ERROR") and __route_handler_GET__sclause().contains("AUTH_ERROR") and __route_handler_GET__sexpression().contains("AUTH_ERROR") and __route_handler_GET__ssignedin().contains("AUTH_ERROR")
 
 		// Signed in without the role: 403 PERMISSION_DENIED.
-		auth.setSession("\{\"user_id\":7,\"role\":\"editor\"\}")
+		auth.login(req, "7", roles: ["editor"])
 		string inline = __route_handler_POST__sinline()
 		string clause = __route_handler_GET__sclause()
 		string expression = __route_handler_GET__sexpression()

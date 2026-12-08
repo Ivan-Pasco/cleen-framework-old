@@ -1,35 +1,43 @@
-// Test: frame.auth — CSRF token generate + validate + reject invalid.
+// Test: frame.auth — CSRF token: token, rotate, validate, reject invalid.
+// Grammar: frame-auth.ebnf auth_ns_call
+// Semantic: decision 04-libraries AUT-32 (one token per client, in the
+//   cl_csrf cookie; auth.csrf.token / rotate / validate take the request),
+//   F-6 (a client without a token gets one on this response)
+// Updated: convergence decision 04-libraries AUT-32 — auth.csrf.generate()
+//   became auth.csrf.rotate(req); the functions take req.
+// test-expect-response-header: Cache-Control: no-store
 
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: server, auth
 
 server:
 	port: 3400
 
-// Fixed: was `cookie: "test.sid"` / `timeoutMinutes: 5`; frame-auth.ebnf
-// session_field requires `key = value` (the colon form was silently ignored).
 auth:
 	session:
 		cookie = "test.sid"
 		timeoutMinutes = 5
 
 endpoints:
-	GET "/test":
-		auth.setSession("{\"user_id\":1,\"role\":\"user\"}")
+	GET "/test" cache("no-store"):
+		// A client without a CSRF cookie gets a token now, the same one for
+		// the whole request.
+		string first = auth.csrf.token(req)
+		boolean ok_token = first.length() == 64 and auth.csrf.token(req) == first
+		boolean ok_valid = auth.csrf.validate(req, first)
 
-		string token = auth.csrf.generate()
-		boolean ok_generate = token.length() > 0
+		// rotate gives a new token, which then validates; the old one does not.
+		string rotated = auth.csrf.rotate(req)
+		boolean ok_rotate = rotated != first and auth.csrf.token(req) == rotated
+		boolean ok_new_valid = auth.csrf.validate(req, rotated)
+		boolean ok_old_invalid = not auth.csrf.validate(req, first)
 
-		// Valid token returned by generate() must validate.
-		boolean ok_valid = auth.csrf.validate(token)
+		// Bogus and empty tokens must not validate.
+		boolean ok_invalid = not auth.csrf.validate(req, "obviously-not-a-real-csrf-token") and not auth.csrf.validate(req, "")
 
-		// Bogus token must not validate.
-		boolean ok_invalid = not auth.csrf.validate("obviously-not-a-real-csrf-token")
-
-		if ok_generate and ok_valid and ok_invalid
+		if ok_token and ok_valid and ok_rotate and ok_new_valid and ok_old_invalid and ok_invalid
 			print("PASS: auth-csrf-token")
 		else
-			print("FAIL: auth-csrf-token")
+			print("FAIL: auth-csrf-token token={ok_token} valid={ok_valid} rotate={ok_rotate} new={ok_new_valid} old={ok_old_invalid} invalid={ok_invalid}")
 		return server.json({ok: true})
 
 start:

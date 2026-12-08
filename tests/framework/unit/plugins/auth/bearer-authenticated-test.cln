@@ -1,10 +1,12 @@
-// Test: frame.auth — auth.isAuthenticated() for a bearer-token request.
-// Grammar: frame-auth.ebnf auth_ns_call (auth.isAuthenticated)
+// Test: frame.auth — auth.user(req) for a bearer-token request.
+// Grammar: frame-auth.ebnf auth_ns_call
 // Semantic: AUTH-J003 (a verified bearer token authenticates the request),
-// gap AUT-31, cleen-framework-old #32
+// gap AUT-31, cleen-framework-old #32; decisions AUT-02, AUT-23
+// Updated: convergence decision 04-libraries AUT-02 — auth.isAuthenticated()
+//   and auth.userId() were replaced by auth.user(req) / auth.require(req).
 // The runner sends /test with `Authorization: Bearer <token>` for the
-// claims below (test-request-bearer); the request has no session cookie.
-// test-request-bearer: {"sub":"9","role":"user"}
+// identity below (test-request-bearer); the request has no session cookie.
+// test-request-bearer: {"sub":"9","roles":["user"]}
 
 libraries: server, auth
 
@@ -18,12 +20,13 @@ auth:
 
 endpoints:
 	GET "/test":
-		boolean ok_authed = auth.isAuthenticated()
-		boolean ok_id = auth.userId() == 9
+		boolean ok_authed = auth.user(req) isnt none
+		Identity me = auth.require(req)
+		boolean ok_id = me.userId == "9" and me.roles.contains("user") and me.method == "token"
 		if ok_authed and ok_id
 			print("PASS: auth-bearer-authenticated")
 		else
-			print("FAIL: auth-bearer-authenticated authed=" + ok_authed.toString() + " id=" + auth.userId().toString())
+			print("FAIL: auth-bearer-authenticated authed={ok_authed} id={me.userId}")
 		return server.json({ok: true})
 
 start:

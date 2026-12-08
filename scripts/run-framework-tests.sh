@@ -182,8 +182,9 @@ test_database_url() {
     echo "${MYSQL_URL%/}/$db_name"
 }
 
-# An HS256 access token for the claims JSON in $1, signed with $JWT_SECRET,
-# in the payload shape frame.auth issues (auth.jwt.sign).
+# An HS256 access token for the identity JSON in $1 ({"sub": "...",
+# "roles": [...], "claims": {...}}), signed with $JWT_SECRET, in the payload
+# shape frame.auth issues (auth.jwt.issue).
 sign_test_jwt() {
     python3 - "$1" <<'PYEOF'
 import base64, hashlib, hmac, json, os, sys, time
@@ -191,7 +192,8 @@ def b64(raw):
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 now = int(time.time())
 header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
-payload = {"iat": now, "exp": now + 300, "jti": os.urandom(16).hex(), "typ": "access", "claims": json.loads(sys.argv[1])}
+payload = {"iat": now, "nbf": now, "exp": now + 300, "jti": os.urandom(16).hex(), "typ": "access", "roles": [], "claims": {}}
+payload.update(json.loads(sys.argv[1]))
 body = b64(json.dumps(payload, separators=(",", ":")).encode())
 signing_input = (header + "." + body).encode()
 signature = hmac.new(os.environ["JWT_SECRET"].encode(), signing_input, hashlib.sha256).digest()
@@ -309,9 +311,10 @@ run_test() {
         while IFS= read -r header_line; do
             header_args+=(-H "$header_line")
         done < <(sed -n 's|^// test-request-header: ||p' "$source_file")
-        #   // test-request-bearer: {"sub":"9","role":"user"}
-        # signs an HS256 access token for those claims with $JWT_SECRET (the
-        # payload frame.auth issues: iat, exp, jti, typ, claims) and sends it
+        #   // test-request-bearer: {"sub":"9","roles":["user"]}
+        # signs an HS256 access token for that identity with $JWT_SECRET (the
+        # payload frame.auth issues: iat, nbf, exp, jti, typ, sub, roles,
+        # claims) and sends it
         # as `Authorization: Bearer <token>`.
         local bearer_claims
         bearer_claims=$(sed -n 's|^// test-request-bearer: ||p' "$source_file" | head -1)

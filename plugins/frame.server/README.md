@@ -57,19 +57,23 @@ route: method="GET" path="/users/:id"
 #### Route metadata
 
 Route metadata sits on the header line only, in this order:
-`[roles] cache() middleware()`. The route sub-blocks (`guard:`, `cache:`,
+`[roles] cache() csrf() middleware()`. The route sub-blocks (`guard:`, `cache:`,
 `middleware:`, `returns:`, `handle:`) were removed (convergence decision
 04-libraries SRV-24); an expression check goes in the handler:
 
 ```clean
 endpoints:
     GET "/api/reports" [admin, analyst] cache("5m") middleware(RateLimit):
-        if not auth.can(auth.getSession(), "report.read")
+        if not auth.can(req, "report.read")
             return server.forbidden()
         return server.json(buildReport())
 ```
 
 Every role a guard names must be declared in the auth `roles:` block.
+
+With the auth library every POST, PUT, PATCH and DELETE request must carry
+the client's CSRF token; a webhook or a bearer-only API route declares
+`csrf("exempt")` on its header line (`csrf("enforce")` is the default).
 
 ### Requests and responses
 

@@ -1,6 +1,6 @@
 [plugin]
 name = "frame.server"
-version = "2.10.0"
+version = "2.11.0"
 description = "HTTP endpoints, routing, middleware, and request/response helpers for Clean Language server-side applications. See CHANGELOG.md for release history."
 author = "Clean Language Team"
 license = "MIT"
@@ -98,6 +98,7 @@ functions = [
   { name = "_http_redirect_route", params = ["string", "string", "string", "integer"], returns = "i32", description = "Register static redirect: method, from-path, to-path, status (301/302/…). No WASM handler needed.", expand_strings = true, hosts = ["server"] },
   { name = "_http_route_protected", params = ["string", "string", "string", "string"], returns = "i32", description = "Register protected route: method, path, handler name, required role", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
   # §FEXT-4: SSE route registration — sets Content-Type: text/event-stream and keeps connection open
+  { name = "_http_route_csrf_exempt", params = ["string", "string"], returns = "boolean", description = "Exempt a registered route (method, path pattern) from the CSRF check: the route is declared csrf(\"exempt\") (decision AUT-14)", expand_strings = true, hosts = ["server"] },
   { name = "_http_sse_route", params = ["string", "string", "string"], returns = "i32", description = "Register SSE (STREAM) route: method, path, handler function name", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
   # §15: WebSocket route registration — upgrades connection and invokes named handler functions
   { name = "_http_ws_route", params = ["string", "string", "string", "string", "string"], returns = "void", description = "Register WebSocket route: method, path, onConnect handler, onMessage handler, onClose handler", expand_strings = true, hosts = ["server"], registers_handler_at_arg = 2 },
@@ -302,6 +303,7 @@ keywords = [
   { name = "onMessage", description = "LIVE sub-block run for each message; message.text() is the message", context = "endpoints" },
   { name = "onClose", description = "LIVE sub-block run once when the connection closes", context = "endpoints" },
   { name = "cache", description = "Cache hint modifier: cache(seconds) or cache(\"5m\"|\"2h\"|\"1d\"|\"no-store\"|\"no-cache\"|\"public\"|\"private\")", context = "route_header" },
+  { name = "csrf", description = "CSRF policy modifier of a POST/PUT/PATCH/DELETE route: csrf(\"exempt\") for a webhook or a bearer-only API, csrf(\"enforce\") (the default)", context = "route_header" },
   { name = "middleware", description = "Middleware declaration (Response? handle(Request req)) or the middleware(A, B) route modifier", context = "block" },
   { name = "port", description = "Server port configuration", context = "config" },
   { name = "host", description = "Server host configuration", context = "config" },
@@ -350,14 +352,13 @@ functions = [
   # req.body_bytes → integer handle per spec/type-system.md §9b (bytes is
   # not ported yet, TYP-02); forward it to a handle consumer like fs.write_bytes.
   { name = "req.body_bytes", signature = "req.body_bytes()", description = "Get raw request body as opaque byte handle (integer). Pass to fs.write_bytes / crypto.sha256_bytes; do NOT dereference. See type-system.md §9b.", maps_to = "_req_body_bytes", params = [], returns = "integer" },
-  # Authentication — spec-canonical aliases (foundation/spec/stdlib-reference.md §14)
-  # backed by server-owned bridges (_auth_get_session, _auth_require_auth, etc.).
-  # The richer auth.session.*, auth.jwt.* wrappers live in frame.auth, and so does
-  # auth.can(user, permission) — the raw _auth_can bridge above stays callable.
-  { name = "auth.getSession", signature = "auth.getSession()", description = "Get current session as JSON string", maps_to = "_auth_get_session", params = [], returns = "string" },
-  { name = "auth.requireAuth", signature = "auth.requireAuth()", description = "Check if request is authenticated (true=yes, false=no)", maps_to = "_auth_require_auth", params = [], returns = "boolean" },
-  { name = "auth.requireRole", signature = "auth.requireRole(role)", description = "Check if user has given role", maps_to = "_auth_require_role", params = ["string"], returns = "boolean" },
-  { name = "auth.hasAnyRole", signature = "auth.hasAnyRole(roles)", description = "Check if user has any of the roles (JSON array of role names)", maps_to = "_auth_has_any_role", params = ["string"], returns = "boolean" },
+  # The old auth.* shortcuts were removed: the auth library (frame.auth) is
+  # the one place for identity checks (gap AUT-46). The guard bridges above
+  # stay for the [roles] guards this plugin generates.
+  { name = "auth.getSession", signature = "auth.getSession", description = "Removed", removed = "auth.user(req)" },
+  { name = "auth.requireAuth", signature = "auth.requireAuth", description = "Removed", removed = "auth.user(req) isnt none" },
+  { name = "auth.requireRole", signature = "auth.requireRole", description = "Removed", removed = "auth.require(req).roles.contains(role)" },
+  { name = "auth.hasAnyRole", signature = "auth.hasAnyRole", description = "Removed", removed = "a [role, role] guard on the route line" },
   # fs namespace — binary-safe filesystem writes (Layer 2 server-host).
   { name = "fs.write_bytes", signature = "fs.write_bytes(path, handle)", description = "Write opaque byte handle to path atomically (tmp+rename). Handle is the integer returned by req.body_bytes() or similar producer. Returns 0 on success, non-zero error code (1=perm, 2=disk full, 3=invalid path, 4=parent not directory, 5=I/O error). Path allowlist enforced by host.", maps_to = "_fs_write_bytes", params = ["string", "integer"], returns = "integer" },
   # Async — Sleep (Layer 3 server-only)

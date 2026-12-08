@@ -1,5 +1,5 @@
 // Authentication configuration — signed bearer tokens and role permissions.
-// Requests carry `Authorization: Bearer <jwt>`; the token's `role` claim is
+// Requests carry `Authorization: Bearer <jwt>`; the token's `roles` list is
 // what the endpoint guards, the routes: guard and <page roles> check.
 
 auth:

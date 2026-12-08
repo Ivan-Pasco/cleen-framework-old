@@ -8,6 +8,9 @@
 // (guard:, cache:, middleware:, returns:, handle:) were removed, so this test
 // (route-subblock-mixing-test) now checks the header modifiers alone.
 
+// Updated: convergence decision 04-libraries AUT-21/AUT-37/AUT-46 — sessions start with
+// auth.login(req, ...); auth.setSession, auth.requireAuth and auth.hasRole were removed
+// (auth.user(req), the identity's roles).
 libraries: server, auth
 
 server:
@@ -53,7 +56,7 @@ endpoints:
 
 	GET "/test":
 		string either_anon = __route_handler_GET__seither()
-		auth.setSession("\{\"user_id\":7,\"role\":\"editor\"\}")
+		auth.login(req, "7", roles: ["editor"])
 		string either_editor = __route_handler_GET__seither()
 		string order = __route_handler_GET__sorder()
 		string chain = __route_handler_GET__schain()

@@ -2,5 +2,5 @@
 
 endpoints:
 	POST "/api/auth/logout" [user, admin]:
-		auth.session.destroy()
+		auth.logout(req)
 		return server.json(json.textToData("{\"ok\": true}"))

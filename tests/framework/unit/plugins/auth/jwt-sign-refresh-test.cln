@@ -1,67 +1,22 @@
-// Test: frame.auth — auth.jwt.signRefresh(claims) issues a refresh token.
-// Requires server context (the helpers read the configured secret).
-// Semantic: AUTH-J005..J007, AUTH-J009, AUTH-J012
-// A refresh token carries typ "refresh", expires after refreshTtlMinutes,
-// is not an access token, and auth.jwt.refresh accepts it exactly once.
-// Before signRefresh existed an application could only get a refresh token
-// from the login: block's jwt flow (Ivan-Pasco/cleen-framework-old#19).
-//
-// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
-// `json.get` path strings were removed: the results are read with dots and
-// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
-// for the text of a number or boolean).
+// Test: frame.auth — auth.jwt.signRefresh was removed: auth.jwt.issue gives
+// the access token and sets the refresh token in the frame.refresh cookie
+// itself, so applications never handle a refresh token.
+// Semantic: decisions 04-libraries AUT-26, AUT-28
+// Updated: convergence decision 04-libraries AUT-26 — this test checked
+//   auth.jwt.signRefresh(claims); the removed name is now a compile error
+//   naming the form to write. Issuing and rotating the cookie run over HTTP
+//   in tests/framework/integration/web_auth/auth-security-test.sh.
+// test-expect-compile-error: `auth.jwt.signRefresh` was removed
+// test-expect-compile-error: auth.jwt.issue
 
+// cln migrate: keep (this test checks the compiler rejects the removed form)
 libraries: server, auth
 
-server:
-	port: 3400
-
 auth:
-	session:
-		cookie = "test.sid"
-		timeoutMinutes = 5
 	jwt:
 		secret = env.get("JWT_SECRET")
-		alg = "HS256"
-		ttlMinutes = 5
-		refreshTtlMinutes = 60
 
 endpoints:
-	GET "/test":
-		string refreshToken = auth.jwt.signRefresh("{\"sub\":\"user1\",\"role\":\"editor\"}")
-		boolean ok_issued = refreshToken.length() > 0
-
-		// Signed with the configured secret: the raw bridge verifies it.
-		string payload = jwt.verify(refreshToken, env.get("JWT_SECRET"), "HS256")
-		boolean ok_signed = payload.length() > 0
-		boolean ok_typ = payload.contains("\"typ\":\"refresh\"")
-		boolean ok_claims = payload.contains("\"sub\":\"user1\"") and payload.contains("\"role\":\"editor\"")
-		// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: claims are converted).
-		boolean ok_jti = (json.textToData(payload).jti.asString() onError "").length() == 32
-
-		// Expires after refreshTtlMinutes (60), not ttlMinutes (5).
-		integer exp = json.textToData(payload).exp.asInteger() onError 0
-		boolean ok_ttl = exp <= time.now() + 60 * 60 and exp > time.now() + 59 * 60
-
-		// A refresh token is not an access token.
-		boolean ok_not_access = auth.jwt.verify(refreshToken) == ""
-
-		// Refresh once: a new access token with the same claims.
-		string access = auth.jwt.refresh(refreshToken)
-		string accessPayload = auth.jwt.verify(access)
-		boolean ok_refreshed = access.length() > 0 and accessPayload.contains("\"typ\":\"access\"") and accessPayload.contains("\"sub\":\"user1\"")
-
-		// Single use: the same refresh token is refused the second time.
-		boolean ok_replay_rejected = auth.jwt.refresh(refreshToken) == ""
-
-		// Two calls give two tokens (each has its own jti).
-		boolean ok_distinct = auth.jwt.signRefresh("{\"sub\":\"user1\"}") != auth.jwt.signRefresh("{\"sub\":\"user1\"}")
-
-		if ok_issued and ok_signed and ok_typ and ok_claims and ok_jti and ok_ttl and ok_not_access and ok_refreshed and ok_replay_rejected and ok_distinct
-			print("PASS: auth-jwt-sign-refresh")
-		else
-			print("FAIL: auth-jwt-sign-refresh issued=" + ok_issued.toString() + " signed=" + ok_signed.toString() + " typ=" + ok_typ.toString() + " claims=" + ok_claims.toString() + " jti=" + ok_jti.toString() + " ttl=" + ok_ttl.toString() + " not_access=" + ok_not_access.toString() + " refreshed=" + ok_refreshed.toString() + " replay=" + ok_replay_rejected.toString() + " distinct=" + ok_distinct.toString())
-		return server.json({ok: true})
-
-start:
-	print("[boot] auth-jwt-sign-refresh server ready")
+	GET "/x":
+		string refreshToken = auth.jwt.signRefresh("{\"sub\":\"user1\"}")
+		return server.json({token: refreshToken})

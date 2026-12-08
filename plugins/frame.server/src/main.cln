@@ -1,5 +1,5 @@
 // frame.server plugin - HTTP Server DSL
-// Provides: endpoints block with inline route modifiers [guard] cache() middleware()
+// Provides: endpoints block with inline route modifiers [guard] cache() csrf() middleware()
 // and route sub-blocks guard: / cache: / middleware: / returns: / handle:,
 // middleware declarations, server: configuration, routes: redirects/guards,
 // response helpers.
@@ -572,6 +572,7 @@ functions:
 			string guard_roles = parse_guard_roles(modifiers)
 			string cache_arg = parse_cache_arg(modifiers)
 			string mw_list = parse_middleware_list(modifiers)
+			boolean csrf_exempt = parse_csrf_arg(modifiers) == "\"exempt\""
 
 			// Advance past the route ':' — the handler body follows.
 			remaining = remaining.substring(header_start_pos + colon_pos + 1, remaining.length())
@@ -591,6 +592,12 @@ functions:
 				route_err = emit_http_route(ctx, method, path, route_id, region, guard_roles, cache_arg, mw_list)
 			if route_err != 0
 				return route_err
+			// csrf("exempt"): the server skips the CSRF check of this route
+			// (a webhook or a bearer-only API, decision AUT-14).
+			if csrf_exempt
+				integer exempt = _stmt_call(ctx, "_http_route_csrf_exempt", "[" + _expr_string_lit(ctx, method).toString() + "," + _expr_string_lit(ctx, path).toString() + "]")
+				if _emit_statement_into_start(ctx, exempt.toInteger()) != 0
+					return 1
 
 			method_pos = next_route_pos(remaining, indent)
 		return 0
@@ -1577,6 +1584,18 @@ functions:
 			return ""
 		return afterValue.substring(0, close_p).trim()
 
+	// The csrf() modifier's argument as written (`"exempt"` / `"enforce"`),
+	// "" without one.
+	string parse_csrf_arg(string modifiers)
+		integer csrf_p = modifiers.indexOf("csrf(")
+		if csrf_p == -1
+			return ""
+		string afterValue = modifiers.substring(csrf_p + 5, modifiers.length())
+		integer close_p = afterValue.indexOf(")")
+		if close_p == -1
+			return ""
+		return afterValue.substring(0, close_p).trim()
+
 	string parse_middleware_list(string modifiers)
 		integer mw_p = modifiers.indexOf("middleware(")
 		if mw_p == -1
@@ -2111,6 +2130,27 @@ functions:
 					cache_ok = true
 				if not cache_ok
 					return "endpoints: invalid cache() value — use integer seconds, or \"no-store\"/\"no-cache\"/\"public\"/\"private\"/\"5m\"/\"2h\"/\"1d\""
+
+			// csrf("exempt") / csrf("enforce"): the CSRF policy of an unsafe
+			// route (decision AUT-14), after the guard and cache(), before
+			// middleware().
+			integer csrf_p = modifiers.indexOf("csrf(")
+			if csrf_p != -1
+				string csrf_arg = parse_csrf_arg(modifiers)
+				if csrf_arg != "\"exempt\"" and csrf_arg != "\"enforce\""
+					return "endpoints: csrf() takes \"exempt\" or \"enforce\""
+				string route_method = route_method_at(trimmed, 0)
+				if route_method != "POST" and route_method != "PUT" and route_method != "PATCH" and route_method != "DELETE"
+					return "endpoints: csrf() applies to POST, PUT, PATCH and DELETE routes only (" + route_method + " requests are never checked)"
+				integer mw_at = modifiers.indexOf("middleware(")
+				if mw_at != -1 and mw_at < csrf_p
+					return "endpoints: csrf() must appear before middleware()"
+				integer cache_at = modifiers.indexOf("cache(")
+				if cache_at != -1 and cache_at > csrf_p
+					return "endpoints: cache() must appear before csrf()"
+				integer guard_at = modifiers.indexOf("[")
+				if guard_at != -1 and guard_at > csrf_p
+					return "endpoints: [guard] must appear before csrf()"
 
 			integer mw_p = modifiers.indexOf("middleware(")
 			if mw_p != -1

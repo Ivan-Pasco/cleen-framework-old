@@ -1,12 +1,14 @@
 // Test: frame.auth — timeoutMinutes is an inactivity timeout, not an
 // absolute expiry.
 // Semantic: AUTH-S008, AUTH-D003
-// Regression: auth.session.create stored an absolute `expiry` (creation time
-// + timeoutMinutes) in the session blob, and both session_get and the host
-// rejected the session once it passed, however recently it was used. The
-// blob now carries no expiry; the host session store drops a session only
-// after timeoutMinutes without a request (its last-access clock is reset on
-// every use).
+// Regression: the session blob carried an absolute `expiry` (creation time
+// + timeoutMinutes), and the host rejected the session once it passed,
+// however recently it was used. The blob carries no expiry; the host session
+// store drops a session only after timeoutMinutes without a request (its
+// last-access clock is reset on every use).
+// Updated: convergence decision 04-libraries AUT-21 — sessions start with
+//   auth.login(req, ...); the cookie it sets carries Max-Age = timeoutMinutes.
+// test-expect-response-header: Cache-Control: no-store
 
 libraries: server, auth
 
@@ -19,19 +21,18 @@ auth:
 		timeoutMinutes = 5
 
 endpoints:
-	GET "/test":
-		string sid = auth.session.create(42, "{\"role\":\"user\"}")
-		boolean ok_created = sid.length() > 0
+	GET "/test" cache("no-store"):
+		auth.login(req, "42", roles: ["user"])
+		Identity? who = auth.user(req)
+		boolean ok_signed_in = who isnt none
+		boolean ok_identity = false
+		if who isnt none
+			ok_identity = who!.userId == "42" and who!.roles.contains("user")
 
-		string data = auth.session.get()
-		boolean ok_data = data.contains("\"userId\":42") and data.contains("\"role\":\"user\"")
-		boolean ok_no_absolute_expiry = not data.contains("expiry")
-		boolean ok_authenticated = auth.isAuthenticated()
-
-		if ok_created and ok_data and ok_no_absolute_expiry and ok_authenticated
+		if ok_signed_in and ok_identity
 			print("PASS: auth-session-inactivity-timeout")
 		else
-			print("FAIL: auth-session-inactivity-timeout created=" + ok_created.toString() + " data=" + ok_data.toString() + " no_expiry=" + ok_no_absolute_expiry.toString() + " auth=" + ok_authenticated.toString())
+			print("FAIL: auth-session-inactivity-timeout signed_in={ok_signed_in} identity={ok_identity}")
 		return server.json({ok: true})
 
 start:

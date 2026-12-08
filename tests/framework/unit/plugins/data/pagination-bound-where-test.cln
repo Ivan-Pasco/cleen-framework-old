@@ -2,22 +2,17 @@
 // Spec: HOST_BRIDGE.md "where envelope" (`__where` with $1, $2, ...
 // placeholders, values in `__params`, Decision 17); frame-data.ebnf §5.1
 // (where: right-hand side is any expression), §5.3 (paginate:/cursor:),
-// DAT-I001 (tenant scope).
+// Updated: convergence decision 04-libraries AUT-39 (gap DAT-37) — no hidden
+// tenant scope; the tenant condition is a where: value like the others.
 // Regression (Ivan-Pasco/clean-server-old#2): the paginate/cursor where
 // condition was sent as SQL text with every run-time value quoted in
 // place; booleans became 'true' (matching no row) and the values' safety
 // rested on quoting alone.
 
-libraries: server, auth, data
+libraries: server, data
 
 server:
 	port: 3400
-
-// auth.tenant.getId() comes from frame.auth, which emits it with its auth: block.
-auth:
-	session:
-		cookie = "test.sid"
-		timeoutMinutes = 5
 
 data Person:
 	fields:
@@ -116,21 +111,23 @@ endpoints:
 				by: id
 		boolean ok_cursor = c1.items.length() == 2 and c1.hasNext and c2.items.length() == 1 and c2.items[0].name == "Ann" and c2.items[0].age == 60 and not c2.hasNext
 
-		// The tenant scope is a bound value ahead of the where: values.
+		// A tenant condition is a bound value like the other where: values.
 		Memo mine = Memo()
+		mine.tenantId = "t1"
 		mine.body = "mine"
 		Database.save(mine)
 		db.execute("INSERT INTO memos (tenantId, body) VALUES ('other', 'mine')", "[]")
 		string want_body = "mine"
+		string tenant = "t1"
 		PagedResult<Memo> memos = Memo.paginate:
 			where:
-				body == want_body
+				tenantId == tenant and body == want_body
 			paginate:
 				page: 1
 				perPage: 10
 		CursorResult<Memo> memos_c = Memo.cursor:
 			where:
-				body == want_body
+				tenantId == tenant and body == want_body
 			cursor:
 				after: ""
 				perPage: 10

@@ -79,7 +79,6 @@ From `app/server/main.cln`:
 ```clean
 auth:
 	jwt:
-		enabled = true
 		secret = env.get("JWT_SECRET")
 		alg = "HS256"
 		ttlMinutes = 60

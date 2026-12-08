@@ -15,7 +15,7 @@ todo-api/
 ├── main.cln                    # Package manifest (target: server)
 ├── app/
 │   ├── auth/
-│   │   └── auth.cln            # Session + role configuration (auth: block) and the login: flow
+│   │   └── auth.cln            # Session + role configuration (auth: block)
 │   ├── data/
 │   │   └── models/             # User, Todo, Category, TodoCategory data blocks
 │   └── server/
@@ -100,9 +100,15 @@ curl -X POST http://localhost:3000/auth/login \
 ```
 
 ### Create Todo
+
+A signed-in POST carries the client's CSRF token (the `cl_csrf` cookie the
+login set) in the `X-CSRF-Token` header; without it the server answers 403
+`CSRF_FAIL`.
+
 ```bash
 curl -X POST http://localhost:3000/todos \
   -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: $(awk '$6 == "cl_csrf" {print $7}' cookies.txt)" \
   -b cookies.txt \
   -d '{"title": "Buy groceries", "description": "Milk, bread, eggs", "priority": 1}'
 ```
@@ -131,5 +137,7 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 
 - `DATABASE_URL` - database connection string, e.g. `sqlite::memory:` or `sqlite:///tmp/todo.db`
 - `--port` - port passed to `clean-server` (the example declares `server: port: 3000`)
-- Session settings live in `app/auth/auth.cln` (`auth: session:`), next to the
-  `login:` block that `POST /auth/login` runs with `auth.login()`; JWT is disabled
+- Session settings live in `app/auth/auth.cln` (`auth: session:`); `POST
+  /auth/login` checks the password with `auth.verifyPassword` and signs in with
+  `auth.login(req, userId, roles: [...])`. There is no `jwt:` section, so JWT
+  is off.

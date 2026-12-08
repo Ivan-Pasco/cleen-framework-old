@@ -58,7 +58,7 @@ Page URLs follow the file path under `app/ui/web/pages/` (`index.html` → `/`).
 
 To compile, start and request every route in one step, run `./scripts/smoke-examples.sh blog-app` from the framework root.
 
-`app/server/main.cln` creates the tables on start with `Model.migrate()`. Register and login call `auth.setSession(...)`, which sets the `blog.sid` session cookie.
+`app/server/main.cln` creates the tables on start with `Model.migrate()`. Register and login call `auth.login(req, userId, roles: [...])`, which starts the session and sets the `blog.sid` session cookie.
 
 ## API Endpoints
 
@@ -164,8 +164,7 @@ auth:
 	session:
 		cookie = "blog.sid"
 		timeoutMinutes = 120
-		httpOnly = true
-		sameSite = "Lax"
+		sameSite = "lax"
 
 	roles:
 		admin: ["*"]

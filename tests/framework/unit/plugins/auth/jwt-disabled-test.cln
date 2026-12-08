@@ -1,8 +1,12 @@
-// Test: frame.auth — `jwt: enabled = false` turns JWT off.
-// Grammar: frame-auth.ebnf jwt_enabled_field
-// Regression: enabled = false was stored and never read; auth.jwt.sign kept
-// issuing tokens and auth.jwt.verify kept accepting them. auth.jwt.signRefresh
-// issues nothing either.
+// Test: frame.auth — JWT is off without a jwt: section: auth.jwt.issue,
+// auth.jwt.verify and auth.jwt.refresh raise, and a bearer token is not an
+// identity.
+// Grammar: frame-auth.ebnf auth_jwt_block
+// Semantic: decision 04-libraries AUT-12 (the section is the switch), AUT-25
+//   (failures raise)
+// Updated: convergence decision 04-libraries AUT-12 — `jwt: enabled = false`
+//   was removed; leaving out the jwt: section turns JWT off.
+// test-request-bearer: {"sub":"7","roles":["user"]}
 
 libraries: server, auth
 
@@ -10,25 +14,32 @@ server:
 	port: 3400
 
 auth:
-	jwt:
-		enabled = false
+	session:
+		cookie = "test.sid"
 
 endpoints:
 	GET "/test":
-		// A token signed with the application's secret, as auth.jwt.sign would
-		// have issued it before JWT was turned off.
-		string minted = jwt.sign("{\"sub\":7,\"jti\":\"j1\",\"exp\":4102444800}", env.get("JWT_SECRET"), "HS256")
-		boolean ok_minted = minted.length() > 0
+		boolean ok_bearer = auth.user(req) is none
 
-		boolean ok_sign = auth.jwt.sign("{\"sub\":7}") == ""
-		boolean ok_verify = auth.jwt.verify(minted) == ""
-		boolean ok_refresh = auth.jwt.refresh(minted) == ""
-		boolean ok_sign_refresh = auth.jwt.signRefresh("{\"sub\":7}") == ""
+		boolean ok_issue = false
+		TokenPair pair = auth.jwt.issue("7") onError:
+			ok_issue = error.contains("JWT is not configured")
+			pair = TokenPair()
 
-		if ok_minted and ok_sign and ok_verify and ok_refresh and ok_sign_refresh
+		boolean ok_verify = false
+		Identity who = auth.jwt.verify("a.b.c") onError:
+			ok_verify = true
+			who = Identity()
+
+		boolean ok_refresh = false
+		TokenPair next = auth.jwt.refresh(req) onError:
+			ok_refresh = true
+			next = TokenPair()
+
+		if ok_bearer and ok_issue and ok_verify and ok_refresh
 			print("PASS: auth-jwt-disabled")
 		else
-			print("FAIL: auth-jwt-disabled minted=" + ok_minted.toString() + " sign=" + ok_sign.toString() + " verify=" + ok_verify.toString() + " refresh=" + ok_refresh.toString() + " sign_refresh=" + ok_sign_refresh.toString())
+			print("FAIL: auth-jwt-disabled bearer={ok_bearer} issue={ok_issue} verify={ok_verify} refresh={ok_refresh}")
 		return server.json({ok: true})
 
 start:

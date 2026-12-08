@@ -1,10 +1,10 @@
 // Pattern: session-scoped-tenant
-// Use when: a multi-tenant app where each session belongs to exactly one tenant
+// Use when: a multi-tenant app where each signed-in user belongs to exactly one tenant
 // Anti-pattern: DON'T accept a tenant id from the request body, query string or
 //   headers. An attacker can forge any value they send. Put the tenant id in
-//   the session claims at login; auth.tenant.getId() reads it back from the
-//   server-side session, and frame.data scopes every query of a model with a
-//   tenantId field to it (AUTH-I003).
+//   the tenantId claim at sign-in; auth.tenant.require(req) reads it back from
+//   the signed-in user. Every query filters on it explicitly, where a reader
+//   sees it (decision AUT-39).
 
 libraries: server, auth, data
 
@@ -12,6 +12,10 @@ auth:
 	session:
 		cookie = "app.sid"
 		timeoutMinutes = 480  // 8 hours of inactivity
+
+roles:
+	user: ["projects.read", "projects.write"]
+	admin: ["*"]
 
 data User:
 	fields:
@@ -24,7 +28,7 @@ data User:
 data Project:
 	fields:
 		integer id primary generated
-		string tenantId                 // filled from the session on insert
+		string tenantId required
 		string name required
 
 endpoints:
@@ -38,28 +42,34 @@ endpoints:
 				email == address
 		onError:
 			return server.unauthorized()
-		if foundUser is none
+		// An unknown email is checked against a dummy hash (hash none), so it
+		// takes as long as a wrong password.
+		string? storedHash = none
+		if foundUser isnt none
+			storedHash = foundUser!.password_hash
+		if not auth.verifyPassword(data.password.toString(), storedHash)
 			return server.unauthorized()
 		User user = foundUser!
-		if not auth.verifyPassword(data.password.toString(), user.password_hash)
-			return server.unauthorized()
-		// The tenant id goes into the session claims — never trusted from the
-		// client again.
-		string sid = auth.session.create(user.id, "{\"role\":\"" + user.role + "\",\"tenantId\":\"" + user.organisation + "\"}")
-		return auth.session.setCookie(sid, server.json({message: "Logged in"}))
+		// The tenant id goes into the claims — never trusted from the client again.
+		auth.login(req, user.id.toString(), roles: [user.role], claims: {tenantId: user.organisation})
+		return server.json({message: "Logged in"})
 
-	// The tenant comes from the session; frame.data adds it to the query.
+	// The tenant comes from the signed-in user; the query filters on it.
 	GET "/projects" [user, admin]:
+		string tenant = auth.tenant.require(req)
 		list<Project> projects = Project.find:
+			where:
+				tenantId == tenant
 			order: name asc
-		return server.json({tenant: auth.tenant.getId(), count: projects.length()})
+		return server.json({tenant: tenant, count: projects.length()})
 
-	// tenantId is filled from the session on insert, whatever the request says.
+	// tenantId is set from the signed-in user, whatever the request says.
 	POST "/projects" [user, admin]:
 		any data = json.textToData(req.body) onError none
 		if data is none or data.name is none
 			return server.badRequest("name is required")
 		Project project = Project()
+		project.tenantId = auth.tenant.require(req)
 		project.name = data.name.toString()
 		Database.save(project)
 		return server.json({id: project.id, name: project.name})

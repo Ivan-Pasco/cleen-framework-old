@@ -23,7 +23,7 @@ endpoints:
 		if foundPost is none
 			return server.notFound()
 		Post post = foundPost!
-		if post.user_id != auth.userId()
+		if post.user_id != auth.require(req).userId.toInteger()
 			return server.unauthorized()
 		post.content = data.content.asString() onError ""
 		Database.save(post)
@@ -39,7 +39,7 @@ endpoints:
 		if foundPost is none
 			return server.notFound()
 		Post post = foundPost!
-		if post.user_id != auth.userId()
+		if post.user_id != auth.require(req).userId.toInteger()
 			return server.unauthorized()
 		Database.delete(post)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"post deleted\", \"id\": " + postId.toString() + "}"))

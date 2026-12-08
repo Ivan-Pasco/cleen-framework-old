@@ -1,19 +1,22 @@
 // Pattern: csrf-protection
-// Use when: any server-rendered form that mutates state
-// Anti-pattern: DON'T turn csrf: off, or write mutating endpoints as GET routes
-//   to dodge the check. A third-party page can submit a form as the logged-in
-//   user (CSRF attack); the CSRF token is what tells your form from theirs.
+// Use when: any server-rendered form that mutates state (login, settings, payments)
+// Anti-pattern: DON'T write mutating endpoints as GET routes, and don't put
+//   csrf("exempt") on a route a browser form posts to. A third-party page can
+//   submit a form as the signed-in user (CSRF attack); the CSRF token is what
+//   tells your form from theirs.
 //
-// How it works (frame-auth-semantics AUTH-S006 / AUTH-S007):
-//   - csrf: is on by default. Each session gets a token, stored server-side.
-//   - frame.ui adds <input type="hidden" name="_csrf"> with the session's token
-//     to every non-GET form it renders (UI-B011). A form you build yourself
-//     embeds auth.csrf.generate() the same way.
-//   - clean-server checks POST / PUT / PATCH / DELETE requests that carry the
-//     session cookie before the handler runs: the token must come in the
-//     _csrf form field or the X-CSRF-Token header, or the answer is
+// How it works (frame-auth-semantics AUTH-S006 / AUTH-S007, decisions AUT-14,
+// AUT-32):
+//   - Every client has one CSRF token, kept in its HttpOnly cl_csrf cookie,
+//     with or without a session. frame.ui adds <input type="hidden"
+//     name="_csrf"> with that token to every non-GET form it renders. A form
+//     you build yourself embeds auth.csrf.token(req) the same way.
+//   - clean-server checks every POST / PUT / PATCH / DELETE request before the
+//     handler runs — anonymous forms such as login too: the token must come in
+//     the _csrf form field or the X-CSRF-Token header, or the answer is
 //     403 {"ok":false,"err":{"code":"CSRF_FAIL",...}}.
 //   - GET and HEAD need no token, and neither do bearer-token (JWT) requests.
+//     A webhook declares csrf("exempt") on its route line.
 
 libraries: server, auth, ui
 
@@ -21,8 +24,6 @@ auth:
 	session:
 		cookie = "app.sid"
 		timeoutMinutes = 60
-	csrf:
-		enabled = true
 
 page SettingsPage:
 	<form method="post" action="/settings">
@@ -33,17 +34,22 @@ page SettingsPage:
 endpoints:
 	// GET: render the form. frame.ui adds the hidden _csrf input.
 	GET "/settings":
-		if not auth.isAuthenticated()
+		if auth.user(req) is none
 			return server.redirect("/login")
 		SettingsPage page = SettingsPage()
 		return server.html(page.render())
 
-	// POST: runs only when the request carried the session's CSRF token.
+	// POST: runs only when the request carried the client's CSRF token.
 	POST "/settings":
-		if not auth.isAuthenticated()
+		Identity me = auth.require(req) onError:
 			return server.unauthorized()
 		pairs<string, string> form = req.form
 		if not form.has("display_name")
 			return server.badRequest("display_name is required")
 		string displayName = form["display_name"]
-		return server.json({saved: true, display_name: displayName})
+		return server.json({saved: true, user: me.userId, display_name: displayName})
+
+	// A payment provider's webhook carries no CSRF token: it is exempt, and
+	// checks the provider's own signature instead.
+	POST "/hooks/payments" csrf("exempt"):
+		return server.json({received: true})

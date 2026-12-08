@@ -7,6 +7,9 @@
 // reads `{...}` in a string as interpolation; literal braces are `\{` / `\}`.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
+// Updated: convergence decisions 04-libraries AUT-02/AUT-21/AUT-23/AUT-33 — sign-in is
+// auth.login(req, userId, roles:), the user is auth.require(req) (text user id),
+// auth.can takes the request.
 libraries: server, data, auth
 
 server:
@@ -35,8 +38,8 @@ start:
 
 endpoints:
 	GET "/test":
-		auth.setSession("\{\"user_id\":1,\"role\":\"user\"\}")
-		boolean ok_auth = auth.isAuthenticated() and auth.can(auth.getCurrentUser(), "notes.write")
+		auth.login(req, "1", roles: ["user"])
+		boolean ok_auth = auth.user(req) isnt none and auth.can(req, "notes.write")
 
 		// Table creation: `Model.migrate()` (DAT-C005).
 		Note.migrate()
@@ -44,7 +47,7 @@ endpoints:
 		// Fixed: was `Note.insert_id:`, frame-data.ebnf v2 requires
 		// `Database.save(entity)` then reading `entity.id` (DAT-Q014).
 		Note note = Note()
-		note.authorId = auth.userId()
+		note.authorId = auth.require(req).userId.toInteger()
 		note.title = "my note"
 		Database.save(note)
 		integer nid = note.id

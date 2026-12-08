@@ -9,7 +9,7 @@ endpoints:
 	POST "/api/tasks" [user, admin]:
 		Task task = Task()
 		task.status = "pending"
-		task.assignee_id = auth.userId()
+		task.assignee_id = auth.require(req).userId.toInteger()
 		task.title = req.body
 		Database.save(task)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"task created\"}"))

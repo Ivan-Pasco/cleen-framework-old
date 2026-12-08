@@ -7,6 +7,9 @@
 // reads `{...}` in a string as interpolation; literal braces are `\{` / `\}`.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
+// Updated: convergence decisions 04-libraries AUT-02/AUT-21/AUT-23/AUT-33 — sign-in is
+// auth.login(req, userId, roles:), the user is auth.require(req) (text user id),
+// auth.can takes the request.
 libraries: server, data, auth
 
 server:
@@ -44,12 +47,13 @@ endpoints:
 		profile.userId = 1
 		profile.bio = "user 1 profile"
 		Database.save(profile)
-		auth.setSession("\{\"user_id\":1,\"role\":\"user\"\}")
-		boolean ok_auth = auth.isAuthenticated() and auth.can(auth.getCurrentUser(), "profile.view")
+		auth.login(req, "1", roles: ["user"])
+		boolean ok_auth = auth.user(req) isnt none and auth.can(req, "profile.view")
+		integer uid = auth.require(req).userId.toInteger()
 
 		Profile? foundP = Profile.first:
 			where:
-				userId == auth.userId()
+				userId == uid
 		Profile p = foundP!
 		boolean ok_read = p.bio == "user 1 profile"
 

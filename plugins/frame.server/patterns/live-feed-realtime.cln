@@ -53,8 +53,7 @@ endpoints:
 	// [member] guard: only authenticated users may subscribe.
 
 	STREAM "/api/events/notifications" [member]:
-		any session = json.textToData(auth.getSession()) onError none
-		string user_id = session.userId.toString()
+		string user_id = auth.require(req).userId
 		// Emit a connected confirmation so the client knows the stream is live
 		stream.emit("{\"type\":\"connected\",\"userId\":\"" + user_id + "\"}")
 		// Handler returns here; the server holds the connection open.

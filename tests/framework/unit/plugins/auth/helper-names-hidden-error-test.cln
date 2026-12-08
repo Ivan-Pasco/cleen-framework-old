@@ -1,10 +1,12 @@
 // Test: frame.auth — the plugin's generated helpers are not visible to app
-// code: a bare `hasRole(...)` is an unknown function; apps call
-// `auth.hasRole(...)`.
+// code: a bare `hasPermission(...)` is an unknown function; apps call
+// `auth.hasPermission(...)`.
 // Grammar: frame-auth.ebnf auth_ns_call
 // Semantic: gap AUT-45, cleen-framework-old #34 (bare `hasRole`,
 // `session_create`, ... compiled and clashed with app names)
-// test-expect-compile-error: hasRole
+// Updated: convergence decision 04-libraries AUT-37 — auth.hasRole was
+//   removed; the hidden-helper check uses hasPermission.
+// test-expect-compile-error: hasPermission
 
 libraries: server, auth
 
@@ -16,4 +18,5 @@ auth:
 
 endpoints:
 	GET "/x":
-		return server.json({ok: hasRole("editor")})
+		Identity me = auth.require(req)
+		return server.json({ok: hasPermission(me, "post.read")})

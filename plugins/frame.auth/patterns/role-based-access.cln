@@ -4,7 +4,8 @@
 //   Inline checks scatter auth logic across handlers, are easy to forget, and
 //   can't be audited in one place. Declare roles and their permissions in a
 //   roles: block and put the allowed roles on the route header as an inline
-//   [role, role] modifier — the check runs before the handler body.
+//   [role, role] modifier — the check runs before the handler body: 401 for a
+//   request without a signed-in user, 403 for a user without the role.
 
 libraries: server, auth
 
@@ -19,6 +20,11 @@ roles:
 	editor: ["users.read", "reports.read"]
 	viewer: ["reports.read"]
 
+functions:
+	// A policy is an ordinary function of the Identity: testable on its own.
+	boolean canDeleteUsers(Identity who)
+		return auth.hasPermission(who, "users.delete")
+
 endpoints:
 	// Public — no role modifier
 	GET "/":
@@ -26,7 +32,8 @@ endpoints:
 
 	// Any signed-in role
 	GET "/profile" [viewer, editor, admin]:
-		return server.json({user_id: auth.userId(), role: auth.userRole()})
+		Identity me = auth.require(req)
+		return server.json({user_id: me.userId, roles: me.roles})
 
 	// Editor or admin — the listed roles are an OR check
 	GET "/reports" [editor, admin]:
@@ -37,9 +44,8 @@ endpoints:
 		return server.json({users: "[]"})
 
 	// A permission check inside the handler, for a decision the route header
-	// cannot express: auth.can(user, permission) reads the user's role.
+	// cannot express: auth.can(req, permission) reads the user's roles.
 	DELETE "/admin/users/:id" [admin]:
-		string user = auth.getCurrentUser()
-		if not auth.can(user, "users.delete")
+		if not canDeleteUsers(auth.require(req))
 			return server.forbidden()
 		return server.json({deleted: req.params.id})

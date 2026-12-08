@@ -20,6 +20,6 @@ endpoints:
 		user.name = data.name.asString() onError ""
 		user.role = "user"
 		Database.save(user)
-		// auth.setSession stores the session and sets the session cookie.
-		auth.setSession("{\"user_id\":" + user.id.toString() + ",\"role\":\"user\"}")
+		// auth.login starts the session and sets the session cookie.
+		auth.login(req, user.id.toString(), roles: ["user"])
 		return server.json(json.textToData("{\"ok\": true}"))

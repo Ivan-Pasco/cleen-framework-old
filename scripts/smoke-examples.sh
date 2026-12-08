@@ -108,7 +108,8 @@ expect_redirect() {
     if [ "$got" = "302 http://127.0.0.1:$PORT$want" ]; then ok "GET $path -> 302 $want"; else bad "GET $path -> $got (want 302 $want)"; fi
 }
 
-# An HS256 JWT for user 1 with the given role, signed with the server's
+# An HS256 access token for user "1" with the given role, in the payload
+# shape frame.auth issues (auth.jwt.issue), signed with the server's
 # JWT_SECRET (clean-server reads `Authorization: Bearer` tokens).
 jwt_for_role() {
     python3 - "$JWT_SECRET_VALUE" "$1" <<'PY'
@@ -116,7 +117,8 @@ import base64, hashlib, hmac, json, sys, time
 secret, role = sys.argv[1].encode(), sys.argv[2]
 b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-body = b64(json.dumps({"sub": 1, "role": role, "exp": int(time.time()) + 600}).encode())
+now = int(time.time())
+body = b64(json.dumps({"sub": "1", "roles": [role], "claims": {}, "typ": "access", "iat": now, "nbf": now, "exp": now + 600}).encode())
 sig = b64(hmac.new(secret, (head + "." + body).encode(), hashlib.sha256).digest())
 print(head + "." + body + "." + sig)
 PY

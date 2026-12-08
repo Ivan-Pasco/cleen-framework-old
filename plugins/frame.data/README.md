@@ -62,9 +62,9 @@ per-model `PagedResult_M` / `CursorResult_M` classes.
 `M.paginate:`, `M.cursor:` with the clauses `where:`, `order:`, `limit:`,
 `offset:`, `select:`, `join:`, `link:`, `include:`, `group:`, `having:`,
 `paginate:` and `cursor:`. Each query becomes one expression that builds the
-SQL at run time. Run-time values in `where:` / `having:` (and the tenant
-scope) are bound parameters; `paginate:` / `cursor:` quote them in place,
-because the host binds no parameters for their condition. `limit:` /
+SQL at run time. Run-time values in `where:` / `having:` are bound
+parameters, also for `paginate:` / `cursor:` (the host binds their
+`__params`). `limit:` /
 `offset:` values must be non-negative integers. `include: <relation>` joins
 the relation declared in `relations:` and returns each row of `M` once.
 
@@ -79,9 +79,9 @@ nesting). Versioned schema changes go in `migrate "001_name":` blocks with
 
 ## Tenant isolation
 
-A model with a `tenantId` (or `tenant_id`) field is tenant-scoped: inserts
-take the session tenant (`auth.tenant.getId()`, frame.auth) when the field is
-empty, and every query, update and delete is limited to that tenant.
+A model with a `tenantId` field is not filtered behind the reader's back
+(decision AUT-39): a query of tenant-owned rows writes `tenantId == tenant`,
+with the tenant from `auth.tenant.require(req)` (frame.auth).
 
 ## Building and testing
 

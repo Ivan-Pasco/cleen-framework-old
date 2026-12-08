@@ -1,12 +1,15 @@
-// Test: frame.ui + frame.auth — a POST form carries the session's CSRF token.
-// Semantic: AUTH-S006 (token stored server-side with the session, delivered
-// as a hidden form input), frame-ui-semantics UI-B011.
+// Test: frame.ui + frame.auth — a POST form carries the client's CSRF token.
+// Semantic: AUTH-S006 (token delivered as a hidden form input), decision
+// 04-libraries AUT-32 (one token per client, in the cl_csrf cookie),
+// frame-ui-semantics UI-B011.
 //
 // Regression: the form's hidden input called csrf_generate(), which made a
 // new token on every render; a page with two forms (or two open tabs) left
 // every form but the last with a token the server no longer held. The input
-// now carries the session's current token, the one clean-server checks on
-// the form's POST.
+// carries the client's current token, the one clean-server checks on the
+// form's POST.
+// Updated: convergence decision 04-libraries AUT-32 — auth.setSession /
+//   auth.csrf.generate() became auth.login(req, ...) / auth.csrf.rotate(req).
 
 libraries: server, auth, ui
 
@@ -26,8 +29,9 @@ page TwoForms:
 
 endpoints:
 	GET "/test":
-		auth.setSession("{\"user_id\":1,\"role\":\"user\"}")
-		string token = auth.csrf.generate()
+		// auth.login gives the client a new token.
+		auth.login(req, "1", roles: ["user"])
+		string token = auth.csrf.token(req)
 		boolean ok_token = token.length() > 0
 
 		TwoForms page = TwoForms()
@@ -35,12 +39,12 @@ endpoints:
 		string input = "<input type='hidden' name='_csrf' value='" + token + "'>"
 		// Both forms carry the token, and rendering did not replace it.
 		boolean ok_both = html.contains("<input name='x'>" + input) and html.contains("<input name='y'>" + input)
-		boolean ok_still_valid = auth.csrf.validate(token)
+		boolean ok_still_valid = auth.csrf.validate(req, token)
 
 		if ok_token and ok_both and ok_still_valid
 			print("PASS: csrf-form-token")
 		else
-			print("FAIL: csrf-form-token token=" + ok_token.toString() + " both=" + ok_both.toString() + " valid=" + ok_still_valid.toString() + " html=" + html)
+			print("FAIL: csrf-form-token token={ok_token} both={ok_both} valid={ok_still_valid} html={html}")
 		return server.json({ok: true})
 
 start:

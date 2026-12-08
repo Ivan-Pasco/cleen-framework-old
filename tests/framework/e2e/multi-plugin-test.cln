@@ -4,6 +4,9 @@
 // reads `{...}` in a string as interpolation; literal braces are `\{` / `\}`.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
+// Updated: convergence decisions 04-libraries AUT-02/AUT-21/AUT-23/AUT-33 — sign-in is
+// auth.login(req, userId, roles:), the user is auth.require(req) (text user id),
+// auth.can takes the request.
 libraries: jobs, server, data, auth
 
 server:
@@ -42,12 +45,12 @@ jobs:
 
 endpoints:
 	GET "/test":
-		auth.setSession("\{\"user_id\":42,\"role\":\"user\"\}")
-		boolean ok_auth = auth.isAuthenticated() and auth.can(auth.getCurrentUser(), "reminders.create")
+		auth.login(req, "42", roles: ["user"])
+		boolean ok_auth = auth.user(req) isnt none and auth.can(req, "reminders.create")
 
 		Reminder.migrate()
 		Reminder reminder = Reminder()
-		reminder.userId = auth.userId()
+		reminder.userId = auth.require(req).userId.toInteger()
 		reminder.message = "call mom"
 		reminder.runAt = time.now() + 3600
 		Database.save(reminder)

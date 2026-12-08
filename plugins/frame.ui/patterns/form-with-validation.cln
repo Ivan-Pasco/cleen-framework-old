@@ -10,8 +10,9 @@
 // The check runs when the page renders on the server, so the POST handler
 // re-renders the form with the submitted values. The handler checks the same
 // rules again before saving: the server is always the authority.
-// A POST form in a page gets a CSRF input (csrf_generate() from frame.auth), so
-// frame.auth is listed and configured: its helpers come with the auth: block.
+// A POST form in a page gets a hidden _csrf input with the client's CSRF
+// token, which the server checks on the POST (frame.auth); the auth: block
+// turns the check on.
 
 libraries: ui, server, auth
 

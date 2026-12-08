@@ -2,5 +2,5 @@
 
 endpoints:
 	POST "/api/logout":
-		auth.session.destroy()
+		auth.logout(req)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"logged out\"}"))

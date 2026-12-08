@@ -1,13 +1,15 @@
 // Test: frame.auth — password reset token: create, consume, single-use.
+// Grammar: frame-auth.ebnf auth_ns_call
+// Semantic: decisions 04-libraries AUT-23 (text user id), AUT-25 (a used
+//   token raises)
+// Updated: convergence decision 04-libraries AUT-23/AUT-25 — the user id is
+//   text and a used token raises instead of returning 0.
 
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: server, auth
 
 server:
 	port: 3400
 
-// Fixed: was `cookie: "test.sid"` / `timeoutMinutes: 5`; frame-auth.ebnf
-// session_field requires `key = value` (the colon form was silently ignored).
 auth:
 	session:
 		cookie = "test.sid"
@@ -15,19 +17,23 @@ auth:
 
 endpoints:
 	GET "/test":
-		// Create reset token for user 42, 5-minute TTL.
-		string token = auth.createResetToken(42, 300)
-		boolean ok_create = token.length() > 0
+		// Create reset token for user u-42, 5-minute lifetime.
+		string token = auth.createResetToken("u-42", 300)
+		boolean ok_create = token.length() == 64
 
-		// Consume returns the userId that created it.
-		integer uid = auth.consumeResetToken(token)
-		boolean ok_consume = uid == 42
+		// Consume returns the user id that created it.
+		string uid = auth.consumeResetToken(token)
+		boolean ok_consume = uid == "u-42"
 
 		// Second consume must fail (single-use).
-		integer replay = auth.consumeResetToken(token)
-		boolean ok_replay_rejected = replay == 0
+		string replay = auth.consumeResetToken(token) onError "used"
+		boolean ok_replay_rejected = replay == "used"
 
-		if ok_create and ok_consume and ok_replay_rejected
+		// An empty user id or a lifetime below a second is refused.
+		string bad = auth.createResetToken("", 300) onError "refused"
+		boolean ok_bad = bad == "refused"
+
+		if ok_create and ok_consume and ok_replay_rejected and ok_bad
 			print("PASS: auth-reset-token")
 		else
 			print("FAIL: auth-reset-token")

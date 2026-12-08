@@ -1,22 +1,33 @@
-// Test: frame.auth — auth.getCurrentUser() returns the current session as
-// JSON text ("" when nobody is signed in) and works without an auth: block.
+// Test: frame.auth — auth.user(req) is the signed-in user as an Identity,
+// none when nobody is signed in; a session started by auth.login in the same
+// request counts.
 // Grammar: frame-auth.ebnf auth_ns_call
-// Semantic: cleen-framework-old #35 (it failed in codegen with "Function
-// 'auth.getCurrentUser' not found in function map")
+// Semantic: decisions 04-libraries AUT-02, AUT-03, AUT-04, AUT-21, AUT-23,
+//   AUT-24
+// Updated: convergence decision 04-libraries AUT-02 — auth.getCurrentUser()
+//   (session JSON text) was replaced by the typed auth.user(req).
 // Server-shaped: runner drives /test to enter request context.
 
 libraries: server, auth
 
+auth:
+	session:
+		cookie = "test.sid"
+
 endpoints:
 	GET "/test":
-		boolean ok_anon = auth.getCurrentUser() == ""
-		auth.setSession("{\"user_id\":7,\"role\":\"editor\"}")
-		string user = auth.getCurrentUser()
-		boolean ok_user = user.contains("editor")
+		boolean ok_anon = auth.user(req) is none
+		auth.login(req, "u-7", roles: ["editor", "viewer"], claims: {email: "a@b.c"})
+		Identity? who = auth.user(req)
+		boolean ok_user = false
+		if who isnt none
+			Identity me = who!
+			string email = me.claims["email"] default ""
+			ok_user = me.userId == "u-7" and me.roles.contains("viewer") and email == "a@b.c" and me.method == "session"
 		if ok_anon and ok_user
 			print("PASS: auth-get-current-user")
 		else
-			print("FAIL: auth-get-current-user anon={ok_anon} user={user}")
+			print("FAIL: auth-get-current-user anon={ok_anon} user={ok_user}")
 		return server.json({ok: true})
 
 start:

@@ -1,12 +1,15 @@
-// Test: frame.auth — login: block with session issuance.
-// Grammar: frame-auth.ebnf login_block (login_field_clause, statement)
-// Semantic: AUTH-S002, AUTH-S011, AUTH-C003, AUTH-C007, AUTH-I009
-// The login: statements look the attempt and the account up with frame.data
-// (the runner sends no request body, so the handler stores each attempt
-// first); auth.login() runs the flow.
-// Fixed: `first` returns `Model?` (frame-data DAT-Q001) and only a `T?` holds
-// none (type-system.md §8), so a `first` result is held in a `T?` and
-// unwrapped with `!` before its fields are used.
+// Test: frame.auth — signing in from a handler: the password is checked
+// with auth.verifyPassword (an unknown user against a dummy hash) and
+// auth.login starts the session.
+// Grammar: frame-auth.ebnf auth_ns_call
+// Semantic: AUTH-S002, AUTH-S011, AUTH-C007, decisions 04-libraries AUT-21,
+//   AUT-47 (the login: block was removed), F-4 (an unknown user takes as long
+//   as a wrong password)
+// Updated: convergence decision 04-libraries AUT-47 — the login: block and
+//   auth.login() were removed; the handler checks the password and calls
+//   auth.login(req, userId, roles:, claims:).
+// The runner sends no request body, so the handler stores each attempt
+// first.
 
 libraries: server, data, auth
 
@@ -28,77 +31,51 @@ data Account:
 		string passwordHash required
 		string role
 
-data Attempt:
-	fields:
-		integer id primary generated
-		string email
-		string password
-
-login:
-	Attempt? foundAttempt = Attempt.first:
-		where:
-			id == 1
-	Attempt attempt = foundAttempt!
-	list<Account> found = Account.find:
-		where:
-			email == attempt.email
-	string stored = ""
-	integer foundId = 0
-	string foundRole = ""
-	if found.length() > 0
-		stored = found[0].passwordHash
-		foundId = found[0].id
-		foundRole = found[0].role
-	password = attempt.password   // the submitted password
-	hash = stored
-	userId = foundId
-	claims = "{\"role\":\"" + foundRole + "\"}"
-
 start:
 	print("[boot] auth-login-block server ready")
 
 functions:
-	void setAttempt(string email, string pw)
-		Attempt? foundA = Attempt.first:
+	// The account a login form names, when its password matches. An unknown
+	// email is checked against a dummy hash (stored none), so it takes as long
+	// as a wrong password.
+	Account? checkPassword(string email, string password)
+		list<Account> found = Account.find:
 			where:
-				id == 1
-		Attempt a = foundA!
-		a.email = email
-		a.password = pw
-		Database.save(a)
+				email == email
+		string? stored = none
+		if found.length() > 0
+			stored = found[0].passwordHash
+		if not auth.verifyPassword(password, stored)
+			return none
+		return found[0]
 
 endpoints:
 	GET "/test":
 		Account.migrate()
-		Attempt.migrate()
 		Account acc = Account()
 		acc.email = "ann@example.com"
 		acc.passwordHash = auth.hashPassword("correct-horse")
 		acc.role = "admin"
 		Database.save(acc)
-		Attempt first = Attempt()
-		first.email = ""
-		first.password = ""
-		Database.save(first)
 
 		// A wrong password and an unknown user both fail and start no session.
-		setAttempt("ann@example.com", "wrong")
-		boolean ok_wrong = auth.login() == ""
-		setAttempt("bob@example.com", "correct-horse")
-		boolean ok_unknown = auth.login() == ""
-		boolean ok_anon = not auth.isAuthenticated()
+		boolean ok_wrong = checkPassword("ann@example.com", "wrong") is none
+		boolean ok_unknown = checkPassword("bob@example.com", "correct-horse") is none
+		boolean ok_anon = auth.user(req) is none
 
 		// The right password starts a session for the account, with its claims.
-		setAttempt("ann@example.com", "correct-horse")
-		string sid = auth.login()
-		boolean ok_sid = sid.length() == 64
-		boolean ok_authed = auth.isAuthenticated() and auth.hasRole("admin")
-		string user = auth.getCurrentUser()
-		boolean ok_user = user.contains("\"userId\":" + acc.id.toString()) and user.contains("\"role\":\"admin\"")
-		boolean ok_can = auth.can(user, "post.delete")
+		Account? match = checkPassword("ann@example.com", "correct-horse")
+		boolean ok_signed = match isnt none
+		if match isnt none
+			Account found = match!
+			auth.login(req, found.id.toString(), roles: [found.role], claims: {email: found.email})
+		Identity me = auth.require(req)
+		string email = me.claims["email"] default ""
+		boolean ok_user = me.userId == acc.id.toString() and me.roles.contains("admin") and email == "ann@example.com"
+		boolean ok_can = auth.can(req, "post.delete")
 
-		if ok_wrong and ok_unknown and ok_anon and ok_sid and ok_authed and ok_user and ok_can
+		if ok_wrong and ok_unknown and ok_anon and ok_signed and ok_user and ok_can
 			print("PASS: auth-login-block")
 		else
-			print("FAIL: auth-login-block wrong=" + ok_wrong.toString() + " unknown=" + ok_unknown.toString() + " anon=" + ok_anon.toString() + " sid=" + ok_sid.toString() + " authed=" + ok_authed.toString() + " user=" + ok_user.toString() + " can=" + ok_can.toString())
+			print("FAIL: auth-login-block wrong={ok_wrong} unknown={ok_unknown} anon={ok_anon} signed={ok_signed} user={ok_user} can={ok_can}")
 		return server.json({ok: true})

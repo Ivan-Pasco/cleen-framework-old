@@ -83,11 +83,11 @@ start:
 	failures = failures + check(find_expr.contains("__Post_table()"), "find: table through __Post_table()")
 	failures = failures + check(find_expr.contains(" ORDER BY views DESC"), "find: order")
 	failures = failures + check(find_expr.contains("__frame_data_row_count(\"limit\", (n).toString())"), "find: limit expression checked as a row count")
-	failures = failures + check(find_expr.contains("__frame_data_params(__Post_tenant_param(), json.dataToText(10))") == false, "find: literal where value not bound")
+	failures = failures + check(find_expr.contains("__frame_data_params(json.dataToText(10))") == false, "find: literal where value not bound")
 	// having: (frame-data.ebnf §5.7) is a bound condition like where:.
 	string having_expr = query_expr("Post", "find", "group: views\nhaving: views > minViews")
 	failures = failures + check(having_expr.contains(" HAVING \" + \"views > ?\""), "having: placeholder")
-	failures = failures + check(having_expr.contains("__frame_data_params(__Post_tenant_param(), json.dataToText(minViews))"), "having: value bound")
+	failures = failures + check(having_expr.contains("__frame_data_params(json.dataToText(minViews))"), "having: value bound")
 	// include: (DAT-Q008/Q020) uses the declared relation helper.
 	string inc_expr = query_expr("Author", "find", "include: books\nwhere:\n\tbooks.title == t")
 	failures = failures + check(inc_expr.contains("__Author_include_books()"), "include: declared relation join")
@@ -100,12 +100,14 @@ start:
 	failures = failures + check(query_expr("Post", "paginate", "paginate:\n\tpage: p\n\tperPage: 10").contains(", p, 10))"), "paginate: page/perPage")
 	// paginate:/cursor: where: values travel in `__params` and are bound by
 	// the host; the `__where` text has numbered placeholders, never values.
+	// Updated: convergence decision 04-libraries AUT-39 (gap DAT-37) — there
+	// is no hidden tenant scope, so no tenant value leads the parameters.
 	string pag_expr = query_expr("Post", "paginate", "where:\n\ttitle == t\n\tviews > minViews\npaginate:\n\tpage: 1\n\tperPage: 10")
 	failures = failures + check(pag_expr.contains("__frame_data_sql(__Post_cond(\"title = ?\" + \" AND \" + \"views > ?\"), 0)"), "paginate: where values are placeholders")
-	failures = failures + check(pag_expr.contains("\",\\\"__params\\\":\" + __frame_data_params(__Post_tenant_param(), json.dataToText(t) + \",\" + json.dataToText(minViews))"), "paginate: where values in __params")
+	failures = failures + check(pag_expr.contains("\",\\\"__params\\\":\" + __frame_data_params(json.dataToText(t) + \",\" + json.dataToText(minViews))"), "paginate: where values in __params")
 	failures = failures + check(pag_expr.contains(".replace(") == false, "paginate: no value quoted into SQL")
 	string cur_expr = query_expr("Post", "cursor", "where:\n\tauthor == who\ncursor:\n\tafter: c\n\tperPage: 5")
-	failures = failures + check(cur_expr.contains("__frame_data_params(__Post_tenant_param(), json.dataToText(who))") and cur_expr.contains(".replace(") == false, "cursor: where values in __params")
+	failures = failures + check(cur_expr.contains("__frame_data_params(json.dataToText(who))") and cur_expr.contains(".replace(") == false, "cursor: where values in __params")
 	// Fixed: expected `, 5, c, "id")` — the cursor column goes through
 	// __Post_cols (DAT-M017 `as "column"`); this file was only type-checked
 	// before, so the stale expectation never ran.

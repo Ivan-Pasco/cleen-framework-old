@@ -229,12 +229,10 @@ functions:
 		if emit_fn(ctx, "__frame_data_datetime", string_param(ctx, "v"), _type_string(ctx), dt) != 0
 			return 1
 
-		// __frame_data_params(a, b): JSON array of the comma-separated JSON
-		// values `a` then `b` (either may be "").
-		string pm = "if a == \"\"\n\treturn \"[\" + b + \"]\"\n"
-		pm = pm + "if b == \"\"\n\treturn \"[\" + a + \"]\"\n"
-		pm = pm + "return \"[\" + a + \",\" + b + \"]\"\n"
-		if emit_fn(ctx, "__frame_data_params", string_params2(ctx, "a", "b"), _type_string(ctx), pm) != 0
+		// __frame_data_params(b): JSON array of the comma-separated JSON
+		// values `b` (may be "").
+		string pm = "return \"[\" + b + \"]\"\n"
+		if emit_fn(ctx, "__frame_data_params", string_param(ctx, "b"), _type_string(ctx), pm) != 0
 			return 1
 
 		// __frame_data_written(model, result): the _db_query result of a
@@ -258,13 +256,6 @@ functions:
 		if emit_fn(ctx, "__frame_data_affected", af_params, _type_integer(ctx), af) != 0
 			return 1
 
-		// __frame_data_append(arr, v): JSON array text `arr` with the JSON
-		// value `v` appended ("" appends nothing).
-		string ap = "if v == \"\"\n\treturn arr\n"
-		ap = ap + "if arr == \"[]\"\n\treturn \"[\" + v + \"]\"\n"
-		ap = ap + "return arr.substring(0, arr.length() - 1) + \",\" + v + \"]\"\n"
-		if emit_fn(ctx, "__frame_data_append", string_params2(ctx, "arr", "v"), _type_string(ctx), ap) != 0
-			return 1
 		return 0
 
 	// Connection setup and migration auto-apply live in clean-server; this
@@ -1901,14 +1892,6 @@ functions:
 			baseValue = baseValue.substring(0, baseValue.length() - 4)
 		return pluralize(to_snake_case(baseValue))
 
-	// The tenant column of a model: a field named `tenantId` or `tenant_id`
-	// (DAT-I001), or "" for a model without tenant isolation.
-	string tenant_field(string field_names)
-		if csv_contains(field_names, "tenantId")
-			return "tenantId"
-		if csv_contains(field_names, "tenant_id")
-			return "tenant_id"
-		return ""
 
 	// The class-spec field entries for _emit_class_full (typed-emission.md
 	// §3.13), one per field line of `body`: {"name","type","visibility"} plus
@@ -1983,23 +1966,6 @@ functions:
 			return ""
 		return norm.substring(equals_pos + 3, norm.length()).trim()
 
-	// Statements (at `indent`) giving a tenant-scoped model the session
-	// tenant when its tenant field is unset (DAT-I001); "" otherwise.
-	string tenant_fill_source(string field_names, string field_types, string indent)
-		string tf = tenant_field(field_names)
-		if tf.length() == 0
-			return ""
-		string tref = safe_field_name(tf)
-		if field_type_of(field_names, field_types, tf) == "integer"
-			// Without a session tenant (auth.tenant.getId() is "") the field
-			// stays unset; the conversion raises on "".
-			string src = indent + "if " + tref + " == 0\n"
-			src = src + indent + "\tstring __tenant_id = __auth_tenant_getId()\n"
-			src = src + indent + "\tif __tenant_id != \"\"\n"
-			src = src + indent + "\t\t" + tref + " = __tenant_id.toInteger()\n"
-			return src
-		return indent + "if " + tref + " == \"\"\n" + indent + "\t" + tref + " = __auth_tenant_getId()\n"
-
 	// "$1, $2, ..., $n".
 	string placeholders_sql(integer n)
 		string out = ""
@@ -2038,9 +2004,7 @@ functions:
 	//   uuid      key unset (""): set a UUID v4, INSERT; otherwise UPDATE.
 	//   assigned  the caller sets the key: UPDATE by key, INSERT when no
 	//             row was updated.
-	// A tenant-scoped model takes the session tenant when its tenant field
-	// is unset, and only updates rows of that tenant (DAT-I001). A write the
-	// database refuses (constraint, missing table, no database) raises a
+	// A write the database refuses (constraint, missing table, no database) raises a
 	// DB_ERROR instead of returning false (DAT-19).
 	string save_source(string model_name, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind)
 		string pk = safe_field_name(pk_field)
@@ -2051,9 +2015,8 @@ functions:
 		string set_sql = generate_update_set_sql(field_names, field_columns, pk_field)
 		string update_call = ""
 		if set_sql.length() > 0
-			// $1..$n are the key and the fields; the tenant scope's `?`
-			// becomes $(n+1) and its value is appended.
-			update_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_execute(__frame_data_sql(" + clean_str("UPDATE " + table_name + " SET " + set_sql) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), " + (other_count + 1).toString() + "), __frame_data_append(__to_update_params(), __" + model_name + "_tenant_param())))"
+			// $1..$n are the key and the fields.
+			update_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_execute(__frame_data_sql(" + clean_str("UPDATE " + table_name + " SET " + set_sql) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), " + (other_count + 1).toString() + "), __to_update_params()))"
 		string insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ") VALUES ($1)"
 		if other_count > 0
 			insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ", " + other_cols + ") VALUES (" + placeholders_sql(other_count + 1) + ")"
@@ -2062,7 +2025,6 @@ functions:
 		string src = ""
 		if pk_kind == "auto"
 			src = "if " + pk + " == 0\n"
-			src = src + tenant_fill_source(field_names, field_types, "\t")
 			string insert_sql = "INSERT INTO " + table_name + " DEFAULT VALUES RETURNING " + pk_col
 			if other_count > 0
 				insert_sql = "INSERT INTO " + table_name + " (" + other_cols + ") VALUES (" + placeholders_sql(other_count) + ") RETURNING " + pk_col
@@ -2070,7 +2032,6 @@ functions:
 			src = src + "\treturn " + pk + " > 0\n"
 		else if pk_kind == "uuid"
 			src = "if " + pk + " == \"\"\n"
-			src = src + tenant_fill_source(field_names, field_types, "\t")
 			src = src + "\tstring __h = _crypto_random_hex(16)\n"
 			src = src + "\tinteger __vi = \"0123456789abcdef\".indexOf(__h.substring(16, 17))\n"
 			src = src + "\t" + pk + " = __h.substring(0, 8) + \"-\" + __h.substring(8, 12) + \"-4\" + __h.substring(13, 16) + \"-\" + \"89ab89ab89ab89ab\".substring(__vi, __vi + 1) + __h.substring(17, 20) + \"-\" + __h.substring(20, 32)\n"
@@ -2079,7 +2040,6 @@ functions:
 			if not int_pk
 				src = "if " + pk + " == \"\"\n"
 				src = src + "\terror(" + clean_str("VALIDATION: " + model_name + "." + pk_field + " is the primary key and must be set before Database.save") + ")\n"
-			src = src + tenant_fill_source(field_names, field_types, "")
 			if update_call.length() > 0
 				src = src + "if " + update_call + " > 0\n\treturn true\n"
 			src = src + "return " + insert_all_call + " > 0\n"
@@ -2100,7 +2060,7 @@ functions:
 		else
 			src = "if " + pk + " == \"\"\n\treturn false\n"
 		string pk_col = column_of(field_names, field_columns, pk_field)
-		src = src + "return __frame_data_affected(" + clean_str(model_name) + ", _db_execute(__frame_data_sql(" + clean_str("DELETE FROM " + table_name) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), 1), __frame_data_append(\"[\" + " + field_param_expr(pk_field, pk_type) + " + \"]\", __" + model_name + "_tenant_param()))) > 0\n"
+		src = src + "return __frame_data_affected(" + clean_str(model_name) + ", _db_execute(__frame_data_sql(" + clean_str("DELETE FROM " + table_name) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), 1), \"[\" + " + field_param_expr(pk_field, pk_type) + " + \"]\")) > 0\n"
 		return src
 
 	// Body of `boolean migrate()` (DAT-C005): CREATE TABLE IF NOT EXISTS,
@@ -2347,8 +2307,7 @@ functions:
 	// Top-level helpers shared by the class and by every query on M:
 	//   __M_table()          the table name (DAT-M018)
 	//   __M_cols(sql)        renamed field names rewritten to columns (DAT-M017)
-	//   __M_tenant_param()   the bound tenant value (JSON), "" without a tenant field
-	//   __M_cond(w)          w (columns resolved) with the tenant scope (DAT-I001)
+	//   __M_cond(w)          w with its field names resolved to columns
 	//   __M_where(w)         " WHERE <cond>", or "" when there is no condition
 	//   __parse_as_M(json)   rows of a _db_query result as list<M>
 	//   __first_as_M(json)   first row or none (DAT-Q001)
@@ -2363,30 +2322,10 @@ functions:
 		if emit_fn(ctx, "__" + model_name + "_cols", string_param(ctx, "sql"), _type_string(ctx), cols_source(model_name, field_names, field_columns)) != 0
 			return 1
 
-		// The tenant scope is a bound parameter (`?`, value from
-		// __M_tenant_param) in __M_cond, ahead of the where: values.
-		string tf = tenant_field(field_names)
-		string tp_src = "return \"\"\n"
-		string cond_src = "string __w = __" + model_name + "_cols(w)\n"
-		if tf.length() > 0
-			string tcol = table_name + "." + column_of(field_names, field_columns, tf)
-			if field_type_of(field_names, field_types, tf) == "integer"
-				// No session tenant (DAT-C004): the empty tenant, 0 for an
-				// integer tenant field (what an unscoped save stores), so
-				// rows of other tenants stay invisible. The conversion
-				// raises on "".
-				tp_src = "string __tenant_id = __auth_tenant_getId()\n"
-				tp_src = tp_src + "if __tenant_id == \"\"\n\treturn \"0\"\n"
-				tp_src = tp_src + "return json.dataToText(__tenant_id.toInteger())\n"
-			else
-				tp_src = "return json.dataToText(__auth_tenant_getId())\n"
-			cond_src = cond_src + "string __t = " + clean_str(tcol + " = ?") + "\n"
-			cond_src = cond_src + "if __w.length() == 0\n\treturn __t\n"
-			cond_src = cond_src + "return __t + \" AND (\" + __w + \")\"\n"
-		else
-			cond_src = cond_src + "return __w\n"
-		if emit_fn(ctx, "__" + model_name + "_tenant_param", "[]", _type_string(ctx), tp_src) != 0
-			return 1
+		// A query's condition is the where: clause as written: there is no
+		// hidden tenant filter (decision AUT-39, gap DAT-37); a tenant
+		// condition is written in the query.
+		string cond_src = "return __" + model_name + "_cols(w)\n"
 		if emit_fn(ctx, "__" + model_name + "_cond", string_param(ctx, "w"), _type_string(ctx), cond_src) != 0
 			return 1
 
@@ -2427,7 +2366,7 @@ functions:
 		if emit_fn(ctx, "__find_or_fail_as_" + model_name, string_param(ctx, "__json"), _type_class_ref(ctx, model_name), ff) != 0
 			return 1
 
-		string cnt = "string __cnt = _db_query(__frame_data_sql(" + clean_str("SELECT COUNT(*) AS count FROM " + table_name) + " + __" + model_name + "_where(w), 0), __frame_data_params(__" + model_name + "_tenant_param(), p))\n"
+		string cnt = "string __cnt = _db_query(__frame_data_sql(" + clean_str("SELECT COUNT(*) AS count FROM " + table_name) + " + __" + model_name + "_where(w), 0), __frame_data_params(p))\n"
 		cnt = cnt + raise_on_db_error("__cnt")
 		cnt = cnt + "any __cnt_row = __frame_data_decode(__cnt).data.rows[0]\n"
 		cnt = cnt + "if __frame_data_text(__cnt_row) == \"\"\n\treturn 0\n"
@@ -2435,7 +2374,7 @@ functions:
 		if emit_fn(ctx, "__" + model_name + "_count", string_params2(ctx, "w", "p"), _type_integer(ctx), cnt) != 0
 			return 1
 
-		string ex = "string __ex = _db_query(__frame_data_sql(" + clean_str("SELECT 1 AS present FROM " + table_name) + " + __" + model_name + "_where(w) + \" LIMIT 1\", 0), __frame_data_params(__" + model_name + "_tenant_param(), p))\n"
+		string ex = "string __ex = _db_query(__frame_data_sql(" + clean_str("SELECT 1 AS present FROM " + table_name) + " + __" + model_name + "_where(w) + \" LIMIT 1\", 0), __frame_data_params(p))\n"
 		ex = ex + raise_on_db_error("__ex")
 		ex = ex + "string __ex_row = __frame_data_text(__frame_data_decode(__ex).data.rows[0])\n"
 		ex = ex + "return __ex_row != \"\" and __ex_row != \"null\"\n"
@@ -3613,13 +3552,13 @@ functions:
 		return build_where_expr(resolved, query_qualifiers(dsl_body), part)
 
 	// Bound parameters of a find/first/findOrFail query (JSON array text):
-	// the tenant scope, the where: values, then the having: values, in the
-	// order their placeholders appear in the SQL.
+	// the where: values, then the having: values, in the order their
+	// placeholders appear in the SQL.
 	string select_params_expr(string model_name, string dsl_body)
 		string p = param_cat(query_where_expr(model_name, dsl_body, "params"), clause_expr(model_name, dsl_body, "having:", "params"))
 		if p.length() == 0
 			p = "\"\""
-		return "__frame_data_params(__" + model_name + "_tenant_param(), " + p + ")"
+		return "__frame_data_params(" + p + ")"
 
 	// "params" part of the where: clause as a value for __M_count/__M_exists.
 	string where_params_arg(string model_name, string dsl_body)
@@ -3706,13 +3645,13 @@ functions:
 		return "__" + model_name + "_cols(" + sql_expr + ")"
 
 	// JSON where-object for _db_paginate / _db_cursor_page (HOST_BRIDGE.md,
-	// "where envelope"): {"__where": <condition incl. tenant scope, values
-	// as $1, $2, ...>, "__params": [<tenant value>, <where: values>],
+	// "where envelope"): {"__where": <condition, values as $1, $2, ...>,
+	// "__params": [<where: values>],
 	// "__order": <ORDER BY list>}. The host binds __params; no run-time
 	// value is ever part of the SQL text.
 	string where_json_expr(string model_name, string dsl_body)
 		string cond = "__" + model_name + "_cond(" + query_where_expr(model_name, dsl_body, "sql") + ")"
-		string params = "__frame_data_params(__" + model_name + "_tenant_param(), " + where_params_arg(model_name, dsl_body) + ")"
+		string params = "__frame_data_params(" + where_params_arg(model_name, dsl_body) + ")"
 		string expr = "\"\{\\\"__where\\\":\" + json.dataToText(__frame_data_sql(" + cond + ", 0)) + " + clean_str(",\"__params\":") + " + " + params
 		string order_clause = extract_subblock(dsl_body, "order:")
 		if order_clause.length() > 0

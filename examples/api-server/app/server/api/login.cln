@@ -13,12 +13,21 @@ endpoints:
 				email == loginEmail
 		onError:
 			return server.unauthorized()
-		if foundUser is none
+		// An unknown email is checked against a dummy hash (stored none), so
+		// it takes as long as a wrong password.
+		string? stored = none
+		if foundUser isnt none
+			stored = foundUser!.password_hash
+		if not auth.verifyPassword(password, stored)
 			return server.unauthorized()
 		User user = foundUser!
 
-		if not auth.verifyPassword(password, user.password_hash)
-			return server.unauthorized()
+		// An access token for API calls; the refresh token goes to the
+		// HttpOnly frame.refresh cookie (POST /api/refresh uses it).
+		TokenPair pair = auth.jwt.issue(user.id.toString(), roles: [user.role])
+		return server.json({ok: true, token: pair.accessToken, expiresAt: pair.expiresAt})
 
-		string token = auth.jwt.sign("{\"sub\": " + user.id.toString() + ", \"role\": \"" + user.role + "\"}")
-		return server.json(json.textToData("{\"ok\": true, \"token\": \"" + token + "\"}"))
+	POST "/api/refresh":
+		TokenPair pair = auth.jwt.refresh(req) onError:
+			return server.unauthorized()
+		return server.json({ok: true, token: pair.accessToken, expiresAt: pair.expiresAt})

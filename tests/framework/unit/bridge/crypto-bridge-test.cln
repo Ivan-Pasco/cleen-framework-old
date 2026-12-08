@@ -1,13 +1,21 @@
 // Test: bridge/crypto — verifies portable Layer 2 crypto bridge functions.
 // Runs inside clean-server against the real bridge. See tests/CONVENTIONS.md.
+// Updated: convergence decision 04-libraries AUT-20 — password hashing is
+//   auth.hashPassword / auth.verifyPassword (crypto.hashPassword removed).
+
+libraries: auth
+
+auth:
+	session:
+		cookie = "test.sid"
 
 start:
 	// Password hashing: hash then verify with correct + wrong passwords.
-	string hash = crypto.hashPassword("correct-horse-battery-staple")
+	string hash = auth.hashPassword("correct-horse-battery-staple")
 	boolean ok_hash = hash.length() > 0
 
-	boolean ok_verify_right = crypto.verifyPassword("correct-horse-battery-staple", hash)
-	boolean ok_verify_wrong = not crypto.verifyPassword("wrong-password", hash)
+	boolean ok_verify_right = auth.verifyPassword("correct-horse-battery-staple", hash)
+	boolean ok_verify_wrong = not auth.verifyPassword("wrong-password", hash)
 
 	// Random hex: deterministic length (2 * bytes) and non-empty.
 	string r16 = crypto.randomHex(16)

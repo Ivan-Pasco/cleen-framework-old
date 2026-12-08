@@ -1,175 +1,95 @@
-# frame.auth Plugin
+# frame.auth
 
-Authentication plugin for Clean Language. Provides DSL blocks for JWT and session-based authentication.
+Authentication and authorization for Clean Language: sessions, JWT, roles and
+permissions, CSRF protection, password hashing and reset tokens. The library
+reference is `foundation/docs/libraries/auth.md`; the formal rules are
+`foundation/spec/framework/frame-auth-semantics.md` and
+`foundation/spec/framework/grammar/frame-auth.ebnf`.
 
-## Blocks
+Version 3.0.0 needs compiler 0.33.217 and clean-server 1.9.140.
 
-### auth
+## The `auth:` block
 
-Configures authentication for the application.
-
-**Attributes:**
-- `strategy` (optional, default: "jwt") - Authentication strategy: "jwt" or "session"
-- `secret` (required) - Must reference an environment variable via `env.get("VAR_NAME")`
-- `expiry` (optional, default: 3600) - Token/session expiry in seconds
-- `cookie` (optional, default: "session") - Cookie name for session strategy
-
-**Example:**
 ```clean
-import:
-    frame.auth
+libraries: server, auth
 
-auth: strategy="jwt" secret=env.get("JWT_SECRET")
+auth:
+	session:
+		cookie = "app.sid"        // default "frame.sid"
+		sameSite = "lax"          // "lax" | "strict" | "none"
+		secure = true             // HTTPS-only cookie (default true)
+		domain = "example.com"    // share the session with subdomains (default: exact host)
+		timeoutMinutes = 60       // idle timeout
+	jwt:                          // JWT is on when this section is present
+		secret = env.get("JWT_SECRET")
+		alg = "HS256"             // HS256 | HS384 | HS512
+		ttlMinutes = 15           // access token lifetime
+		refreshTtlMinutes = 43200 // refresh token lifetime
+		issuer = "my-app"         // optional: set as iss, checked on verify
+		audience = "my-api"       // optional: set as aud, checked on verify
+	roles:
+		admin: ["*"]
+		editor: ["post.create", "post.edit"]
 ```
 
-### protected
+The session cookie is always `HttpOnly` with `Path=/`. Role names are lower
+case (`[a-z][a-z0-9._-]{0,63}`). The roles table may instead be a top-level
+`roles:` block, never both. The block emits the classes `Identity` and
+`TokenPair` and the helpers behind the `auth.*` functions.
 
-Wraps routes that require authentication.
+## Functions
 
-**Attributes:**
-- `role` (optional) - Required user role
-- `permission` (optional) - Required permission
+Every function that answers a request takes it first, written `req`.
+Failures raise errors that `onError` handles.
 
-**Example:**
-```clean
-protected:
-    route: method="GET" path="/profile"
-        return request.user
-
-protected: role="admin"
-    route: method="DELETE" path="/users/:id"
-        // Only admins can delete users
-```
-
-### login
-
-Declares the login flow (frame-auth.ebnf `login_block`). It needs the
-`auth:` block and emits one function that a login endpoint calls as
-`auth.login()`. One `login:` block per program.
-
-The body runs in source order: statements (read the request, look the user
-up) and these settings, each a one-line expression:
-
-| Setting | Type | |
-|---|---|---|
-| `password` | string | the submitted password (required) |
-| `hash` | string | the stored `auth.hashPassword` hash, `""` when there is no such user (required) |
-| `userId` | integer | the user's id (required) |
-| `claims` | string | the claims JSON object (default `"{}"`) |
-| `issue` | `"session"` or `"jwt"` | what a successful login issues (default `"session"`) |
-
-`auth.login()` verifies the password (an unknown user is checked against a
-dummy hash, so it costs the same as a wrong password; an empty password
-fails). A failure is logged
-as `[WARN] frame.auth: login failed: INVALID_CREDENTIALS` and returns `""`.
-On success:
-
-- `issue = "session"`: the request's old session is deleted, a new session
-  is created for `userId` with `claims` (with a new CSRF token) and its
-  cookie is set; returns the session id.
-- `issue = "jwt"`: returns an access token (`auth.jwt.sign`) whose claims
-  are `claims` plus `"sub": "<userId>"`, and sets a refresh token
-  (`auth.jwt.signRefresh` with the same claims) in the HttpOnly
-  `frame.refresh` cookie for `auth.jwt.refresh`.
-
-A statement may `return` early; `auth.login()` then returns that value.
-
-**Example:**
-```clean
-login:
-	any form = json.textToData(body()) onError none
-	string loginEmail = ""
-	string submitted = ""
-	if form isnt none
-		if form.email isnt none
-			loginEmail = form.email.toString()
-		if form.password isnt none
-			submitted = form.password.toString()
-	list<User> found = User.find:
-		where:
-			email == loginEmail
-	string stored = ""
-	integer id = 0
-	if found.length() > 0
-		stored = found[0].passwordHash
-		id = found[0].id
-	password = submitted
-	hash = stored
-	userId = id
-	claims = "{\"role\":\"user\"}"
-
-endpoints:
-	POST "/auth/login":
-		if auth.login() == ""
-			return unauthorized()
-		return json({ok: true})
-```
-
-Rate-limit the login endpoint (AUTH-C002) with the server's rate limiting.
-
-## Tokens
-
-| Call | Returns |
+| Function | Returns |
 |---|---|
-| `auth.jwt.sign(claims)` | an access token (`typ` `"access"`), valid for `ttlMinutes` |
-| `auth.jwt.signRefresh(claims)` | a refresh token (`typ` `"refresh"`), valid for `refreshTtlMinutes` |
-| `auth.jwt.verify(token)` | the payload of a valid access token, `""` otherwise (a refresh token is refused) |
-| `auth.jwt.refresh(refreshToken)` | a new access token for the refresh token's claims, `""` when it is invalid, expired, already used or not a refresh token; the rotated refresh token goes to the `frame.refresh` cookie |
+| `auth.login(req, userId, roles: [...], claims: {...})` | — ends the request's session, starts a new one, sets its cookie, rotates the CSRF token |
+| `auth.logout(req)` | — ends the session, clears its cookie |
+| `auth.user(req)` | `Identity?` — the signed-in user (session or bearer token) |
+| `auth.require(req)` | `Identity`; raises when nobody is signed in |
+| `auth.can(req, permission)` | `boolean`; raises when nobody is signed in |
+| `auth.hasPermission(identity, permission)` | `boolean` — for policy functions |
+| `auth.hashPassword(password)` | Argon2id hash |
+| `auth.verifyPassword(password, hash)` | `boolean`; `hash` is `string?`: none (no such user) checks a dummy hash and answers false, so an unknown user takes as long as a wrong password |
+| `auth.jwt.issue(userId, roles: [...], claims: {...})` | `TokenPair`; the refresh token goes to the HttpOnly `frame.refresh` cookie |
+| `auth.jwt.verify(token)` | `Identity` of a valid access token |
+| `auth.jwt.refresh(req)` | `TokenPair`; uses the refresh cookie once and sets the rotated one; a reused token revokes its whole family |
+| `auth.jwt.revoke(req)` | — revokes the refresh cookie's family, clears the cookie |
+| `auth.csrf.token(req)` / `rotate(req)` / `validate(req, token)` | the client's CSRF token / a new one / whether `token` is it |
+| `auth.tenant.getId(req)` / `require(req)` / `matches(req, id)` | the `tenantId` claim as `string?` / `string` (raises) / `boolean` |
+| `auth.createResetToken(userId, ttlSeconds)` / `auth.consumeResetToken(token)` | a single-use reset token / its user id (raises when unknown, used or expired) |
 
-A refresh token works once: `auth.jwt.refresh` consumes its `jti`. With
-`jwt: enabled = false` every call returns `""`.
+`Identity` has `userId` (string), `roles` (list<string>), `claims`
+(pairs<string, string>) and `method` (`"session"` or `"token"`). `TokenPair`
+has `accessToken` and `expiresAt` (Unix seconds).
 
-## Permission Checks
+## Guards and CSRF
 
-`auth.can(user, permission)` takes exactly two arguments: the user (the
-session JSON returned by `auth.getCurrentUser()`) and a permission string
-declared in the `roles:` block. It checks that user's role and returns
-`false` for an empty user.
+A `[role, role]` guard on a route line lets a user holding one of the roles
+in: 401 without a signed-in user, 403 for a user without the role. Every
+POST / PUT / PATCH / DELETE request must carry the client's CSRF token (the
+`_csrf` form field frame.ui adds, or the `X-CSRF-Token` header); a webhook or
+a bearer-only route declares `csrf("exempt")` on its route line.
 
-```clean
-string user = auth.getCurrentUser()
-if not auth.can(user, "users.delete")
-    return unauthorized()
-```
-
-## Generated Code
-
-The plugin expands DSL blocks into Clean code that uses Host Bridge functions:
-
-- `_auth_create_token(payload, secret)` - Create JWT token
-- `_auth_verify_token(token, secret)` - Verify and decode JWT
-- `_auth_hash_password(password)` - Hash password with bcrypt
-- `_auth_verify_password(password, hash)` - Verify password against hash
-- `_crypto_random(length)` - Generate random bytes
-- `_env_get(name)` - Get environment variable
-- `_time_now()` - Get current timestamp
-
-## Security Features
-
-- HTTP-only cookies for session storage
-- Secure and SameSite cookie attributes
-- Automatic token expiry validation
-- Role-based access control
-- Permission-based access control
-- Password hashing with bcrypt
-
-## Building
+## Building and testing
 
 ```bash
-./build.sh
-# or
-cln compile src/main.cln -o plugin.wasm
+CLN_COMPILER=~/.cleen/bin/cln bash build.sh
+bash ../../scripts/test-plugins.sh frame.auth          # helper tests + tests/framework/unit/plugins/auth
+bash ../../tests/framework/integration/web_auth/auth-security-test.sh
 ```
 
-## Installation
+## Changes in 3.0.0
 
-```bash
-cleen plugin install ./
-```
-
-## Plugin Contracts
-
-Implements:
-
-- [`lifecycle`](../../../foundation/spec/plugins/contracts/lifecycle.md) — `module_helpers_are_roots = true` so generated auth helpers (internal `__auth_*` names such as `__auth_hasRole`; apps call them through `auth.*`) survive the import-minimality BFS even when only reached through plugin-generated guard blocks. Applies to v1.0.0 `__preamble` output as well.
-- [`bridge-host-classes`](../../../foundation/spec/plugins/contracts/bridge-host-classes.md) — every session, JWT, and crypto bridge declares `hosts = ["server"]`; client builds receive no-op stubs so the auth boundary is enforced at link time.
+Phase 5 slice 5.2 (convergence decisions 04-libraries Group 1, gaps AUT-*):
+typed `Identity` / `TokenPair`; calls take `req`; `auth.login` / `auth.logout`
+replace `auth.session.*`, `auth.setSession` and the `login:` block; text user
+ids and a list of roles; claims are a pairs literal; failures raise; the
+library owns the refresh cookie, and a reused refresh token revokes its
+family; `issuer` / `audience` / `nbf`; one CSRF token per client, checked on
+anonymous forms too; `csrf:`, `tenant:`, `httpOnly`, `path` and
+`jwt: enabled` settings removed; lower-case `sameSite`; role names checked;
+`crypto.*`, raw `jwt.*`, `session.*` and the old `auth.*` shortcuts removed
+(`cln migrate` rules `auth-config` and `auth-calls`). The unused `jwt_verify`
+forwarder is gone (framework #95).

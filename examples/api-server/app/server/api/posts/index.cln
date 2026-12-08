@@ -13,7 +13,7 @@ endpoints:
 		if data is none
 			return server.badRequest("Invalid JSON")
 		Post post = Post()
-		post.user_id = auth.userId()
+		post.user_id = auth.require(req).userId.toInteger()
 		post.title = data.title.asString() onError ""
 		post.content = data.content.asString() onError ""
 		post.slug = data.slug.asString() onError ""

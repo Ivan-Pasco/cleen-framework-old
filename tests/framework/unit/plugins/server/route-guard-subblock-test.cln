@@ -8,6 +8,9 @@
 // AUTH_ERROR envelope without a session and the 403 PERMISSION_DENIED
 // envelope for the signed-in editor; the handle: body never runs.
 
+// Updated: convergence decision 04-libraries AUT-21/AUT-37/AUT-46 — sessions start with
+// auth.login(req, ...); auth.setSession, auth.requireAuth and auth.hasRole were removed
+// (auth.user(req), the identity's roles).
 libraries: server, auth
 
 server:
@@ -31,24 +34,23 @@ endpoints:
 		return server.json({route: "onlyadmin"})
 
 	GET "/signedin" :
-		if not auth.requireAuth()
+		if auth.user(req) is none
 			return server.unauthorized()
 		return server.json({route: "signedin"})
 
 	GET "/expression" :
-		if not auth.requireAuth()
+		Identity? who = auth.user(req)
+		if who is none
 			return server.unauthorized()
-		if not (auth.hasRole("editor"))
-			if auth.requireAuth()
-				return server.forbidden()
-			return server.unauthorized()
+		if not who!.roles.contains("editor")
+			return server.forbidden()
 		return server.json({route: "expression"})
 
 	GET "/test":
 		// No session yet: every guard refuses.
 		boolean ok_anon = __route_handler_GET__sanyrole().contains("AUTH_ERROR") and __route_handler_GET__sonlyadmin().contains("AUTH_ERROR") and __route_handler_GET__ssignedin().contains("AUTH_ERROR") and __route_handler_GET__sexpression().contains("AUTH_ERROR")
 
-		auth.setSession("\{\"user_id\":7,\"role\":\"editor\"\}")
+		auth.login(req, "7", roles: ["editor"])
 		string anyrole = __route_handler_GET__sanyrole()
 		string onlyadmin = __route_handler_GET__sonlyadmin()
 		string signedin = __route_handler_GET__ssignedin()

@@ -2,5 +2,5 @@
 
 endpoints:
 	GET "/api/user" [user, admin]:
-		string session = auth.getCurrentUser()
-		return server.json(json.textToData("{\"ok\": true, \"user\": " + session + "}"))
+		Identity me = auth.require(req)
+		return server.json({ok: true, user: {id: me.userId, roles: me.roles}})

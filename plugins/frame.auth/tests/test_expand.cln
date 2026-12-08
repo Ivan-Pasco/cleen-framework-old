@@ -2,30 +2,36 @@
 // scripts/test-plugins.sh splices src/main.cln between this start: and the
 // functions: below, then type-checks the result. The expansion entry point
 // (expand_block_typed) calls compiler-provided typed-emission bridges and is
-// exercised end to end by tests/framework/unit/plugins/auth/.
+// exercised end to end by tests/framework/unit/plugins/auth/ and
+// tests/framework/integration/web_auth/.
 // Grammar: frame-auth.ebnf auth_session_block, auth_jwt_block,
-//          jwt_secret_field (secret = env.get(...)), login_block
+//          jwt_secret_field (secret = env.get(...)), roles_block
+// Updated: convergence decisions 04-libraries AUT-07, AUT-08, AUT-12, AUT-14,
+//   AUT-15, AUT-16, AUT-47 — lower-case sameSite values, no httpOnly / path /
+//   jwt enabled / csrf: / tenant: settings, checked role names, no login:
+//   block.
 
 start:
 	test_keywords()
 	test_subblock_extraction()
 	test_config_values()
-	test_login_block_validation()
-	test_login_clauses()
 	test_string_escaping()
 	test_jwt_validation()
 	test_session_validation()
 	test_config_spacing_and_comments()
 	test_sections_end_at_any_sibling()
 	test_settings_are_checked()
+	test_removed_settings_say_what_to_do()
+	test_role_names()
 
 functions:
 	void test_keywords()
 		string keywords = get_keywords()
 		expectTrue(keywords.contains("\"auth\""))
-		expectTrue(keywords.contains("\"login\""))
 		expectTrue(keywords.contains("\"roles\""))
-		expectTrue(keywords.contains("\"csrf\""))
+		expectTrue(keywords.contains("\"issuer\""))
+		expectTrue(not keywords.contains("\"login\""))
+		expectTrue(not keywords.contains("\"csrf\""))
 
 	void test_subblock_extraction()
 		string cfg = "\tsession:\n\t\tcookie = \"app.sid\"\n\t\ttimeoutMinutes = 30\n\tjwt:\n\t\tsecret = env.get(\"JWT_SECRET\")\n\t\talg = \"HS512\"\n"
@@ -36,44 +42,21 @@ functions:
 		string jwt = extract_subblock(cfg, "jwt:")
 		expectTrue(jwt.startsWith("secret = env.get("))
 		expectTrue(jwt.endsWith("alg = \"HS512\""))
-		expectTrue(extract_subblock(cfg, "tenant:") == "")
+		expectTrue(extract_subblock(cfg, "roles:") == "")
 
 	void test_config_values()
 		string sess = "cookie = \"app.sid\"\n\t\ttimeoutMinutes = 30"
 		expectTrue(get_config_value(sess, "cookie", "session") == "app.sid")
 		expectTrue(get_config_value(sess, "timeoutMinutes", "60") == "30")
-		expectTrue(get_config_value(sess, "sameSite", "Lax") == "Lax")
+		expectTrue(get_config_value(sess, "sameSite", "lax") == "lax")
 		// env.get("X") is unwrapped to the variable name X.
 		string jwt = "secret = env.get(\"JWT_SECRET\")\n\t\talg = \"HS512\""
 		expectTrue(get_config_value(jwt, "secret", "") == "JWT_SECRET")
 		expectTrue(get_config_value(jwt, "alg", "HS256") == "HS512")
-
-	void test_login_block_validation()
-		// frame-auth.ebnf login_block: password, hash and userId are required.
-		string ok_body = "password = form.password\nhash = stored  // \"\" when unknown\nuserId = u.id\n"
-		expectTrue(validate_block("login", "", ok_body) == "")
-		expectTrue(validate_block("login", "", ok_body + "claims = \"\{\}\"\nissue = \"jwt\"\n") == "")
-		expectTrue(validate_block("login", "", "password = p\nhash = h\n").contains("login: missing userId"))
-		expectTrue(validate_block("login", "", "string p = \"x\"\n").contains("missing password hash userId"))
-		expectTrue(validate_block("login", "", ok_body + "password = other\n").contains("password is set more than once"))
-		expectTrue(validate_block("login", "", ok_body + "issue = \"oauth\"\n").contains("issue must be \"session\" or \"jwt\""))
-		expectTrue(validate_block("login", "", ok_body + "claims = a +\n\tb\n").contains("the value of claims must be on one line"))
-		expectTrue(validate_block("login", "", ok_body + "claims =   // nothing\n").contains("claims has no value"))
-
-	void test_login_clauses()
-		// A field is `name = value`; `name == value` and other names are statements.
-		expectTrue(login_field_name("password = x") == "password")
-		expectTrue(login_field_name("userId=1") == "userId")
-		expectTrue(login_field_name("hash == x") == "")
-		expectTrue(login_field_name("hashed = x") == "")
-		expectTrue(login_field_name("string password = x") == "")
-		// A statement clause runs to the last line indented under it.
-		string body = "if u == null\n\treturn \"\"\n\n// note\nhash = h\n"
-		expectTrue(login_clause_end(body, 0, 0) == body.indexOf("\n\n"))
-		expectTrue(login_base_indent("\t\tpassword = p\n\t\t\tx\n") == 2)
-		// The value of a field is the line after `=` without its comment.
-		string line = "claims = \"\{\}\"   // none\n"
-		expectTrue(line.substring(login_value_start(line, 0), login_value_end(line, 0)) == "\"\{\}\"")
+		// sameSite values map to the cookie attribute.
+		expectTrue(same_site_attribute("lax") == "Lax")
+		expectTrue(same_site_attribute("strict") == "Strict")
+		expectTrue(same_site_attribute("none") == "None")
 
 	void test_string_escaping()
 		expectTrue(escape_string_literal("a\"b\\c") == "a\\\"b\\\\c")
@@ -81,22 +64,27 @@ functions:
 
 	void test_jwt_validation()
 		expectTrue(validate_block("auth", "\{\}", "\tjwt:\n\t\tsecret = env.get(\"JWT_SECRET\")\n") == "")
+		expectTrue(validate_block("auth", "\{\}", "\tjwt:\n\t\tsecret = env.get(\"JWT_SECRET\")\n\t\tissuer = \"app\"\n\t\taudience = \"api\"\n") == "")
 		expectTrue(validate_block("auth", "\{\}", "\tjwt:\n\t\tsecret = \"hardcoded\"\n").contains("must reference an environment variable"))
 		expectTrue(validate_block("auth", "\{\}", "\tjwt:\n\t\talg = \"HS256\"\n").contains("secret is required"))
-		expectTrue(validate_block("auth", "\{\}", "\tjwt:\n\t\tenabled = false\n") == "")
+		expectTrue(validate_block("auth", "\{\}", "\tjwt:\n\t\tsecret = env.get(\"S\")\n\t\talg = \"RS256\"\n").contains("alg must be"))
 		// Only the auth: block has plugin-side validation.
 		expectTrue(validate_block("roles", "\{\}", "\tadmin: [\"*\"]\n") == "")
 
 	void test_session_validation()
-		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsameSite = \"None\"\n").contains("requires secure=true"))
-		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsameSite = \"None\"\n\t\tsecure = true\n") == "")
-		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsameSite = \"Lax\"\n") == "")
+		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsameSite = \"none\"\n").contains("requires secure = true"))
+		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsameSite = \"none\"\n\t\tsecure = true\n") == "")
+		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsameSite = \"lax\"\n") == "")
+		// Capitalised values are not the setting's spelling (AUT-07).
+		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsameSite = \"Lax\"\n").contains("sameSite must be \"lax\", \"strict\" or \"none\""))
+		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tdomain = \"example.com\"\n") == "")
+		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tdomain? = none\n") == "")
 
 	void test_config_spacing_and_comments()
 		// Any spacing around `=`; a trailing comment is not part of the value.
-		string sess = "secure=false\nhttpOnly =  true   // inaccessible to JS\ncookie= \"a//b\"\ntimeoutMinutes = 480  // 8 hours"
+		string sess = "secure=false\nsameSite =  \"strict\"   // same site only\ncookie= \"a//b\"\ntimeoutMinutes = 480  // 8 hours"
 		expectTrue(get_config_value(sess, "secure", "true") == "false")
-		expectTrue(get_config_value(strip_comment("httpOnly =  true   // inaccessible to JS").trim(), "httpOnly", "") == "true")
+		expectTrue(get_config_value(strip_comment("sameSite =  \"strict\"   // same site only").trim(), "sameSite", "") == "strict")
 		// extract_subblock strips comments; a `//` inside a string stays.
 		string cfg = "\tsession:\n\t\tsecure=false\n\t\tcookie= \"a//b\"\n\t\ttimeoutMinutes = 480  // 8 hours\n"
 		string block = extract_subblock(cfg, "session:")
@@ -105,35 +93,43 @@ functions:
 		expectTrue(get_config_value(block, "timeoutMinutes", "60") == "480")
 		// A key does not match a longer key that starts with it.
 		expectTrue(get_config_value("secureCookie = false", "secure", "true") == "true")
-		// domain? = null (frame-auth.ebnf session_domain_field)
-		expectTrue(get_config_value("domain? = null", "domain", "") == "null")
+		// domain? = none (frame-auth.ebnf session_domain_field)
+		expectTrue(get_config_value("domain? = none", "domain", "") == "none")
 		expectTrue(get_config_value("domain = \"example.com\"", "domain", "") == "example.com")
 
 	void test_sections_end_at_any_sibling()
-		string cfg = "\tsession:\n\t\tcookie = \"app.sid\"\n\tcsrf:\n\t\tenabled = false\n\tjwt:\n\t\tsecret = env.get(\"S\")\n\t\tenabled = false\n"
+		string cfg = "\tsession:\n\t\tcookie = \"app.sid\"\n\troles:\n\t\tadmin: [\"*\"]\n\tjwt:\n\t\tsecret = env.get(\"S\")\n"
 		string sess = extract_subblock(cfg, "session:")
 		expectTrue(sess == "cookie = \"app.sid\"")
-		expectTrue(extract_subblock(cfg, "csrf:") == "enabled = false")
-		string jwt = extract_subblock(cfg, "jwt:")
-		expectTrue(get_config_value(jwt, "enabled", "true") == "false")
-		// The session section does not pick up csrf:'s `enabled`.
-		expectTrue(get_config_value(sess, "enabled", "none") == "none")
+		expectTrue(extract_subblock(cfg, "roles:") == "admin: [\"*\"]")
+		expectTrue(get_config_value(extract_subblock(cfg, "jwt:"), "secret", "") == "S")
+		expectTrue(section_present(cfg, "jwt:"))
+		expectTrue(not section_present("\tsession:\n\t\tcookie = \"x\"\n", "jwt:"))
 
 	void test_settings_are_checked()
-		// AUTH-S005: httpOnly cannot be turned off.
-		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\thttpOnly = false\n").contains("httpOnly = false is not allowed"))
-		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\thttpOnly = true\n\t\tdomain = \"example.com\"\n") == "")
 		// `key: value` is not the setting syntax.
 		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tcookie: \"x\"\n").contains("write `key = value`"))
 		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tcokie = \"x\"\n").contains("unknown setting `cokie`"))
 		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsecure = yes\n").contains("must be true or false"))
 		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\ttimeoutMinutes = 1h\n").contains("whole number"))
-		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tsameSite = \"Loose\"\n").contains("sameSite must be"))
 		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tstore = \"redis\"\n").contains("store is not supported"))
-		expectTrue(validate_block("auth", "\{\}", "\tcsrf:\n\t\tenabled = maybe\n").contains("must be true or false"))
-		expectTrue(validate_block("auth", "\{\}", "\ttenant:\n\t\theader = \"X-Tenant\"\n").contains("header is not supported"))
-		expectTrue(validate_block("auth", "\{\}", "\ttenant:\n\t\tfield = \"orgId\"\n") == "")
 		expectTrue(validate_block("auth", "\{\}", "\tcookie = \"x\"\n").contains("unexpected line"))
 		// A fully commented setting line is fine.
 		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\t// cookie = \"x\"\n\t\tcookie = \"y\"   // name\n") == "")
-		expectTrue(validate_block("auth", "\{\}", "\tjwt:\n\t\tenabled = false\n\t\tsecret = \"plain\"\n").contains("must reference an environment variable"))
+
+	void test_removed_settings_say_what_to_do()
+		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\thttpOnly = true\n").contains("httpOnly was removed"))
+		expectTrue(validate_block("auth", "\{\}", "\tsession:\n\t\tpath = \"/\"\n").contains("path was removed"))
+		expectTrue(validate_block("auth", "\{\}", "\tjwt:\n\t\tenabled = true\n\t\tsecret = env.get(\"S\")\n").contains("enabled was removed"))
+		expectTrue(validate_block("auth", "\{\}", "\tcsrf:\n\t\tenabled = true\n").contains("csrf(\"exempt\")"))
+		expectTrue(validate_block("auth", "\{\}", "\ttenant:\n\t\tfield = \"orgId\"\n").contains("always tenantId"))
+
+	void test_role_names()
+		// [a-z][a-z0-9._-]{0,63} (AUT-16).
+		expectTrue(is_role_name("admin"))
+		expectTrue(is_role_name("super-user"))
+		expectTrue(is_role_name("team.lead_2"))
+		expectTrue(not is_role_name("Admin"))
+		expectTrue(not is_role_name("2fast"))
+		expectTrue(not is_role_name(""))
+		expectTrue(not is_role_name("a b"))

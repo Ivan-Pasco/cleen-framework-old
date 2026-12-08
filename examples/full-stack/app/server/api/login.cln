@@ -12,11 +12,14 @@ endpoints:
 				email == loginEmail
 		onError:
 			return server.json(json.textToData("{\"ok\": false, \"error\": \"invalid credentials\"}"))
-		if foundUser is none
+		// An unknown email is checked against a dummy hash (stored none), so
+		// it takes as long as a wrong password.
+		string? stored = none
+		if foundUser isnt none
+			stored = foundUser!.password_hash
+		if not auth.verifyPassword(password, stored)
 			return server.json(json.textToData("{\"ok\": false, \"error\": \"invalid credentials\"}"))
 		User user = foundUser!
-		if not auth.verifyPassword(password, user.password_hash)
-			return server.json(json.textToData("{\"ok\": false, \"error\": \"invalid credentials\"}"))
-		// auth.setSession stores the session and sets the session cookie.
-		auth.setSession("{\"user_id\":" + user.id.toString() + ",\"role\":\"" + user.role + "\"}")
+		// auth.login starts the session and sets the session cookie.
+		auth.login(req, user.id.toString(), roles: [user.role])
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"logged in\"}"))

@@ -4,6 +4,9 @@
 // reads `{...}` in a string as interpolation; literal braces are `\{` / `\}`.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
+// Updated: convergence decisions 04-libraries AUT-02/AUT-21/AUT-23/AUT-33 — sign-in is
+// auth.login(req, userId, roles:), the user is auth.require(req) (text user id),
+// auth.can takes the request.
 libraries: server, data, auth
 
 server:
@@ -44,14 +47,14 @@ start:
 
 endpoints:
 	GET "/test":
-		auth.setSession("\{\"user_id\":1,\"role\":\"author\"\}")
-		boolean ok_role = auth.can(auth.getCurrentUser(), "posts.write")
+		auth.login(req, "1", roles: ["author"])
+		boolean ok_role = auth.can(req, "posts.write")
 
 		Post.migrate()
 		Comment.migrate()
 
 		Post post = Post()
-		post.authorId = auth.userId()
+		post.authorId = auth.require(req).userId.toInteger()
 		post.title = "hello world"
 		post.body = "first post"
 		Database.save(post)

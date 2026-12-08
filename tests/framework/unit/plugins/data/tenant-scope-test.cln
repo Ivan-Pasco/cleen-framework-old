@@ -1,27 +1,17 @@
-// Test: frame.data — tenant-scoped models.
-// Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
-// Spec: DAT-I001 (a model with a tenant field is filtered by the session
-// tenant), DAT-C004 (no authenticated tenant -> empty tenant, rows of other
-// tenants stay invisible).
-// Regression: INSERT on a tenant model sent one more parameter than it had
-// placeholders, and the filter used a `tenant_id` column the model did not
-// declare.
-//
-// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
-// `json.get` path strings were removed: the results are read with dots and
-// brackets on `json.textToData(...)` (`.asString()` for text, `json.dataToText`
-// for the text of a number or boolean).
+// Test: frame.data — a model with a tenantId field is not filtered behind
+// the reader's back: every row is visible until the query names its tenant,
+// and the tenant is set like any other field (string tenant field).
+// Semantic: decision 04-libraries AUT-39 (gap DAT-37: no automatic tenant
+//   scoping; the tenant condition is written in the query, where a reader
+//   sees it)
+// Updated: convergence decision 04-libraries AUT-39 — this test checked the
+//   removed hidden tenant filter (DAT-I001); it now checks that there is
+//   none and that the explicit where: on tenantId is a bound value.
 
-libraries: server, auth, data
+libraries: server, data
 
 server:
 	port: 3400
-
-// auth.tenant.getId() comes from frame.auth, which emits it with its auth: block.
-auth:
-	session:
-		cookie = "test.sid"
-		timeoutMinutes = 5
 
 data Note:
 	fields:
@@ -32,8 +22,8 @@ data Note:
 endpoints:
 	GET "/test":
 		Note.migrate()
-		// No session in this request: the session tenant is "".
 		Note mine = Note()
+		mine.tenantId = "t1"
 		mine.body = "mine"
 		Database.save(mine)
 		boolean ok_insert = mine.id > 0
@@ -41,22 +31,26 @@ endpoints:
 		// A row of another tenant, written with raw SQL.
 		db.execute("INSERT INTO notes (tenantId, body) VALUES ('other', 'theirs')", "[]")
 
+		// Nothing is hidden: both rows are there.
 		integer visible = Note.count
-		list<Note> all = Note.find:
+		boolean ok_all = visible == 2
+
+		// The query names the tenant.
+		string tenant = "t1"
+		list<Note> scoped = Note.find:
+			where:
+				tenantId == tenant
 			order: id
-		boolean ok_scope = visible == 1 and all.length() == 1 and all[0].body == "mine"
+		boolean ok_scope = scoped.length() == 1 and scoped[0].body == "mine"
 		boolean theirs = Note.exists:
 			where:
-				body == "theirs"
+				tenantId == tenant and body == "theirs"
 		boolean ok_hidden = not theirs
 
-		string raw = db.query("SELECT COUNT(*) AS n FROM notes", "[]")
-		boolean ok_stored = json.dataToText(json.textToData(raw).data.rows[0].n) == "2"
-
-		if ok_insert and ok_scope and ok_hidden and ok_stored
+		if ok_insert and ok_all and ok_scope and ok_hidden
 			print("PASS: data-tenant-scope")
 		else
-			print("FAIL: data-tenant-scope insert=" + ok_insert.toString() + " scope=" + ok_scope.toString() + " hidden=" + ok_hidden.toString() + " stored=" + ok_stored.toString())
+			print("FAIL: data-tenant-scope insert={ok_insert} all={ok_all} scope={ok_scope} hidden={ok_hidden}")
 		return server.json({ok: true})
 
 start:

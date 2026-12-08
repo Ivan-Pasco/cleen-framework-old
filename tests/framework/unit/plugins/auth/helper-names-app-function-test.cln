@@ -1,8 +1,10 @@
 // Test: frame.auth — an app may define its own functions with the names
-// frame.auth used for its generated helpers (hasRole, session_create,
-// can, ...); the auth.* surface keeps working next to them.
+// frame.auth uses for its generated helpers' language names (hasPermission,
+// login, user, ...); the auth.* surface keeps working next to them.
 // Grammar: frame-auth.ebnf auth_ns_call
 // Semantic: gap AUT-45, cleen-framework-old #34
+// Updated: convergence decision 04-libraries AUT-21/AUT-33/AUT-46 — the
+//   auth.* surface is auth.login / auth.can(req, ...) / auth.user(req).
 // Server-shaped: runner drives /test to enter request context.
 
 libraries: server, auth
@@ -16,9 +18,9 @@ auth:
 
 endpoints:
 	GET "/test":
-		auth.setSession("{\"user_id\":1,\"role\":\"admin\"}")
-		boolean ok_app = hasRole("x") == "app:x" and session_create(3) == 6 and getCurrentUser() == "app-user"
-		boolean ok_auth = auth.hasRole("admin") and auth.can(auth.getCurrentUser(), "users.create") and auth.isAuthenticated()
+		auth.login(req, "1", roles: ["admin"])
+		boolean ok_app = hasPermission("x") == "app:x" and login(3) == 6 and user() == "app-user"
+		boolean ok_auth = auth.can(req, "users.create") and auth.user(req) isnt none
 		if ok_app and ok_auth
 			print("PASS: auth-helper-names-app-function")
 		else
@@ -29,11 +31,11 @@ start:
 	print("[boot] auth-helper-names-app-function server ready")
 
 functions:
-	string hasRole(string r)
+	string hasPermission(string r)
 		return "app:" + r
 
-	integer session_create(integer n)
+	integer login(integer n)
 		return n * 2
 
-	string getCurrentUser()
+	string user()
 		return "app-user"

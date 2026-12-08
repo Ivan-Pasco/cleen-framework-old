@@ -77,8 +77,7 @@ auth:
 	session:
 		cookie = "fullstack.sid"
 		timeoutMinutes = 120
-		httpOnly = true
-		sameSite = "Lax"
+		sameSite = "lax"
 
 	roles:
 		admin: ["*"]

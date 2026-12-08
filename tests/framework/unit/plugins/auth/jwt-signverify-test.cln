@@ -1,24 +1,41 @@
-// Test: frame.auth — JWT sign / verify roundtrip.
-// Uses portable Layer 2 jwt.sign / jwt.verify (no request context needed).
+// Test: frame.auth — JWT issue / verify roundtrip.
+// Grammar: frame-auth.ebnf auth_jwt_block, auth_ns_call
+// Semantic: decisions 04-libraries AUT-11, AUT-28, AUT-29 — auth.jwt.issue
+//   returns a TokenPair, auth.jwt.verify returns the Identity and raises for
+//   a token that is not a valid access token.
+// Updated: convergence decision 04-libraries AUT-30 — the raw jwt.sign /
+//   jwt.verify were removed; tokens go through the auth library.
+// Server-shaped: runner drives /test to enter request context.
+
+libraries: server, auth
+
+auth:
+	jwt:
+		secret = env.get("JWT_SECRET")
+		ttlMinutes = 5
+		issuer = "frame-tests"
+		audience = "frame-api"
+
+endpoints:
+	GET "/test":
+		TokenPair pair = auth.jwt.issue("user1", roles: ["user"], claims: {plan: "pro"})
+		boolean ok_issue = pair.accessToken.length() > 0 and pair.expiresAt > 0
+
+		Identity who = auth.jwt.verify(pair.accessToken)
+		string plan = who.claims["plan"] default ""
+		boolean ok_verify = who.userId == "user1" and who.roles.contains("user") and plan == "pro" and who.method == "token"
+
+		// A changed token must be refused.
+		boolean ok_reject = false
+		Identity forged = auth.jwt.verify(pair.accessToken + "x") onError:
+			ok_reject = true
+			forged = who
+
+		if ok_issue and ok_verify and ok_reject
+			print("PASS: auth-jwt-signverify")
+		else
+			print("FAIL: auth-jwt-signverify issue={ok_issue} verify={ok_verify} reject={ok_reject}")
+		return server.json({ok: true})
 
 start:
-	string secret = "test-secret-for-jwt-signverify-32bytes"
-	// Fixed: was a payload without iat/exp, spec requires both claims on issued
-	// tokens (frame-auth-semantics.md AUTH-J002).
-	integer now = time.now()
-	string payload = "{\"sub\":\"user1\",\"role\":\"user\",\"iat\":" + now.toString() + ",\"exp\":" + (now + 3600).toString() + "}"
-
-	string token = jwt.sign(payload, secret, "HS256")
-	boolean ok_sign = token.length() > 0
-
-	string verified = jwt.verify(token, secret, "HS256")
-	boolean ok_verify = verified.length() > 0
-
-	// Tampered secret must yield empty payload.
-	string tampered = jwt.verify(token, "wrong-secret", "HS256")
-	boolean ok_reject = tampered.length() == 0
-
-	if ok_sign and ok_verify and ok_reject
-		print("PASS: auth-jwt-signverify")
-	else
-		print("FAIL: auth-jwt-signverify")
+	print("[boot] auth-jwt-signverify server ready")

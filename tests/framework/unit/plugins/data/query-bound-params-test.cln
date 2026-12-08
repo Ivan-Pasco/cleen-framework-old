@@ -9,16 +9,13 @@
 // none (type-system.md §8), so a `first` result is held in a `T?` and
 // unwrapped with `!` before its fields are used.
 
-libraries: server, auth, data
+// Updated: convergence decision 04-libraries AUT-39 (gap DAT-37) — there is
+// no hidden tenant scope; the tenant condition is written in the query and
+// bound like every where: value.
+libraries: server, data
 
 server:
 	port: 3400
-
-// auth.tenant.getId() comes from frame.auth, which emits it with its auth: block.
-auth:
-	session:
-		cookie = "test.sid"
-		timeoutMinutes = 5
 
 data Person:
 	fields:
@@ -103,24 +100,26 @@ endpoints:
 			having: name == attack
 		boolean ok_having_inject = leaked.length() == 0
 
-		// Tenant scope is bound too: rows of another tenant stay hidden and
-		// the tenant's own rows match a bound where: value.
+		// A tenant condition written in the query is bound too: rows of
+		// another tenant stay out and the tenant's own rows match.
 		Memo mine = Memo()
+		mine.tenantId = "t1"
 		mine.body = "mine"
 		Database.save(mine)
 		db.execute("INSERT INTO memos (tenantId, body) VALUES ('other', 'mine')", "[]")
 		string want_body = "mine"
+		string tenant = "t1"
 		integer n_memo = Memo.count:
 			where:
-				body == want_body
+				tenantId == tenant and body == want_body
 		list<Memo> memos = Memo.find:
 			where:
-				body == want_body
+				tenantId == tenant and body == want_body
 		mine.body = "edited"
 		boolean saved = Database.save(mine)
 		integer n_edited = Memo.count:
 			where:
-				body == "edited"
+				tenantId == tenant and body == "edited"
 		boolean ok_tenant = n_memo == 1 and memos.length() == 1 and saved and n_edited == 1
 
 		if ok_marks and ok_mix and ok_typed and ok_in and ok_having_var and ok_having_lit and ok_having_inject and ok_tenant

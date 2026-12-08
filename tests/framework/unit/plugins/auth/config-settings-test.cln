@@ -1,10 +1,9 @@
 // Test: frame.auth — every auth: setting is honoured, whatever its spacing.
-// Grammar: frame-auth.ebnf session_field, jwt_section, csrf_section
+// Grammar: frame-auth.ebnf session_field, jwt_section
 // Regression: a setting was found only as `key = value` with single spaces
-// (`timeoutMinutes=5` kept the default), a section ran on into a following
-// csrf: section (jwt: picked up csrf:'s `enabled = false`), and the tenant:
-// field setting was stored but never read (auth.tenant.getId() always read
-// the tenantId claim).
+// (`timeoutMinutes=5` kept the default), and a section ran on into the next.
+// Updated: convergence decisions 04-libraries AUT-14/AUT-15 — the csrf: and
+//   tenant: sections were removed; the tenant claim is always tenantId.
 
 libraries: server, auth
 
@@ -17,31 +16,27 @@ auth:
 		timeoutMinutes=5   // minutes of inactivity
 	jwt:
 		secret = env.get("JWT_SECRET")
-	csrf:
-		enabled = false
-	tenant:
-		field = "orgId"
+		ttlMinutes=7
+	roles:
+		user: ["read"]
 
 endpoints:
 	GET "/test":
-		string sid = auth.session.create(7, "{\"role\":\"user\",\"orgId\":\"acme\"}")
-		boolean ok_session = sid.length() > 0
+		auth.login(req, "7", roles: ["user"], claims: {tenantId: "acme"})
+		boolean ok_session = auth.user(req) isnt none
 
-		// tenant: field = "orgId" names the claim holding the tenant id.
-		boolean ok_tenant = auth.tenant.getId() == "acme"
-		boolean ok_matches = auth.tenant.matches("acme")
+		boolean ok_tenant = (auth.tenant.getId(req) default "") == "acme"
+		boolean ok_matches = auth.tenant.matches(req, "acme") and not auth.tenant.matches(req, "other")
 
-		// jwt: is still enabled although the next section says enabled = false.
-		string token = auth.jwt.sign("{\"sub\":7}")
-		boolean ok_jwt = token.length() > 0
+		// jwt: is on; ttlMinutes=7 sets the access token's lifetime.
+		TokenPair pair = auth.jwt.issue("7")
+		integer left = pair.expiresAt - time.unixSeconds()
+		boolean ok_jwt = pair.accessToken.length() > 0 and left > 400 and left <= 420
 
-		// csrf: enabled = false turns validation off.
-		boolean ok_csrf_off = auth.csrf.validate("not-a-token")
-
-		if ok_session and ok_tenant and ok_matches and ok_jwt and ok_csrf_off
+		if ok_session and ok_tenant and ok_matches and ok_jwt
 			print("PASS: auth-config-settings")
 		else
-			print("FAIL: auth-config-settings session=" + ok_session.toString() + " tenant=" + ok_tenant.toString() + " matches=" + ok_matches.toString() + " jwt=" + ok_jwt.toString() + " csrf_off=" + ok_csrf_off.toString())
+			print("FAIL: auth-config-settings session={ok_session} tenant={ok_tenant} matches={ok_matches} jwt={ok_jwt}")
 		return server.json({ok: true})
 
 start:

@@ -15,7 +15,7 @@ endpoints:
 		if data.title is none or data.content is none or data.slug is none
 			return server.badRequest("Title, content, and slug are required")
 		Post post = Post()
-		post.author_id = auth.userId()
+		post.author_id = auth.require(req).userId.toInteger()
 		post.title = data.title.asString() onError ""
 		post.content = data.content.asString() onError ""
 		post.slug = data.slug.asString() onError ""

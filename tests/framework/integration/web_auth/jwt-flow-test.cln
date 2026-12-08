@@ -1,18 +1,14 @@
-// Integration: JWT login → verify → logout inside a single request.
+// Integration: JWT issue → verify → session login inside a single request.
+// Semantic: decisions 04-libraries AUT-02, AUT-21, AUT-28, AUT-29
+// Updated: convergence decisions 04-libraries AUT-28/AUT-29 — auth.jwt.sign /
+//   auth.jwt.verify (JSON text) became auth.jwt.issue (TokenPair) /
+//   auth.jwt.verify (Identity); auth.setSession became auth.login(req, ...).
 
-// Fixed: was unescaped `{` / `}` inside JSON string literals, grammar.ebnf §1.6
-// reads `{...}` in a string as interpolation; literal braces are `\{` / `\}`.
-
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: server, auth
 
 server:
 	port: 3400
 
-// Fixed: was `auth:` settings written as `key: value`, frame-auth.ebnf §1
-// requires `key = value` (session_cookie_field, session_timeout_field).
-// Fixed: was a hardcoded `secret:` literal, frame-auth.ebnf jwt_secret_field
-// requires `env.get("VAR")` (AUTH-C004); the test runner exports JWT_SECRET.
 auth:
 	session:
 		cookie = "test.sid"
@@ -27,16 +23,17 @@ start:
 
 endpoints:
 	GET "/test":
-		string token = auth.jwt.sign("\{\"sub\":\"user1\",\"role\":\"user\"\}")
-		boolean ok_sign = token.length() > 0
+		TokenPair pair = auth.jwt.issue("user1", roles: ["user"])
+		boolean ok_sign = pair.accessToken.length() > 0
 
-		string payload = auth.jwt.verify(token)
-		boolean ok_verify = payload.length() > 0
+		Identity who = auth.jwt.verify(pair.accessToken)
+		boolean ok_verify = who.userId == "user1"
 
-		boolean ok_set = auth.setSession(payload)
-		boolean ok_auth = auth.isAuthenticated()
+		auth.login(req, who.userId, roles: who.roles, claims: who.claims)
+		Identity me = auth.require(req)
+		boolean ok_auth = me.userId == "user1" and me.method == "session"
 
-		if ok_sign and ok_verify and ok_set and ok_auth
+		if ok_sign and ok_verify and ok_auth
 			print("PASS: integration-jwt-flow")
 		else
 			print("FAIL: integration-jwt-flow")

@@ -1,14 +1,18 @@
-// Test: frame.auth — roles: block and hasRole / can(user, permission) checks.
+// Test: frame.auth — roles: block, auth.can(req, permission) and the
+// identity's role list.
+// Grammar: frame-auth.ebnf roles_block, auth_ns_call
+// Semantic: decisions 04-libraries AUT-03 (a list of roles), AUT-33 (can
+//   takes the request and raises without an identity), AUT-35 (policies take
+//   an Identity), AUT-37 (role test through the identity's role list)
+// Updated: convergence decisions 04-libraries AUT-33/AUT-37 — auth.hasRole
+//   and auth.can(userJson, permission) were replaced.
 // Server-shaped: runner drives /test to enter request context.
 
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: server, auth
 
 server:
 	port: 3400
 
-// Fixed: was `cookie: "test.sid"` / `timeoutMinutes: 5`; frame-auth.ebnf
-// session_field requires `key = value` (the colon form was silently ignored).
 auth:
 	session:
 		cookie = "test.sid"
@@ -17,37 +21,41 @@ auth:
 roles:
 	admin: ["users.create", "users.delete"]
 	user: ["profile.view"]
-
-endpoints:
-	GET "/test":
-		auth.setSession("{\"user_id\":1,\"role\":\"admin\"}")
-
-		boolean ok_role = auth.hasRole("admin")
-		boolean ok_not = not auth.hasRole("user")
-
-		// auth.can(user, permission) — frame-auth.ebnf auth_ns_can_call.
-		string user = auth.getCurrentUser()
-
-		// admin has users.create per roles: block above.
-		boolean ok_can = auth.can(user, "users.create")
-
-		// admin does NOT have an unlisted permission.
-		boolean ok_cant = not auth.can(user, "nonexistent.permission")
-
-		// The check uses the user passed in, not the current session:
-		// a "user"-role principal has profile.view but not users.create.
-		string other = "{\"user_id\":2,\"role\":\"user\"}"
-		boolean ok_other_can = auth.can(other, "profile.view")
-		boolean ok_other_cant = not auth.can(other, "users.create")
-
-		// No user (unauthenticated) has no permissions.
-		boolean ok_anon = not auth.can("", "profile.view")
-
-		if ok_role and ok_not and ok_can and ok_cant and ok_other_can and ok_other_cant and ok_anon
-			print("PASS: auth-role-check")
-		else
-			print("FAIL: auth-role-check")
-		return server.json({ok: true})
+	auditor: ["reports.read"]
 
 start:
 	print("[boot] auth-role-check server ready")
+
+functions:
+	boolean canAudit(Identity who)
+		return auth.hasPermission(who, "reports.read")
+
+endpoints:
+	GET "/test":
+		// Nobody is signed in: auth.can raises.
+		boolean ok_anon = false
+		boolean anon = auth.can(req, "profile.view") onError:
+			ok_anon = true
+			anon = false
+
+		auth.login(req, "1", roles: ["admin", "auditor"])
+		Identity me = auth.require(req)
+		boolean ok_role = me.roles.contains("admin") and not me.roles.contains("user")
+
+		// admin has users.create per roles: block above; auditor adds reports.read.
+		boolean ok_can = auth.can(req, "users.create") and auth.can(req, "reports.read")
+
+		// Nobody has an unlisted permission; roles do not inherit.
+		boolean ok_cant = not auth.can(req, "nonexistent.permission") and not auth.can(req, "profile.view")
+
+		// A policy function decides on the Identity it is given.
+		Identity other = Identity()
+		other.userId = "2"
+		other.roles = ["user"]
+		boolean ok_policy = canAudit(me) and not canAudit(other) and auth.hasPermission(other, "profile.view")
+
+		if ok_anon and ok_role and ok_can and ok_cant and ok_policy
+			print("PASS: auth-role-check")
+		else
+			print("FAIL: auth-role-check anon={ok_anon} role={ok_role} can={ok_can} cant={ok_cant} policy={ok_policy}")
+		return server.json({ok: true})

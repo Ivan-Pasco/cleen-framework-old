@@ -95,11 +95,13 @@ endpoints:
 				is_active == true
 		onError:
 			return server.unauthorized()
-		if foundUser is none
+		// An unknown email is checked against a dummy hash (stored none), so
+		// it takes as long as a wrong password.
+		string? stored = none
+		if foundUser isnt none
+			stored = foundUser!.password_hash
+		if not auth.verifyPassword(password, stored)
 			return server.unauthorized()
 		User user = foundUser!
-
-		if not auth.verifyPassword(password, user.password_hash)
-			return server.unauthorized()
 
 		return server.json({ ok: true, user: { id: user.id, email: user.email, username: user.username } })

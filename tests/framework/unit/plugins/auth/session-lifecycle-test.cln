@@ -1,14 +1,17 @@
-// Test: frame.auth — session lifecycle inside a request handler.
+// Test: frame.auth — session lifecycle inside a request handler: login
+// replaces the session, logout ends it.
+// Grammar: frame-auth.ebnf auth_ns_call
+// Semantic: decisions 04-libraries AUT-21, AUT-22
+// Updated: convergence decision 04-libraries AUT-21/AUT-22 — auth.setSession
+//   / auth.isAuthenticated / auth.userId became auth.login(req, ...),
+//   auth.user(req) and auth.logout(req).
 // Server-shaped: runner hits /test after boot to drive the assertions.
 
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: server, auth
 
 server:
 	port: 3400
 
-// Fixed: was `cookie: "test.sid"` / `timeoutMinutes: 5`; frame-auth.ebnf
-// session_field requires `key = value` (the colon form was silently ignored).
 auth:
 	session:
 		cookie = "test.sid"
@@ -16,23 +19,29 @@ auth:
 
 endpoints:
 	GET "/test":
-		// Fresh request — not authenticated.
-		boolean ok_before = not auth.isAuthenticated()
+		// Fresh request — nobody is signed in.
+		boolean ok_before = auth.user(req) is none
 
-		// Set a session; must succeed.
-		boolean ok_set = auth.setSession("{\"user_id\":42,\"role\":\"admin\"}")
+		auth.login(req, "42", roles: ["admin"])
+		Identity first = auth.require(req)
+		boolean ok_after = first.userId == "42" and first.roles.contains("admin")
 
-		// After setSession, request is authenticated in this handler scope.
-		boolean ok_after = auth.isAuthenticated()
+		// A second login replaces the session.
+		auth.login(req, "43", roles: ["user"])
+		Identity second = auth.require(req)
+		boolean ok_replaced = second.userId == "43" and not second.roles.contains("admin")
 
-		// User ID + role reflect what was set.
-		boolean ok_uid = auth.userId() == 42
-		boolean ok_role = auth.userRole() == "admin"
+		auth.logout(req)
+		boolean ok_out = auth.user(req) is none
+		boolean ok_require_raises = false
+		Identity none_left = auth.require(req) onError:
+			ok_require_raises = error.contains("not signed in")
+			none_left = Identity()
 
-		if ok_before and ok_set and ok_after and ok_uid and ok_role
+		if ok_before and ok_after and ok_replaced and ok_out and ok_require_raises
 			print("PASS: auth-session-lifecycle")
 		else
-			print("FAIL: auth-session-lifecycle")
+			print("FAIL: auth-session-lifecycle before={ok_before} after={ok_after} replaced={ok_replaced} out={ok_out} raises={ok_require_raises}")
 		return server.json({ok: true})
 
 start:

@@ -1,12 +1,12 @@
 [plugin]
 name = "frame.auth"
-version = "2.4.5"
-description = "Authentication and authorization: sessions, JWT, roles and permissions, CSRF protection, password hashing and reset tokens."
+version = "3.0.0"
+description = "Authentication and authorization: sessions, JWT, roles and permissions, CSRF protection, password hashing and reset tokens. Typed Identity and TokenPair; every call takes the request it answers."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.33.14"
+min_compiler_version = "0.33.216"
 # Plugin Contracts v3 — typed-emission.md §2.1.
 # expansion_version = "3.0.0" opts into typed emission. Atomic migration:
 # every block and lifecycle slot is a v3 typed variant in this release.
@@ -23,9 +23,10 @@ abi_version = "1.0.0"
 # via _emit_helpers_batch with flags=0 (not BFS roots). Kept true to ensure
 # bridge import reachability for helpers called from user code via plugin-emitted
 # guards (same rationale as v2, now applies to batch-emitted functions).
-# No lifecycle slot is declared: the auth configuration is emitted by
-# expand_block_typed for the auth: block.
 module_helpers_are_roots = true
+# auth.hashPassword / auth.verifyPassword come with the library itself, not
+# with the auth: block (a program may only hash passwords).
+module_helpers = "emit_module_helpers_typed"
 
 [exports]
 # v3 typed entry point — typed-emission.md §2.2.
@@ -34,7 +35,7 @@ validate = "validate_block"
 get_keywords = "get_keywords"
 
 [handles]
-blocks = ["auth", "login", "roles"]
+blocks = ["auth", "roles", "login"]
 
 # Per-block typed-emission declarations (typed-emission.md §2.1).
 # version = 3 required for every block when expansion_version = "3.0.0".
@@ -42,11 +43,13 @@ blocks = ["auth", "login", "roles"]
 expand = "expand_block_typed"
 version = 3
 
-[blocks.login]
+[blocks.roles]
 expand = "expand_block_typed"
 version = 3
 
-[blocks.roles]
+# Removed (decision AUT-47): kept so a login: block is an error that says
+# what to write instead.
+[blocks.login]
 expand = "expand_block_typed"
 version = 3
 
@@ -59,168 +62,125 @@ functions = [
   # Environment - Secrets (server-only; browser has no .env file)
   { name = "_env_get", params = ["string"], returns = "ptr", description = "Get environment variable (for JWT_SECRET, etc.)", expand_strings = true, hosts = ["server"] },
 
-  # Logging - failed logins are security events (AUTH-C003); stderr with a [WARN] prefix
-  { name = "console_warn", params = ["string"], returns = "void", description = "Log a warning to stderr (used by the login: flow for failed logins)", expand_strings = true, hosts = ["all"] },
-
   # Time - Token expiry (portable Layer 2)
   { name = "_time_now", params = [], returns = "i64", description = "Get current Unix timestamp in seconds", hosts = ["all"] },
 
-  # Crypto - Random (portable Layer 2; browsers have Web Crypto API)
+  # Crypto (portable Layer 2)
   { name = "_crypto_random_hex", params = ["integer"], returns = "ptr", description = "Generate random hex string of specified byte length", hosts = ["all"] },
-  { name = "_crypto_random_bytes", params = ["integer"], returns = "ptr", description = "Generate random bytes (base64 encoded)", hosts = ["all"] },
-
-  # Crypto - Password Hashing (Argon2/bcrypt) — portable Layer 2
+  { name = "_crypto_hash_sha256", params = ["string"], returns = "ptr", description = "SHA-256 hash (hex); auth.csrf.validate compares digests", expand_strings = true, hosts = ["all"] },
   { name = "_crypto_hash_password", params = ["string"], returns = "ptr", description = "Hash password using Argon2id", expand_strings = true, hosts = ["server"] },
   { name = "_crypto_verify_password", params = ["string", "string"], returns = "boolean", description = "Verify password against hash (1=match, 0=no match)", expand_strings = true, hosts = ["server"] },
 
-  # Crypto - General Hashing (portable Layer 2)
-  { name = "_crypto_hash_sha256", params = ["string"], returns = "ptr", description = "SHA-256 hash", expand_strings = true, hosts = ["all"] },
-  { name = "_crypto_sha256_bytes", params = ["ptr"], returns = "ptr", description = "SHA-256 of length-prefixed byte buffer at handle. Returns LP hex string (64 chars). Companion to _req_body_bytes / _fs_write_bytes. See foundation/platform-architecture/function-registry.toml and type-system.md §9b.", hosts = ["all"] },
-  { name = "_crypto_hash_sha512", params = ["string"], returns = "ptr", description = "SHA-512 hash", expand_strings = true, hosts = ["all"] },
-  { name = "_crypto_hmac", params = ["string", "string", "string"], returns = "ptr", description = "HMAC: data, key, algorithm", expand_strings = true, hosts = ["all"] },
-
-  # JWT - Token operations (server-only; signing requires the JWT_SECRET)
+  # JWT (server-only; signing requires the JWT_SECRET)
   { name = "_jwt_sign", params = ["string", "string", "string"], returns = "ptr", description = "Sign JWT: payload, secret, algorithm", expand_strings = true, hosts = ["server"] },
   { name = "_jwt_verify", params = ["string", "string", "string"], returns = "ptr", description = "Verify JWT: token, secret, algorithm - returns payload or empty", expand_strings = true, hosts = ["server"] },
-  { name = "_jwt_decode", params = ["string"], returns = "ptr", description = "Decode JWT without verification (for debugging)", expand_strings = true, hosts = ["server"] },
-  { name = "_jwt_refresh_and_rotate", params = ["string", "string", "string", "i64"], returns = "ptr", description = "Atomically verify + consume jti + re-sign a refresh token. Args: token, secret, algorithm, new_ttl_seconds (i64). Returns empty string on replay/expired/invalid or missing-jti. Backs auth.jwt.refresh().", expand_strings = true, hosts = ["server"] },
+  { name = "_jwt_refresh_and_rotate", params = ["string", "string", "string", "i64"], returns = "ptr", description = "Atomically verify + consume jti + re-sign a refresh token of the same family. Args: token, secret, algorithm, new_ttl_seconds (i64). Returns empty string on replay/expired/invalid/revoked; a replay revokes the family. Backs auth.jwt.refresh(req).", expand_strings = true, hosts = ["server"] },
+  { name = "_jwt_revoke", params = ["string", "string", "string"], returns = "boolean", description = "Revoke the family of a valid refresh token (token, secret, algorithm). Backs auth.jwt.revoke(req).", expand_strings = true, hosts = ["server"] },
 
-  # Session - Storage (server-only; sessions live in server-side store)
+  # Sessions (server-only; sessions live in the server-side store)
   { name = "_session_store", params = ["string", "string", "string", "integer", "i32"], returns = "boolean", description = "Store session: sessionId, key (empty=blob), data, ttl, flags - returns 1 on success", hosts = ["server"] },
-  { name = "_session_get", params = [], returns = "ptr", description = "Get current session data from request context - returns session data or empty string", hosts = ["server"] },
   { name = "_session_delete", params = [], returns = "boolean", description = "Delete current session from request context - returns 1 if deleted, 0 if not found", hosts = ["server"] },
-  { name = "_session_exists", params = ["string"], returns = "boolean", description = "Check if session exists by ID (1=yes, 0=no)", expand_strings = true, hosts = ["server"] },
+  { name = "_auth_clear_session", params = [], returns = "boolean", description = "Destroy current user session and clear session cookie (1=success, 0=no session)", hosts = ["server"] },
+  { name = "_auth_identity", params = [], returns = "ptr", description = "The request's identity as JSON {userId, roles, claims, method}, or empty. Backs auth.user(req).", hosts = ["server"] },
 
-  # Session - CSRF (server-only)
-  { name = "_session_set_csrf", params = ["string"], returns = "boolean", description = "Store CSRF token in current session", expand_strings = true, hosts = ["server"] },
-  { name = "_session_get_csrf", params = [], returns = "ptr", description = "Get CSRF token from current session", hosts = ["server"] },
+  # CSRF (server-only; one token per client in the cl_csrf cookie)
+  { name = "_session_set_csrf", params = ["string"], returns = "boolean", description = "Replace the client's CSRF token (cl_csrf cookie on this response)", expand_strings = true, hosts = ["server"] },
+  { name = "_session_get_csrf", params = [], returns = "ptr", description = "The client's CSRF token (minted and set on this response when the client has none)", hosts = ["server"] },
 
-  # Cookies (server-only; HTTP request/response context)
+  # Cookies and headers (server-only)
   { name = "_req_cookie", params = ["string"], returns = "ptr", description = "Get cookie value by name", expand_strings = true, hosts = ["server"] },
-  { name = "_http_set_cookie", params = ["string", "string"], returns = "boolean", description = "Set cookie: name, value (length-prefixed ptrs); server applies Path=/ HttpOnly defaults", hosts = ["server"] },
-  { name = "_http_set_header", params = ["string", "string"], returns = "void", description = "Set HTTP response header: name, value (length-prefixed ptrs); used by session_setCookie/session_destroy to emit Set-Cookie with full attribute control", expand_strings = true, hosts = ["server"] },
+  { name = "_http_set_header", params = ["string", "string"], returns = "void", description = "Set HTTP response header: name, value; used for the session and refresh Set-Cookie headers", expand_strings = true, hosts = ["server"] },
 
-  # Roles - Registration and checking (server-only; role state held on server)
+  # Roles (server-only; role state held on server)
   { name = "_roles_register", params = ["string"], returns = "boolean", description = "Register roles configuration (JSON)", expand_strings = true, hosts = ["server"] },
   { name = "_role_has_permission", params = ["string", "string"], returns = "boolean", description = "Check if role has permission (1=yes, 0=no)", expand_strings = true, hosts = ["server"] },
-  { name = "_role_get_permissions", params = ["string"], returns = "ptr", description = "Get all permissions for role (JSON array)", expand_strings = true, hosts = ["server"] },
 
-  # Auth - Session Management (server-only)
-  { name = "_auth_set_session", params = ["string"], returns = "boolean", description = "Create session from JSON with user_id, role, claims; sets session cookie on response (1=success, 0=fail)", expand_strings = true, hosts = ["server"] },
-  { name = "_auth_clear_session", params = [], returns = "boolean", description = "Destroy current user session and clear session cookie (1=success, 0=no session)", hosts = ["server"] },
-  { name = "_auth_user_id", params = [], returns = "integer", description = "Get current authenticated user ID; returns 0 if not authenticated", hosts = ["server"] },
-  { name = "_auth_user_role", params = [], returns = "ptr", description = "Get current authenticated user role; returns empty string if unauthenticated", hosts = ["server"] },
-  # Shared with frame.server; backs auth.isAuthenticated() (session or bearer token).
-  { name = "_auth_require_auth", params = [], returns = "boolean", description = "Check if authenticated (1=yes, 0=no)", hosts = ["server"] },
+  # Password reset tokens (server-only; opaque hex token, sha256 stored server-side)
+  { name = "_auth_create_reset_token", params = ["string", "i64"], returns = "ptr", description = "Create a password reset token for user_id (text) with ttl_seconds (i64) lifetime. Returns the opaque hex token; the server stores only sha256(token). Empty string on error.", expand_strings = true, hosts = ["server"] },
+  { name = "_auth_consume_reset_token", params = ["string"], returns = "ptr", description = "Atomically validate and consume a password reset token. Returns the user id (text), or empty string if invalid/expired/already-consumed.", expand_strings = true, hosts = ["server"] },
 
-  # Password Reset Tokens (server-only; opaque hex token, sha256 stored server-side)
-  # Registered in function-registry.toml (server-only, layer 3). WASM ABI: (i64, i64) -> ptr / (ptr+len) -> i64.
-  # Backs auth.createResetToken / auth.consumeResetToken. Introduced with clean-server 1.9.71.
-  { name = "_auth_create_reset_token", params = ["i64", "i64"], returns = "ptr", description = "Create a password reset token for user_id (i64) with ttl_seconds (i64) lifetime. Returns opaque hex token; server stores only sha256(token). Empty string on error.", hosts = ["server"] },
-  { name = "_auth_consume_reset_token", params = ["string"], returns = "i64", description = "Atomically validate and consume a password reset token. Returns user_id (i64) on success, or 0 if invalid/expired/already-consumed.", expand_strings = true, hosts = ["server"] },
-
-  # Build-state keystore (compiler-owned, expansion time): the login: block
-  # records that it was declared so a second one is reported by name.
+  # Build-state keystore (compiler-owned, expansion time): the roles table
+  # records where it was declared, and its role names for frame.server.
   { name = "_build_state_set", params = ["string", "string"], returns = "void", description = "Persist a key-value pair into the compiler-owned build_state keystore.", expand_strings = true, hosts = ["all"] },
   { name = "_build_state_get", params = ["string"], returns = "string", description = "Read a key from the compiler-owned build_state keystore. Returns the empty string when the key is absent.", expand_strings = true, hosts = ["all"] },
-
 ]
 
 [language]
 # Block-level keywords that start a declaration
-blocks = ["auth", "login", "roles"]
+blocks = ["auth", "roles"]
 
 # Keywords used within plugin context
 keywords = [
-  { name = "session", description = "Session configuration block", context = "block" },
-  { name = "jwt", description = "JWT configuration block", context = "block" },
+  { name = "session", description = "Session configuration section", context = "block" },
+  { name = "jwt", description = "JWT configuration section (JWT is on when it is present)", context = "block" },
   { name = "cookie", description = "Session cookie name", context = "config" },
-  { name = "sameSite", description = "Cookie SameSite attribute (Strict, Lax, None)", context = "config" },
+  { name = "sameSite", description = "Cookie SameSite attribute: \"lax\", \"strict\" or \"none\"", context = "config" },
   { name = "secure", description = "Cookie Secure flag (HTTPS only)", context = "config" },
-  { name = "httpOnly", description = "Cookie HttpOnly flag (no JS access)", context = "config" },
-  { name = "timeoutMinutes", description = "Session timeout in minutes", context = "config" },
-  { name = "enabled", description = "Enable/disable feature", context = "config" },
+  { name = "domain", description = "Cookie Domain: shares the session with the subdomains", context = "config" },
+  { name = "timeoutMinutes", description = "Session idle timeout in minutes", context = "config" },
   { name = "secret", description = "JWT secret source (use env.get(\"VAR_NAME\"))", context = "config" },
   { name = "alg", description = "JWT signing algorithm (HS256, HS384, HS512)", context = "config" },
-  { name = "ttlMinutes", description = "JWT token TTL in minutes", context = "config" },
-  { name = "refreshTtlMinutes", description = "JWT refresh token TTL in minutes", context = "config" },
-  { name = "require", description = "Required role/permission for access", context = "block" },
+  { name = "ttlMinutes", description = "Access token lifetime in minutes", context = "config" },
+  { name = "refreshTtlMinutes", description = "Refresh token lifetime in minutes", context = "config" },
+  { name = "issuer", description = "JWT issuer (iss), set on issue and checked on verify", context = "config" },
+  { name = "audience", description = "JWT audience (aud), set on issue and checked on verify", context = "config" },
   { name = "roles", description = "Role definitions block", context = "block" },
-  { name = "permissions", description = "Permission definitions for a role", context = "block" },
-  { name = "csrf", description = "CSRF protection configuration", context = "config" },
 ]
 
-# Custom types provided by the plugin
+# Types the plugin emits with the auth: block
 types = [
-  { name = "Session", description = "User session object" },
-  { name = "User", description = "Authenticated user context" },
-  { name = "Role", description = "User role type" },
-  { name = "Permission", description = "Permission string type" },
+  { name = "Identity", description = "Who is signed in: userId (string), roles (list<string>), claims (pairs<string, string>), method (\"session\" or \"token\")", fields = [{ name = "userId", type = "string" }, { name = "roles", type = "list<string>" }, { name = "claims", type = "pairs<string, string>" }, { name = "method", type = "string" }] },
+  { name = "TokenPair", description = "An issued access token: accessToken (string) and expiresAt (Unix seconds); the refresh half lives in the HttpOnly frame.refresh cookie the library sets", fields = [{ name = "accessToken", type = "string" }, { name = "expiresAt", type = "integer" }] },
 ]
 
-# Built-in functions/expressions (generated by plugin expand)
+# Language functions. Each maps to a helper the auth: block emits (internal
+# `__auth_` names, gap AUT-45). `request = true`: the first argument is the
+# request, written `req` (decision AUT-04). Failures raise errors that
+# onError handles (AUT-25).
 functions = [
-  { name = "auth.session.create", signature = "auth.session.create(userId, claims)", description = "Create a new session and return session ID", maps_to_helper = "__auth_session_create", params = ["integer", "string"], returns = "string" },
-  { name = "auth.session.setCookie", signature = "auth.session.setCookie(sessionId, response)", description = "Set session cookie on response", maps_to_helper = "__auth_session_setCookie", params = ["string", "string"], returns = "string" },
-  { name = "auth.session.get", signature = "auth.session.get()", description = "Get current session data (checks expiry)", maps_to = "_session_get", params = [], returns = "string" },
-  { name = "auth.session.destroy", signature = "auth.session.destroy()", description = "End session and clear cookie", maps_to = "_auth_clear_session", params = [], returns = "boolean" },
-  # auth.jwt.* wrappers resolve to the plugin-emitted helpers `__auth_jwt_sign`, `__auth_jwt_verify`,
-  # `__auth_jwt_refresh`, `__auth_jwt_signRefresh` (emitted by expand_block_typed → build_jwt_sign/verify/refresh in
-  # src/main.cln). Every generated helper has an internal `__auth_` name so app code
-  # sees only the auth.* surface (gap AUT-45); `jwt_verify` stays as a forwarder
-  # because clean-server calls it by name (AUTH-I013). The helpers read the auth-block-configured
-  # __jwt_secret / __jwt_alg locals and delegate to the _jwt_* bridges. Requires
-  # compiler 0.33.14+ maps_to_helper support (see foundation team prompt c6682df8).
-  { name = "auth.jwt.sign",    signature = "auth.jwt.sign(claims)",         description = "Sign an access token (typ \"access\", expires after ttlMinutes) with the configured secret and algorithm",  maps_to_helper = "__auth_jwt_sign",    params = ["string"], returns = "string" },
-  { name = "auth.jwt.verify",  signature = "auth.jwt.verify(token)",        description = "Verify an access token and return its payload, or empty string when it is invalid, expired or a refresh token",  maps_to_helper = "__auth_jwt_verify",  params = ["string"], returns = "string" },
-  { name = "auth.jwt.refresh", signature = "auth.jwt.refresh(refreshToken)", description = "Consume a refresh token (single use) and return a new access token; the rotated refresh token is set in the HttpOnly frame.refresh cookie. Returns empty string for an invalid, expired, replayed or non-refresh token", maps_to_helper = "__auth_jwt_refresh", params = ["string"], returns = "string" },
-  { name = "auth.jwt.signRefresh", signature = "auth.jwt.signRefresh(claims)", description = "Sign a refresh token (typ \"refresh\", expires after refreshTtlMinutes) with the configured secret and algorithm. auth.jwt.refresh accepts it once; auth.jwt.verify rejects it. Returns empty string when JWT is disabled", maps_to_helper = "__auth_jwt_signRefresh", params = ["string"], returns = "string" },
-  # Emitted by the login: block (frame-auth.ebnf login_block).
-  { name = "auth.login", signature = "auth.login()", description = "Run the login: block flow: verify the submitted password against the stored hash, then issue a session (default) or a JWT access token plus a refresh cookie. Returns the session id or access token, or empty string when the credentials are invalid", maps_to_helper = "__auth_login", params = [], returns = "string" },
-  { name = "auth.hashPassword", signature = "auth.hashPassword(password)", description = "Hash password with Argon2id", maps_to = "_crypto_hash_password", params = ["string"], returns = "string" },
-  { name = "auth.verifyPassword", signature = "auth.verifyPassword(password, hash)", description = "Verify password against Argon2id hash", maps_to = "_crypto_verify_password", params = ["string", "string"], returns = "boolean" },
+  { name = "auth.login", signature = "auth.login(req, userId, roles: [...], claims: {...})", description = "Sign the user in: ends the request's session, starts a new one, sets its cookie and rotates the CSRF token", maps_to_helper = "__auth_login", request = true, params = ["string", "list<string>", "pairs<string, string>"], param_defaults = ["", "[]", "{}"], param_names = ["userId", "roles", "claims"], returns = "void" },
+  { name = "auth.logout", signature = "auth.logout(req)", description = "End the request's session and clear its cookie", maps_to_helper = "__auth_logout", request = true, params = [], returns = "void" },
+  { name = "auth.user", signature = "auth.user(req) -> Identity?", description = "The signed-in user (session or bearer token), none when nobody is signed in", maps_to_helper = "__auth_user", request = true, params = [], returns = "Identity?" },
+  { name = "auth.require", signature = "auth.require(req) -> Identity", description = "The signed-in user; an error when nobody is signed in", maps_to_helper = "__auth_require", request = true, params = [], returns = "Identity" },
+  { name = "auth.can", signature = "auth.can(req, permission) -> boolean", description = "Whether the signed-in user's roles grant the permission; an error when nobody is signed in", maps_to_helper = "__auth_can", request = true, params = ["string"], param_names = ["permission"], returns = "boolean" },
+  { name = "auth.hasPermission", signature = "auth.hasPermission(identity, permission) -> boolean", description = "Whether one of the identity's roles grants the permission (\"*\" grants every one); for policy functions", maps_to_helper = "__auth_hasPermission", params = ["Identity", "string"], param_names = ["who", "permission"], returns = "boolean" },
+  { name = "auth.hashPassword", signature = "auth.hashPassword(password) -> string", description = "Hash a password with Argon2id", maps_to_helper = "__auth_hashPassword", params = ["string"], param_names = ["password"], returns = "string" },
+  { name = "auth.verifyPassword", signature = "auth.verifyPassword(password, hash) -> boolean", description = "Whether the password matches the stored hash; with no hash (none or \"\": no such user) it checks a dummy hash, takes as long, and answers false", maps_to_helper = "__auth_verifyPassword", params = ["string", "string?"], param_names = ["password", "hash"], returns = "boolean" },
+  { name = "auth.jwt.issue", signature = "auth.jwt.issue(userId, roles: [...], claims: {...}) -> TokenPair", description = "A new access token; the refresh token (a new family) is set in the HttpOnly frame.refresh cookie", maps_to_helper = "__auth_jwt_issue", params = ["string", "list<string>", "pairs<string, string>"], param_defaults = ["", "[]", "{}"], param_names = ["userId", "roles", "claims"], returns = "TokenPair" },
+  { name = "auth.jwt.verify", signature = "auth.jwt.verify(token) -> Identity", description = "The Identity of a valid access token (signature, exp, nbf, iss, aud); an error otherwise", maps_to_helper = "__auth_jwt_identity", params = ["string"], param_names = ["token"], returns = "Identity" },
+  { name = "auth.jwt.refresh", signature = "auth.jwt.refresh(req) -> TokenPair", description = "Use the refresh cookie once: the rotated refresh token goes back into the cookie and a new access token is returned; reuse revokes the whole family", maps_to_helper = "__auth_jwt_refresh", request = true, params = [], returns = "TokenPair" },
+  { name = "auth.jwt.revoke", signature = "auth.jwt.revoke(req)", description = "Revoke the refresh cookie's family and clear the cookie", maps_to_helper = "__auth_jwt_revoke", request = true, params = [], returns = "void" },
+  { name = "auth.csrf.token", signature = "auth.csrf.token(req) -> string", description = "The client's CSRF token (a new one, set on this response, when the client has none)", maps_to_helper = "__auth_csrf_token", request = true, params = [], returns = "string" },
+  { name = "auth.csrf.rotate", signature = "auth.csrf.rotate(req) -> string", description = "Give the client a new CSRF token and return it", maps_to_helper = "__auth_csrf_rotate", request = true, params = [], returns = "string" },
+  { name = "auth.csrf.validate", signature = "auth.csrf.validate(req, token) -> boolean", description = "Whether token is the client's CSRF token", maps_to_helper = "__auth_csrf_validate", request = true, params = ["string"], param_names = ["token"], returns = "boolean" },
+  { name = "auth.tenant.getId", signature = "auth.tenant.getId(req) -> string?", description = "The signed-in user's tenantId claim, none without one", maps_to_helper = "__auth_tenant_getId", request = true, params = [], returns = "string?" },
+  { name = "auth.tenant.require", signature = "auth.tenant.require(req) -> string", description = "The tenantId claim; an error without one", maps_to_helper = "__auth_tenant_require", request = true, params = [], returns = "string" },
+  { name = "auth.tenant.matches", signature = "auth.tenant.matches(req, tenantId) -> boolean", description = "Whether the signed-in user belongs to the tenant", maps_to_helper = "__auth_tenant_matches", request = true, params = ["string"], param_names = ["tenantId"], returns = "boolean" },
+  { name = "auth.createResetToken", signature = "auth.createResetToken(userId, ttlSeconds) -> string", description = "A single-use password reset token (the server keeps only its SHA-256); an error for an empty user id or a lifetime below one second", maps_to_helper = "__auth_createResetToken", params = ["string", "integer"], param_names = ["userId", "ttlSeconds"], returns = "string" },
+  { name = "auth.consumeResetToken", signature = "auth.consumeResetToken(token) -> string", description = "The user id of a valid reset token, which is used up; an error when it is unknown, used or expired", maps_to_helper = "__auth_consumeResetToken", params = ["string"], param_names = ["token"], returns = "string" },
 
-  # crypto.* namespace — direct password / random / HMAC operations.
-  # Parallel to auth.hashPassword / auth.verifyPassword (which delegate to the same bridges)
-  # but exposed under the crypto.* namespace for code that does not need the auth context.
-  { name = "crypto.hashPassword",   signature = "crypto.hashPassword(password)",                  description = "Hash password with Argon2id",                                                                          maps_to = "_crypto_hash_password",   params = ["string"],                       returns = "string" },
-  { name = "crypto.verifyPassword", signature = "crypto.verifyPassword(password, hash)",          description = "Verify password against Argon2id hash",                                                                  maps_to = "_crypto_verify_password", params = ["string", "string"],             returns = "boolean" },
-  { name = "crypto.randomBytes",    signature = "crypto.randomBytes(n)",                          description = "Generate N cryptographically random bytes; returns base64-encoded result",                              maps_to = "_crypto_random_bytes",    params = ["integer"],                      returns = "string" },
-  { name = "crypto.randomHex",      signature = "crypto.randomHex(n)",                            description = "Generate N cryptographically random bytes; returns lowercase hex string (2N chars)",                    maps_to = "_crypto_random_hex",      params = ["integer"],                      returns = "string" },
-  { name = "crypto.hmac",           signature = "crypto.hmac(data, key, algo)",                   description = "Compute HMAC using 'sha256' or 'sha512'; returns hex string",                                            maps_to = "_crypto_hmac",            params = ["string", "string", "string"],   returns = "string" },
-  { name = "crypto.sha256_bytes",   signature = "crypto.sha256_bytes(handle)",                    description = "SHA-256 of an opaque byte handle (from req.body_bytes). Returns lowercase hex string. See type-system.md §9b.", maps_to = "_crypto_sha256_bytes",    params = ["integer"],                      returns = "string" },
-
-  { name = "auth.can", signature = "auth.can(user, permission)", description = "Check if the given user (user/session JSON, e.g. from auth.getCurrentUser()) has a permission from the roles: block; empty user returns false", maps_to_helper = "__auth_can", params = ["string", "string"], returns = "boolean" },
-  { name = "auth.hasRole", signature = "auth.hasRole(role)", description = "Check if current user has specific role", maps_to_helper = "__auth_hasRole", params = ["string"], returns = "boolean" },
-  { name = "auth.getCurrentUser", signature = "auth.getCurrentUser()", description = "The current session as JSON text ({\"userId\":7,\"claims\":{...}}), or empty string when nobody is signed in", maps_to = "_session_get", params = [], returns = "string" },
-  { name = "auth.isAuthenticated", signature = "auth.isAuthenticated()", description = "Check if request is authenticated", maps_to_helper = "__auth_isAuthenticated", params = [], returns = "boolean" },
-  { name = "auth.csrf.generate", signature = "auth.csrf.generate()", description = "Generate CSRF token for current session", maps_to_helper = "__auth_csrf_generate", params = [], returns = "string" },
-  { name = "auth.csrf.validate", signature = "auth.csrf.validate(token)", description = "Validate CSRF token against session", maps_to_helper = "__auth_csrf_validate", params = ["string"], returns = "boolean" },
-  { name = "auth.tenant.getId", signature = "auth.tenant.getId()", description = "Get current tenant ID from session claims", maps_to_helper = "__auth_tenant_getId", params = [], returns = "string" },
-  { name = "auth.tenant.require", signature = "auth.tenant.require()", description = "Require a valid tenant context, returns tenant ID or empty string", maps_to_helper = "__auth_tenant_require", params = [], returns = "string" },
-  { name = "auth.tenant.matches", signature = "auth.tenant.matches(tenantId)", description = "Check if current user belongs to the given tenant", maps_to_helper = "__auth_tenant_matches", params = ["string"], returns = "boolean" },
-
-  # Spec-canonical aliases (foundation/spec/stdlib-reference.md §14) — language-level
-  # signatures the compiler previously hardcoded in src/resolver/symbol_table.rs.
-  # These are direct one-to-one bridge aliases; the richer auth.session.*, auth.jwt.*
-  # wrappers above are preserved for application code.
-  { name = "auth.setSession", signature = "auth.setSession(json)", description = "Create session from JSON with user_id, role, claims; sets session cookie", maps_to = "_auth_set_session", params = ["string"], returns = "boolean" },
-  { name = "auth.clearSession", signature = "auth.clearSession()", description = "Destroy current user session and clear session cookie", maps_to = "_auth_clear_session", params = [], returns = "boolean" },
-  { name = "auth.userId", signature = "auth.userId()", description = "Get current authenticated user ID (0 if unauthenticated)", maps_to = "_auth_user_id", params = [], returns = "integer" },
-  { name = "auth.userRole", signature = "auth.userRole()", description = "Get current authenticated user role (empty string if unauthenticated)", maps_to = "_auth_user_role", params = [], returns = "string" },
-
-  # Password reset tokens (server-only). Direct 1:1 aliases over the clean-server 1.9.71 bridges.
-  # createResetToken returns an opaque hex token whose sha256 is stored server-side under an
-  # in-memory PasswordResets map keyed by hash; consumeResetToken atomically validates and
-  # invalidates the token under the SessionStore write lock. Returns 0 on invalid/expired/replayed.
-  { name = "auth.createResetToken", signature = "auth.createResetToken(userId, ttlSeconds)", description = "Create a password reset token for userId with ttlSeconds lifetime; returns opaque hex token (empty string on error)", maps_to = "_auth_create_reset_token", params = ["integer", "integer"], returns = "string" },
-  { name = "auth.consumeResetToken", signature = "auth.consumeResetToken(token)", description = "Atomically validate and consume a password reset token; returns userId on success, 0 if invalid/expired/replayed", maps_to = "_auth_consume_reset_token", params = ["string"], returns = "integer" },
-  { name = "session.get", signature = "session.get()", description = "Get current session data as JSON string", maps_to = "_session_get", params = [], returns = "string" },
-  { name = "session.delete", signature = "session.delete()", description = "Delete current session from request context", maps_to = "_session_delete", params = [], returns = "boolean" },
-  { name = "session.exists", signature = "session.exists(id)", description = "Check if session exists by ID", maps_to = "_session_exists", params = ["string"], returns = "boolean" },
-  { name = "jwt.sign", signature = "jwt.sign(payload, secret, algo)", description = "Sign JWT with payload (JSON), secret, and algorithm (HS256/HS384/HS512)", maps_to = "_jwt_sign", params = ["string", "string", "string"], returns = "string" },
-  { name = "jwt.verify", signature = "jwt.verify(token, secret, algo)", description = "Verify JWT and return payload as JSON string, or empty string if invalid", maps_to = "_jwt_verify", params = ["string", "string", "string"], returns = "string" },
-  { name = "jwt.decode", signature = "jwt.decode(token)", description = "Decode JWT without signature verification (for debugging); returns payload JSON", maps_to = "_jwt_decode", params = ["string"], returns = "string" },
+  # Removed names (one way per operation, gaps AUT-20 to AUT-46): a call is
+  # an error naming the form to write.
+  { name = "auth.session.create", signature = "auth.session.create", description = "Removed", removed = "auth.login(req, userId, roles: [...], claims: {...})" },
+  { name = "auth.session.setCookie", signature = "auth.session.setCookie", description = "Removed", removed = "auth.login(req, userId, roles: [...], claims: {...}), which sets the cookie" },
+  { name = "auth.session.get", signature = "auth.session.get", description = "Removed", removed = "auth.user(req)" },
+  { name = "auth.session.destroy", signature = "auth.session.destroy", description = "Removed", removed = "auth.logout(req)" },
+  { name = "auth.setSession", signature = "auth.setSession", description = "Removed", removed = "auth.login(req, userId, roles: [...], claims: {...})" },
+  { name = "auth.clearSession", signature = "auth.clearSession", description = "Removed", removed = "auth.logout(req)" },
+  { name = "auth.userId", signature = "auth.userId", description = "Removed", removed = "auth.require(req).userId" },
+  { name = "auth.userRole", signature = "auth.userRole", description = "Removed", removed = "auth.require(req).roles" },
+  { name = "auth.isAuthenticated", signature = "auth.isAuthenticated", description = "Removed", removed = "auth.user(req) isnt none" },
+  { name = "auth.getCurrentUser", signature = "auth.getCurrentUser", description = "Removed", removed = "auth.user(req)" },
+  { name = "auth.hasRole", signature = "auth.hasRole", description = "Removed", removed = "auth.require(req).roles.contains(role)" },
+  { name = "auth.csrf.generate", signature = "auth.csrf.generate", description = "Removed", removed = "auth.csrf.rotate(req)" },
+  { name = "auth.jwt.sign", signature = "auth.jwt.sign", description = "Removed", removed = "auth.jwt.issue(userId, roles: [...], claims: {...})" },
+  { name = "auth.jwt.signRefresh", signature = "auth.jwt.signRefresh", description = "Removed", removed = "auth.jwt.issue(userId, roles: [...], claims: {...}), which sets the refresh cookie" },
+  { name = "session.get", signature = "session.get", description = "Removed", removed = "auth.user(req)" },
+  { name = "session.delete", signature = "session.delete", description = "Removed", removed = "auth.logout(req)" },
+  { name = "session.exists", signature = "session.exists", description = "Removed", removed = "auth.user(req) isnt none" },
+  { name = "jwt.sign", signature = "jwt.sign", description = "Removed", removed = "auth.jwt.issue(userId, roles: [...], claims: {...})" },
+  { name = "jwt.verify", signature = "jwt.verify", description = "Removed", removed = "auth.jwt.verify(token)" },
+  { name = "jwt.decode", signature = "jwt.decode", description = "Removed", removed = "auth.jwt.verify(token) (a token is read only after it is verified)" },
 ]
 
 # Auto-completion suggestions
@@ -257,16 +217,17 @@ restricted_functions = [
 ]
 
 block_folder_rules = [
-  { block = "auth", allowed_in = ["app/auth/", "app/backend/", "app/server/"], message = "auth: config should be in app/auth/" },
+  { block = "auth", allowed_in = ["app/auth/"], message = "auth: config should be in app/auth/" },
 ]
 
 [ai]
 description = "Authentication and authorization plugin. Use the auth: block for configuration, the inline [role] route modifier (e.g. GET \"/path\" [admin]:) for route protection, and auth.* functions for session/JWT/role checks. Never implement your own password hashing or token signing."
 constraints = [
   "Always use auth.hashPassword / auth.verifyPassword — never implement your own hashing",
-  "Never sign JWTs manually — use auth.jwt.sign with the secret read via env.get(\"VAR_NAME\")",
+  "Never sign JWTs manually — use auth.jwt.issue with the secret read via env.get(\"VAR_NAME\")",
   "Role checks belong on the route header as an inline [role] modifier (e.g. GET \"/path\" [admin]:), not inline if statements in handlers",
-  "Read tenant_id from auth.tenant.getId() — never from user-supplied body or query params",
+  "Read the tenant id from auth.tenant.require(req) — never from user-supplied body or query params — and filter every query on it explicitly",
+  "Pass the request to auth calls that answer it: auth.login(req, ...), auth.logout(req), auth.user(req), auth.require(req), auth.can(req, perm)",
 ]
 
 [[ai.patterns]]
@@ -284,13 +245,13 @@ example = "patterns/password-reset.cln"
 [[ai.patterns]]
 name = "session-scoped-tenant"
 use_when = "a multi-tenant app where each session belongs to exactly one tenant"
-anti_pattern = "accepting tenant_id from the request body or query string — an attacker can forge it; always read it from the authenticated session via auth.tenant.getId()"
+anti_pattern = "accepting tenant_id from the request body or query string — an attacker can forge it; always read it from the signed-in user via auth.tenant.require(req) and filter each query on it"
 example = "patterns/session-scoped-tenant.cln"
 
 [[ai.patterns]]
 name = "csrf-protection"
 use_when = "any server-rendered form that mutates state (login, settings, payments)"
-anti_pattern = "turning csrf: off or moving mutations to GET routes — a third-party site can submit a form as the logged-in user; keep csrf: on (the default): frame.ui puts the session's token in a hidden _csrf input of every non-GET form, and the server rejects session-cookie POST/PUT/PATCH/DELETE requests without it (403 CSRF_FAIL)"
+anti_pattern = "moving mutations to GET routes or exempting browser routes with csrf(\"exempt\") — a third-party site can submit a form as the signed-in user; frame.ui puts the client's token in a hidden _csrf input of every non-GET form, and the server rejects POST/PUT/PATCH/DELETE requests without it (403 CSRF_FAIL), for anonymous forms such as login too"
 example = "patterns/csrf-protection.cln"
 
 [build]

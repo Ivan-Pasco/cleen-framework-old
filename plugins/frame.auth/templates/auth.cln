@@ -1,21 +1,16 @@
 // Authentication Configuration
-// Configure session, JWT, and role-based access control
+// Configure the session cookie and role-based access control. Add a jwt:
+// section (secret = env.get("JWT_SECRET")) to issue tokens for APIs.
 
 libraries: auth
 
 auth:
 	session:
 		cookie = "app.sid"
-		sameSite = "Lax"
+		sameSite = "lax"
 		secure = true
-		httpOnly = true
-		path = "/"
 		timeoutMinutes = 60
-
-	jwt:
-		enabled = false
 
 	roles:
 		admin: ["*"]
 		user: []
-		guest: []

@@ -1,4 +1,7 @@
-// E2E: full auth flow — hash password, sign JWT, set session, log out.
+// E2E: full auth flow — hash password, issue a JWT, sign in, log out.
+// Updated: convergence decisions 04-libraries AUT-20/AUT-21/AUT-22/AUT-28 —
+//   auth.hashPassword / auth.verifyPassword, auth.login(req, ...),
+//   auth.jwt.issue, auth.logout(req).
 // Fixed: `first` returns `Model?` (frame-data DAT-Q001) and only a `T?` holds
 // none (type-system.md §8), so a `first` result is held in a `T?` and
 // unwrapped with `!` before its fields are used.
@@ -42,7 +45,7 @@ start:
 endpoints:
 	GET "/test":
 		// Register
-		string hash = crypto.hashPassword("hunter2")
+		string hash = auth.hashPassword("hunter2")
 		User.migrate()
 		User account = User()
 		account.email = "alice@example.com"
@@ -56,18 +59,18 @@ endpoints:
 			where:
 				email == "alice@example.com"
 		User u = foundU!
-		boolean ok_verify = crypto.verifyPassword("hunter2", u.passwordHash)
-		auth.setSession("\{\"user_id\":" + uid.toString() + ",\"role\":\"user\"\}")
-		boolean ok_auth = auth.isAuthenticated() and auth.userId() == uid
+		boolean ok_verify = auth.verifyPassword("hunter2", u.passwordHash)
+		auth.login(req, uid.toString(), roles: ["user"])
+		boolean ok_auth = auth.require(req).userId == uid.toString()
 
-		// Sign a JWT for the same subject.
-		string token = auth.jwt.sign("\{\"sub\":\"" + uid.toString() + "\"\}")
-		string decoded = auth.jwt.verify(token)
-		boolean ok_jwt = token.length() > 0 and decoded.length() > 0
+		// Issue a JWT for the same subject.
+		TokenPair pair = auth.jwt.issue(uid.toString())
+		Identity decoded = auth.jwt.verify(pair.accessToken)
+		boolean ok_jwt = decoded.userId == uid.toString()
 
 		// Log out.
-		auth.clearSession()
-		boolean ok_logout = not auth.isAuthenticated()
+		auth.logout(req)
+		boolean ok_logout = auth.user(req) is none
 
 		if ok_register and ok_verify and ok_auth and ok_jwt and ok_logout
 			print("PASS: e2e-auth-flow")

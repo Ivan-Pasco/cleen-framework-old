@@ -28,17 +28,33 @@ endpoints:
 
 		return server.json(json.textToData("{\"ok\":true,\"message\":\"User registered\",\"id\":" + user.id.toString() + "}"))
 
-	// The login: block in app/auth/auth.cln reads the credentials and
-	// checks them; auth.login() returns "" when they are wrong.
+	// Sign in: check the password (an unknown email against a dummy hash, so
+	// it takes as long as a wrong password) and start the session.
 	POST "/auth/login":
-		if auth.login() == ""
+		any bodyData = json.textToData(req.body) onError none
+		string loginEmail = ""
+		string submitted = ""
+		if bodyData isnt none
+			if bodyData.email isnt none
+				loginEmail = bodyData.email.asString() onError ""
+			if bodyData.password isnt none
+				submitted = bodyData.password.asString() onError ""
+		list<User> found = User.find:
+			where:
+				email == loginEmail
+		string? stored = none
+		if found.length() > 0
+			stored = found[0].password_hash
+		if not auth.verifyPassword(submitted, stored)
 			return server.unauthorized()
-		return server.json(json.textToData("{\"ok\":true,\"user\":" + auth.getCurrentUser() + "}"))
+		User user = found[0]
+		auth.login(req, user.id.toString(), roles: [user.role])
+		return server.json({ok: true, user: {id: user.id, role: user.role}})
 
 	POST "/auth/logout" [user, admin]:
-		auth.session.destroy()
+		auth.logout(req)
 		return server.json(json.textToData("{\"ok\":true,\"message\":\"Logged out\"}"))
 
 	GET "/auth/me" [user, admin]:
-		string session = auth.getCurrentUser()
-		return server.json(json.textToData("{\"ok\":true,\"user\":" + session + "}"))
+		Identity me = auth.require(req)
+		return server.json({ok: true, user: {id: me.userId, roles: me.roles}})

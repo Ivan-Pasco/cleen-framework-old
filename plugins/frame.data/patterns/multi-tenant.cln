@@ -1,22 +1,24 @@
 // Pattern: multi-tenant
 // Use when: one database instance serves multiple isolated customer organisations
-// Anti-pattern: DON'T scope by hand with a tenant id taken from the request.
-//   Give every tenant-owned model a `tenantId` field. frame.data then fills
-//   it from the session on insert (auth.tenant.getId(), frame.auth) and adds
-//   `tenantId = <session tenant>` to every query, update and delete of that
-//   model (DAT-I001). Without a session the tenant is empty, so other
-//   tenants' rows stay invisible (DAT-C004).
+// Anti-pattern: DON'T take the tenant id from the request, and don't leave it
+//   out of a query. Give every tenant-owned model a `tenantId` field, read the
+//   tenant of the signed-in user with auth.tenant.require(req) (frame.auth),
+//   and write `tenantId == tenant` in every query: the filter is where a
+//   reader sees it (decision AUT-39). frame.data adds no hidden filter.
 
-libraries: auth, data
+libraries: server, auth, data
 
 auth:
 	session:
 		cookie = "app.sid"
 
+roles:
+	member: ["projects.read", "projects.write"]
+
 data Project:
 	fields:
 		integer id primary generated
-		string tenantId                 // filled from the session on insert
+		string tenantId required
 		string name required
 		string summary
 
@@ -26,7 +28,7 @@ data Project:
 data ProjectMember:
 	fields:
 		integer id primary generated
-		string tenantId
+		string tenantId required
 		integer projectId required
 		integer userId required
 		string role required            // "owner", "editor", "viewer"
@@ -35,21 +37,29 @@ data ProjectMember:
 		project: belongs_to Project on projectId
 
 functions:
-	// Only the session tenant's projects are returned — no tenant filter needed.
-	list<Project> listProjects()
+	// Only the tenant's projects: the query names the tenant.
+	list<Project> listProjects(string tenant)
 		return Project.find:
+			where:
+				tenantId == tenant
 			order: name asc
 
-	// tenantId is taken from the session, never from the caller.
-	integer createProject(string name, string summary)
+	// The tenant is the caller's tenant, from the signed-in user.
+	integer createProject(string tenant, string name, string summary)
 		Project project = Project()
+		project.tenantId = tenant
 		project.name = name
 		project.summary = summary
 		Database.save(project)
 		return project.id
 
-	// A project id from another tenant simply matches no row.
-	Project? getProject(integer projectId)
+	// A project id from another tenant matches no row.
+	Project? getProject(string tenant, integer projectId)
 		return Project.first:
 			where:
-				id == projectId
+				tenantId == tenant and id == projectId
+
+endpoints:
+	GET "/projects" [member]:
+		list<Project> projects = listProjects(auth.tenant.require(req))
+		return server.json({count: projects.length()})

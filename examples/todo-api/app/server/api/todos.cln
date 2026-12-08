@@ -3,7 +3,7 @@
 
 endpoints:
 	GET "/todos" [user, admin]:
-		integer userId = auth.userId()
+		integer userId = auth.require(req).userId.toInteger()
 
 		list<Todo> results = Todo.find:
 			where:
@@ -14,7 +14,7 @@ endpoints:
 
 	GET "/todos/:id" [user, admin]:
 		integer todoId = req.params.id.toInteger()
-		integer userId = auth.userId()
+		integer userId = auth.require(req).userId.toInteger()
 
 		Todo? item = Todo.first:
 			where:
@@ -38,7 +38,7 @@ endpoints:
 		item.title = titleField.asString() onError ""
 		item.details = ""
 		item.priority = 0
-		item.owner_id = auth.userId()
+		item.owner_id = auth.require(req).userId.toInteger()
 
 		any descField = bodyData.description
 		if descField isnt none
@@ -54,7 +54,7 @@ endpoints:
 
 	DELETE "/todos/:id" [user, admin]:
 		integer todoId = req.params.id.toInteger()
-		integer userId = auth.userId()
+		integer userId = auth.require(req).userId.toInteger()
 
 		Todo? foundItem = Todo.first:
 			where:
@@ -72,7 +72,7 @@ endpoints:
 
 	PATCH "/todos/:id/toggle" [user, admin]:
 		integer todoId = req.params.id.toInteger()
-		integer userId = auth.userId()
+		integer userId = auth.require(req).userId.toInteger()
 
 		Todo? foundItem = Todo.first:
 			where:

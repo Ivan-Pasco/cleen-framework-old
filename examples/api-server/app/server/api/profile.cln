@@ -2,7 +2,7 @@
 
 endpoints:
 	GET "/api/profile" [user, admin]:
-		integer userId = auth.userId()
+		integer userId = auth.require(req).userId.toInteger()
 		User? foundUser = User.first:
 			where:
 				id == userId
@@ -14,7 +14,7 @@ endpoints:
 		return server.json({ok: true, user: {id: user.id, email: user.email, name: user.name, role: user.role}})
 
 	PUT "/api/profile" [user, admin]:
-		integer userId = auth.userId()
+		integer userId = auth.require(req).userId.toInteger()
 		any data = json.textToData(req.body) onError none
 		if data is none
 			return server.badRequest("Invalid JSON")

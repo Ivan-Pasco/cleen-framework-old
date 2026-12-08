@@ -1,6 +1,6 @@
 [plugin]
 name = "frame.data"
-version = "3.0.18"
+version = "3.0.19"
 description = "ORM and database plugin for Clean Language: data models with save/delete/migrate, the query DSL (find, first, findOrFail, count, exists, paginate, cursor), transactions, migrations and raw SQL."
 author = "Clean Language Team"
 license = "MIT"
@@ -264,7 +264,7 @@ constraints = [
   "Always use the query DSL and Database.save/delete — never call _db_query or _db_execute directly",
   "data model files belong in app/data/models/, migrations in app/data/migrations/",
   "Every multi-step mutation must be wrapped in transaction: to ensure atomicity",
-  "In a multi-tenant app give every model a tenantId field — frame.data then scopes every query, update and delete to auth.tenant.getId()",
+  "In a multi-tenant app give every model a tenantId field and write `tenantId == tenant` in every query, with the tenant from auth.tenant.require(req) — frame.data adds no hidden filter",
 ]
 
 [[ai.patterns]]
@@ -294,7 +294,7 @@ example = "patterns/audit-log.cln"
 [[ai.patterns]]
 name = "multi-tenant"
 use_when = "one database instance serves multiple isolated customer organisations"
-anti_pattern = "no tenant scoping — one tenant can read another's data; every model needs a tenant_id FK and every query must filter by it using auth.tenant.getId()"
+anti_pattern = "no tenant condition — one tenant can read another's data; every tenant-owned model needs a tenantId field and every query must filter by it, with the tenant from auth.tenant.require(req)"
 example = "patterns/multi-tenant.cln"
 
 [[ai.patterns]]
