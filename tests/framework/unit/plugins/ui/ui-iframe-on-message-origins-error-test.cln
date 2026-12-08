@@ -1,0 +1,14 @@
+// Test: frame.ui — ui.iframeOnMessage takes the exact origins allowed to send
+// messages (convergence decision lib-ui UI-61); the one-argument form is a
+// compile error.
+// test-expect-compile-error: ui.iframeOnMessage
+
+libraries: ui
+
+start:
+	ui.iframeOnMessage("onPreviewMessage")
+	print("unreachable")
+
+functions:
+	void onPreviewMessage(string origin, string message)
+		print(message)

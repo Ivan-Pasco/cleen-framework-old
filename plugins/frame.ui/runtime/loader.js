@@ -92,9 +92,10 @@
 	let activeIsland = null;
 	const componentRegistry = new Map();
 	const slotStore = new Map();
-	// The state store (_ui_set_state / _ui_get_state, ui.setState /
-	// ui.getState) is also the page store of frame.canvas's page.set /
-	// page.get (CVS-I003): it is published as window.__cleanRuntime.pageState,
+	// The state store (cl-bind paths of _ui_bind_input) is also the page
+	// store of frame.canvas's page.set / page.get (CVS-I003); ui.setState /
+	// ui.getState are removed (UI-67). It is published as
+	// window.__cleanRuntime.pageState,
 	// and adopted when the canvas runtime published one first.
 	const stateStore = (typeof window !== 'undefined' && window.__cleanRuntime && window.__cleanRuntime.pageState instanceof Map)
 		? window.__cleanRuntime.pageState
@@ -1224,6 +1225,7 @@
 	// server render that was not kept) takes it as is; otherwise it is
 	// patched, so focus and edited controls survive.
 	function patchIsland(el, html) {
+		html = safeHtml(html);
 		if (!el.firstChild) {
 			el.innerHTML = html;
 		} else {
@@ -1806,6 +1808,196 @@
 		return ptr;
 	}
 
+	// --- Element functions: status codes (gaps UI-14, UI-49) ---
+	// The ui.* helpers the plugin emits (emit_ui_api_helpers) turn these
+	// into Clean errors the caller handles with onError: an integer bridge
+	// answers 0 or more when done and a negative case otherwise; a string
+	// bridge answers "=" + value or "!" + the case ("-" for none).
+	const UI_INVALID_SELECTOR = -1;
+	const UI_NO_MATCH = -2;
+	const UI_WRONG_ELEMENT = -3;
+	const UI_FORBIDDEN_ATTRIBUTE = -4;
+	const UI_UNSAFE_URL = -5;
+	const UI_INVALID_ARGUMENT = -6;
+	const UI_UNAVAILABLE = -7;
+	const UI_QUOTA_EXCEEDED = -8;
+
+	// The first element matching selector: { el } or { el: null, code }.
+	function findFirst(selector) {
+		let el;
+		try {
+			el = document.querySelector(selector);
+		} catch (_) {
+			return { el: null, code: UI_INVALID_SELECTOR };
+		}
+		return el ? { el, code: 0 } : { el: null, code: UI_NO_MATCH };
+	}
+
+	// Every element matching selector, or null when it is not CSS.
+	function findAll(selector) {
+		try {
+			return Array.from(document.querySelectorAll(selector));
+		} catch (_) {
+			return null;
+		}
+	}
+
+	function validSelector(selector) {
+		return findAll(selector) !== null;
+	}
+
+	const okText = (value) => writeString('=' + value);
+	const failText = (code) => writeString('!' + code);
+
+	// A number as text Clean's toNumber() reads (no exponent form).
+	function numberText(v) {
+		const n = Number(v);
+		if (!Number.isFinite(n)) return '0';
+		const rounded = Math.round(n * 10000) / 10000;
+		return Math.abs(rounded) < 1e21 ? String(rounded) : '0';
+	}
+
+	function isValueControl(el) {
+		const tag = (el.tagName || '').toUpperCase();
+		return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+	}
+
+	// --- Safe markup (gap UI-56) ---
+	// Markup inserted at run time (ui.updateElement, ui.patch, component
+	// renders, navigation, cl-stream, fallbacks) is parsed in an inert
+	// document and cleaned before it reaches the page: an on* attribute
+	// stays only when its value is a bare handler name (the delegation
+	// marker the templates render), a URL attribute with a javascript:,
+	// vbscript: or non-image data: URL is dropped, and <script> elements
+	// are removed, so inserted script never runs.
+	const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'cite', 'background', 'data', 'ping', 'srcset', 'longdesc', 'manifest', 'codebase', 'lowsrc', 'dynsrc']);
+	const ATTRIBUTE_NAME = /^[^\s"'>\/=\u0000-\u001f-][^\s"'>\/=\u0000-\u001f]*$/;
+
+	function isEventAttribute(name) {
+		return String(name).toLowerCase().startsWith('on');
+	}
+
+	function isUnsafeUrl(value) {
+		const v = String(value).replace(/[\u0000- \u007f-\u009f]/g, '').toLowerCase();
+		if (v.startsWith('javascript:') || v.startsWith('vbscript:')) return true;
+		if (v.startsWith('data:')) return !/^data:image\/(png|gif|jpe?g|webp|avif|bmp|x-icon)[;,]/.test(v);
+		return false;
+	}
+
+	function cleanElement(el) {
+		for (const attr of Array.from(el.attributes)) {
+			const name = attr.name.toLowerCase();
+			if (isEventAttribute(name)) {
+				if (!HANDLER_NAME.test(String(attr.value).trim())) el.removeAttribute(attr.name);
+			} else if (URL_ATTRIBUTES.has(name) && isUnsafeUrl(attr.value)) {
+				el.removeAttribute(attr.name);
+			}
+		}
+	}
+
+	function safeHtml(html) {
+		const text = String(html);
+		if (text.indexOf('<') === -1) return text;
+		const parsed = new DOMParser().parseFromString('<!DOCTYPE html><html><head></head><body>' + text + '</body></html>', 'text/html');
+		const body = parsed.body;
+		Array.from(body.querySelectorAll('script')).forEach((el) => {
+			if (el.parentNode) el.parentNode.removeChild(el);
+		});
+		Array.from(body.querySelectorAll('*')).forEach(cleanElement);
+		return body.innerHTML;
+	}
+
+	// --- Timers (gap UI-60) ---
+	const uiTimers = new Map();
+	let uiTimerCounter = 0;
+
+	// --- Browser storage (gap UI-63) ---
+	// Keys live under the prefix "clean:" (browser.storagePrefix). A failure
+	// of set / remove / clear is reported by the get the helper calls next.
+	const STORAGE_PREFIX = 'clean:';
+	const storageFailure = { local: 0, session: 0 };
+
+	function storageArea(area) {
+		try {
+			const store = area === 'local' ? window.localStorage : window.sessionStorage;
+			if (!store) return null;
+			return store;
+		} catch (_) {
+			return null;
+		}
+	}
+
+	function storageCode(err) {
+		const name = err && err.name;
+		if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || (err && err.code === 22)) return UI_QUOTA_EXCEEDED;
+		return UI_UNAVAILABLE;
+	}
+
+	function storageGet(area, key) {
+		const pending = storageFailure[area];
+		if (pending) {
+			storageFailure[area] = 0;
+			return failText(pending);
+		}
+		const store = storageArea(area);
+		if (!store) return failText(UI_UNAVAILABLE);
+		let value;
+		try {
+			value = store.getItem(STORAGE_PREFIX + key);
+		} catch (err) {
+			return failText(storageCode(err));
+		}
+		return value === null ? writeString('-') : okText(value);
+	}
+
+	function storageSet(area, key, value) {
+		const store = storageArea(area);
+		if (!store) { storageFailure[area] = UI_UNAVAILABLE; return; }
+		try {
+			store.setItem(STORAGE_PREFIX + key, value);
+		} catch (err) {
+			storageFailure[area] = storageCode(err);
+		}
+	}
+
+	function storageRemove(area, key) {
+		const store = storageArea(area);
+		if (!store) { storageFailure[area] = UI_UNAVAILABLE; return; }
+		try {
+			store.removeItem(STORAGE_PREFIX + key);
+		} catch (err) {
+			storageFailure[area] = storageCode(err);
+		}
+	}
+
+	function storageClear(area) {
+		const store = storageArea(area);
+		if (!store) { storageFailure[area] = UI_UNAVAILABLE; return; }
+		try {
+			const mine = [];
+			for (let i = 0; i < store.length; i++) {
+				const k = store.key(i);
+				if (k !== null && k.startsWith(STORAGE_PREFIX)) mine.push(k);
+			}
+			mine.forEach((k) => store.removeItem(k));
+		} catch (err) {
+			storageFailure[area] = storageCode(err);
+		}
+	}
+
+	// --- Clipboard failure cases (gap UI-65) ---
+	function hasUserGesture() {
+		const ua = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+		return !ua || ua.isActive !== false;
+	}
+
+	function clipboardFailure(err, hadGesture) {
+		const name = err && err.name;
+		if (name === 'NotSupportedError' || name === 'TypeError') return 'not-supported';
+		if (!hadGesture) return 'needs-user-gesture';
+		return 'permission-denied';
+	}
+
 	// --- Bridge Object ---
 
 	const bridge = {
@@ -1905,6 +2097,9 @@
 
 			_ui_on_event: (selectorPtr, selectorLen, eventTypePtr, eventTypeLen, handlerPtr, handlerLen) => {
 				const selector = readString(selectorPtr, selectorLen);
+				// Delegation: matching nothing now is fine (later elements
+				// count); a selector that is not CSS is an error (UI-49).
+				if (!validSelector(selector)) return UI_INVALID_SELECTOR;
 				// eventType may carry a :passive suffix from the plugin runtime
 				const rawEventType = readString(eventTypePtr, eventTypeLen);
 				const passive = rawEventType.endsWith(':passive');
@@ -1921,16 +2116,6 @@
 			},
 
 			// ========== State Management ==========
-
-			_ui_set_state: (idPtr, idLen, jsonPtr, jsonLen) => {
-				stateStore.set(readString(idPtr, idLen), readString(jsonPtr, jsonLen));
-				return 0;
-			},
-
-			_ui_get_state: (idPtr, idLen) => {
-				const key = readString(idPtr, idLen);
-				return writeString(stateStore.has(key) ? stateStore.get(key) : '');
-			},
 
 			_state_reset_all: () => {},
 			_state_reset_named: () => {},
@@ -1963,20 +2148,37 @@
 
 			// ========== DOM Manipulation ==========
 
+			// Element functions answer 0 when done or a negative case the
+			// ui.* helpers raise as an error (UI-14, UI-49); inserted markup
+			// is made safe first (UI-56).
 			_ui_update_element: (selectorPtr, selectorLen, contentPtr, contentLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el) {
-					el.innerHTML = readString(contentPtr, contentLen);
-					normalizeEventAttributes(el);
-					return 0;
-				}
-				return -1;
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				found.el.innerHTML = safeHtml(readString(contentPtr, contentLen));
+				normalizeEventAttributes(found.el);
+				return 0;
 			},
 
+			// ui.setAttr / ui.removeAttr (UI-59): a name written "-" + name
+			// removes the attribute (no attribute name starts with "-"). An
+			// event attribute is refused (forbidden-attribute), so is an
+			// unsafe URL in a URL attribute (unsafe-url) (UI-56).
 			_ui_update_attr: (selectorPtr, selectorLen, attrPtr, attrLen, valPtr, valLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el) { el.setAttribute(readString(attrPtr, attrLen), readString(valPtr, valLen)); return 0; }
-				return -1;
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				let name = readString(attrPtr, attrLen);
+				const remove = name.startsWith('-');
+				if (remove) name = name.slice(1);
+				if (!ATTRIBUTE_NAME.test(name)) return UI_INVALID_ARGUMENT;
+				if (remove) {
+					found.el.removeAttribute(name);
+					return 0;
+				}
+				const value = readString(valPtr, valLen);
+				if (isEventAttribute(name)) return UI_FORBIDDEN_ATTRIBUTE;
+				if (URL_ATTRIBUTES.has(name.toLowerCase()) && isUnsafeUrl(value)) return UI_UNSAFE_URL;
+				found.el.setAttribute(name, value);
+				return 0;
 			},
 
 			// ========== Form Binding ==========
@@ -2038,166 +2240,97 @@
 				return writeString(currentEvent.type);
 			},
 
-			// ========== Clipboard ==========
-
-			_ui_clipboard_write: (textPtr, textLen) => {
-				navigator.clipboard.writeText(readString(textPtr, textLen)).catch(() => {});
-				return 0;
-			},
-
-			// ========== URL / Location ==========
-
-			_ui_location_href: (urlPtr, urlLen) => {
-				window.location.href = readString(urlPtr, urlLen);
-				return 0;
-			},
-
-			_ui_location_query: (paramPtr, paramLen) => {
-				const value = new URLSearchParams(window.location.search).get(readString(paramPtr, paramLen)) || '';
-				return writeString(value);
-			},
-
-			_ui_location_path: () => {
-				return writeString(window.location.pathname);
-			},
-
 			// ========== DOM Query (single element) ==========
 
+			// Read functions answer "=" + value, or "!" + the negative case.
 			_ui_get_text: (selectorPtr, selectorLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				return writeString(el ? (el.textContent || '') : '');
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				return okText(found.el.textContent || '');
 			},
 
 			_ui_get_attr: (selectorPtr, selectorLen, attrPtr, attrLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				return writeString(el ? (el.getAttribute(readString(attrPtr, attrLen)) || '') : '');
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				return okText(found.el.getAttribute(readString(attrPtr, attrLen)) || '');
 			},
 
 			_ui_toggle_class: (selectorPtr, selectorLen, classPtr, classLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el) el.classList.toggle(readString(classPtr, classLen));
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				found.el.classList.toggle(readString(classPtr, classLen));
 				return 0;
 			},
 
 			_ui_add_class: (selectorPtr, selectorLen, classPtr, classLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el) el.classList.add(readString(classPtr, classLen));
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				found.el.classList.add(readString(classPtr, classLen));
 				return 0;
 			},
 
 			_ui_remove_class: (selectorPtr, selectorLen, classPtr, classLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el) el.classList.remove(readString(classPtr, classLen));
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				found.el.classList.remove(readString(classPtr, classLen));
 				return 0;
 			},
 
 			_ui_set_style: (selectorPtr, selectorLen, propPtr, propLen, valPtr, valLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el) el.style[readString(propPtr, propLen)] = readString(valPtr, valLen);
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				found.el.style[readString(propPtr, propLen)] = readString(valPtr, valLen);
 				return 0;
 			},
 
-			_ui_update_element_self: (contentPtr, contentLen) => {
-				if (!currentEventTarget) return -1;
-				currentEventTarget.textContent = readString(contentPtr, contentLen);
-				return 0;
-			},
-
-			// ========== DOM Batch (querySelectorAll) ==========
-
-			_ui_query_set_style: (selectorPtr, selectorLen, propPtr, propLen, valPtr, valLen) => {
-				const selector = readString(selectorPtr, selectorLen);
-				const prop = readString(propPtr, propLen);
-				const val = readString(valPtr, valLen);
-				document.querySelectorAll(selector).forEach(el => { el.style[prop] = val; });
-				return 0;
-			},
-
-			_ui_query_set_attr: (selectorPtr, selectorLen, attrPtr, attrLen, valPtr, valLen) => {
-				const selector = readString(selectorPtr, selectorLen);
-				const attr = readString(attrPtr, attrLen);
-				const val = readString(valPtr, valLen);
-				document.querySelectorAll(selector).forEach(el => el.setAttribute(attr, val));
-				return 0;
-			},
-
-			_ui_query_add_class: (selectorPtr, selectorLen, classPtr, classLen) => {
-				const selector = readString(selectorPtr, selectorLen);
-				const cls = readString(classPtr, classLen);
-				document.querySelectorAll(selector).forEach(el => el.classList.add(cls));
-				return 0;
-			},
-
-			_ui_query_remove_class: (selectorPtr, selectorLen, classPtr, classLen) => {
-				const selector = readString(selectorPtr, selectorLen);
-				const cls = readString(classPtr, classLen);
-				document.querySelectorAll(selector).forEach(el => el.classList.remove(cls));
-				return 0;
-			},
-
-			_ui_filter_by_attr: (selectorPtr, selectorLen, attrPtr, attrLen, valPtr, valLen) => {
-				const selector = readString(selectorPtr, selectorLen);
-				const attr = readString(attrPtr, attrLen);
-				const val = readString(valPtr, valLen);
-				document.querySelectorAll(selector).forEach(el => {
-					if (val === '*' || el.getAttribute(attr) === val) {
-						el.style.display = '';
-					} else {
-						el.style.display = 'none';
-					}
-				});
-				return 0;
-			},
-
+			// ui.filterByText: show the matches whose nameAttr or descAttr
+			// holds query (ignoring case), hide the others with the hidden
+			// attribute; "" shows them all. No match is not an error.
 			_ui_filter_by_text: (selectorPtr, selectorLen, nameAttrPtr, nameAttrLen, descAttrPtr, descAttrLen, queryPtr, queryLen) => {
-				const selector = readString(selectorPtr, selectorLen);
+				const els = findAll(readString(selectorPtr, selectorLen));
+				if (els === null) return UI_INVALID_SELECTOR;
 				const nameAttr = readString(nameAttrPtr, nameAttrLen);
 				const descAttr = readString(descAttrPtr, descAttrLen);
 				const query = readString(queryPtr, queryLen).toLowerCase();
-				document.querySelectorAll(selector).forEach(el => {
-					if (query.length === 0) {
-						el.style.display = '';
-					} else {
-						const name = (el.getAttribute(nameAttr) || '').toLowerCase();
-						const desc = (el.getAttribute(descAttr) || '').toLowerCase();
-						el.style.display = (name.indexOf(query) !== -1 || desc.indexOf(query) !== -1) ? '' : 'none';
-					}
+				els.forEach(el => {
+					const name = (el.getAttribute(nameAttr) || '').toLowerCase();
+					const desc = (el.getAttribute(descAttr) || '').toLowerCase();
+					const show = query.length === 0 || name.indexOf(query) !== -1 || desc.indexOf(query) !== -1;
+					if (show) el.removeAttribute('hidden');
+					else el.setAttribute('hidden', '');
 				});
-				return 0;
-			},
-
-			// ========== IntersectionObserver ==========
-
-			_ui_observe_visible: (selectorPtr, selectorLen, classPtr, classLen) => {
-				const selector = readString(selectorPtr, selectorLen);
-				const cls = readString(classPtr, classLen);
-				if (!('IntersectionObserver' in window)) {
-					document.querySelectorAll(selector).forEach(el => el.classList.add(cls));
-					return 0;
-				}
-				const observer = new IntersectionObserver((entries) => {
-					entries.forEach(entry => {
-						if (entry.isIntersecting) {
-							entry.target.classList.add(cls);
-							observer.unobserve(entry.target);
-						}
-					});
-				}, { threshold: 0.1 });
-				document.querySelectorAll(selector).forEach(el => observer.observe(el));
 				return 0;
 			},
 
 			// ========== Timers ==========
 
+			// Timers (UI-60): delay >= 0 runs the handler once, a negative
+			// delay every -delay ms; an empty handler cancels the timer whose
+			// id is the second argument. Returns the timer id (from 1).
 			_ui_set_timeout: (handlerPtr, handlerLen, delayMs) => {
 				const handlerName = readString(handlerPtr, handlerLen);
+				const delay = Number(delayMs);
+				if (handlerName === '') {
+					const t = uiTimers.get(delay);
+					if (t) {
+						if (t.repeat) clearInterval(t.handle);
+						else clearTimeout(t.handle);
+						uiTimers.delete(delay);
+					}
+					return 0;
+				}
 				const island = activeIsland;
-				setTimeout(() => {
+				const id = ++uiTimerCounter;
+				const repeat = delay < 0;
+				const run = () => {
+					if (!repeat) uiTimers.delete(id);
 					currentEvent = null;
 					currentEventTarget = null;
-					invokeExportIn(island, handlerName, 'setTimeout');
-				}, Number(delayMs));
-				return 0;
+					invokeExportIn(island, handlerName, repeat ? 'setInterval' : 'setTimeout');
+				};
+				const handle = repeat ? setInterval(run, -delay) : setTimeout(run, delay);
+				uiTimers.set(id, { handle, repeat });
+				return id;
 			},
 
 			// ========== Stylesheet linking (auto-link for theme.css and components/<tag>.css) ==========
@@ -2221,19 +2354,23 @@
 				return writeString('');
 			},
 
-			// ========== Form Helpers ==========
+			// ========== Form Helpers (UI-48, UI-49) ==========
 
 			_ui_input_value: (selectorPtr, selectorLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return writeString('');
-				return writeString(el.value || el.textContent || '');
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				if (!isValueControl(found.el)) return failText(UI_WRONG_ELEMENT);
+				return okText(found.el.value || '');
 			},
 
 			_ui_form_json: (selectorPtr, selectorLen) => {
-				const form = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!form) return writeString('{}');
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				const form = found.el;
+				if ((form.tagName || '').toUpperCase() !== 'FORM') return failText(UI_WRONG_ELEMENT);
 				const data = {};
 				form.querySelectorAll('[name]').forEach(el => {
+					if (el.type === 'file') return;
 					if (el.type === 'checkbox') {
 						data[el.name] = el.checked;
 					} else if (el.type === 'radio') {
@@ -2242,14 +2379,17 @@
 						data[el.name] = el.value;
 					}
 				});
-				return writeString(JSON.stringify(data));
+				return okText(JSON.stringify(data));
 			},
 
 			_ui_form_data: (selectorPtr, selectorLen) => {
-				const form = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!form) return writeString('');
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				const form = found.el;
+				if ((form.tagName || '').toUpperCase() !== 'FORM') return failText(UI_WRONG_ELEMENT);
 				const parts = [];
 				form.querySelectorAll('[name]').forEach(el => {
+					if (el.type === 'file') return;
 					if (el.type === 'checkbox') {
 						if (el.checked) parts.push(encodeURIComponent(el.name) + '=' + encodeURIComponent(el.value || 'on'));
 					} else if (el.type === 'radio') {
@@ -2258,100 +2398,34 @@
 						parts.push(encodeURIComponent(el.name) + '=' + encodeURIComponent(el.value));
 					}
 				});
-				return writeString(parts.join('&'));
+				return okText(parts.join('&'));
 			},
 
+			// 1 checked, 0 not checked, or a negative case.
 			_ui_checked: (selectorPtr, selectorLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return 0;
-				return el.checked ? 1 : 0;
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				const type = (found.el.getAttribute('type') || '').toLowerCase();
+				if ((found.el.tagName || '').toUpperCase() !== 'INPUT' || (type !== 'checkbox' && type !== 'radio')) return UI_WRONG_ELEMENT;
+				return found.el.checked ? 1 : 0;
 			},
 
 			_ui_set_input: (selectorPtr, selectorLen, valPtr, valLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return -1;
-				el.value = readString(valPtr, valLen);
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				if (!isValueControl(found.el)) return UI_WRONG_ELEMENT;
+				found.el.value = readString(valPtr, valLen);
 				return 0;
 			},
 
 			// FRAMEUI002: Programmatically submit a form (needed for keyboard shortcut handlers)
-			_ui_form_submit: (selectorPtr, selectorLen) => {
-				const form = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!form) return -1;
-				form.requestSubmit ? form.requestSubmit() : form.submit();
-				return 0;
-			},
 
 			// FRAMEUI003: Get textarea selection as JSON {text, start, end}
-			_ui_get_selection: (selectorPtr, selectorLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return writeString('{"text":"","start":0,"end":0}');
-				const start = el.selectionStart || 0;
-				const end = el.selectionEnd || 0;
-				const text = (el.value || '').substring(start, end);
-				return writeString(JSON.stringify({ text, start, end }));
-			},
 
 			// FRAMEUI003: Wrap selection (or insert at cursor) with before/after markers
 			// Returns the new cursor position after the inserted text
-			_ui_insert_at_cursor: (selectorPtr, selectorLen, beforePtr, beforeLen, afterPtr, afterLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return -1;
-				const before = readString(beforePtr, beforeLen);
-				const after = readString(afterPtr, afterLen);
-				const start = el.selectionStart || 0;
-				const end = el.selectionEnd || 0;
-				const val = el.value || '';
-				const selected = val.substring(start, end);
-				const newVal = val.substring(0, start) + before + selected + after + val.substring(end);
-				el.value = newVal;
-				const newCursor = start + before.length + selected.length + after.length;
-				el.selectionStart = newCursor;
-				el.selectionEnd = newCursor;
-				el.focus();
-				el.dispatchEvent(new Event('input', { bubbles: true }));
-				return newCursor;
-			},
 
 			// FRAMEUI004: Word-level text diff between two elements, rendered into a third
-			_ui_text_diff: (aPtr, aLen, bPtr, bLen, outPtr, outLen) => {
-				const elA = document.querySelector(readString(aPtr, aLen));
-				const elB = document.querySelector(readString(bPtr, bLen));
-				const elOut = document.querySelector(readString(outPtr, outLen));
-				if (!elA || !elB || !elOut) return -1;
-				const tokA = (elA.textContent || '').split(/(\s+)/);
-				const tokB = (elB.textContent || '').split(/(\s+)/);
-				const m = tokA.length, n = tokB.length;
-				// LCS table
-				const dp = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
-				for (let i = m - 1; i >= 0; i--)
-					for (let j = n - 1; j >= 0; j--)
-						dp[i][j] = tokA[i] === tokB[j] ? dp[i+1][j+1] + 1 : Math.max(dp[i+1][j], dp[i][j+1]);
-				// Trace diff
-				const frag = document.createDocumentFragment();
-				let i = 0, j = 0;
-				while (i < m || j < n) {
-					if (i < m && j < n && tokA[i] === tokB[j]) {
-						frag.appendChild(document.createTextNode(tokA[i]));
-						i++; j++;
-					} else if (j < n && (i >= m || dp[i][j+1] >= dp[i+1][j])) {
-						const sp = document.createElement('span');
-						sp.className = 'diff-added';
-						sp.textContent = tokB[j];
-						frag.appendChild(sp);
-						j++;
-					} else {
-						const sp = document.createElement('span');
-						sp.className = 'diff-removed';
-						sp.textContent = tokA[i];
-						frag.appendChild(sp);
-						i++;
-					}
-				}
-				elOut.innerHTML = '';
-				elOut.appendChild(frag);
-				return 0;
-			},
 
 			// ========== Stdlib Bridge (compiler-emitted imports) ==========
 			// These functions are emitted as WASM imports for any program that
@@ -2403,9 +2477,11 @@
 				return writeString(find === '' ? str : str.split(find).join(readLPString(replacementPtr)));
 			},
 
-			'string.split': (strPtr, strLen, sepPtr, sepLen) => {
-				const str = readString(strPtr, strLen);
-				const sep = readString(sepPtr, sepLen);
+			// (text, separator) as length-prefixed pointers, as compiled
+			// code passes them (function-registry.toml string_split).
+			'string.split': (strPtr, sepPtr) => {
+				const str = readLPString(strPtr);
+				const sep = readLPString(sepPtr);
 				const parts = sep === '' ? [str] : str.split(sep);
 				const count = parts.length;
 				// Allocate list header (16 bytes) + pointer slots (count * 4 bytes each)
@@ -2700,66 +2776,51 @@
 				return writeString('{}');
 			},
 
-			// ========== §FEXT-2: DOM Query Functions (browser-only) ==========
-			// Server stubs return "" for these functions (see cross-component prompt).
+			// ========== DOM Query Functions (UI-57, UI-58) ==========
+			// Boxes travel as "=x,y,width,height" and scroll offsets as
+			// "=scrollX,scrollY"; the helpers build BoundsResult /
+			// ScrollResult from them.
 
 			_ui_get_bounds: (selectorPtr, selectorLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return writeString('');
-				const r = el.getBoundingClientRect();
-				return writeString(JSON.stringify({
-					x: r.x, y: r.y, width: r.width, height: r.height,
-					top: r.top, left: r.left, right: r.right, bottom: r.bottom
-				}));
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				const r = found.el.getBoundingClientRect();
+				return okText([r.x, r.y, r.width, r.height].map(numberText).join(','));
 			},
 
 			_ui_get_offset_bounds: (selectorPtr, selectorLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return writeString('');
-				return writeString(JSON.stringify({
-					x: el.offsetLeft, y: el.offsetTop,
-					width: el.offsetWidth, height: el.offsetHeight,
-					top: el.offsetTop, left: el.offsetLeft,
-					right: el.offsetLeft + el.offsetWidth,
-					bottom: el.offsetTop + el.offsetHeight
-				}));
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				const el = found.el;
+				return okText([el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].map(numberText).join(','));
 			},
 
 			_ui_get_scroll: (selectorPtr, selectorLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return writeString('');
-				return writeString(JSON.stringify({
-					scrollX: el.scrollLeft, scrollY: el.scrollTop,
-					scrollWidth: el.scrollWidth, scrollHeight: el.scrollHeight
-				}));
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				return okText(numberText(found.el.scrollLeft) + ',' + numberText(found.el.scrollTop));
 			},
 
 			_ui_set_scroll: (selectorPtr, selectorLen, x, y) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el) { el.scrollLeft = x; el.scrollTop = y; }
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				found.el.scrollLeft = x;
+				found.el.scrollTop = y;
 				return 0;
 			},
 
+			// One "\n#id" per match in document order ("\n" for a match
+			// without an id) after "="; never a positional path (UI-58).
 			_ui_query_all: (selectorPtr, selectorLen) => {
-				const selector = readString(selectorPtr, selectorLen);
-				const els = Array.from(document.querySelectorAll(selector));
-				const paths = els.map(el => {
-					if (el.id) return '#' + el.id;
-					let path = el.tagName.toLowerCase();
-					if (el.parentElement) {
-						const siblings = Array.from(el.parentElement.children);
-						const idx = siblings.indexOf(el) + 1;
-						path = el.tagName.toLowerCase() + ':nth-child(' + idx + ')';
-					}
-					return path;
-				});
-				return writeString(JSON.stringify(paths));
+				const els = findAll(readString(selectorPtr, selectorLen));
+				if (els === null) return failText(UI_INVALID_SELECTOR);
+				return okText(els.map(el => '\n' + (el.id ? '#' + el.id : '')).join(''));
 			},
 
 			_ui_get_computed_style: (selectorPtr, selectorLen, propPtr, propLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el) return writeString('');
-				return writeString(getComputedStyle(el).getPropertyValue(readString(propPtr, propLen)) || '');
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return failText(found.code);
+				return okText(getComputedStyle(found.el).getPropertyValue(readString(propPtr, propLen)) || '');
 			},
 
 			// ========== §FEXT-3: iframe Communication Bridge (browser-only) ==========
@@ -2767,51 +2828,34 @@
 			// The target origin is required and must be one origin: "*" (or
 			// none) would hand the message to whatever page the iframe has
 			// navigated to (gap UI-61). Returns 1 when the message was posted.
+			// The target origin is required and must be one origin: "*" (or
+			// none) would hand the message to whatever page the iframe has
+			// navigated to (gap UI-61); the helper refuses them first.
 			_ui_iframe_send: (selectorPtr, selectorLen, msgPtr, msgLen, originPtr, originLen) => {
 				const origin = readString(originPtr, originLen).trim();
-				if (origin === '' || origin === '*') {
-					console.error('[Clean] ui.iframeSend: give the iframe\'s origin (e.g. "https://example.com"); "*" is not allowed');
-					return 0;
-				}
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!el || !el.contentWindow) return 0;
-				el.contentWindow.postMessage(readString(msgPtr, msgLen), origin);
-				return 1;
-			},
-
-			_ui_iframe_on_message: (handlerPtr, handlerLen) => {
-				const handlerName = readString(handlerPtr, handlerLen);
-				window.__cleanIframeHandler = handlerName;
-				if (!window.__cleanIframeListenerAdded) {
-					window.__cleanIframeListenerAdded = true;
-					// Only messages from this page's own origin (its cl-preview
-					// iframes and same-origin frames) reach the handler; any
-					// other window could post to this page.
-					window.addEventListener('message', (e) => {
-						const name = window.__cleanIframeHandler;
-						if (!name) return;
-						if (e.origin !== window.location.origin) return;
-						invokeExport(name, 'iframe message', writeString(e.origin),
-							writeString(typeof e.data === 'string' ? e.data : JSON.stringify(e.data)));
-					});
-				}
+				if (origin === '' || origin === '*') return UI_INVALID_ARGUMENT;
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				if ((found.el.tagName || '').toUpperCase() !== 'IFRAME' || !found.el.contentWindow) return UI_WRONG_ELEMENT;
+				found.el.contentWindow.postMessage(readString(msgPtr, msgLen), origin);
 				return 0;
 			},
 
-			_ui_iframe_get_bounds: (iframeSelPtr, iframeSelLen, innerSelPtr, innerSelLen) => {
-				const iframe = document.querySelector(readString(iframeSelPtr, iframeSelLen));
-				if (!iframe || !iframe.contentDocument) return writeString('');
-				try {
-					const el = iframe.contentDocument.querySelector(readString(innerSelPtr, innerSelLen));
-					if (!el) return writeString('');
-					const r = el.getBoundingClientRect();
-					return writeString(JSON.stringify({
-						x: r.x, y: r.y, width: r.width, height: r.height,
-						top: r.top, left: r.left, right: r.right, bottom: r.bottom
-					}));
-				} catch (_) {
-					return writeString('');
-				}
+			// The argument is the handler name, then the exact origins whose
+			// messages it receives, one per line ("null" for a srcdoc
+			// iframe); "*" never matches (gap UI-61).
+			_ui_iframe_on_message: (argPtr, argLen) => {
+				const lines = readString(argPtr, argLen).split('\n');
+				const handlerName = lines.shift();
+				const origins = lines.map(o => o.trim()).filter(o => o !== '' && o !== '*');
+				if (!handlerName || origins.length === 0) return UI_INVALID_ARGUMENT;
+				const island = activeIsland;
+				window.addEventListener('message', (e) => {
+					if (!origins.includes(String(e.origin))) return;
+					invokeExportIn(island, handlerName, 'iframe message', writeString(String(e.origin)),
+						writeString(typeof e.data === 'string' ? e.data : JSON.stringify(e.data)));
+				});
+				return 0;
 			},
 
 			// ========== §FEXT-5: Incremental DOM Patching ==========
@@ -2819,13 +2863,12 @@
 			// only the mutations needed to bring it into agreement.
 
 			_ui_patch: (selectorPtr, selectorLen, newHtmlPtr, newHtmlLen) => {
-				const root = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!root) return -1;
-				const newHtml = readString(newHtmlPtr, newHtmlLen);
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
 				const tmp = document.createElement('div');
-				tmp.innerHTML = newHtml;
-				patchNode(root, tmp);
-				normalizeEventAttributes(root);
+				tmp.innerHTML = safeHtml(readString(newHtmlPtr, newHtmlLen));
+				patchNode(found.el, tmp);
+				normalizeEventAttributes(found.el);
 				return 0;
 			},
 
@@ -2835,6 +2878,7 @@
 				const keys = readString(keysPtr, keysLen).toLowerCase();
 				const handlerName = readString(handlerPtr, handlerLen);
 				const scope = readString(scopePtr, scopeLen);
+				if (scope !== 'global' && !validSelector(scope)) return UI_INVALID_SELECTOR;
 
 				const parts = keys.split('+');
 				const keyName = parts[parts.length - 1];
@@ -2918,8 +2962,8 @@
 			},
 
 			_ui_set_css_var_on: (selectorPtr, selectorLen, namePtr, nameLen, valPtr, valLen) => {
-				const el = document.querySelector(readString(selectorPtr, selectorLen));
-				if (el) el.style.setProperty(readString(namePtr, nameLen), readString(valPtr, valLen));
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (found.el) found.el.style.setProperty(readString(namePtr, nameLen), readString(valPtr, valLen));
 			},
 
 			_ui_get_css_var: (namePtr, nameLen) => {
@@ -2949,21 +2993,18 @@
 				if (el) el.blur();
 			},
 
+			// "#id" of the focused element; "" for the body or an element
+			// without an id (no positional paths, UI-58).
 			_ui_get_focus: () => {
 				const el = document.activeElement;
-				if (!el || el === document.body) return writeString('');
-				if (el.id) return writeString('#' + el.id);
-				if (el.parentElement) {
-					const siblings = Array.from(el.parentElement.children);
-					const idx = siblings.indexOf(el) + 1;
-					return writeString(el.tagName.toLowerCase() + ':nth-child(' + idx + ')');
-				}
-				return writeString(el.tagName.toLowerCase());
+				if (!el || el === document.body || !el.id) return writeString('');
+				return writeString('#' + el.id);
 			},
 
 			_ui_focus_trap: (selectorPtr, selectorLen) => {
-				const container = document.querySelector(readString(selectorPtr, selectorLen));
-				if (!container) return 0;
+				const found = findFirst(readString(selectorPtr, selectorLen));
+				if (!found.el) return found.code;
+				const container = found.el;
 
 				const restoreTarget = document.activeElement;
 				const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -3002,37 +3043,26 @@
 
 			// ========== Browser Storage ==========
 
-			_storage_local_get: (keyPtr, keyLen) => {
-				return writeString(localStorage.getItem(readString(keyPtr, keyLen)) ?? '');
-			},
+			// Browser storage (UI-63): every key is stored under the prefix
+			// "clean:", so clear() removes this application's keys only.
+			// get answers "=" + value, "-" when the key is not set, or "!" +
+			// the case (-7 unavailable, -8 quota-exceeded) of this call or of
+			// the set / remove / clear just before it.
+			_storage_local_get: (keyPtr, keyLen) => storageGet('local', readString(keyPtr, keyLen)),
 
-			_storage_local_set: (keyPtr, keyLen, valPtr, valLen) => {
-				localStorage.setItem(readString(keyPtr, keyLen), readString(valPtr, valLen));
-			},
+			_storage_local_set: (keyPtr, keyLen, valPtr, valLen) => storageSet('local', readString(keyPtr, keyLen), readString(valPtr, valLen)),
 
-			_storage_local_remove: (keyPtr, keyLen) => {
-				localStorage.removeItem(readString(keyPtr, keyLen));
-			},
+			_storage_local_remove: (keyPtr, keyLen) => storageRemove('local', readString(keyPtr, keyLen)),
 
-			_storage_local_clear: () => {
-				localStorage.clear();
-			},
+			_storage_local_clear: () => storageClear('local'),
 
-			_storage_session_get: (keyPtr, keyLen) => {
-				return writeString(sessionStorage.getItem(readString(keyPtr, keyLen)) ?? '');
-			},
+			_storage_session_get: (keyPtr, keyLen) => storageGet('session', readString(keyPtr, keyLen)),
 
-			_storage_session_set: (keyPtr, keyLen, valPtr, valLen) => {
-				sessionStorage.setItem(readString(keyPtr, keyLen), readString(valPtr, valLen));
-			},
+			_storage_session_set: (keyPtr, keyLen, valPtr, valLen) => storageSet('session', readString(keyPtr, keyLen), readString(valPtr, valLen)),
 
-			_storage_session_remove: (keyPtr, keyLen) => {
-				sessionStorage.removeItem(readString(keyPtr, keyLen));
-			},
+			_storage_session_remove: (keyPtr, keyLen) => storageRemove('session', readString(keyPtr, keyLen)),
 
-			_storage_session_clear: () => {
-				sessionStorage.clear();
-			},
+			_storage_session_clear: () => storageClear('session'),
 
 			// ========== File Download ==========
 
@@ -3062,73 +3092,41 @@
 				document.body.removeChild(a);
 			},
 
-			// ========== Clipboard API (async with callbacks) ==========
+			// ========== Clipboard API (async with callbacks, UI-65) ==========
+			// onError gets a fixed case: permission-denied, needs-user-gesture
+			// or not-supported.
 
 			_ui_clipboard_write_cb: (textPtr, textLen, successPtr, successLen, errorPtr, errorLen) => {
 				const text = readString(textPtr, textLen);
 				const successName = readString(successPtr, successLen);
 				const errorName = readString(errorPtr, errorLen);
 				const island = activeIsland;
-				navigator.clipboard.writeText(text).then(() => {
+				const fail = (reason) => { if (errorName) invokeExportIn(island, errorName, 'clipboard write', writeString(reason)); };
+				const clip = typeof navigator !== 'undefined' && navigator.clipboard;
+				if (!clip || typeof clip.writeText !== 'function') {
+					queueMicrotask(() => fail('not-supported'));
+					return;
+				}
+				const gesture = hasUserGesture();
+				clip.writeText(text).then(() => {
 					if (successName) invokeExportIn(island, successName, 'clipboard write');
-				}, (e) => {
-					if (errorName) invokeExportIn(island, errorName, 'clipboard write', writeString((e && e.message) || 'clipboard write failed'));
-				});
+				}, (e) => fail(clipboardFailure(e, gesture)));
 			},
 
 			_ui_clipboard_read_cb: (successPtr, successLen, errorPtr, errorLen) => {
 				const successName = readString(successPtr, successLen);
 				const errorName = readString(errorPtr, errorLen);
 				const island = activeIsland;
-				navigator.clipboard.readText().then((text) => {
+				const fail = (reason) => { if (errorName) invokeExportIn(island, errorName, 'clipboard read', writeString(reason)); };
+				const clip = typeof navigator !== 'undefined' && navigator.clipboard;
+				if (!clip || typeof clip.readText !== 'function') {
+					queueMicrotask(() => fail('not-supported'));
+					return;
+				}
+				const gesture = hasUserGesture();
+				clip.readText().then((text) => {
 					if (successName) invokeExportIn(island, successName, 'clipboard read', writeString(text));
-				}, (e) => {
-					if (errorName) invokeExportIn(island, errorName, 'clipboard read', writeString((e && e.message) || 'clipboard read failed'));
-				});
-			},
-
-			// ========== HTTP fetch with custom headers (async with callback) ==========
-
-			_ui_fetch_cb: (urlPtr, urlLen, methodPtr, methodLen, headersPtr, headersLen, bodyPtr, bodyLen, handlerPtr, handlerLen) => {
-				if (typeof fetch !== 'function') {
-					console.warn('[frame.ui] _ui_fetch_cb: window.fetch not available');
-					return 0;
-				}
-				const url = readString(urlPtr, urlLen);
-				const method = readString(methodPtr, methodLen) || 'GET';
-				const headersJson = readString(headersPtr, headersLen);
-				const body = readString(bodyPtr, bodyLen);
-				const handlerName = readString(handlerPtr, handlerLen);
-				let headers = {};
-				if (headersJson) {
-					try {
-						const parsed = JSON.parse(headersJson);
-						if (parsed && typeof parsed === 'object') headers = parsed;
-					} catch (e) {
-						console.warn('[frame.ui] _ui_fetch_cb: invalid headers JSON: ' + (e.message || e));
-					}
-				}
-				const init = { method, headers };
-				const upperMethod = method.toUpperCase();
-				if (body && upperMethod !== 'GET' && upperMethod !== 'HEAD') {
-					init.body = body;
-				}
-				const island = activeIsland;
-				const invoke = (status, responseBody) => {
-					if (!handlerName) return;
-					invokeExportIn(island, handlerName, '_ui_fetch_cb', status | 0, writeString(responseBody == null ? '' : String(responseBody)));
-				};
-				// The handler runs exactly once: a failure inside it is reported
-				// by invokeExport, never routed to the fetch-failure branch.
-				fetch(url, init).then((res) => {
-					const status = res.status;
-					res.text().then((text) => invoke(status, text), (e) => {
-						invoke(status, e && e.message ? e.message : '');
-					});
-				}, (e) => {
-					invoke(0, e && e.message ? e.message : 'fetch failed');
-				});
-				return 1;
+				}, (e) => fail(clipboardFailure(e, gesture)));
 			},
 
 			// ========== Resize and Intersection Observers ==========
@@ -3136,11 +3134,9 @@
 			_ui_resize_observe: (selectorPtr, selectorLen, handlerPtr, handlerLen) => {
 				const selector = readString(selectorPtr, selectorLen);
 				const handlerName = readString(handlerPtr, handlerLen);
-				const el = document.querySelector(selector);
-				if (!el) {
-					console.warn('[frame.ui] _ui_resize_observe: no element matched "' + selector + '"');
-					return 0;
-				}
+				const found = findFirst(selector);
+				if (!found.el) return found.code;
+				const el = found.el;
 				if (!window.__cleanResizeObservers) window.__cleanResizeObservers = new Map();
 				const id = (window.__cleanResizeObserverIdCounter = (window.__cleanResizeObserverIdCounter || 0) + 1);
 				const island = activeIsland;
@@ -3170,11 +3166,9 @@
 			_ui_intersect_observe: (selectorPtr, selectorLen, handlerPtr, handlerLen, threshold) => {
 				const selector = readString(selectorPtr, selectorLen);
 				const handlerName = readString(handlerPtr, handlerLen);
-				const el = document.querySelector(selector);
-				if (!el) {
-					console.warn('[frame.ui] _ui_intersect_observe: no element matched "' + selector + '"');
-					return 0;
-				}
+				const found = findFirst(selector);
+				if (!found.el) return found.code;
+				const el = found.el;
 				if (!window.__cleanIntersectObservers) window.__cleanIntersectObservers = new Map();
 				const id = (window.__cleanIntersectObserverIdCounter = (window.__cleanIntersectObserverIdCounter || 0) + 1);
 				const island = activeIsland;
@@ -3618,7 +3612,7 @@
 		}
 
 		const tmp = document.createElement('div');
-		tmp.innerHTML = newMain.innerHTML;
+		tmp.innerHTML = safeHtml(newMain.innerHTML);
 		patchNode(main, tmp);
 
 		main.classList.remove('cl-leaving');

@@ -27,7 +27,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createWindow, Event, CustomEvent, MouseEvent, KeyboardEvent, MutationObserver } from './lib/dom_shim.mjs';
+import { createWindow, Event, CustomEvent, MouseEvent, KeyboardEvent, MutationObserver, DOMParser } from './lib/dom_shim.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(HERE, '..');
@@ -91,6 +91,7 @@ async function boot(bodyHtml, wasmBytes) {
 		},
 		fetch: async () => ({ ok: true, arrayBuffer: async () => wasmBytes.buffer.slice(wasmBytes.byteOffset, wasmBytes.byteOffset + wasmBytes.byteLength) }),
 		WebAssembly,
+		DOMParser,
 		TextEncoder,
 		TextDecoder,
 		setTimeout,

@@ -21,7 +21,7 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createWindow, Event, CustomEvent, MouseEvent, MutationObserver } from './lib/dom_shim.mjs';
+import { createWindow, Event, CustomEvent, MouseEvent, MutationObserver, DOMParser as ShimDOMParser } from './lib/dom_shim.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LOADER = path.join(HERE, '..', 'runtime', 'loader.js');
@@ -52,14 +52,6 @@ function compileProject(name) {
 	return fs.readFileSync(path.join(dir, 'frontend.wasm'));
 }
 
-// A DOMParser over the shim: the parsed document's body holds the markup
-// between <body> and </body> (or all of it).
-class ShimDOMParser {
-	parseFromString(html) {
-		const m = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html);
-		return createWindow(m ? m[1] : html).document;
-	}
-}
 
 // Boot loader.js. opts.fetch serves non-WASM URLs; opts.loading starts the
 // document in readyState "loading" (the caller fires DOMContentLoaded).
@@ -110,6 +102,8 @@ async function boot(bodyHtml, wasmBytes, opts = {}) {
 		TextDecoder,
 		setTimeout,
 		clearTimeout,
+		setInterval,
+		clearInterval,
 		queueMicrotask,
 		MutationObserver,
 		Event,
@@ -172,6 +166,7 @@ async function main() {
 	const islandsWasm = compileProject('loader_islands');
 	const toastWasm = compile('loader_toast');
 	const localeWasm = compile('loader_locale');
+	const domWasm = compile('loader_dom_api');
 
 	console.log('loader runtime:');
 
@@ -328,6 +323,134 @@ async function main() {
 		if (!/unknown position "middle"/.test(logs.error[1])) throw new Error('position error: ' + logs.error[1]);
 	});
 
+	// Element functions (gaps UI-14, UI-48, UI-49, UI-56 to UI-61, UI-63).
+	const domBody = '<a id="link" href="/old" title="t">l</a><div id="box">b</div><input id="name" value="x"><input id="agree" type="checkbox">' +
+		'<form id="f"></form><iframe id="frame"></iframe><p class="item" id="i1" data-name="Apple" data-desc="red"></p><p class="item" data-name="Pear" data-desc="green"></p>' +
+		'<p class="item" id="i3" data-name="Plum" data-desc="grape"></p><div id="log"></div>';
+	const domLog = (doc) => doc.querySelector('#log').textContent.split(';').filter(Boolean);
+	const domCall = (win, name) => win.__cleanRuntime.getInstance().exports[name]();
+
+	await test('element functions raise the error case: no-match, invalid-selector, forbidden-attribute, unsafe-url, wrong-element, invalid-origin, invalid-argument', async () => {
+		const { win, doc, logs } = await boot(domBody, domWasm);
+		domCall(win, 'errors');
+		const log = domLog(doc);
+		eq(log[0], 'ui.addClass: no-match: no element matches "#nope"', 'no match');
+		eq(log[1], 'ui.addClass: invalid-selector: "##bad" is not a valid CSS selector', 'invalid selector');
+		eq(log[2], 'ui.setAttr: forbidden-attribute: an event attribute (on...) cannot be set: attach the handler with ui.onEvent', 'on* attribute');
+		eq(log[3], 'ui.setAttr: unsafe-url: a javascript:, vbscript: or non-image data: URL cannot be set', 'javascript: URL');
+		eq(log[4], 'ui.checked: wrong-element: the element matching "#name" is not a checkbox or radio button', 'checked on a text input');
+		eq(log[5], 'ui.inputValue: wrong-element: the element matching "#box" is not an input, textarea or select', 'inputValue on a div');
+		eq(log[6], 'ui.formJson: wrong-element: the element matching "#name" is not a form', 'formJson on an input');
+		eq(log[7], 'ui.focus: no-match: no element matches "#nope"', 'focus');
+		if (!/^ui\.iframeSend: invalid-origin: /.test(log[8])) throw new Error('iframeSend "*": ' + log[8]);
+		eq(log[9], 'ui.setTimeout: invalid-argument: the delay is negative', 'negative delay');
+		eq(log.length, 10, 'every call raised once');
+		eq(doc.querySelector('#link').getAttribute('onclick'), null, 'onclick not set');
+		eq(doc.querySelector('#link').getAttribute('href'), '/old', 'href kept');
+		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));
+	});
+
+	await test('actions return nothing and act on the first match; setAttr / removeAttr; checked is a boolean', async () => {
+		const { win, doc, logs } = await boot(domBody, domWasm);
+		doc.querySelector('#agree').checked = true;
+		domCall(win, 'actions');
+		const link = doc.querySelector('#link');
+		eq(link.getAttribute('href'), '/next', 'href set');
+		eq(link.getAttribute('data-kind'), 'page', 'data-kind set');
+		eq(link.getAttribute('title'), null, 'title removed');
+		eq(doc.querySelector('#box').className, 'on open', 'classes');
+		eq(doc.querySelector('#box').style.color, 'red', 'style');
+		eq(domLog(doc).join(';'), 'checked=true value=Ana href=/next', 'reads');
+		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));
+	});
+
+	await test('inserted markup is made safe: bare handler names stay, other on* attributes, javascript: URLs and <script> go', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		domCall(win, 'insert');
+		const box = doc.querySelector('#box');
+		const button = box.querySelector('button');
+		eq(button ? button.getAttribute('data-on-click') : null, 'save', 'bare handler kept (as the delegation marker)');
+		eq(box.querySelector('a').getAttribute('href'), null, 'javascript: href dropped');
+		eq(box.querySelector('img').getAttribute('onerror'), null, 'onerror dropped');
+		eq(box.querySelector('img').getAttribute('src'), 'x', 'plain src kept');
+		eq(box.querySelector('script'), null, 'script removed');
+	});
+
+	await test('queryAll gives "#id" per match ("" without id); BoundsResult / ScrollResult are typed; getFocus is "#id" or ""', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		const box = doc.querySelector('#box');
+		box.getBoundingClientRect = () => ({ x: 10, y: 20.5, width: 100, height: 50, top: 20.5, left: 10, right: 110, bottom: 70.5 });
+		box.scrollLeft = 3;
+		box.scrollTop = 40;
+		doc.querySelector('#name').focus();
+		domCall(win, 'queries');
+		eq(domLog(doc).join(';'), 'n=3 #i1||#i3;empty=0;box=10,20.5,100,50 right=110 bottom=70.5;scroll=3,40;focus=#name', 'results');
+	});
+
+	await test('ui.filterByText shows the matches holding the query and hides the others', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		domCall(win, 'filter');
+		const items = doc.querySelectorAll('.item');
+		eq(items.map((el) => el.hasAttribute('hidden')).join(','), 'false,true,false', 'hidden flags (Plum matches by its description, grape)');
+	});
+
+	await test('timers: setTimeout / setInterval return ids; clearTimeout / clearInterval cancel them', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		domCall(win, 'timers');
+		await wait(30);
+		const log = domLog(doc);
+		eq(log[0], 'ids=1,2,3', 'ids');
+		eq(log.filter((l) => l === 'tick').length, 1, 'one tick: the cancelled timeout never ran');
+		const ticks = (doc.querySelector('#log').getAttribute('data-ticks') || '').length;
+		if (ticks < 3) throw new Error('interval ran ' + ticks + ' times');
+		domCall(win, 'stopTicks');
+		const after = (doc.querySelector('#log').getAttribute('data-ticks') || '').length;
+		await wait(20);
+		eq((doc.querySelector('#log').getAttribute('data-ticks') || '').length, after, 'interval stopped');
+	});
+
+	await test('ui.iframeOnMessage delivers messages from the listed exact origins only', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		win.dispatchEvent(new Event('message', { origin: 'https://evil.example', data: 'steal' }));
+		win.dispatchEvent(new Event('message', { origin: 'https://preview.example', data: 'hi' }));
+		win.dispatchEvent(new Event('message', { origin: 'null', data: 'srcdoc' }));
+		win.dispatchEvent(new Event('message', { origin: 'http://localhost', data: 'own' }));
+		eq(domLog(doc).join(';'), 'msg:https://preview.example:hi;msg:null:srcdoc', '#log');
+	});
+
+	// A localStorage stand-in; full=true makes setItem throw QuotaExceededError.
+	function fakeStorage(entries = {}, full = false) {
+		const m = new Map(Object.entries(entries));
+		return {
+			get length() { return m.size; },
+			key: (i) => Array.from(m.keys())[i] ?? null,
+			getItem: (k) => (m.has(k) ? m.get(k) : null),
+			setItem: (k, v) => { if (full) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } m.set(k, String(v)); },
+			removeItem: (k) => { m.delete(k); },
+			map: m,
+		};
+	}
+
+	await test('storage: keys under "clean:", get is none when unset, remove tells whether the key existed, clear keeps other keys', async () => {
+		const local = fakeStorage({ 'other-app': 'keep' });
+		const { win, doc } = await boot(domBody, domWasm, { setup: (w) => { w.localStorage = local; } });
+		domCall(win, 'store');
+		eq(domLog(doc).join(';'), 'theme=dark missing=none removed=true,false', 'results');
+		eq(Array.from(local.map.keys()).join(','), 'other-app', 'clear removed only the clean: keys');
+	});
+
+	await test('storage: a full quota raises quota-exceeded; disabled storage raises unavailable', async () => {
+		const { win, doc } = await boot(domBody, domWasm, {
+			setup: (w) => {
+				w.localStorage = fakeStorage({}, true);
+				Object.defineProperty(w, 'sessionStorage', { get() { const e = new Error('denied'); e.name = 'SecurityError'; throw e; } });
+			},
+		});
+		domCall(win, 'storeFull');
+		domCall(win, 'storeOff');
+		eq(domLog(doc).join(';'), 'storage.local.set: quota-exceeded: browser storage is full;storage.session.get: unavailable: browser storage is disabled (private mode or blocked site data)', 'errors');
+	});
+
 	await test('list.push_f64 never writes past the list capacity', async () => {
 		const { win, imports } = await boot('<div id="src">x</div><div id="num">1</div><div id="out"></div>', stringsWasm);
 		const rt = win.__cleanRuntime;
@@ -394,14 +517,18 @@ async function main() {
 		const env = imports().env;
 		const posted = [];
 		doc.querySelector('#f').contentWindow = { postMessage: (msg, origin) => posted.push(origin + '|' + msg) };
-		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '*')), 0, 'send to "*"');
-		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '')), 0, 'send without origin');
+		// Updated: convergence decision lib-ui UI-14 / UI-49 — the bridge
+		// answers 0 when posted and a negative case the ui.iframeSend helper
+		// raises (-6 invalid argument, -2 no match); no console message.
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '*')), -6, 'send to "*"');
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '')), -6, 'send without origin');
 		eq(posted.length, 0, 'messages posted without an origin');
-		if (!logs.error.some((l) => l.includes('ui.iframeSend'))) throw new Error('no error for "*": ' + logs.error.join(' | '));
-		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), 1, 'send to an origin');
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), 0, 'send to an origin');
 		eq(posted.join(','), 'https://preview.example|hi', 'posted');
-		eq(env._ui_iframe_send(...arg(rt, '#nope'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), 0, 'send to a missing iframe');
+		eq(env._ui_iframe_send(...arg(rt, '#nope'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), -2, 'send to a missing iframe');
 		eq(typeof env._ui_iframe_inject, 'undefined', 'env._ui_iframe_inject');
+		eq(typeof env._ui_iframe_get_bounds, 'undefined', 'env._ui_iframe_get_bounds (gap UI-62)');
+		eq(logs.error.filter((l) => l.includes('iframe')).length, 0, 'console errors: ' + logs.error.join(' | '));
 	});
 
 	await test('an error in start: shows the fallback of the page error boundaries', async () => {

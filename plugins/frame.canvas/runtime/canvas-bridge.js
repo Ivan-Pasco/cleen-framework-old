@@ -959,7 +959,7 @@ class CanvasBridge {
   }
 
   // The page store page.set / page.get share with the HTML layer: frame.ui's
-  // state store (ui.getState / ui.setState) once its runtime publishes it as
+  // page store once its runtime publishes it as
   // window.__cleanRuntime.pageState; this bridge's own map until then
   // (values written before are carried over).
   _pageStore() {
@@ -3197,8 +3197,8 @@ class CanvasBridge {
         // PAGE / UI BRIDGE (CVS-I003)
         // ====================================================================
         // page.set / page.get share values with the HTML layer through
-        // frame.ui's state store (ui.getState / ui.setState read and write the
-        // same keys). Values are stored JSON-encoded: numbers and booleans as
+        // the page store frame.ui's runtime publishes. Values are stored
+        // JSON-encoded: numbers and booleans as
         // they are, any other text as a JSON string.
 
         _page_set(keyPtr, keyLen, valPtr, valLen) {

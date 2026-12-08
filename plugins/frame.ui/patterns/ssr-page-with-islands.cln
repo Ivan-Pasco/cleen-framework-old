@@ -86,9 +86,11 @@ screen StockFilter:
 			html:
 				<label class="stock-filter"><input type="checkbox" onchange="toggle"> In stock only</label>
 
+		// One class on the grid; app.css hides the sold-out cards under it:
+		// .only-in-stock .product-card[data-stock='0'] { display: none }
 		void toggle()
 			onlyInStock = not onlyInStock
 			if onlyInStock
-				integer s = ui.queryAddClass(".product-card[data-stock='0']", "is-hidden")
+				ui.addClass(".product-grid", "only-in-stock")
 			else
-				integer s = ui.queryRemoveClass(".product-card[data-stock='0']", "is-hidden")
+				ui.removeClass(".product-grid", "only-in-stock")

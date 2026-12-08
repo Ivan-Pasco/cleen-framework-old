@@ -54,7 +54,7 @@ screen Counter:
 
 		void increment()
 			count = count + 1
-			integer s = ui.updateElement("#counter-display", label + ": " + count.toString())
+			ui.updateElement("#counter-display", label + ": " + count.toString())
 
 		// decrement() and resetCount() follow the same pattern
 ```

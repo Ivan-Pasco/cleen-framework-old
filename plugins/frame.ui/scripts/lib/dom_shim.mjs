@@ -541,3 +541,14 @@ export function createWindow(bodyHtml = '') {
 	win.document.body.innerHTML = bodyHtml;
 	return win;
 }
+
+/**
+ * DOMParser over the shim: the parsed document's body holds the markup
+ * between <body> and </body> (or all of it). Inert: nothing in it runs.
+ */
+export class DOMParser {
+	parseFromString(html) {
+		const m = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html);
+		return createWindow(m ? m[1] : html).document;
+	}
+}

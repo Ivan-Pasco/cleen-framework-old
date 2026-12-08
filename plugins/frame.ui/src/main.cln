@@ -48,6 +48,7 @@ external:
 	// ---- Sticky-error context (§3.15) ----
 	integer:32 _ctx_set_error_context(integer:32 ctx, string code, string message)
 	integer:32 _ctx_clear_error(integer:32 ctx)
+	integer:32 _ctx_had_error(integer:32 ctx)
 	// ---- Expression builders (§3.14) ----
 	integer:32 _batch_stringLit(integer:32 ctx, string value)
 	integer:32 _batch_arrayNew(integer:32 ctx)
@@ -154,8 +155,178 @@ functions:
 		integer txt_fns = _batch_arrayNew(ctx)
 		_batch_arrayPush(ctx, txt_fns.toInteger(), _batch_func2(ctx, "_ui_text", txt_params.toInteger(), "string", 0, _emit_stmt_from_source(ctx, ui_text_body(), 0)))
 		_emit_helpers_batch(ctx, _batch_spec(ctx, txt_fns.toInteger()), 0)
+		// BoundsResult / ScrollResult and the ui.* / storage.* helpers
+		// (gaps UI-14, UI-48, UI-49, UI-57 to UI-61, UI-63).
+		if emit_ui_result_classes(ctx) != 0
+			return 1
+		if emit_ui_api_helpers(ctx) != 0
+			return 1
 		_ctx_clear_error(ctx)
 		return 0
+
+	// The typed results of ui.getBounds / ui.getOffsetBounds (BoundsResult)
+	// and ui.getScroll (ScrollResult), decision UI-57. Every field starts at
+	// 0.0, so the automatic constructor takes no argument.
+	integer emit_ui_result_classes(integer:32 ctx)
+		string bounds = "\{\"name\":\"BoundsResult\",\"parent\":null,\"fields\":["
+		list<string> names = ["x", "y", "width", "height", "top", "left", "right", "bottom"]
+		integer i = 0
+		while i < names.length()
+			if i > 0
+				bounds = bounds + ","
+			bounds = bounds + number_field_spec(names[i])
+			i = i + 1
+		bounds = bounds + "],\"methods\":[]\}"
+		_emit_class_full(ctx, _batch_stringLit(ctx, bounds), 1)
+		if _ctx_had_error(ctx) != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the BoundsResult class failed")
+		string scroll = "\{\"name\":\"ScrollResult\",\"parent\":null,\"fields\":[" + number_field_spec("scrollX") + "," + number_field_spec("scrollY") + "],\"methods\":[]\}"
+		_emit_class_full(ctx, _batch_stringLit(ctx, scroll), 1)
+		if _ctx_had_error(ctx) != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ScrollResult class failed")
+		return 0
+
+	string number_field_spec(string name)
+		return "\{\"name\":\"" + name + "\",\"type\":\"number\",\"visibility\":\"public\",\"default\":\"0.0\"\}"
+
+	// One helper of emit_ui_api_helpers: `name(params) -> return_type` with a
+	// body parsed from Clean source; params_spec is "name:type;name:type".
+	integer api_helper(integer:32 ctx, integer fns, string name, string params_spec, string return_type, string src)
+		integer params = _batch_arrayNew(ctx)
+		if params == 0
+			return 1
+		integer pos = 0
+		while pos < params_spec.length()
+			integer stop = indexFrom(params_spec, ";", pos)
+			if stop == -1
+				stop = params_spec.length()
+			string param = params_spec.substring(pos, stop)
+			integer colon = param.indexOf(":")
+			if _batch_arrayPush(ctx, params.toInteger(), _batch_param(ctx, param.substring(0, colon), param.substring(colon + 1, param.length()))) != 0
+				return 1
+			pos = stop + 1
+		integer body_h = _emit_stmt_from_source(ctx, src, 0)
+		if body_h == 0 or _ctx_had_error(ctx) != 0
+			return 1
+		integer fn_h = _batch_func2(ctx, name, params.toInteger(), return_type, 0, body_h.toInteger())
+		if fn_h == 0
+			return 1
+		return _batch_arrayPush(ctx, fns.toInteger(), fn_h.toInteger())
+
+	// <<GENERATED ui api helpers>>
+	// The ui.* and storage.* functions the language maps to helpers
+	// (plugin.toml maps_to_helper). Generated list; each entry is
+	// (name, "param:type;...", return type, body source). The bridges answer
+	// with a status the helpers turn into errors (__ui_check):
+	//   integer bridges: 0 or more = done (a value or an id), negative = the
+	//   error case (-1 invalid-selector, -2 no-match, -3 wrong-element,
+	//   -4 forbidden-attribute, -5 unsafe-url, -6 invalid-argument,
+	//   -7 unavailable, -8 quota-exceeded);
+	//   string bridges: "=" + value, "!" + negative case, "-" for none
+	//   (storage get), "" outside a browser (the server stubs).
+	integer emit_ui_api_helpers(integer:32 ctx)
+		integer fns = _batch_arrayNew(ctx)
+		if fns == 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helpers failed: no function list")
+		if api_helper(ctx, fns, "__ui_check", "fn:string;code:integer;selector:string;wanted:string", "void", "if code >= 0\n\treturn\nif code == -1\n\terror(fn + \": invalid-selector: \\\"\" + selector + \"\\\" is not a valid CSS selector\")\nif code == -2\n\terror(fn + \": no-match: no element matches \\\"\" + selector + \"\\\"\")\nif code == -3\n\terror(fn + \": wrong-element: the element matching \\\"\" + selector + \"\\\" is not \" + wanted)\nif code == -4\n\terror(fn + \": forbidden-attribute: an event attribute (on...) cannot be set: attach the handler with ui.onEvent\")\nif code == -5\n\terror(fn + \": unsafe-url: a javascript:, vbscript: or non-image data: URL cannot be set\")\nif code == -6\n\terror(fn + \": invalid-argument: \" + wanted)\nif code == -7\n\terror(fn + \": unavailable: browser storage is disabled (private mode or blocked site data)\")\nif code == -8\n\terror(fn + \": quota-exceeded: browser storage is full\")\nerror(fn + \": failed with status \" + code.toString())\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_check failed")
+		if api_helper(ctx, fns, "__ui_read", "fn:string;r:string;selector:string;wanted:string", "string", "if r.startsWith(\"=\")\n\treturn r.substring(1, r.length())\nif r.startsWith(\"!\")\n\t__ui_check(fn, r.substring(1, r.length()).toInteger(), selector, wanted)\nreturn \"\"\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_read failed")
+		if api_helper(ctx, fns, "__ui_need", "fn:string;selector:string", "void", "string r = _ui_query_all(selector)\nif r.startsWith(\"!\")\n\t__ui_check(fn, r.substring(1, r.length()).toInteger(), selector, \"\")\nif r == \"=\"\n\t__ui_check(fn, -2, selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_need failed")
+		if api_helper(ctx, fns, "__ui_updateElement", "selector:string;html:string", "void", "__ui_check(\"ui.updateElement\", _ui_update_element(selector, html), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_updateElement failed")
+		if api_helper(ctx, fns, "__ui_patch", "selector:string;html:string", "void", "__ui_check(\"ui.patch\", _ui_patch(selector, html).toInteger(), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_patch failed")
+		if api_helper(ctx, fns, "__ui_addClass", "selector:string;className:string", "void", "__ui_check(\"ui.addClass\", _ui_add_class(selector, className), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_addClass failed")
+		if api_helper(ctx, fns, "__ui_removeClass", "selector:string;className:string", "void", "__ui_check(\"ui.removeClass\", _ui_remove_class(selector, className), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_removeClass failed")
+		if api_helper(ctx, fns, "__ui_toggleClass", "selector:string;className:string", "void", "__ui_check(\"ui.toggleClass\", _ui_toggle_class(selector, className), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_toggleClass failed")
+		if api_helper(ctx, fns, "__ui_setStyle", "selector:string;property:string;value:string", "void", "__ui_check(\"ui.setStyle\", _ui_set_style(selector, property, value), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_setStyle failed")
+		if api_helper(ctx, fns, "__ui_onEvent", "selector:string;eventType:string;handlerName:string", "void", "__ui_check(\"ui.onEvent\", _ui_on_event(selector, eventType, handlerName), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_onEvent failed")
+		if api_helper(ctx, fns, "__ui_setInput", "selector:string;value:string", "void", "__ui_check(\"ui.setInput\", _ui_set_input(selector, value), selector, \"an input, textarea or select\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_setInput failed")
+		if api_helper(ctx, fns, "__ui_setScroll", "selector:string;x:number;y:number", "void", "__ui_check(\"ui.setScroll\", _ui_set_scroll(selector, x, y).toInteger(), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_setScroll failed")
+		if api_helper(ctx, fns, "__ui_filterByText", "selector:string;nameAttr:string;descAttr:string;query:string", "void", "__ui_check(\"ui.filterByText\", _ui_filter_by_text(selector, nameAttr, descAttr, query), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_filterByText failed")
+		if api_helper(ctx, fns, "__ui_setAttr", "selector:string;name:string;value:string", "void", "if name == \"\" or name.startsWith(\"-\")\n\t__ui_check(\"ui.setAttr\", -6, selector, \"\\\"\" + name + \"\\\" is not an attribute name\")\n__ui_check(\"ui.setAttr\", _ui_update_attr(selector, name, value), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_setAttr failed")
+		if api_helper(ctx, fns, "__ui_removeAttr", "selector:string;name:string", "void", "if name == \"\" or name.startsWith(\"-\")\n\t__ui_check(\"ui.removeAttr\", -6, selector, \"\\\"\" + name + \"\\\" is not an attribute name\")\n__ui_check(\"ui.removeAttr\", _ui_update_attr(selector, \"-\" + name, \"\"), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_removeAttr failed")
+		if api_helper(ctx, fns, "__ui_focus", "selector:string", "void", "__ui_need(\"ui.focus\", selector)\n_ui_focus(selector)\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_focus failed")
+		if api_helper(ctx, fns, "__ui_blur", "selector:string", "void", "__ui_need(\"ui.blur\", selector)\n_ui_blur(selector)\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_blur failed")
+		if api_helper(ctx, fns, "__ui_setCssVarOn", "selector:string;name:string;value:string", "void", "__ui_need(\"ui.setCssVarOn\", selector)\n_ui_set_css_var_on(selector, name, value)\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_setCssVarOn failed")
+		if api_helper(ctx, fns, "__ui_getText", "selector:string", "string", "return __ui_read(\"ui.getText\", _ui_get_text(selector), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_getText failed")
+		if api_helper(ctx, fns, "__ui_getAttr", "selector:string;attr:string", "string", "return __ui_read(\"ui.getAttr\", _ui_get_attr(selector, attr), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_getAttr failed")
+		if api_helper(ctx, fns, "__ui_getComputedStyle", "selector:string;property:string", "string", "return __ui_read(\"ui.getComputedStyle\", _ui_get_computed_style(selector, property), selector, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_getComputedStyle failed")
+		if api_helper(ctx, fns, "__ui_inputValue", "selector:string", "string", "return __ui_read(\"ui.inputValue\", _ui_input_value(selector), selector, \"an input, textarea or select\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_inputValue failed")
+		if api_helper(ctx, fns, "__ui_formJson", "selector:string", "string", "return __ui_read(\"ui.formJson\", _ui_form_json(selector), selector, \"a form\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_formJson failed")
+		if api_helper(ctx, fns, "__ui_formData", "selector:string", "string", "return __ui_read(\"ui.formData\", _ui_form_data(selector), selector, \"a form\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_formData failed")
+		if api_helper(ctx, fns, "__ui_checked", "selector:string", "boolean", "integer state = _ui_checked(selector)\n__ui_check(\"ui.checked\", state, selector, \"a checkbox or radio button\")\nreturn state == 1\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_checked failed")
+		if api_helper(ctx, fns, "__ui_getBounds", "selector:string", "BoundsResult", "string box = __ui_read(\"ui.getBounds\", _ui_get_bounds(selector), selector, \"\")\nBoundsResult b = BoundsResult()\nif box == \"\"\n\treturn b\nlist<string> parts = box.split(\",\")\nb.x = parts[0].toNumber()\nb.y = parts[1].toNumber()\nb.width = parts[2].toNumber()\nb.height = parts[3].toNumber()\nb.top = b.y\nb.left = b.x\nb.right = b.x + b.width\nb.bottom = b.y + b.height\nreturn b\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_getBounds failed")
+		if api_helper(ctx, fns, "__ui_getOffsetBounds", "selector:string", "BoundsResult", "string box = __ui_read(\"ui.getOffsetBounds\", _ui_get_offset_bounds(selector), selector, \"\")\nBoundsResult b = BoundsResult()\nif box == \"\"\n\treturn b\nlist<string> parts = box.split(\",\")\nb.x = parts[0].toNumber()\nb.y = parts[1].toNumber()\nb.width = parts[2].toNumber()\nb.height = parts[3].toNumber()\nb.top = b.y\nb.left = b.x\nb.right = b.x + b.width\nb.bottom = b.y + b.height\nreturn b\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_getOffsetBounds failed")
+		if api_helper(ctx, fns, "__ui_getScroll", "selector:string", "ScrollResult", "string pos = __ui_read(\"ui.getScroll\", _ui_get_scroll(selector), selector, \"\")\nScrollResult s = ScrollResult()\nif pos == \"\"\n\treturn s\nlist<string> parts = pos.split(\",\")\ns.scrollX = parts[0].toNumber()\ns.scrollY = parts[1].toNumber()\nreturn s\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_getScroll failed")
+		if api_helper(ctx, fns, "__ui_queryAll", "selector:string", "list<string>", "string found = __ui_read(\"ui.queryAll\", _ui_query_all(selector), selector, \"\")\nlist<string> none_found = []\nif found == \"\"\n\treturn none_found\nreturn found.substring(1, found.length()).split(\"\\n\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_queryAll failed")
+		if api_helper(ctx, fns, "__ui_setTimeout", "handler:string;delayMs:integer", "integer", "if delayMs < 0\n\t__ui_check(\"ui.setTimeout\", -6, \"\", \"the delay is negative\")\nreturn _ui_set_timeout(handler, delayMs)\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_setTimeout failed")
+		if api_helper(ctx, fns, "__ui_setInterval", "handler:string;periodMs:integer", "integer", "if periodMs < 1\n\t__ui_check(\"ui.setInterval\", -6, \"\", \"the period must be at least 1 ms\")\nreturn _ui_set_timeout(handler, 0 - periodMs)\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_setInterval failed")
+		if api_helper(ctx, fns, "__ui_clearTimeout", "id:integer", "void", "integer done = _ui_set_timeout(\"\", id)\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_clearTimeout failed")
+		if api_helper(ctx, fns, "__ui_clearInterval", "id:integer", "void", "integer done = _ui_set_timeout(\"\", id)\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_clearInterval failed")
+		if api_helper(ctx, fns, "__ui_iframeSend", "selector:string;message:string;origin:string", "void", "if origin.trim() == \"\" or origin.trim() == \"*\"\n\terror(\"ui.iframeSend: invalid-origin: give the iframe's exact origin (e.g. \\\"https://preview.example.com\\\"), \\\"*\\\" is not allowed\")\n__ui_check(\"ui.iframeSend\", _ui_iframe_send(selector, message, origin.trim()).toInteger(), selector, \"an iframe\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_iframeSend failed")
+		if api_helper(ctx, fns, "__ui_iframeOnMessage", "handler:string;origins:list<string>", "void", "if origins.length() == 0\n\terror(\"ui.iframeOnMessage: invalid-origin: list the exact origins allowed to send messages (\\\"null\\\" for a srcdoc iframe)\")\nstring joined = \"\"\niterate origin in origins\n\tstring o = origin.trim()\n\tif o == \"\" or o == \"*\"\n\t\terror(\"ui.iframeOnMessage: invalid-origin: \\\"\" + origin + \"\\\" is not an exact origin (\\\"*\\\" is not allowed)\")\n\tif joined != \"\"\n\t\tjoined = joined + \"\\n\"\n\tjoined = joined + o\n_ui_iframe_on_message(handler + \"\\n\" + joined)\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_iframeOnMessage failed")
+		if api_helper(ctx, fns, "__ui_shortcut", "keys:string;handlerName:string;scope:string", "integer", "integer id = _ui_shortcut_register(keys, handlerName, scope)\n__ui_check(\"ui.shortcut\", id, scope, \"\")\nreturn id\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_shortcut failed")
+		if api_helper(ctx, fns, "__ui_focusTrap", "selector:string", "integer", "integer id = _ui_focus_trap(selector)\n__ui_check(\"ui.focusTrap\", id, selector, \"\")\nreturn id\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_focusTrap failed")
+		if api_helper(ctx, fns, "__ui_resizeObserve", "selector:string;handlerName:string", "integer", "integer id = _ui_resize_observe(selector, handlerName)\n__ui_check(\"ui.resizeObserve\", id, selector, \"\")\nreturn id\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_resizeObserve failed")
+		if api_helper(ctx, fns, "__ui_intersectObserve", "selector:string;handlerName:string;threshold:number", "integer", "if threshold < 0.0 or threshold > 1.0\n\t__ui_check(\"ui.intersectObserve\", -6, selector, \"the threshold must be between 0.0 and 1.0\")\ninteger id = _ui_intersect_observe(selector, handlerName, threshold)\n__ui_check(\"ui.intersectObserve\", id, selector, \"\")\nreturn id\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __ui_intersectObserve failed")
+		if api_helper(ctx, fns, "__storage_local_get", "key:string", "string?", "string r = _storage_local_get(key)\nif r.startsWith(\"!\")\n\t__ui_check(\"storage.local.get\", r.substring(1, r.length()).toInteger(), key, \"\")\nif r.startsWith(\"=\")\n\treturn r.substring(1, r.length())\nreturn none\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __storage_local_get failed")
+		if api_helper(ctx, fns, "__storage_local_set", "key:string;value:string", "void", "_storage_local_set(key, value)\nstring r = _storage_local_get(key)\nif r.startsWith(\"!\")\n\t__ui_check(\"storage.local.set\", r.substring(1, r.length()).toInteger(), key, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __storage_local_set failed")
+		if api_helper(ctx, fns, "__storage_local_remove", "key:string", "boolean", "string r = _storage_local_get(key)\nif r.startsWith(\"!\")\n\t__ui_check(\"storage.local.remove\", r.substring(1, r.length()).toInteger(), key, \"\")\n_storage_local_remove(key)\nreturn r.startsWith(\"=\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __storage_local_remove failed")
+		if api_helper(ctx, fns, "__storage_local_clear", "", "void", "_storage_local_clear()\nstring r = _storage_local_get(\"\")\nif r.startsWith(\"!\")\n\t__ui_check(\"storage.local.clear\", r.substring(1, r.length()).toInteger(), \"\", \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __storage_local_clear failed")
+		if api_helper(ctx, fns, "__storage_session_get", "key:string", "string?", "string r = _storage_session_get(key)\nif r.startsWith(\"!\")\n\t__ui_check(\"storage.session.get\", r.substring(1, r.length()).toInteger(), key, \"\")\nif r.startsWith(\"=\")\n\treturn r.substring(1, r.length())\nreturn none\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __storage_session_get failed")
+		if api_helper(ctx, fns, "__storage_session_set", "key:string;value:string", "void", "_storage_session_set(key, value)\nstring r = _storage_session_get(key)\nif r.startsWith(\"!\")\n\t__ui_check(\"storage.session.set\", r.substring(1, r.length()).toInteger(), key, \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __storage_session_set failed")
+		if api_helper(ctx, fns, "__storage_session_remove", "key:string", "boolean", "string r = _storage_session_get(key)\nif r.startsWith(\"!\")\n\t__ui_check(\"storage.session.remove\", r.substring(1, r.length()).toInteger(), key, \"\")\n_storage_session_remove(key)\nreturn r.startsWith(\"=\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __storage_session_remove failed")
+		if api_helper(ctx, fns, "__storage_session_clear", "", "void", "_storage_session_clear()\nstring r = _storage_session_get(\"\")\nif r.startsWith(\"!\")\n\t__ui_check(\"storage.session.clear\", r.substring(1, r.length()).toInteger(), \"\", \"\")\n") != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helper __storage_session_clear failed")
+		integer batch_h = _batch_spec(ctx, fns.toInteger())
+		if batch_h == 0 or _emit_helpers_batch(ctx, batch_h.toInteger(), 0) != 0
+			return plugin_error(ctx, "FRAME-UI-E060", "emitting the ui helpers failed")
+		return 0
+	// <</GENERATED ui api helpers>>
 
 	// Body source of the _ui_text helper (see emit_ui_helpers_typed).
 	string ui_text_body()

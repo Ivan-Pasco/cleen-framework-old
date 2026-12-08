@@ -7,7 +7,7 @@
 libraries: ui
 
 start:
-	integer s = ui.updateElement("#screen-host", Counter.render())
+	ui.updateElement("#screen-host", Counter.render())
 
 state:
 	string log = ""
@@ -27,15 +27,15 @@ screen Counter:
 
 		void increment()
 			count = count + 1
-			integer s = ui.updateElement("#count", count.toString())
+			ui.updateElement("#count", count.toString())
 
 		void escKey()
-			integer s = ui.updateElement("#count", "esc")
+			ui.updateElement("#count", "esc")
 
 functions:
 	void record(string name)
 		log = log + name + ";"
-		integer s = ui.updateElement("#log", log)
+		ui.updateElement("#log", log)
 
 	void topClick()
 		record("topClick:" + ui.eventAttr("data-id"))

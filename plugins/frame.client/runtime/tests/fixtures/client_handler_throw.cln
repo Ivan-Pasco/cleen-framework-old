@@ -13,8 +13,8 @@ functions:
 	void ping()
 		later ApiResponse r = start api.post("/api/ping", "\{}") onError:
 			string seen = ui.getText("#out")
-			integer s = ui.updateElement("#out", seen + "failed;")
+			ui.updateElement("#out", seen + "failed;")
 			return
 		string beforeValue = ui.getText("#out")
-		integer s = ui.updateElement("#out", beforeValue + "pinged;")
+		ui.updateElement("#out", beforeValue + "pinged;")
 		error("callback-failed")

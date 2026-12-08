@@ -84,9 +84,9 @@ live particles.
 ## Page bridge
 
 `page.set "k" value=v` / `page.get "k"` share values with the HTML layer
-(CVS-I003): the store is frame.ui's state store (`ui.setState` /
-`ui.getState`), published by either runtime as
-`window.__cleanRuntime.pageState`. Values are JSON-encoded (numbers and
+(CVS-I003): the store is the page store published by either runtime as
+`window.__cleanRuntime.pageState` (frame.ui's `ui.setState` / `ui.getState`
+are removed, decision UI-67). Values are JSON-encoded (numbers and
 booleans as written, other text as a JSON string); `page.get` returns the
 text, converted for an `integer` / `number` / `boolean` receiver.
 

@@ -11,7 +11,7 @@
 libraries: ui, client
 
 start:
-	integer s = ui.updateElement("#import-host", renderImport())
+	ui.updateElement("#import-host", renderImport())
 
 state:
 	string progressUrl = ""
@@ -41,13 +41,13 @@ functions:
 
 	// Each event's data is the percentage, e.g. "42".
 	void onProgress(string percent)
-		integer s = ui.setStyle(".progress-fill", "width", percent + "%")
+		ui.setStyle(".progress-fill", "width", percent + "%")
 		showMessage(percent + "% complete")
 
 	void onComplete(string data)
-		integer s = ui.setStyle(".progress-fill", "width", "100%")
+		ui.setStyle(".progress-fill", "width", "100%")
 		showMessage("Import complete")
 		stream.client.close(progressUrl)
 
 	void showMessage(string text)
-		integer s = ui.updateElement("#import-message", text)
+		ui.updateElement("#import-message", text)

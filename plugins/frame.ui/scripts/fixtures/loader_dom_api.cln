@@ -1,0 +1,107 @@
+// Fixture for test_loader_runtime.mjs — the element functions of the ui
+// library (gaps UI-14, UI-48, UI-49, UI-56 to UI-61, UI-63): actions return
+// nothing, a selector that is not CSS or matches nothing raises an error
+// the caller handles with onError, inserted markup is made safe, typed
+// bounds / scroll results, queryAll ids, timers, iframe origins and browser
+// storage. Every handler appends what it saw to #log.
+
+libraries: ui
+
+start:
+	ui.iframeOnMessage("onFrameMessage", ["https://preview.example", "null"])
+
+functions:
+	void note(string what)
+		string beforeValue = ui.getText("#log")
+		ui.updateElement("#log", beforeValue + what + ";")
+
+	void errors()
+		ui.addClass("#nope", "x") onError:
+			note(error)
+		ui.addClass("##bad", "x") onError:
+			note(error)
+		ui.setAttr("#link", "onclick", "steal") onError:
+			note(error)
+		ui.setAttr("#link", "href", " JavaScript:alert(1)") onError:
+			note(error)
+		boolean c = ui.checked("#name") onError:
+			note(error)
+		string v = ui.inputValue("#box") onError:
+			note(error)
+		string f = ui.formJson("#name") onError:
+			note(error)
+		ui.focus("#nope") onError:
+			note(error)
+		ui.iframeSend("#frame", "hi", "*") onError:
+			note(error)
+		integer t = ui.setTimeout("tick", -1) onError:
+			note(error)
+
+	void actions()
+		ui.setAttr("#link", "href", "/next")
+		ui.setAttr("#link", "data-kind", "page")
+		ui.removeAttr("#link", "title")
+		ui.addClass("#box", "on")
+		ui.toggleClass("#box", "open")
+		ui.setStyle("#box", "color", "red")
+		ui.setInput("#name", "Ana")
+		boolean c = ui.checked("#agree")
+		note("checked=" + c.toString() + " value=" + ui.inputValue("#name") + " href=" + ui.getAttr("#link", "href"))
+
+	void insert()
+		ui.updateElement("#box", "<button onclick=\"save\">ok</button><a href=\"javascript:alert(1)\">x</a><img src=\"x\" onerror=\"alert(1)\"><script>alert(1)</script>")
+
+	void queries()
+		list<string> ids = ui.queryAll(".item")
+		note("n=" + ids.length().toString() + " " + ids.join("|"))
+		list<string> none_found = ui.queryAll(".missing")
+		note("empty=" + none_found.length().toString())
+		BoundsResult b = ui.getBounds("#box")
+		note("box=" + b.x.toString() + "," + b.y.toString() + "," + b.width.toString() + "," + b.height.toString() + " right=" + b.right.toString() + " bottom=" + b.bottom.toString())
+		ScrollResult s = ui.getScroll("#box")
+		note("scroll=" + s.scrollX.toString() + "," + s.scrollY.toString())
+		note("focus=" + ui.getFocus())
+
+	void filter()
+		ui.filterByText(".item", "data-name", "data-desc", "ap")
+
+	void timers()
+		integer once = ui.setTimeout("tick", 0)
+		integer cancelled = ui.setTimeout("tick", 0)
+		ui.clearTimeout(cancelled)
+		integer every = ui.setInterval("everyTick", 1)
+		note("ids=" + once.toString() + "," + cancelled.toString() + "," + every.toString())
+
+	void tick()
+		note("tick")
+
+	void everyTick()
+		string seen = ui.getAttr("#log", "data-ticks")
+		ui.setAttr("#log", "data-ticks", seen + "x")
+
+	void stopTicks()
+		integer last = ui.setInterval("everyTick", 1000)
+		ui.clearInterval(last - 1)
+
+	void onFrameMessage(string origin, string message)
+		note("msg:" + origin + ":" + message)
+
+	void store()
+		storage.local.set("theme", "dark")
+		string? theme = storage.local.get("theme")
+		string? missing = storage.local.get("nothing")
+		string shown = theme default "-"
+		string absent = missing default "none"
+		boolean had = storage.local.remove("theme")
+		boolean hadAgain = storage.local.remove("theme")
+		storage.local.set("a", "1")
+		storage.local.clear()
+		note("theme=" + shown + " missing=" + absent + " removed=" + had.toString() + "," + hadAgain.toString())
+
+	void storeFull()
+		storage.local.set("big", "x") onError:
+			note(error)
+
+	void storeOff()
+		string? v = storage.session.get("k") onError:
+			note(error)

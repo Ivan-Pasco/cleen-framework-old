@@ -21,12 +21,12 @@ screen Counter:
 
 		void increment()
 			count = count + 1
-			integer s = ui.updateElement("#counter-display", label + ": " + count.toString())
+			ui.updateElement("#counter-display", label + ": " + count.toString())
 
 		void decrement()
 			count = count - 1
-			integer s = ui.updateElement("#counter-display", label + ": " + count.toString())
+			ui.updateElement("#counter-display", label + ": " + count.toString())
 
 		void resetCount()
 			count = 0
-			integer s = ui.updateElement("#counter-display", label + ": " + count.toString())
+			ui.updateElement("#counter-display", label + ": " + count.toString())

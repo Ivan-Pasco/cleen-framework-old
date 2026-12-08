@@ -21,7 +21,7 @@ functions:
 			showError("Network error. Check your connection.")
 			return
 		if res.ok
-			integer s = ui.updateElement("#user-list", renderUsers(res.data()))
+			ui.updateElement("#user-list", renderUsers(res.data()))
 			showMessage("")
 		else if res.status == 401
 			ui.navigate("/login")
@@ -43,11 +43,11 @@ functions:
 			</ul>
 
 	void showMessage(string text)
-		integer s = ui.updateElement("#user-status", text)
+		ui.updateElement("#user-status", text)
 
 	// The Retry button calls loadUsers again — a plain event attribute.
 	void showError(string text)
 		html var="markup":
 			<p class="error">{text}</p>
 			<button onclick="loadUsers">Retry</button>
-		integer s = ui.updateElement("#user-status", markup)
+		ui.updateElement("#user-status", markup)

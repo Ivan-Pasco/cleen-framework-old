@@ -27,11 +27,11 @@ screen TodoList:
 			if newItem != ""
 				items = items + newItem + "\n"
 				itemCount = itemCount + 1
-				integer s = ui.updateElement("#todo-title", "Todo List (" + itemCount.toString() + " items)")
-				s = ui.updateElement("#todo-list", "<pre>" + items + "</pre>")
+				ui.updateElement("#todo-title", "Todo List (" + itemCount.toString() + " items)")
+				ui.updateElement("#todo-list", "<pre>" + items + "</pre>")
 
 		void clearAll()
 			items = ""
 			itemCount = 0
-			integer s = ui.updateElement("#todo-title", "Todo List (0 items)")
-			s = ui.updateElement("#todo-list", "<pre></pre>")
+			ui.updateElement("#todo-title", "Todo List (0 items)")
+			ui.updateElement("#todo-list", "<pre></pre>")
