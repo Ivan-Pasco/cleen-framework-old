@@ -3731,19 +3731,155 @@
 		return boundaries.length;
 	}
 
-	// --- §FEXT-4: cl-stream initialization (extracted for reuse by navigation) ---
+	// --- cl-stream (gap UI-29) ---
+	// An element with cl-stream="url" (data-cl-stream) reads the Server-Sent
+	// Events of url while it is in the document:
+	// - an unnamed event (data:) replaces the element's content (made safe);
+	// - a named event (event: name, frame.server stream.emitEvent) is
+	//   dispatched on the element as a CustomEvent of that name with the
+	//   data as detail; a name without a hyphen as cl-stream-<name>;
+	// - the event cl-close (frame.server stream.close()) ends the stream;
+	// - when the connection drops or the handler returns without close(),
+	//   the runtime reconnects after the server's retry: (stream.retry())
+	//   or 3 s, sending Last-Event-ID;
+	// - a non-200 answer or another content type ends it (logged);
+	// - the stream is closed when the element leaves the document.
+	// The events are read with fetch, as EventSource delivers named events
+	// only to listeners registered by name beforehand.
+	const STREAM_END_EVENT = 'cl-close';
+	const STREAM_DEFAULT_RETRY_MS = 3000;
+
+	function streamEventName(type) {
+		return type.indexOf('-') === -1 ? 'cl-stream-' + type : type;
+	}
+
+	function closeStream(el) {
+		const st = el.__cleanStream;
+		if (!st || st.closed) return;
+		st.closed = true;
+		if (st.timer) clearTimeout(st.timer);
+		if (st.controller) st.controller.abort();
+	}
+
+	function dispatchStreamEvent(el, st, type, data) {
+		if (type === STREAM_END_EVENT) {
+			closeStream(el);
+			return;
+		}
+		if (type === 'message') {
+			el.innerHTML = safeHtml(data);
+			normalizeEventAttributes(el);
+			return;
+		}
+		el.dispatchEvent(new CustomEvent(streamEventName(type), { detail: data, bubbles: true }));
+	}
+
+	// Feed decoded text to the SSE parser of st (WHATWG HTML §9.2.6).
+	function readStreamText(el, st, text) {
+		st.buffer += text;
+		const lines = st.buffer.split(/\r\n|\r|\n/);
+		st.buffer = lines.pop();
+		for (const line of lines) {
+			if (st.closed) return;
+			if (line === '') {
+				if (st.data !== '') {
+					const data = st.data.endsWith('\n') ? st.data.slice(0, -1) : st.data;
+					dispatchStreamEvent(el, st, st.event || 'message', data);
+				}
+				st.data = '';
+				st.event = '';
+				continue;
+			}
+			if (line.startsWith(':')) continue;
+			const colon = line.indexOf(':');
+			const field = colon === -1 ? line : line.slice(0, colon);
+			let value = colon === -1 ? '' : line.slice(colon + 1);
+			if (value.startsWith(' ')) value = value.slice(1);
+			if (field === 'data') st.data += value + '\n';
+			else if (field === 'event') st.event = value;
+			else if (field === 'id' && value.indexOf('\0') === -1) st.lastId = value;
+			else if (field === 'retry' && /^\d+$/.test(value)) st.retry = Number(value);
+		}
+	}
+
+	function scheduleStreamReconnect(el, st) {
+		if (st.closed || !isInDocument(el)) return;
+		st.timer = setTimeout(() => {
+			st.timer = null;
+			connectStream(el, st);
+		}, st.retry);
+	}
+
+	async function connectStream(el, st) {
+		if (st.closed || !isInDocument(el)) return;
+		st.buffer = '';
+		st.data = '';
+		st.event = '';
+		st.controller = typeof AbortController === 'function' ? new AbortController() : null;
+		const headers = { Accept: 'text/event-stream', 'Cache-Control': 'no-cache' };
+		if (st.lastId) headers['Last-Event-ID'] = st.lastId;
+		let res;
+		try {
+			res = await fetch(st.url, { headers, credentials: 'same-origin', signal: st.controller ? st.controller.signal : undefined });
+		} catch (_) {
+			scheduleStreamReconnect(el, st);
+			return;
+		}
+		const type = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+		if (!res.ok || type.indexOf('text/event-stream') === -1 || !res.body) {
+			closeStream(el);
+			console.error('[ui] cl-stream "' + st.url + '" ended: the answer was ' + res.status + ' ' + (type || 'without a content type') + ', not an event stream');
+			return;
+		}
+		const reader = res.body.getReader();
+		const decoder = new TextDecoder();
+		try {
+			while (!st.closed) {
+				const { value, done } = await reader.read();
+				if (done) break;
+				readStreamText(el, st, decoder.decode(value, { stream: true }));
+			}
+		} catch (_) {
+			// a dropped connection: reconnect below
+		}
+		if (st.closed) {
+			try {
+				const cancelled = reader.cancel();
+				if (cancelled && cancelled.catch) cancelled.catch(() => {});
+			} catch (_) {}
+			return;
+		}
+		scheduleStreamReconnect(el, st);
+	}
 
 	function initStreamElements(root) {
 		const scope = root || document;
-		scope.querySelectorAll('[data-cl-stream]').forEach(el => {
-			if (el.__cleanEventSource) return;
+		const els = scope.querySelectorAll ? Array.from(scope.querySelectorAll('[data-cl-stream]')) : [];
+		if (scope.nodeType === 1 && scope.hasAttribute('data-cl-stream')) els.push(scope);
+		els.forEach(el => {
+			if (el.__cleanStream) return;
 			const url = el.getAttribute('data-cl-stream');
 			if (!url) return;
-			const es = new EventSource(url);
-			es.onmessage = (ev) => { el.innerHTML = ev.data; };
-			es.onerror = () => {};
-			el.__cleanEventSource = es;
+			const st = { url, retry: STREAM_DEFAULT_RETRY_MS, lastId: '', closed: false, timer: null, controller: null, buffer: '', data: '', event: '' };
+			el.__cleanStream = st;
+			connectStream(el, st);
 		});
+	}
+
+	// Close the streams of elements that left the document.
+	function watchStreams() {
+		if (typeof MutationObserver === 'undefined') return;
+		const observer = new MutationObserver((records) => {
+			for (const record of records) {
+				record.removedNodes.forEach((node) => {
+					if (!node || node.nodeType !== 1) return;
+					const els = node.querySelectorAll ? Array.from(node.querySelectorAll('[data-cl-stream]')) : [];
+					if (node.hasAttribute('data-cl-stream')) els.push(node);
+					els.forEach((el) => { if (!isInDocument(el)) closeStream(el); });
+				});
+			}
+		});
+		observer.observe(document.documentElement || document, { childList: true, subtree: true });
 	}
 
 	// --- §FEXT-3: cl-preview initialization (extracted for reuse by navigation) ---
@@ -3879,8 +4015,9 @@
 		initIslands(document);
 		watchIslands();
 
-		// §FEXT-4: cl-stream — open EventSource connections for elements with data-cl-stream.
+		// cl-stream — read the event streams of elements with data-cl-stream.
 		initStreamElements(document);
+		watchStreams();
 
 		// §FEXT-3: cl-preview — inject selection runtime script into preview iframes.
 		initPreviewIframes(document);

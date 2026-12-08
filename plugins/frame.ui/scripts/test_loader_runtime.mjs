@@ -109,6 +109,7 @@ async function boot(bodyHtml, wasmBytes, opts = {}) {
 		Event,
 		CustomEvent,
 		URL,
+		AbortController,
 		...(opts.globals || {}),
 	};
 	if (opts.setup) opts.setup(win, doc);
@@ -643,6 +644,61 @@ async function main() {
 		await wait(10);
 		eq(fetches.join(','), '/api/data', 'runtime requests');
 		eq(win.location.href, '/api/data', 'location');
+	});
+
+	// A text/event-stream answer whose body the test writes to.
+	function sseResponse(url, init) {
+		let ctrl;
+		const body = new ReadableStream({ start(c) { ctrl = c; } });
+		const enc = new TextEncoder();
+		const conn = { url, init, aborted: false, closed: false };
+		if (init && init.signal) init.signal.addEventListener('abort', () => { conn.aborted = true; try { ctrl.error(new Error('aborted')); } catch (_) {} });
+		conn.send = (text) => ctrl.enqueue(enc.encode(text));
+		conn.end = () => { conn.closed = true; ctrl.close(); };
+		conn.response = { ok: true, status: 200, headers: new Map([['content-type', 'text/event-stream']]), body };
+		return conn;
+	}
+
+	await test('cl-stream: data replaces the content (made safe); named events are CustomEvents (cl-stream-<name> without a hyphen); reconnect after retry: with Last-Event-ID; cl-close ends it (UI-29)', async () => {
+		const conns = [];
+		const { doc } = await boot('<div id="feed" data-cl-stream="/api/feed">Loading</div>', startErrorWasm, {
+			fetch: async (url, init) => { const c = sseResponse(url, init); conns.push(c); return c.response; },
+		});
+		const feed = doc.querySelector('#feed');
+		const seen = [];
+		feed.addEventListener('cl-stream-progress', (e) => seen.push('progress=' + e.detail));
+		feed.addEventListener('job-done', (e) => seen.push('job-done=' + e.detail));
+		await wait(5);
+		eq(conns.length, 1, 'connected');
+		eq(conns[0].init.headers.Accept, 'text/event-stream', 'Accept header');
+		conns[0].send('retry: 5\n\nid: 7\ndata: <b onclick="alert(1)">one</b>\n\n');
+		conns[0].send('event: progress\ndata: 50\n\nevent: job-done\ndata: ok\n\n');
+		await wait(5);
+		eq(feed.innerHTML, '<b>one</b>', 'content (onclick dropped)');
+		eq(seen.join(','), 'progress=50,job-done=ok', 'named events');
+		conns[0].end();
+		await wait(30);
+		eq(conns.length, 2, 'reconnected after the retry: interval');
+		eq(conns[1].init.headers['Last-Event-ID'], '7', 'Last-Event-ID');
+		conns[1].send('data: two\n\nevent: cl-close\ndata: end\n\n');
+		await wait(30);
+		eq(feed.innerHTML, 'two', 'second connection content');
+		eq(conns[1].aborted, true, 'cl-close closed the connection');
+		eq(conns.length, 2, 'no reconnect after cl-close');
+	});
+
+	await test('cl-stream: removing the element closes its stream', async () => {
+		const conns = [];
+		const { doc } = await boot('<section id="s"><div id="feed" data-cl-stream="/api/feed">Loading</div></section>', startErrorWasm, {
+			fetch: async (url, init) => { const c = sseResponse(url, init); conns.push(c); return c.response; },
+		});
+		await wait(5);
+		eq(conns.length, 1, 'connected');
+		doc.querySelector('#s').removeChild(doc.querySelector('#feed'));
+		await wait(10);
+		eq(conns[0].aborted, true, 'stream closed on removal');
+		await wait(20);
+		eq(conns.length, 1, 'no reconnect');
 	});
 
 	await test('the WASM is instantiated only after the document is parsed (companion scripts first)', async () => {

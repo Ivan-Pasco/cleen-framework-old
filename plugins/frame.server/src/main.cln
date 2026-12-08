@@ -261,7 +261,10 @@ functions:
 		string methods = class_method(ctx, "emit", "[" + method_param("data", "string") + "]", "void", "if _sse_emit(data) != 0\n\terror(\"stream.emit: the client is gone\")\n")
 		methods = methods + "," + class_method(ctx, "emitEvent", "[" + method_param("name", "string") + "," + method_param("data", "string") + "]", "void", "if _sse_emit_event(name, data) != 0\n\terror(\"stream.emitEvent: the client is gone\")\n")
 		methods = methods + "," + class_method(ctx, "retry", "[" + method_param("milliseconds", "integer") + "]", "void", "if _sse_retry(milliseconds) != 0\n\terror(\"stream.retry: the client is gone\")\n")
-		methods = methods + "," + class_method(ctx, "close", "[]", "void", "_sse_close()\n")
+		// close() sends the event cl-close before ending the stream, so the
+		// browser's cl-stream knows the end is meant and does not reconnect
+		// (frame.ui gap UI-29); returning without close() lets it reconnect.
+		methods = methods + "," + class_method(ctx, "close", "[]", "void", "boolean told = _sse_emit_event(\"cl-close\", \"end\") == 0\n_sse_close()\n")
 		methods = methods + "," + class_method(ctx, "isConnected", "[]", "boolean", "return _sse_is_connected() == 1\n")
 		return emit_class(ctx, "EventStream", "", methods)
 
