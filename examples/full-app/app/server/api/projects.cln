@@ -8,7 +8,7 @@ endpoints:
 
 	POST "/api/projects" [user, admin]:
 		Project project = Project()
-		project.name = req.body
+		project.name = req.body.toText()
 		Database.save(project)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"project created\"}"))
 
@@ -31,7 +31,7 @@ endpoints:
 		if foundProject is none
 			return server.notFound()
 		Project project = foundProject!
-		project.name = req.body
+		project.name = req.body.toText()
 		Database.save(project)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"project updated\", \"id\": " + projectId.toString() + "}"))
 

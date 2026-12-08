@@ -4,6 +4,16 @@ Extracted from plugin.toml description on 2026-07-19. Each entry below was previ
 
 > Intro (pre-versioned): Server plugin for Clean Language - provides routing, request context, response helpers, and authentication guards.
 
+## v3.0.0
+
+The `bytes` type (convergence decision 02 TYP-02; gaps SRV-09, SRV-19, SRV-20, SRV-33). Needs compiler 0.33.222 and clean-server 1.9.143. `cln migrate` (rule `bytes-body`) rewrites old code.
+
+- `req.body` is `bytes`, the exact bytes received; `req.body.toText()` reads it as text and raises on invalid UTF-8. `req.json(Type)` decodes it. `req.body_bytes()` was removed (FUNC001 naming `req.body`).
+- `res.binary(data, contentType, status)` answers with bytes, sent as they are (`_http_respond_bytes`).
+- Uploads: `req.files()` (`list<UploadedFile>`) and `req.file(fieldName)` (`UploadedFile?`) read the file parts of a `multipart/form-data` body in memory; `UploadedFile` has `fieldName`, `fileName`, `declaredContentType`, `size` and `content` (`bytes`). A multipart body that cannot be read raises.
+- `LIVE`: binary messages reach `onMessage:`; `message.isText()`, `message.bytes()` (a text message gives its UTF-8 bytes), `message.text()` raises on a binary message; `conn.replyBytes(data)` sends a binary message.
+- `fs.write_bytes(path, data)` takes `bytes`.
+
 ## v2.12.0
 
 Phase 5 slice 5.5 (storage; gap STO-13). Needs compiler 0.33.220.

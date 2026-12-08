@@ -14,7 +14,7 @@ endpoints:
 		return server.json(rows)
 
 	POST "/api/users":
-		any body = json.textToData(req.body) onError none
+		any body = json.textToData(req.body.toText()) onError none
 		if body is none
 			return server.badRequest("Invalid JSON")
 
@@ -74,7 +74,7 @@ endpoints:
 		return server.json({ ok: true, message: "User deleted" })
 
 	POST "/api/users/login":
-		any body = json.textToData(req.body) onError none
+		any body = json.textToData(req.body.toText()) onError none
 		if body is none
 			return server.badRequest("Invalid JSON")
 

@@ -79,7 +79,7 @@ the client's CSRF token; a webhook or a bearer-only API route declares
 
 The request is read through the fields of `req` (`req.params.id`,
 `req.query.q` — a `string?` —, `req.headers`, `req.cookies`, `req.form`,
-`req.body`, `req.method`, `req.path`, `req.ip`, `req.header(name)`,
+`req.body` (`bytes`; `req.body.toText()` for text), `req.files()` / `req.file(name)` (uploads), `req.method`, `req.path`, `req.ip`, `req.header(name)`,
 `req.json(Type)`). A handler answers with `server.json(data, status)`,
 `server.html(text, status)`, `server.redirect(url, status)`,
 `server.error(status, message)`, `server.notFound()`, `server.badRequest()`,

@@ -8,7 +8,7 @@ endpoints:
 		return server.json(results)
 
 	POST "/api/todos":
-		any bodyData = json.textToData(req.body) onError none
+		any bodyData = json.textToData(req.body.toText()) onError none
 		if bodyData is none
 			return server.badRequest("Invalid JSON")
 

@@ -1,0 +1,29 @@
+// Test: frame.server — the body, uploads and a binary response are `bytes`
+// (convergence decision 02 TYP-02; gaps SRV-09, SRV-19, SRV-20). A GET has
+// an empty body and no uploaded file; res.binary sends bytes with the
+// content type as given.
+// test-expect-response-header: Content-Type: application/x-clean-test
+
+libraries: server
+
+server:
+	port: 3401
+
+start:
+	print("[boot] request-bytes server ready")
+
+endpoints:
+	GET "/test":
+		bytes body = req.body
+		list<UploadedFile> files = req.files()
+		UploadedFile? avatar = req.file("avatar")
+		bytes reply = bytes.fromList([0, 255, 7])
+		boolean ok = body.length() == 0 and files.length() == 0 and avatar is none
+		ok = ok and req.body.toText() == "" and reply.length() == 3 and reply[1] == 255
+		integer bodySize = body.length()
+		integer fileCount = files.length()
+		if ok
+			print("PASS: request-bytes")
+		else
+			print("FAIL: request-bytes — body {bodySize}, files {fileCount}")
+		return res.binary(reply, "application/x-clean-test")

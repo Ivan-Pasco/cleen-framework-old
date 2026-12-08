@@ -46,6 +46,8 @@ external:
 	integer:32 _type_void(integer:32 ctx)
 	// A named class (the plugin's Request type), resolved during type-check.
 	integer:32 _type_class_ref(integer:32 ctx, string name)
+	// list<T> (typed-emission.md §3.10).
+	integer:32 _type_array(integer:32 ctx, integer:32 element)
 	// T?, pairs<K, V> and any (typed-emission.md §3.10).
 	integer:32 _type_optional(integer:32 ctx, integer:32 inner)
 	integer:32 _type_pairs(integer:32 ctx, integer:32 key, integer:32 value)
@@ -105,6 +107,18 @@ functions:
 			return 1
 		if emit_source_helper(ctx, "__res_download", "[" + param_entry("filename", _type_string(ctx)) + "]", _type_void(ctx), res_download_source()) != 0
 			return 1
+		// res.binary(data, contentType, status): a bytes body (decision
+		// TYP-02, gap SRV-19). The host sends the bytes it was given; the
+		// handler's returned text is not the body.
+		if emit_source_helper(ctx, "__res_binary", "[" + param_entry("data", _type_class_ref(ctx, "bytes")) + "," + param_entry("contentType", _type_string(ctx)) + "," + param_entry_default("status", _type_integer(ctx), _expr_int_lit(ctx, 200, 0)) + "]", _type_string(ctx), "_http_respond_bytes(status, contentType, data)\nreturn \"\"\n") != 0
+			return 1
+
+		// ── Uploads (decision TYP-02, gap SRV-20): the file parts of a
+		// multipart/form-data body, in memory, as UploadedFile values.
+		if emit_source_helper(ctx, "__server_files", "[]", _type_array(ctx, _type_class_ref(ctx, "UploadedFile")), server_files_source()) != 0
+			return 1
+		if emit_source_helper(ctx, "__server_file", "[" + param_entry("fieldName", _type_string(ctx)) + "]", _type_optional(ctx, _type_class_ref(ctx, "UploadedFile")), "iterate upload in __server_files()\n\tif upload.fieldName == fieldName\n\t\treturn upload\nreturn none\n") != 0
+			return 1
 
 		// ── Request fields (SRV-04 to SRV-12): req.query.q is string?,
 		// req.headers / req.cookies / req.form are pairs<string, string>.
@@ -134,7 +148,12 @@ functions:
 		// live.server.* for any connection. Ids are UUID text.
 		if emit_source_helper(ctx, "__live_id", "[]", _type_string(ctx), "return _ws_conn_id()\n") != 0
 			return 1
-		if emit_source_helper(ctx, "__live_message", "[]", _type_string(ctx), "return _ws_message()\n") != 0
+		if emit_source_helper(ctx, "__live_message", "[]", _type_string(ctx), "if not _ws_message_is_text()\n\terror(\"message.text: the message is binary, read it with message.bytes()\")\nreturn _ws_message()\n") != 0
+			return 1
+		// Binary messages (decision TYP-02, gap SRV-33).
+		if emit_source_helper(ctx, "__live_message_is_text", "[]", _type_boolean(ctx), "return _ws_message_is_text()\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_message_bytes", "[]", _type_class_ref(ctx, "bytes"), "return _ws_message_bytes()\n") != 0
 			return 1
 		if emit_source_helper(ctx, "__live_server_send", "[" + param_entry("id", _type_string(ctx)) + "," + param_entry("message", _type_string(ctx)) + "]", _type_void(ctx), "if _ws_send_to(id, message) != 0\n\terror(\"live: no open connection \" + id)\n") != 0
 			return 1
@@ -147,6 +166,8 @@ functions:
 		if emit_source_helper(ctx, "__live_reply", "[" + param_entry("text", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_send(_ws_conn_id(), text)\n") != 0
 			return 1
 		if emit_source_helper(ctx, "__live_close", "[" + param_entry("code", _type_integer(ctx)) + "," + param_entry("reason", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_closeClient(_ws_conn_id(), code, reason)\n") != 0
+			return 1
+		if emit_source_helper(ctx, "__live_reply_bytes", "[" + param_entry("data", _type_class_ref(ctx, "bytes")) + "]", _type_void(ctx), "string id = _ws_conn_id()\nif _ws_send_bytes_to(id, data) != 0\n\terror(\"live: no open connection \" + id)\n") != 0
 			return 1
 		if emit_source_helper(ctx, "__live_join", "[" + param_entry("room", _type_string(ctx)) + "]", _type_void(ctx), "__live_server_roomAdd(_ws_conn_id(), room)\n") != 0
 			return 1
@@ -202,6 +223,26 @@ functions:
 
 	// res.download(name): an empty name, or one holding `/`, `\` or a
 	// control character, raises an error (SRV-19).
+	// __server_files(): every file part of a multipart/form-data body, in
+	// body order (gap SRV-20). A multipart body the host cannot read raises.
+	string server_files_source()
+		string src = "integer count = _req_file_count()\n"
+		src = src + "if count < 0\n\terror(\"req.files: the body is not a valid multipart form\")\n"
+		src = src + "list<UploadedFile> files = []\n"
+		src = src + "integer index = 0\n"
+		src = src + "while index < count\n"
+		// UploadedFile is a plugin type (plugin.toml [language].types):
+		// made empty, then every field is set.
+		src = src + "\tUploadedFile upload = UploadedFile()\n"
+		src = src + "\tupload.fieldName = _req_file_field(index)\n"
+		src = src + "\tupload.fileName = _req_file_name(index)\n"
+		src = src + "\tupload.declaredContentType = _req_file_type(index)\n"
+		src = src + "\tupload.content = _req_file_content(index)\n"
+		src = src + "\tupload.size = upload.content.length()\n"
+		src = src + "\tfiles.add(upload)\n"
+		src = src + "\tindex = index + 1\n"
+		return src + "return files\n"
+
 	string res_download_source()
 		string src = "if filename.length() == 0\n\terror(\"res.download: the file name is empty\")\n"
 		src = src + "iterate at in 0 to filename.length() - 1\n"
@@ -1668,7 +1709,7 @@ functions:
 	// True when code calls a response helper — a function that writes the
 	// HTTP response itself (status, headers, body).
 	boolean contains_response_call(string code)
-		list<string> helpers = "server.json(,server.html(,server.redirect(,server.error(,server.notFound(,server.badRequest(,server.unauthorized(,server.forbidden(,res.text(,res.header(,res.download(,error(,render(,renderWith(,__route_default_body(,__server_json(,__server_html(,__server_redirect(,__server_error(,__server_notFound(,__server_badRequest(,__server_unauthorized(,__server_forbidden(,__res_text(,_http_respond(,_http_redirect(,_http_set_header(,http.respond(,http.redirect(,http.setHeader(,_res_json(,_res_body(,_res_redirect(,_res_status(,_res_set_header(,_res_download(".split(",")
+		list<string> helpers = "server.json(,server.html(,server.redirect(,server.error(,server.notFound(,server.badRequest(,server.unauthorized(,server.forbidden(,res.text(,res.binary(,res.header(,res.download(,error(,render(,renderWith(,__route_default_body(,__server_json(,__server_html(,__server_redirect(,__server_error(,__server_notFound(,__server_badRequest(,__server_unauthorized(,__server_forbidden(,__res_text(,__res_binary(,_http_respond(,_http_respond_bytes(,_http_redirect(,_http_set_header(,http.respond(,http.redirect(,http.setHeader(,_res_json(,_res_body(,_res_redirect(,_res_status(,_res_set_header(,_res_download(".split(",")
 		string text = blank_string_literals(code)
 		iterate i in 0 to helpers.length() - 1
 			if has_call_to(text, helpers[i])
@@ -2318,7 +2359,7 @@ functions:
 
 	// The request forms of a handler: `req.params.<name>` must name a
 	// `:<name>` segment of the path (SRV-04), and `req.json(Type)` reads the
-	// body as that class, `Type.fromData(json.textToData(req.body))`
+	// body as that class, `Type.fromData(json.textToData(req.body.toText()))`
 	// (SRV-08). Returns the code, or "!" and the error.
 	string request_forms(string code, string path)
 		string blank = blank_string_literals(code)
@@ -2343,7 +2384,7 @@ functions:
 			string type_name = blank.substring(open_at, close_at).trim()
 			if not is_identifier(type_name)
 				return "!req.json(" + type_name + ") — name the class the body is read as: req.json(CreateUser)"
-			out = out + code.substring(copied, at) + type_name + ".fromData(json.textToData(req.body))"
+			out = out + code.substring(copied, at) + type_name + ".fromData(json.textToData(req.body.toText()))"
 			copied = close_at + 1
 			at = indexFrom(blank, "req.json(", copied)
 		return out + code.substring(copied, code.length())
@@ -2356,16 +2397,18 @@ functions:
 		out = replace_name(out, "stream.retry(", "__stream_retry(")
 		return replace_name(out, "stream.isConnected(", "__stream_isConnected(")
 
-	// The conn and message values of a LIVE handler (SRV-30). Text
-	// messages only, so message.isText() is true.
+	// The conn and message values of a LIVE handler (SRV-30); binary
+	// messages are bytes (SRV-33).
 	string live_forms(string code)
 		string out = replace_name(code, "conn.id(", "__live_id(")
+		out = replace_name(out, "conn.replyBytes(", "__live_reply_bytes(")
 		out = replace_name(out, "conn.reply(", "__live_reply(")
 		out = replace_name(out, "conn.close(", "__live_close(")
 		out = replace_name(out, "conn.join(", "__live_join(")
 		out = replace_name(out, "conn.leave(", "__live_leave(")
 		out = replace_name(out, "message.text(", "__live_message(")
-		return replace_name(out, "message.isText()", "true")
+		out = replace_name(out, "message.bytes(", "__live_message_bytes(")
+		return replace_name(out, "message.isText(", "__live_message_is_text(")
 
 	// "" when a route body is well formed, else the error.
 	string check_route_body(string method, string path, string region)

@@ -835,12 +835,24 @@
         // JSON (stdlib-reference §8) — boxed-Any values per BOXED_ANY_ABI.md
         // ================================================================
 
+        // A value holding `bytes` (box tag 7, decision TYP-02) has no JSON
+        // form: the failure result 0, which the compiled code raises.
         _json_encode_v2(boxedPtr) {
-          return self._jsonAllocString(JSON.stringify(self._jsonRead(boxedPtr)));
+          try {
+            return self._jsonAllocString(JSON.stringify(self._jsonRead(boxedPtr)));
+          } catch (e) {
+            if (e && e.bytesHaveNoJson) return 0;
+            throw e;
+          }
         },
 
         _json_encode_pretty_v2(boxedPtr) {
-          return self._jsonAllocString(JSON.stringify(self._jsonRead(boxedPtr), null, 2));
+          try {
+            return self._jsonAllocString(JSON.stringify(self._jsonRead(boxedPtr), null, 2));
+          } catch (e) {
+            if (e && e.bytesHaveNoJson) return 0;
+            throw e;
+          }
         },
 
         // Returns 0 on a parse failure (BOXED_ANY_ABI §6); the compiler
@@ -1225,14 +1237,13 @@
           return self._writeLP(self._sha256Hex(self.readString(ptr, len)));
         },
 
-        // SHA-256 of a length-prefixed byte buffer at handle. Handle layout
-        // matches _req_body_bytes output: [4-byte LE length][bytes]. Returns
-        // a length-prefixed lowercase hex string (64 chars). Companion to
-        // _crypto_hash_sha256 for octet-stream inputs that must not go
-        // through UTF-8 decode/re-encode. Registry entry: function-registry.toml
-        // §_crypto_sha256_bytes (hosts=["all"]).
-        _crypto_sha256_bytes(handle) {
-          const bytes = self._readLPBytes(handle);
+        // SHA-256 of a `bytes` value (decision TYP-02): one pointer to
+        // [4-byte LE length][bytes], read verbatim. Returns a length-prefixed
+        // lowercase hex string (64 chars). Companion to _crypto_hash_sha256
+        // for binary inputs that must not go through UTF-8 decode/re-encode.
+        // Registry entry: function-registry.toml §_crypto_sha256_bytes.
+        _crypto_sha256_bytes(data) {
+          const bytes = self._readLPBytes(data);
           return self._writeLP(self._sha256Hex(bytes));
         },
 
@@ -1472,8 +1483,8 @@
       return new TextDecoder().decode(bytes);
     }
 
-    // Raw-bytes variant of _readLP. Returns a copy of the payload bytes at
-    // an LP handle without any UTF-8 decoding. Required by binary-input
+    // Raw-bytes variant of _readLP. Returns a copy of the payload of a
+    // `bytes` value (decision TYP-02) without any UTF-8 decoding. Required by binary-input
     // bridges (e.g. _crypto_sha256_bytes) whose consumers must see the exact
     // wire bytes.
     _readLPBytes(ptr) {
@@ -1559,6 +1570,11 @@
             out[key] = this._jsonRead(this._jsonView().getInt32(entry + 4, true));
           }
           return out;
+        }
+        case 7: {
+          const e = new Error('a bytes value has no JSON form');
+          e.bytesHaveNoJson = true;
+          throw e;
         }
         default:
           throw new Error('invalid boxed-Any tag ' + tag + ' at ptr ' + ptr);

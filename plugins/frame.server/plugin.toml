@@ -1,12 +1,12 @@
 [plugin]
 name = "frame.server"
-version = "2.12.0"
+version = "3.0.0"
 description = "HTTP endpoints, routing, middleware, and request/response helpers for Clean Language server-side applications. See CHANGELOG.md for release history."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.33.220"
+min_compiler_version = "0.33.222"
 requires = "clean-server"
 # Plugin Contracts v2 — foundation/spec/plugins/contracts/runtime-abi.md.
 # Compiler stamps plugin.wasm with this value in the `clean.abi_version`
@@ -112,7 +112,11 @@ functions = [
   { name = "_ws_room_add", params = ["string", "string"], returns = "i32", description = "Add the connection with this id to a room: 0 added, -1 unknown id, -2 empty room name", expand_strings = true, hosts = ["server"] },
   { name = "_ws_room_remove", params = ["string", "string"], returns = "i32", description = "Remove the connection with this id from a room: 1 it was in the room, 0 it was not, -1 unknown id", expand_strings = true, hosts = ["server"] },
   { name = "_ws_broadcast", params = ["string", "string"], returns = "void", description = "Send a text message to every connection in a room: room, message", expand_strings = true, hosts = ["server"] },
-  { name = "_ws_message", params = [], returns = "string", description = "Get the current incoming WebSocket message payload", hosts = ["server"] },
+  { name = "_ws_message", params = [], returns = "string", description = "Text of the current incoming WebSocket message; empty for a binary message", hosts = ["server"] },
+  # Binary WebSocket messages (decision TYP-02, gap SRV-33).
+  { name = "_ws_message_is_text", params = [], returns = "boolean", description = "Whether the current incoming WebSocket message is text (false for a binary message)", hosts = ["server"] },
+  { name = "_ws_message_bytes", params = [], returns = "bytes", description = "Bytes of the current incoming WebSocket message; a text message gives its UTF-8 bytes", hosts = ["server"] },
+  { name = "_ws_send_bytes_to", params = ["string", "bytes"], returns = "i32", description = "Send a binary message to the connection with this id: 0 sent, -1 unknown or closed connection", expand_strings = true, hosts = ["server"] },
 
   # §FEXT-4: Server-Sent Events bridge functions (server-only; emits to the active SSE stream)
   { name = "_sse_emit", params = ["string"], returns = "i32", description = "Send data: event to SSE client on current connection", expand_strings = true, hosts = ["server"] },
@@ -141,14 +145,17 @@ functions = [
 
   # Request Context - Body (server-only)
   { name = "_req_body", params = [], returns = "string", description = "Get request body as string", hosts = ["server"] },
-  # Opaque byte handle per spec/type-system.md §9b. Bridge returns raw `ptr`
-  # (matches foundation/platform-architecture/function-registry.toml — required for
-  # PLUGIN-REGISTRY-DRIFT parity). The req.body_bytes language surface below presents
-  # it as `integer` at the user layer; the compiler applies the ptr→integer coercion
-  # at the alias site. Additive to _req_body (UTF-8 string surface). Host
-  # implementation ships in clean-server (bridge.rs).
+  # The raw body as `bytes` (decision TYP-02, gap SRV-09): req.body below.
+  # Host implementation ships in clean-server (bridge.rs).
   { name = "_req_body_sha256_hex", params = [], returns = "string", description = "Lowercase hex SHA-256 of the raw request body bytes, computed by the host (no UTF-8 detour).", hosts = ["server"] },
-  { name = "_req_body_bytes", params = [], returns = "ptr", description = "Get raw request body as opaque byte handle. Returns pointer to length-prefixed byte buffer ([4-byte LE length][bytes]); pass verbatim to bridges that accept a ptr handle. Used for binary uploads (gzip tarballs, octet-stream) that must not be UTF-8 decoded.", hosts = ["server"] },
+  { name = "_req_body_bytes", params = [], returns = "bytes", description = "The raw request body, the exact bytes received (req.body)", hosts = ["server"] },
+  # Multipart uploads (decision TYP-02, gap SRV-20): the file parts of a
+  # multipart/form-data body, in body order. req.files() / req.file(name).
+  { name = "_req_file_count", params = [], returns = "integer", description = "Number of file parts of a multipart/form-data body; 0 for another body, -1 when a multipart body cannot be parsed", hosts = ["server"] },
+  { name = "_req_file_field", params = ["integer"], returns = "string", description = "The form field name of file part index", hosts = ["server"] },
+  { name = "_req_file_name", params = ["integer"], returns = "string", description = "The file name the client sent for file part index, directory part removed", hosts = ["server"] },
+  { name = "_req_file_type", params = ["integer"], returns = "string", description = "The content type the client declared for file part index (untrusted), empty when absent", hosts = ["server"] },
+  { name = "_req_file_content", params = ["integer"], returns = "bytes", description = "The bytes of file part index", hosts = ["server"] },
   { name = "_req_body_field", params = ["string"], returns = "string", description = "Get form field by name from request body", expand_strings = true, hosts = ["server"] },
   { name = "_req_form", params = [], returns = "string", description = "Get form data as JSON object", hosts = ["server"] },
 
@@ -162,6 +169,8 @@ functions = [
 
   # Response - Core (server-only; writes to the active HTTP response)
   { name = "_http_respond", params = ["integer", "string", "string"], returns = "ptr", description = "Send response: status, content-type, body", expand_strings = true, hosts = ["server"] },
+  # A binary body (decision TYP-02, gap SRV-19): res.binary(data, type).
+  { name = "_http_respond_bytes", params = ["integer", "string", "bytes"], returns = "i32", description = "Send a binary response: status, content type (sent as given), body bytes", expand_strings = true, hosts = ["server"] },
   { name = "_http_redirect", params = ["integer", "string"], returns = "ptr", description = "Send redirect: status, url", expand_strings = true, hosts = ["server"] },
   { name = "_http_set_header", params = ["string", "string"], returns = "void", description = "Set response header: name, value", expand_strings = true, hosts = ["server"] },
 
@@ -254,8 +263,9 @@ functions = [
 
   # Filesystem - Binary Writes (server-only; requires disk access)
   # Contract mirrors foundation/platform-architecture/function-registry.toml (_fs_write_bytes).
-  # Consumes bytes in the [4-byte LE length][bytes] layout produced by _req_body_bytes,
-  # so a tarball upload flows: _req_body_bytes → crypto.sha256 → _fs_write_bytes, no UTF-8 detour.
+  # Takes a `bytes` value (one pointer to [4-byte LE length][bytes], decision
+  # TYP-02), so a tarball upload flows: req.body → crypto.sha256_bytes →
+  # _fs_write_bytes, no UTF-8 detour.
   # Host implementation ships in clean-server — this declaration only
   # tells the compiler the symbol exists so Clean code can import it. First param is the path
   # (expand_strings splits string → ptr,len); second param is the raw byte-buffer pointer.
@@ -266,7 +276,7 @@ functions = [
   # correction shipped in compiler v0.33.66). The fs.write_bytes language surface below
   # presents it as `integer` at the user layer; the compiler applies the i32→integer
   # coercion at the alias site.
-  { name = "_fs_write_bytes", params = ["string", "ptr"], returns = "i32", description = "Write raw bytes ([4-byte LE length][bytes] layout, e.g. from _req_body_bytes) to path. Atomic (tmp+rename), overwrites existing, mkdir -p parent, path allowlist enforced by host. Returns 0 on success or a non-zero error code.", expand_strings = true, hosts = ["server"] },
+  { name = "_fs_write_bytes", params = ["string", "bytes"], returns = "i32", description = "Write bytes to path under the host storage root. Atomic (tmp+rename), overwrites existing, creates parent folders. Returns 0 on success; non-zero error code (1=perm, 2=disk full, 3=invalid path, 4=parent not directory, 5=I/O error, 6=no storage root, 7=too large).", expand_strings = true, hosts = ["server"] },
 
   # Environment Variables (server-only; browser has no env). Declared here
   # because the env.get language function is owned by frame.server (see
@@ -319,6 +329,7 @@ types = [
   { name = "RequestAuth", description = "Authentication context attached to a Request", fields = [{name="loggedIn", type="boolean", description="True when a valid session or JWT is present"}, {name="userId", type="string", description="Authenticated user ID (empty when not logged in)"}, {name="role", type="string", description="Primary role of the authenticated user"}, {name="roles", type="string", description="JSON array of all roles held by the user"}] },
   { name = "Request", description = "HTTP request context passed to a page companion's guard()/load()", fields = [{name="auth", type="RequestAuth", description="Authentication context (loggedIn, userId, role, roles)"}, {name="query", type="any", description="Query-string parameters object"}, {name="body", type="any", description="Parsed request body (JSON object or raw string)"}, {name="params", type="any", description="URL path parameters object"}, {name="headers", type="any", description="Request headers object"}, {name="method", type="string", description="HTTP method (GET, POST, etc.)"}, {name="path", type="string", description="Request URL path"}, {name="ip", type="string", description="Client IP address"}] },
   { name = "Response", description = "HTTP response (the type a middleware's handle returns)" },
+  { name = "UploadedFile", description = "A file uploaded in a multipart/form-data body (req.files(), req.file(name)), held in memory", fields = [{name="fieldName", type="string", description="The <input name> attribute"}, {name="fileName", type="string", description="The file name the client sent, directory part removed"}, {name="declaredContentType", type="string", description="The media type the client declared. Untrusted"}, {name="size", type="integer", description="Length of content in bytes"}, {name="content", type="bytes", description="The file's bytes"}] },
 ]
 
 # Built-in functions/expressions. One name per operation (decisions 4.1,
@@ -337,6 +348,7 @@ functions = [
   # Response changes before the return (SRV-14, SRV-19)
   { name = "res.header", signature = "res.header(name, value)", description = "Set a response header before the return", maps_to = "_http_set_header", params = ["string", "string"], returns = "void" },
   { name = "res.text", signature = "res.text(text, contentType, status = 200)", description = "Answer with text of the given content type, status 200 unless given", maps_to_helper = "__res_text", params = ["string", "string", "integer"], returns = "string", param_defaults = ["", "", "200"] },
+  { name = "res.binary", signature = "res.binary(data, contentType, status = 200)", description = "Answer with bytes of the given content type, status 200 unless given", maps_to_helper = "__res_binary", params = ["bytes", "string", "integer"], returns = "string", param_defaults = ["", "", "200"] },
   { name = "res.download", signature = "res.download(filename)", description = "Make the response a download named filename (Content-Disposition: attachment, RFC 6266); an empty name or one holding /, \\ or a control character raises an error", maps_to_helper = "__res_download", params = ["string"], returns = "void" },
   # Request data — fields of req (SRV-04 to SRV-12)
   { name = "req.params", signature = "req.params.<name>", description = "A path parameter, string: req.params.id for the segment :id", maps_to = "_req_param", params = ["string"], returns = "string", field = "keyed" },
@@ -344,16 +356,18 @@ functions = [
   { name = "req.headers", signature = "req.headers", description = "The request headers, pairs<string, string>", maps_to_helper = "__server_headers", params = [], returns = "pairs<string, string>", field = "value" },
   { name = "req.cookies", signature = "req.cookies", description = "The request cookies, pairs<string, string>", maps_to_helper = "__server_cookies", params = [], returns = "pairs<string, string>", field = "value" },
   { name = "req.form", signature = "req.form", description = "The form fields of the body, pairs<string, string>", maps_to_helper = "__server_form", params = [], returns = "pairs<string, string>", field = "value" },
-  { name = "req.body", signature = "req.body", description = "The request body as text", maps_to = "_req_body", params = [], returns = "string", field = "value" },
+  { name = "req.body", signature = "req.body", description = "The request body, the exact bytes received (bytes); req.body.toText() reads it as text", maps_to = "_req_body_bytes", params = [], returns = "bytes", field = "value" },
+  # Uploads (SRV-20): the file parts of a multipart/form-data body, in memory.
+  { name = "req.files", signature = "req.files() -> list<UploadedFile>", description = "Every uploaded file of a multipart/form-data body, in body order; raises when the body is multipart but cannot be read", maps_to_helper = "__server_files", params = [], returns = "list<UploadedFile>" },
+  { name = "req.file", signature = "req.file(fieldName) -> UploadedFile?", description = "The first file uploaded under this form field name, none when there is none", maps_to_helper = "__server_file", params = ["string"], returns = "UploadedFile?" },
   { name = "req.bodySha256", signature = "req.bodySha256() -> string", description = "The lowercase hex SHA-256 of the raw request body, computed by the host from the exact bytes received (gap STO-13)", maps_to = "_req_body_sha256_hex", params = [], returns = "string" },
   { name = "req.method", signature = "req.method", description = "The HTTP method (GET, POST, ...)", maps_to = "_req_method", params = [], returns = "string", field = "value" },
   { name = "req.path", signature = "req.path", description = "The request path", maps_to = "_req_path", params = [], returns = "string", field = "value" },
   { name = "req.ip", signature = "req.ip", description = "The client address (X-Forwarded-For, X-Real-IP or the connection)", maps_to = "_req_ip", params = [], returns = "string", field = "value" },
   { name = "req.header", signature = "req.header(name)", description = "One request header, \"\" when absent", maps_to = "_req_header", params = ["string"], returns = "string" },
-  { name = "req.json", signature = "req.json(Type)", description = "The JSON body read as the class Type: Type.fromData(json.textToData(req.body)) (route handlers)" },
-  # req.body_bytes → integer handle per spec/type-system.md §9b (bytes is
-  # not ported yet, TYP-02); forward it to a handle consumer like fs.write_bytes.
-  { name = "req.body_bytes", signature = "req.body_bytes()", description = "Get raw request body as opaque byte handle (integer). Pass to fs.write_bytes / crypto.sha256_bytes; do NOT dereference. See type-system.md §9b.", maps_to = "_req_body_bytes", params = [], returns = "integer" },
+  { name = "req.json", signature = "req.json(Type)", description = "The JSON body read as the class Type: Type.fromData(json.textToData(req.body.toText())) (route handlers)" },
+  # The opaque handle was replaced by the bytes type: req.body is bytes (TYP-02).
+  { name = "req.body_bytes", signature = "req.body_bytes", description = "Removed: req.body is the bytes of the body", removed = "req.body" },
   # The old auth.* shortcuts were removed: the auth library (frame.auth) is
   # the one place for identity checks (gap AUT-46). The guard bridges above
   # stay for the [roles] guards this plugin generates.
@@ -362,7 +376,7 @@ functions = [
   { name = "auth.requireRole", signature = "auth.requireRole", description = "Removed", removed = "auth.require(req).roles.contains(role)" },
   { name = "auth.hasAnyRole", signature = "auth.hasAnyRole", description = "Removed", removed = "a [role, role] guard on the route line" },
   # fs namespace — binary-safe filesystem writes (Layer 2 server-host).
-  { name = "fs.write_bytes", signature = "fs.write_bytes(path, handle)", description = "Write opaque byte handle to path atomically (tmp+rename). Handle is the integer returned by req.body_bytes() or similar producer. Returns 0 on success, non-zero error code (1=perm, 2=disk full, 3=invalid path, 4=parent not directory, 5=I/O error). Path allowlist enforced by host.", maps_to = "_fs_write_bytes", params = ["string", "integer"], returns = "integer" },
+  { name = "fs.write_bytes", signature = "fs.write_bytes(path, data)", description = "Write bytes to path under the host storage root atomically (tmp+rename). Returns 0 on success, non-zero error code (1=perm, 2=disk full, 3=invalid path, 4=parent not directory, 5=I/O error). Prefer storage.write, which raises on failure.", maps_to = "_fs_write_bytes", params = ["string", "bytes"], returns = "integer" },
   # Async — Sleep (Layer 3 server-only)
   { name = "server.sleep", signature = "server.sleep(milliseconds)", description = "Sleep for the given number of milliseconds (yields to the server scheduler)", maps_to = "_server_sleep", params = ["integer"], returns = "void" },
   # env namespace — read-only access to host environment variables (server-only).
@@ -392,11 +406,13 @@ functions = [
   { name = "stream.isConnected", signature = "stream.isConnected() -> boolean", description = "false when the client has gone (STREAM handlers)" },
   { name = "conn.id", signature = "conn.id() -> string", description = "Id (UUIDv4 text) of this connection (LIVE handlers)" },
   { name = "conn.reply", signature = "conn.reply(text)", description = "Send a text message on this connection (LIVE handlers); raises an error when it is closed" },
+  { name = "conn.replyBytes", signature = "conn.replyBytes(data)", description = "Send a binary message (bytes) on this connection (LIVE handlers); raises an error when it is closed" },
   { name = "conn.close", signature = "conn.close(code, reason)", description = "Close this connection; code 1000 or 3000-4999 (LIVE handlers)" },
   { name = "conn.join", signature = "conn.join(room)", description = "Add this connection to a room (LIVE handlers)" },
   { name = "conn.leave", signature = "conn.leave(room) -> boolean", description = "Remove this connection from a room; true when it was in it (LIVE handlers)" },
-  { name = "message.text", signature = "message.text() -> string", description = "Text of the received message (onMessage:)" },
+  { name = "message.text", signature = "message.text() -> string", description = "Text of the received message; raises an error on a binary message (onMessage:)" },
   { name = "message.isText", signature = "message.isText() -> boolean", description = "true for a text message (onMessage:)" },
+  { name = "message.bytes", signature = "message.bytes() -> bytes", description = "Bytes of the received message; a text message gives its UTF-8 bytes (onMessage:)" },
   { name = "live.server.send", signature = "live.server.send(id, message)", description = "Send a text message to the connection with this id", maps_to_helper = "__live_server_send", params = ["string", "string"], returns = "void" },
   { name = "live.server.closeClient", signature = "live.server.closeClient(id, code, reason)", description = "Close the connection with this id", maps_to_helper = "__live_server_closeClient", params = ["string", "integer", "string"], returns = "void" },
   { name = "live.server.roomAdd", signature = "live.server.roomAdd(id, room)", description = "Add the connection with this id to a room", maps_to_helper = "__live_server_roomAdd", params = ["string", "string"], returns = "void" },
@@ -555,4 +571,4 @@ anti_pattern = "polling the server with repeated GET requests on a timer — use
 example = "patterns/live-feed-realtime.cln"
 
 [build]
-built_with_compiler = "0.33.221"
+built_with_compiler = "0.33.222"

@@ -13,7 +13,7 @@ start:
 endpoints:
 	GET "/test":
 		string host = req.bodySha256()
-		string mine = crypto.hash_sha256(req.body)
+		string mine = crypto.hash_sha256(req.body.toText())
 		if host == mine and host.length() == 64
 			print("PASS: request-body-sha256")
 		else

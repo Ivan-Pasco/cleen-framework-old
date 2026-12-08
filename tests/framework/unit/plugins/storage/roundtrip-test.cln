@@ -11,6 +11,9 @@
 // nothing and every failure raises an error naming its case, so the status
 // codes this test checked (0, 3) are now onError handlers; storage.read of a
 // missing file raises notFound instead of returning "".
+// Updated: convergence decision 02 TYP-02 (gap STO-01) — the content is
+// `bytes`: text is written with toBytes() and read back with toText(), and
+// a binary payload (0, 255, invalid UTF-8) comes back octet for octet.
 
 libraries: storage
 
@@ -24,7 +27,7 @@ start:
 
 	// write succeeds (no error raised).
 	boolean wrote = true
-	storage.write(path, payload) onError:
+	storage.write(path, payload.toBytes()) onError:
 		wrote = false
 		print("  storage.write raised: " + error)
 	if not expectTrue(wrote, "storage.write succeeds (set CLEAN_FS_WRITE_ROOT to cover the server working directory)")
@@ -32,24 +35,32 @@ start:
 
 	if not expectTrue(storage.exists(path), "storage.exists is true after write")
 		failures = failures + 1
-	string got = storage.read(path)
+	string got = storage.read(path).toText()
 	if got != payload
 		failures = failures + reportRead("storage.read returns the exact bytes written", payload, got)
 
 	// Overwrite replaces the previous contents.
 	string replacement = "second version"
-	storage.write(path, replacement)
-	got = storage.read(path)
+	storage.write(path, replacement.toBytes())
+	got = storage.read(path).toText()
 	if got != replacement
 		failures = failures + reportRead("storage.read returns the overwritten bytes", replacement, got)
 
-	// An empty file exists and reads as "".
-	storage.write(path, "")
+	// An empty file exists and reads as no bytes.
+	storage.write(path, "".toBytes())
 	if not expectTrue(storage.exists(path), "an empty file still exists")
 		failures = failures + 1
-	got = storage.read(path)
-	if got != ""
-		failures = failures + reportRead("an empty file reads as an empty string", "", got)
+	if not expectTrue(storage.read(path).length() == 0, "an empty file reads as no bytes")
+		failures = failures + 1
+
+	// Binary content comes back octet for octet.
+	bytes binary = bytes.fromList([0, 255, 1, 128, 10, 13, 0])
+	storage.write(path, binary)
+	bytes back = storage.read(path)
+	if not expectTrue(back == binary, "storage.read returns the exact binary bytes written")
+		failures = failures + 1
+	if not expectTrue(back.length() == 7 and back[1] == 255, "the binary bytes keep their length and values")
+		failures = failures + 1
 
 	// delete is true once, then false; the file is gone.
 	if not expectTrue(storage.delete(path), "storage.delete removes the file")
@@ -61,19 +72,19 @@ start:
 
 	// Reading a missing file raises notFound.
 	string missing = "read"
-	missing = storage.read(path) onError:
+	missing = storage.read(path).toText() onError:
 		missing = error
 	if not expectTrue(missing.contains("notFound"), "storage.read of a missing file raises notFound, got: " + missing)
 		failures = failures + 1
 
 	// A '..' path, an empty path and an absolute path raise invalidPath.
 	string dotdot = "none"
-	storage.write("../frame-storage-escape.bin", payload) onError:
+	storage.write("../frame-storage-escape.bin", payload.toBytes()) onError:
 		dotdot = error
 	if not expectTrue(dotdot.contains("invalidPath"), "a '..' path raises invalidPath, got: " + dotdot)
 		failures = failures + 1
 	string empty = "none"
-	storage.write("", payload) onError:
+	storage.write("", payload.toBytes()) onError:
 		empty = error
 	if not expectTrue(empty.contains("invalidPath"), "an empty path raises invalidPath, got: " + empty)
 		failures = failures + 1

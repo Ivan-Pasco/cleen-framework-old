@@ -645,16 +645,16 @@
 		return new TextDecoder().decode(bytes);
 	}
 
-	// Read a length-prefixed byte buffer at handle and return a copy of the
-	// payload as a Uint8Array. Required by binary-input bridges (e.g.
-	// _crypto_sha256_bytes) that must not UTF-8 round-trip the payload.
-	// Handle layout: [4-byte LE length][bytes]. The copy protects against
-	// subsequent allocations that could grow / relocate memory.
-	function readLPBytes(handle) {
+	// Read a `bytes` value (decision TYP-02: one pointer to [4-byte LE
+	// length][bytes]) and return a copy of the payload as a Uint8Array.
+	// Required by binary-input bridges (e.g. _crypto_sha256_bytes) that must
+	// not UTF-8 round-trip the payload. The copy protects against subsequent
+	// allocations that could grow / relocate memory.
+	function readLPBytes(data) {
 		checkMemoryGrowth();
 		const dv = new DataView(memory.buffer);
-		const len = dv.getUint32(handle, true);
-		return new Uint8Array(memory.buffer, handle + 4, len).slice();
+		const len = dv.getUint32(data, true);
+		return new Uint8Array(memory.buffer, data + 4, len).slice();
 	}
 
 	// --- Host allocations (MEMORY_MODEL.md "Host → WASM") ---
@@ -1624,8 +1624,23 @@
 				}
 				return result;
 			}
+			case 7: // bytes (decision TYP-02): no JSON form.
+				throw new BytesHaveNoJson();
 			default:
 				throw new Error('invalid boxed-Any tag ' + tag + ' at ptr ' + ptr);
+		}
+	}
+
+	// A `bytes` value (box tag 7) met while encoding JSON: the encoders
+	// return the failure result 0, which the compiled code raises
+	// (BOXED_ANY_ABI §2, HOST_BRIDGE.md "Host function failures").
+	class BytesHaveNoJson extends Error {}
+	function encodeJson(boxedAnyPtr, indent) {
+		try {
+			return writeString(JSON.stringify(readBoxedAny(boxedAnyPtr), null, indent));
+		} catch (e) {
+			if (e instanceof BytesHaveNoJson) return 0;
+			throw e;
 		}
 	}
 
@@ -2475,10 +2490,9 @@
 			//            foundation/spec/platform/BOXED_ANY_ABI.md §3–§6,
 			//            foundation/spec/platform/runtime-abi/v1.toml (JSON group).
 
-			_json_encode_v2: (boxedAnyPtr) => writeString(JSON.stringify(readBoxedAny(boxedAnyPtr))),
+			_json_encode_v2: (boxedAnyPtr) => encodeJson(boxedAnyPtr, undefined),
 
-			_json_encode_pretty_v2: (boxedAnyPtr) =>
-				writeString(JSON.stringify(readBoxedAny(boxedAnyPtr), null, 2)),
+			_json_encode_pretty_v2: (boxedAnyPtr) => encodeJson(boxedAnyPtr, 2),
 
 			_json_decode_v2: (bytesPtr, len) => {
 				// Returns 0 (null sentinel) on JSON.parse failure — never throws.

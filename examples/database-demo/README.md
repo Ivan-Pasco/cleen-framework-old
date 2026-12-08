@@ -64,7 +64,7 @@ endpoints:
 
 	POST "/api/users":
 		User user = User()
-		user.name = req.body
+		user.name = req.body.toText()
 		user.active = true
 		Database.save(user)
 		return server.json(json.textToData("\{\"ok\": true, \"message\": \"user created\", \"id\": " + user.id.toString() + "\}"))

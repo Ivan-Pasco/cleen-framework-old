@@ -10,7 +10,7 @@ endpoints:
 		Task task = Task()
 		task.status = "pending"
 		task.assignee_id = auth.require(req).userId.toInteger()
-		task.title = req.body
+		task.title = req.body.toText()
 		Database.save(task)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"task created\"}"))
 
@@ -33,7 +33,7 @@ endpoints:
 		if foundTask is none
 			return server.notFound()
 		Task task = foundTask!
-		task.status = req.body
+		task.status = req.body.toText()
 		Database.save(task)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"task updated\", \"id\": " + taskId.toString() + "}"))
 

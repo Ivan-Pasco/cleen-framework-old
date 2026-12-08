@@ -11,7 +11,7 @@ endpoints:
 	POST "/api/posts" [user, admin]:
 		Post post = Post()
 		post.user_id = auth.require(req).userId.toInteger()
-		post.content = req.body
+		post.content = req.body.toText()
 		post.published = false
 		Database.save(post)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"post created\"}"))

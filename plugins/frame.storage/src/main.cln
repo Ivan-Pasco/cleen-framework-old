@@ -2,7 +2,7 @@
 // Provides: storage.write / storage.read / storage.exists / storage.delete
 //           for persisting artifacts (uploaded files, generated documents,
 //           cached exports) under a host-configured storage root.
-// Version: 2.0.0
+// Version: 3.0.0
 // ABI: Plugin Contracts v3 — typed AST emission (typed-emission.md)
 //
 // A function-only plugin (plugin-contract.md §2.2): there are no DSL blocks.
@@ -12,10 +12,16 @@
 // failure is never a status number or an empty text the program can ignore
 // (decision STO-02, gaps STO-03, STO-06, STO-09):
 //
-//   void    __storage_write(string path, string content)
-//   string  __storage_read(string path)
+//   void    __storage_write(string path, bytes content)
+//   bytes   __storage_read(string path)
 //   boolean __storage_exists(string path)
 //   boolean __storage_delete(string path)
+//
+// Content is `bytes` (decision TYP-02, gap STO-01): the same type as
+// `req.body` and `UploadedFile.content`, so uploaded bytes are stored with
+// no conversion. The bytes type has no emission constructor of its own; it
+// is the named type `bytes` (`_type_class_ref`), which the compiler
+// resolves to the built-in type.
 //
 // The raised text is `storage.<name>: <case>: <detail>`, where <case> is one
 // of invalidPath, notFound, tooLarge, notADirectory, permissionDenied,
@@ -25,6 +31,7 @@ external:
 	integer:32 _type_void(integer:32 ctx)
 	integer:32 _type_string(integer:32 ctx)
 	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _type_class_ref(integer:32 ctx, string name)
 	integer:32 _stmt_block(integer:32 ctx, string stmts_json)
 	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
 	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
@@ -39,10 +46,10 @@ external:
 functions:
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		string p_path = param_entry("path", _type_string(ctx))
-		string p_content = param_entry("content", _type_string(ctx))
+		string p_content = param_entry("content", _type_class_ref(ctx, "bytes"))
 		if emit_helper(ctx, "__storage_write", "[" + p_path + "," + p_content + "]", _type_void(ctx), "_fs_write_bytes(path, content)\n" + raise_source("write")) != 0
 			return 1
-		if emit_helper(ctx, "__storage_read", "[" + param_entry("path", _type_string(ctx)) + "]", _type_string(ctx), "string content = _fs_read_bytes(path)\n" + raise_source("read") + "return content\n") != 0
+		if emit_helper(ctx, "__storage_read", "[" + param_entry("path", _type_string(ctx)) + "]", _type_class_ref(ctx, "bytes"), "bytes content = _fs_read_bytes(path)\n" + raise_source("read") + "return content\n") != 0
 			return 1
 		if emit_helper(ctx, "__storage_exists", "[" + param_entry("path", _type_string(ctx)) + "]", _type_boolean(ctx), "boolean found = _fs_exists(path)\n" + raise_source("exists") + "return found\n") != 0
 			return 1

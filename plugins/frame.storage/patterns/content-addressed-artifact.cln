@@ -10,16 +10,18 @@
 //   path from the hash — client metadata belongs in a database record that
 //   points at the hash, not in the filesystem path.
 //
-// storage.write takes the content as text and raises an error naming its
-// case when it fails (decision STO-02); req.bodySha256() is the host's hash
-// of the exact bytes received (gap STO-13).
+// storage.write takes the content as bytes — req.body is bytes, so the
+// received bytes are stored with no conversion (decision TYP-02, gap
+// STO-01) — and raises an error naming its case when it fails (decision
+// STO-02); req.bodySha256() is the host's hash of the exact bytes received
+// (gap STO-13).
 
 libraries: server, storage
 
 endpoints:
 	POST "/api/v1/artifacts":
-		// 1. Request body; it is the text that is written.
-		string body = req.body
+		// 1. Request body: the exact bytes that are written.
+		bytes body = req.body
 
 		// 2. Reject empty uploads at the app layer. The host also refuses a
 		//    write over its size cap (tooLarge).
@@ -43,7 +45,7 @@ endpoints:
 		// 6. Persist. The host writes atomically (tmp + rename), so readers
 		//    never see a partial file; a failure raises an error naming its
 		//    case (invalidPath, tooLarge, noSpace, ...).
-		storage.write(dest, body) onError:
+		storage.write(dest, body.toBytes()) onError:
 			return server.error(500, "storage failed: " + error)
 
 		return server.json({sha256: hash, deduplicated: false}, 201)

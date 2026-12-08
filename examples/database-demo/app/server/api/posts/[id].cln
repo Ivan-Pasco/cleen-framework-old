@@ -22,7 +22,7 @@ endpoints:
 		if foundPost is none
 			return server.notFound()
 		Post post = foundPost!
-		post.title = req.body
+		post.title = req.body.toText()
 		Database.save(post)
 		return server.json(json.textToData("\{\"ok\": true, \"message\": \"post updated\", \"id\": " + postId.toString() + "\}"))
 

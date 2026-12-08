@@ -9,6 +9,6 @@ endpoints:
 	POST "/api/comments" [user, admin]:
 		Comment comment = Comment()
 		comment.user_id = auth.require(req).userId.toInteger()
-		comment.content = req.body
+		comment.content = req.body.toText()
 		Database.save(comment)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"comment created\"}"))

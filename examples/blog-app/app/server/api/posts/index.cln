@@ -9,7 +9,7 @@ endpoints:
 		return server.json({ok: true, posts: posts})
 
 	POST "/api/posts" [user, admin, editor]:
-		any data = json.textToData(req.body) onError none
+		any data = json.textToData(req.body.toText()) onError none
 		if data is none
 			return server.badRequest("Invalid JSON")
 		if data.title is none or data.content is none or data.slug is none

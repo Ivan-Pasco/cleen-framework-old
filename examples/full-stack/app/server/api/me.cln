@@ -15,6 +15,6 @@ endpoints:
 		if foundUser is none
 			return server.notFound()
 		User user = foundUser!
-		user.name = req.body
+		user.name = req.body.toText()
 		Database.save(user)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"profile updated\"}"))

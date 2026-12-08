@@ -1,12 +1,12 @@
 [plugin]
 name = "frame.storage"
-version = "2.0.0"
-description = "Server-side filesystem storage for artifacts (uploaded files, generated documents, cached exports) under a host-configured root. Function-only plugin — no DSL block. storage.write/read/exists/delete raise an error with a case (invalidPath, notFound, tooLarge, notADirectory, permissionDenied, noSpace, unavailable, io) when they fail. v2.0.0: failures raise instead of returning a status code, an empty text or false (decision STO-02); absolute paths are refused (STO-04)."
+version = "3.0.0"
+description = "Server-side filesystem storage for artifacts (uploaded files, generated documents, cached exports) under a host-configured root. Function-only plugin — no DSL block. storage.write/read/exists/delete raise an error with a case (invalidPath, notFound, tooLarge, notADirectory, permissionDenied, noSpace, unavailable, io) when they fail. v2.0.0: failures raise instead of returning a status code, an empty text or false (decision STO-02); absolute paths are refused (STO-04). v3.0.0: content is `bytes`, the same type as req.body and UploadedFile.content (decision TYP-02, gap STO-01)."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.33.220"
+min_compiler_version = "0.33.222"
 # Plugin Contracts v2 — runtime-abi.md §4.
 abi_version = "1.0.0"
 # Plugin Contracts v3 — typed-emission.md §2.1. Function-only plugin: no
@@ -46,13 +46,13 @@ get_keywords = "get_keywords"
 # Only the plugin's helpers call these bridges. Each helper calls one, then
 # _fs_last_error(), and raises the failure it names (decision STO-02).
 #
-# Wire format for byte payloads (params/returns of type "ptr"):
+# Byte payloads are `bytes` (decision TYP-02): one i32 pointer to
 #   [4-byte LE length][bytes] — the layout of a Clean string. See
-#   foundation/spec/platform/HOST_BRIDGE.md §Binary I/O.
+#   foundation/spec/platform/HOST_BRIDGE.md "Bytes values".
 [bridge]
 functions = [
-  { name = "_fs_write_bytes", params = ["string", "ptr"], returns = "i32",     expand_strings = true, hosts = ["server"], description = "Write bytes atomically to path under the host storage root. 0 on success; on failure non-zero, and _fs_last_error() names the case." },
-  { name = "_fs_read_bytes",  params = ["string"],        returns = "ptr",     expand_strings = true, hosts = ["server"], description = "Read the bytes of the file at path under the storage root; on failure an empty buffer, and _fs_last_error() names the case (notFound for a missing file)." },
+  { name = "_fs_write_bytes", params = ["string", "bytes"], returns = "i32",     expand_strings = true, hosts = ["server"], description = "Write bytes atomically to path under the host storage root. 0 on success; on failure non-zero, and _fs_last_error() names the case." },
+  { name = "_fs_read_bytes",  params = ["string"],        returns = "bytes",     expand_strings = true, hosts = ["server"], description = "Read the bytes of the file at path under the storage root; on failure an empty buffer, and _fs_last_error() names the case (notFound for a missing file)." },
   { name = "_fs_exists",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], description = "True if a regular file exists at path under the storage root; a missing file or a folder is false with no failure." },
   { name = "_fs_delete",      params = ["string"],        returns = "boolean", expand_strings = true, hosts = ["server"], description = "Delete the file at path under the storage root. True when removed, false when there was no file (no failure)." },
   { name = "_fs_last_error",  params = [],                returns = "string",  hosts = ["server"], description = "The failure of the last _fs_* call as '<case>: <detail>', or an empty text when it succeeded." },
@@ -64,8 +64,8 @@ blocks = []
 keywords = []
 types = []
 functions = [
-  { name = "storage.write",  signature = "storage.write(path, content)",    description = "Write content to path under the host storage root, creating missing folders and replacing an existing file (atomic). Raises on failure: invalidPath, tooLarge, notADirectory, permissionDenied, noSpace, unavailable, io.", maps_to_helper = "__storage_write", params = ["string", "string"], returns = "void" },
-  { name = "storage.read",   signature = "storage.read(path) -> string",    description = "The content of the file at path under the host storage root. Raises notFound for a missing file, and invalidPath, permissionDenied, unavailable, io.", maps_to_helper = "__storage_read", params = ["string"], returns = "string" },
+  { name = "storage.write",  signature = "storage.write(path, content)",    description = "Write content (bytes) to path under the host storage root, creating missing folders and replacing an existing file (atomic). Raises on failure: invalidPath, tooLarge, notADirectory, permissionDenied, noSpace, unavailable, io.", maps_to_helper = "__storage_write", params = ["string", "bytes"], returns = "void" },
+  { name = "storage.read",   signature = "storage.read(path) -> bytes",     description = "The bytes of the file at path under the host storage root. Raises notFound for a missing file, and invalidPath, permissionDenied, unavailable, io.", maps_to_helper = "__storage_read", params = ["string"], returns = "bytes" },
   { name = "storage.exists", signature = "storage.exists(path) -> boolean", description = "True when a regular file is at path (a folder or a missing file is false). Raises invalidPath, permissionDenied, unavailable, io.", maps_to_helper = "__storage_exists", params = ["string"], returns = "boolean" },
   { name = "storage.delete", signature = "storage.delete(path) -> boolean", description = "Delete the file at path. True when it was removed, false when there was no file. Raises invalidPath, permissionDenied, unavailable, io.", maps_to_helper = "__storage_delete", params = ["string"], returns = "boolean" },
 ]
@@ -74,7 +74,7 @@ completions = [
 ]
 
 [ai]
-description = "Server-side filesystem storage plugin. storage.write(path, content) persists an artifact (uploaded file, generated document, cached export) under a host-configured storage root; storage.read / storage.exists / storage.delete read, test and remove it. Paths are relative to the root (no leading /, no '..'). Every failure raises an error naming its case (storage.read of a missing file raises notFound), so wrap calls that may fail in onError."
+description = "Server-side filesystem storage plugin. storage.write(path, content) persists an artifact (content is bytes: req.body, an upload's content, or text.toBytes()) (uploaded file, generated document, cached export) under a host-configured storage root; storage.read returns the bytes (data.toText() for text); storage.exists / storage.delete test and remove a file. Paths are relative to the root (no leading /, no '..'). Every failure raises an error naming its case (storage.read of a missing file raises notFound), so wrap calls that may fail in onError."
 constraints = [
   "Never pass a user-supplied path directly to storage.write — always compute the destination from a validated content hash (e.g. SHA-256 of the payload) or a namespaced fixed prefix",
   "Paths are relative to the storage root: never start one with / and never use '..' (both raise invalidPath)",
@@ -89,4 +89,4 @@ anti_pattern = "using a client-supplied filename as the storage path — client-
 example = "patterns/content-addressed-artifact.cln"
 
 [build]
-built_with_compiler = "0.33.221"
+built_with_compiler = "0.33.222"

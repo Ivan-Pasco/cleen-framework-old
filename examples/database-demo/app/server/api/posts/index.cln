@@ -11,6 +11,6 @@ endpoints:
 
 	POST "/api/posts":
 		Post post = Post()
-		post.title = req.body
+		post.title = req.body.toText()
 		Database.save(post)
 		return server.json(json.textToData("\{\"ok\": true, \"message\": \"post created\", \"id\": " + post.id.toString() + "\}"))

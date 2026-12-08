@@ -14,7 +14,7 @@ endpoints:
 		return server.json(json.textToData("{\"id\": \"" + id + "\", \"name\": \"Alice\", \"email\": \"alice@example.com\"}"))
 
 	POST "/v1/users":
-		string bodyRaw = req.body
+		string bodyRaw = req.body.toText()
 		any body = json.textToData(bodyRaw) onError none
 		// v1 only has name + email
 		any nameField = body.name
@@ -29,7 +29,7 @@ endpoints:
 		return server.json(json.textToData("{\"id\": \"" + id + "\", \"first_name\": \"Alice\", \"last_name\": \"Smith\", \"email\": \"alice@example.com\", \"profile_url\": \"/profiles/alice\"}"))
 
 	POST "/v2/users":
-		string bodyRaw = req.body
+		string bodyRaw = req.body.toText()
 		any body = json.textToData(bodyRaw) onError none
 		any firstNameField = body.first_name
 		any lastNameField = body.last_name
