@@ -930,15 +930,12 @@
 		const prevTarget = currentEventTarget;
 		currentEvent = e;
 		currentEventTarget = el;
+		const island = islandOf(el);
 		try {
-			runInIsland(islandOf(el), fn);
+			runInIsland(island, fn);
+			retryFailedIsland(island);
 		} catch (err) {
-			const boundary = findBoundary(el);
-			if (boundary) {
-				renderBoundaryFallback(boundary, err.message || String(err));
-			} else {
-				console.error('[frame.ui] Event handler "' + name + '" failed: ' + (err.message || String(err)));
-			}
+			reportRuntimeError(el, err, 'Event handler "' + name + '"');
 		} finally {
 			currentEvent = prevEvent;
 			currentEventTarget = prevTarget;
@@ -1052,7 +1049,7 @@
 			patchIsland(island, html);
 			syncBoundControls(island, el);
 		} catch (err) {
-			console.error('[frame.ui] cl-bind handler "' + name + '" failed: ' + (err && err.message ? err.message : String(err)));
+			failIsland(island, err);
 		}
 		checkMemoryGrowth();
 	}
@@ -1088,6 +1085,9 @@
 		let cursor = el;
 		while (cursor && cursor.nodeType === 1) {
 			if (cursor.__clIndex !== undefined && cursor.hasAttribute('data-island')) return cursor;
+			// The fallback a boundary shows belongs to the component that
+			// failed (gap UI-30).
+			if (cursor.__clFallbackIsland) return cursor.__clFallbackIsland;
 			cursor = cursor.parentElement;
 		}
 		return null;
@@ -1209,16 +1209,33 @@
 		if (!island || island.__clIndex === undefined || island.__clUnmounted || !instance) return;
 		const refresh = instance.exports[islandExportName(island, 'refresh')];
 		if (typeof refresh !== 'function') return;
+		if (island.__clFailed) {
+			retryFailedIsland(island);
+			return;
+		}
 		try {
 			const html = runInIsland(island, () => readLPString(refresh()));
 			patchIsland(island, html);
 		} catch (err) {
-			console.error('[frame.ui] rendering <' + island.getAttribute('data-island') + '> again failed: ' + (err && err.message ? err.message : String(err)));
+			failIsland(island, err);
 		}
 	}
 
+	// Call an export for island (a timer, observer, callback, ...): an error
+	// goes to the island's boundary (gap UI-30), and a failed island is
+	// rendered again afterwards (UI-31).
 	function invokeExportIn(island, name, context, ...args) {
-		return runInIsland(island, () => invokeExport(name, context, ...args));
+		if (!island) return invokeExport(name, context, ...args);
+		const fn = instance && instance.exports[name];
+		if (!fn) return invokeExport(name, context, ...args);
+		try {
+			runInIsland(island, () => fn(...args));
+		} catch (err) {
+			failIsland(island, err);
+			return false;
+		}
+		retryFailedIsland(island);
+		return true;
 	}
 
 	// Bring el's content to html: an empty element (client="only", or a
@@ -1231,9 +1248,32 @@
 		} else {
 			const tmp = document.createElement('div');
 			tmp.innerHTML = html;
-			patchNode(el, tmp);
+			// A component with a fallback renders inside its own
+			// data-component wrapper; patchNode keeps such a wrapper as it
+			// is (a nested component), so the island's own one is patched
+			// from the inside.
+			const oldRoot = soleComponentRoot(el);
+			const newRoot = soleComponentRoot(tmp);
+			if (oldRoot && newRoot && oldRoot.getAttribute('data-component') === newRoot.getAttribute('data-component')) {
+				patchAttrs(oldRoot, newRoot);
+				patchNode(oldRoot, newRoot);
+			} else {
+				patchNode(el, tmp);
+			}
 		}
 		normalizeEventAttributes(el);
+	}
+
+	// The only element child of root when it is a data-component wrapper
+	// (whitespace text around it aside), else null.
+	function soleComponentRoot(root) {
+		let found = null;
+		for (const node of Array.from(root.childNodes)) {
+			if (node.nodeType === 3 && node.nodeValue.trim() === '') continue;
+			if (node.nodeType !== 1 || found) return null;
+			found = node;
+		}
+		return found && found.hasAttribute('data-component') ? found : null;
 	}
 
 	const islandMountCounts = new Map();
@@ -1256,10 +1296,13 @@
 			const mounted = instance.exports[islandExportName(el, 'mounted')];
 			if (typeof mounted === 'function') runInIsland(el, () => mounted());
 		} catch (err) {
-			const message = err && err.message ? err.message : String(err);
-			const boundary = findBoundary(el);
-			if (boundary) renderBoundaryFallback(boundary, message);
-			else console.error('[frame.ui] hydrating <' + key + '> failed: ' + message);
+			// The element has its instance (index) even when its first
+			// render failed, so a handler of the fallback can recover it.
+			if (el.__clIndex === undefined && islandMountCounts.get(key) !== index) {
+				islandMountCounts.set(key, index);
+				el.__clIndex = index;
+			}
+			failIsland(el, err);
 		}
 		checkMemoryGrowth();
 	}
@@ -1327,6 +1370,7 @@
 		const observer = new MutationObserver((records) => {
 			for (const record of records) {
 				record.removedNodes.forEach((node) => {
+					if (node && node.__clParked) return;
 					islandsIn(node).forEach((el) => {
 						if (!isInDocument(el)) {
 							if (el.__clIndex !== undefined) unmountIsland(el);
@@ -3696,39 +3740,144 @@
 
 	// --- §16: Error Boundary ---
 
+	// --- Error boundaries (gaps UI-30, UI-31) ---
+	// A runtime error in a hydrated component (mount, event handler, timer
+	// or callback, render) is caught by the nearest element with cl-boundary
+	// (data-cl-boundary) enclosing the component; without one, by the
+	// component's own element (its island). The boundary shows the
+	// component's fallback: markup (export <n>_fallback) and gets the class
+	// cl-error; the error is logged as
+	//   [ui] Error boundary caught in <ComponentName>: <message>
+	// followed by the stack. While the fallback shows, the component is kept
+	// (not unmounted); after each of its handlers runs, it is rendered again:
+	// a render that succeeds puts the content back and removes cl-error, a
+	// failing one leaves the fallback.
+
+	function componentNameOf(island) {
+		const wrapper = island.querySelector ? island.querySelector('[data-component]') : null;
+		const named = wrapper && wrapper.getAttribute('data-component');
+		if (named) return named;
+		return (island.getAttribute('data-island') || 'component').split('-').filter(Boolean)
+			.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+	}
+
+	function isBoundaryElement(el) {
+		return el.hasAttribute('data-cl-boundary') || el.hasAttribute('cl-boundary');
+	}
+
+	function boundaryOf(island) {
+		for (let cursor = island.parentElement; cursor && cursor.nodeType === 1; cursor = cursor.parentElement) {
+			if (isBoundaryElement(cursor)) return cursor;
+		}
+		return island;
+	}
+
+	function logBoundaryError(name, err) {
+		const message = err && err.message ? err.message : String(err);
+		const stackLines = err && err.stack ? String(err.stack).split('\n').slice(1).filter((l) => l.trim() !== '') : [];
+		console.error('[ui] Error boundary caught in ' + name + ': ' + message + (stackLines.length ? '\n' + stackLines.join('\n') : ''));
+	}
+
+	function islandFallback(island) {
+		const fallback = instance && instance.exports[islandExportName(island, 'fallback')];
+		if (typeof fallback !== 'function') return null;
+		try {
+			return readLPString(fallback());
+		} catch (_) {
+			return null;
+		}
+	}
+
+	// Show the fallback of island in its boundary.
+	function failIsland(island, err) {
+		logBoundaryError(componentNameOf(island), err);
+		const boundary = boundaryOf(island);
+		boundary.classList.add('cl-error');
+		if (island.__clFailed) return;
+		const fallback = islandFallback(island);
+		const failed = { boundary, saved: null };
+		island.__clFailed = failed;
+		if (fallback === null) return;
+		// The boundary's content is set aside (the island in it is kept, not
+		// unmounted) and the fallback takes its place; handlers in the
+		// fallback run on the failed component's instance.
+		failed.saved = Array.from(boundary.childNodes);
+		failed.saved.forEach((node) => { node.__clParked = true; });
+		failed.saved.forEach((node) => boundary.removeChild(node));
+		boundary.innerHTML = safeHtml(fallback);
+		boundary.__clFallbackIsland = island;
+		normalizeEventAttributes(boundary);
+	}
+
+	// After code of island ran: a failed component is rendered again; when
+	// the render succeeds its content comes back and cl-error goes.
+	function retryFailedIsland(island) {
+		if (!island || !island.__clFailed || !instance) return;
+		const refresh = instance.exports[islandExportName(island, 'refresh')];
+		if (typeof refresh !== 'function') return;
+		let html;
+		try {
+			html = runInIsland(island, () => readLPString(refresh()));
+		} catch (err) {
+			logBoundaryError(componentNameOf(island), err);
+			return;
+		}
+		const failed = island.__clFailed;
+		island.__clFailed = null;
+		const boundary = failed.boundary;
+		if (failed.saved) {
+			while (boundary.firstChild) boundary.removeChild(boundary.firstChild);
+			failed.saved.forEach((node) => boundary.appendChild(node));
+			failed.saved.forEach((node) => { node.__clParked = false; });
+			boundary.__clFallbackIsland = null;
+		}
+		patchIsland(island, html);
+		boundary.classList.remove('cl-error');
+	}
+
+	// A runtime error raised by code running for el: a component's error
+	// goes to its boundary; anything else is reported with its context.
+	function reportRuntimeError(el, err, context) {
+		const island = el ? islandOf(el) : null;
+		if (island) {
+			failIsland(island, err);
+			return;
+		}
+		console.error('[frame.ui] ' + context + ' failed: ' + (err && err.message ? err.message : String(err)));
+	}
+
+	// An error thrown by _start() belongs to no single component: every
+	// component fallback on the page (data-fallback) shows, in its boundary.
+	// Returns how many there were.
+	function renderStartupFailure(errorMessage) {
+		const fallbacks = Array.from(document.querySelectorAll('[data-fallback]'));
+		fallbacks.forEach((el) => {
+			let boundary = el;
+			for (let cursor = el.parentElement; cursor && cursor.nodeType === 1; cursor = cursor.parentElement) {
+				if (isBoundaryElement(cursor)) { boundary = cursor; break; }
+			}
+			logBoundaryError(el.getAttribute('data-component') || 'start', { message: errorMessage });
+			boundary.innerHTML = safeHtml(el.getAttribute('data-fallback') || '');
+			normalizeEventAttributes(boundary);
+			boundary.classList.add('cl-error');
+		});
+		return fallbacks.length;
+	}
+
+	// Kept for markup that dispatches a cl-error event at a component's
+	// fallback wrapper (data-fallback): the wrapper shows its fallback.
 	function initErrorBoundaries(root) {
 		const scope = root || document;
 		scope.querySelectorAll('[data-fallback]').forEach(el => {
+			if (el.__clErrorListener) return;
+			el.__clErrorListener = true;
 			el.addEventListener('cl-error', (e) => {
-				renderBoundaryFallback(el, e.detail && e.detail.message ? e.detail.message : String(e.detail || ''));
+				const message = e.detail && e.detail.message ? e.detail.message : String(e.detail || '');
+				logBoundaryError(el.getAttribute('data-component') || 'component', { message });
+				el.innerHTML = safeHtml(el.getAttribute('data-fallback') || '');
+				el.classList.add('cl-error');
 			});
 		});
-	}
-
-	function renderBoundaryFallback(el, errorMessage) {
-		const componentName = el.getAttribute('data-component') || 'unknown';
-		const fallback = el.getAttribute('data-fallback') || '';
-		console.error('[Clean Error Boundary] ' + componentName + ': ' + errorMessage);
-		el.innerHTML = fallback;
-		el.classList.add('cl-error');
-	}
-
-	// The nearest error boundary enclosing el (el itself included).
-	function findBoundary(el) {
-		let cursor = el;
-		while (cursor) {
-			if (cursor.hasAttribute && cursor.hasAttribute('data-fallback')) return cursor;
-			cursor = cursor.parentElement;
-		}
-		return null;
-	}
-
-	// An error thrown by _start() belongs to no single element: every error
-	// boundary on the page shows its fallback. Returns how many there were.
-	function renderStartupFailure(errorMessage) {
-		const boundaries = document.querySelectorAll('[data-fallback]');
-		boundaries.forEach(el => renderBoundaryFallback(el, errorMessage));
-		return boundaries.length;
 	}
 
 	// --- cl-stream (gap UI-29) ---
@@ -3872,7 +4021,7 @@
 		const observer = new MutationObserver((records) => {
 			for (const record of records) {
 				record.removedNodes.forEach((node) => {
-					if (!node || node.nodeType !== 1) return;
+					if (!node || node.nodeType !== 1 || node.__clParked) return;
 					const els = node.querySelectorAll ? Array.from(node.querySelectorAll('[data-cl-stream]')) : [];
 					if (node.hasAttribute('data-cl-stream')) els.push(node);
 					els.forEach((el) => { if (!isInDocument(el)) closeStream(el); });
@@ -4004,7 +4153,7 @@
 		} catch (startErr) {
 			const message = startErr.message || String(startErr);
 			if (renderStartupFailure(message) === 0) {
-				console.error('[Clean Error Boundary] start: ' + message);
+				logBoundaryError('start', startErr);
 			}
 		}
 

@@ -165,6 +165,7 @@ async function main() {
 	const bindWasm = compileProject('loader_bind');
 	const asyncWasm = compile('loader_async');
 	const islandsWasm = compileProject('loader_islands');
+	const boundaryWasm = compileProject('loader_boundary');
 	const toastWasm = compile('loader_toast');
 	const localeWasm = compile('loader_locale');
 	const domWasm = compile('loader_dom_api');
@@ -307,6 +308,45 @@ async function main() {
 		click(1);
 		eq(log(), 't1;t1;t1;b6;b7;b6;t1;t1;b6;u7;b7;', 'other elements keep their state');
 		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));
+	});
+
+	await test('error boundary: a cl-boundary element shows the failing component\'s fallback with cl-error; the component recovers when a handler makes its render succeed (UI-30, UI-31)', async () => {
+		const body = "<section id='b' data-cl-boundary='true'><p id='keep'>around</p><div data-island='widget-card' data-client='only'></div></section>";
+		const { doc, logs } = await boot(body, boundaryWasm);
+		const b = doc.querySelector('#b');
+		const island = doc.querySelector('[data-island]');
+		const press = (sel) => doc.querySelector(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+		eq(doc.querySelector('.w').textContent, 'ok 0', 'first render');
+		press('.w');
+		await settle();
+		eq(b.classList.contains('cl-error'), true, 'cl-error on the boundary');
+		eq(doc.querySelector('.oops') !== null && doc.querySelector('#keep') === null, true, 'the fallback replaced the boundary content');
+		eq(logs.error.length, 1, 'one log line');
+		if (!logs.error[0].startsWith('[ui] Error boundary caught in WidgetCard: ')) throw new Error('log: ' + logs.error[0]);
+		press('.again');
+		await settle();
+		eq(doc.querySelector('.oops') !== null && b.classList.contains('cl-error'), true, 'a render that fails again keeps the fallback');
+		press('.fix');
+		await settle();
+		eq(b.classList.contains('cl-error'), false, 'cl-error removed');
+		eq(doc.querySelector('.oops'), null, 'fallback removed');
+		eq(doc.querySelector('#keep') ? doc.querySelector('#keep').textContent : null, 'around', 'boundary content back');
+		eq(doc.querySelector('.w') ? doc.querySelector('.w').textContent : null, 'ok 1', 'the same component instance renders again');
+		eq(doc.querySelector('[data-island]'), island, 'the island element is kept');
+		eq(island.__clUnmounted, undefined, 'not unmounted');
+	});
+
+	await test('error boundary: without a cl-boundary ancestor the component\'s own element shows its fallback', async () => {
+		const { doc } = await boot("<div id='i' data-island='widget-card' data-client='only'></div>", boundaryWasm);
+		const press = (sel) => doc.querySelector(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+		press('.w');
+		await settle();
+		const island = doc.querySelector('#i');
+		eq(island.classList.contains('cl-error') && island.querySelector('.oops') !== null, true, 'fallback in the island');
+		press('.fix');
+		await settle();
+		eq(island.classList.contains('cl-error'), false, 'recovered');
+		eq(island.querySelector('.w') ? island.querySelector('.w').textContent : null, 'ok 1', 'render back');
 	});
 
 	await test('toast shortcuts: toast.success(text); unknown variant or position is an error', async () => {

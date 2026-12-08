@@ -1,0 +1,46 @@
+// Test: frame.ui — `reset state` in a component method resets that
+// component's state: fields to their declared starting values, and
+// `reset <field>` one of them; the file's own state is not touched
+// (convergence decision lib-ui UI-31, components §30.2).
+
+libraries: ui
+
+component UserWidget: tag="user-widget"
+	inputs:
+		string userId = "u1"
+	state:
+		integer count = 5
+		string label = "start"
+		boolean open
+		any user = none
+	functions:
+		void change()
+			count = 9
+			label = "changed"
+			open = true
+			user = "someone"
+		void retry()
+			reset state
+		void resetLabel()
+			reset label
+		string summary()
+			boolean noUser = user is none
+			return label + "/" + count.toString() + "/" + open.toString() + "/" + noUser.toString() + "/" + userId
+	html:
+		<p>{label} {count.toString()}</p>
+
+start:
+	visits = 7
+	UserWidget w = UserWidget()
+	w.change()
+	w.resetLabel()
+	string one = w.summary()
+	w.retry()
+	string all = w.summary()
+	if one == "start/9/true/false/u1" and all == "start/5/false/true/u1" and visits == 7
+		print("PASS: ui-component-reset-state")
+	else
+		print("FAIL: ui-component-reset-state " + one + " | " + all)
+
+state:
+	integer visits = 3

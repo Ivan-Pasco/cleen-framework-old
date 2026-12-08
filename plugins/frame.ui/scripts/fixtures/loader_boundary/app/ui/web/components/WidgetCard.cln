@@ -1,0 +1,29 @@
+// Fixture project for test_loader_runtime.mjs — error boundaries (gaps
+// UI-30, UI-31). WidgetCard renders its label; once `broken` is set its
+// render fails. breakIt() fails in the handler itself; the fallback's
+// buttons run fix() (the next render succeeds) and stillBroken() (it fails
+// again).
+
+component WidgetCard: client="on"
+	state:
+		boolean broken = false
+		integer fixes = 0
+	events:
+		breakIt():
+			broken = true
+			error("boom in handler")
+		fix():
+			broken = false
+			fixes = fixes + 1
+		stillBroken():
+			fixes = fixes + 0
+	functions:
+		string label()
+			if broken
+				error("render failed")
+			return "ok " + fixes.toString()
+	html:
+		<button class="w" onclick="breakIt">{label()}</button>
+	fallback:
+		html:
+			<div class="oops"><button class="fix" onclick="fix">Try again</button><button class="again" onclick="stillBroken">Again</button></div>
