@@ -4842,9 +4842,9 @@ functions:
 		return "onclick,oninput,onchange,onsubmit,onfocus,onblur,onkeydown,onkeyup,onkeypress,onmouseover,onmouseenter,onmouseleave,onmousedown,onmouseup,onmousemove,oncontextmenu,ondragstart,ondragend,ondragenter,ondragover,ondragleave,ondrop,onpointerdown,onpointermove,onpointerup,onpointercancel,onpointerenter,onpointerleave,onwheel,onscroll"
 
 	// Walk `content` for every occurrence of `<attr>="<val>"`. When val is
-	// a bare identifier, append it (once) to `out_names`. Uses a scan
-	// cursor so overlapping attributes are all seen.
-	list<string> ui_lint_collect_bare_handlers(string content, string attr, list<string> out_names)
+	// a bare identifier, append it (once) to `out_names` — the caller's
+	// list. Uses a scan cursor so overlapping attributes are all seen.
+	void ui_lint_collect_bare_handlers(string content, string attr, list<string> out_names)
 		string needle = attr + "=\""
 		integer pos = 0
 		integer safety = 0
@@ -4852,18 +4852,17 @@ functions:
 			safety = safety + 1
 			integer hit = indexFrom(content, needle, pos)
 			if hit == -1
-				return out_names
+				return
 			integer val_start = hit + needle.length()
 			integer val_end = indexFrom(content, "\"", val_start)
 			if val_end == -1
-				return out_names
+				return
 			string raw = content.substring(val_start, val_end).trim()
 			if ui_lint_is_bare_identifier(raw)
 				boolean already = ui_lint_string_in_list(out_names, raw)
 				if not already
 					out_names.add(raw)
 			pos = val_end + 1
-		return out_names
 
 	// Contract 5 §2 entry point. Called once per project by `cln lint`
 	// and by `cln check` after typecheck. Returns a JSON array of
@@ -4941,7 +4940,7 @@ functions:
 							attr = events.substring(eidx, ecomma)
 							eidx = ecomma + 1
 						if attr.length() > 0
-							bare_names = ui_lint_collect_bare_handlers(bcontent, attr, bare_names)
+							ui_lint_collect_bare_handlers(bcontent, attr, bare_names)
 					// For each bare name, emit UI-C005 if it isn't a
 					// declared function.
 					integer ni = 0
