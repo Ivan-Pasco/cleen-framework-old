@@ -1,0 +1,27 @@
+// Test: frame.ui — an html: block inside a component functions: method
+// belongs to the method; the component template is the html: at the
+// section indentation (issue cleen-framework-old #27).
+// Regression: the method's html: was taken as the template, so the real
+// template became text after it.
+
+libraries: ui
+
+component BadgeBox: tag="ui-x"
+	inputs:
+		string label = "L"
+
+	functions:
+		string badge()
+			html:
+				<em>{!label}</em>
+
+	html:
+		<div>{!badge()}</div>
+
+start:
+	BadgeBox box = BadgeBox()
+	string out = box.render()
+	if out == "<div><em>L</em></div>"
+		print("PASS: ui-component-method-html-block")
+	else
+		print("FAIL: ui-component-method-html-block " + out)

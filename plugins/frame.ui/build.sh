@@ -26,10 +26,13 @@ if ! command -v python3 &>/dev/null; then
 	echo "ERROR: python3 not found. Install Python 3 to continue."
 	exit 1
 fi
-wasm-tools print plugin.wasm > /tmp/frame_ui_strip.wat
-python3 ../../scripts/strip-unused-wasm-imports.py /tmp/frame_ui_strip.wat /tmp/frame_ui_stripped.wat
-wasm-tools parse /tmp/frame_ui_stripped.wat -o plugin.wasm
-rm -f /tmp/frame_ui_strip.wat /tmp/frame_ui_stripped.wat
+# A per-build scratch folder, so builds running at the same time never share
+# files (issue #29).
+STRIP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/frame_ui_strip.XXXXXX")"
+trap 'rm -rf "$STRIP_DIR"' EXIT
+wasm-tools print plugin.wasm > "$STRIP_DIR/strip.wat"
+python3 ../../scripts/strip-unused-wasm-imports.py "$STRIP_DIR/strip.wat" "$STRIP_DIR/stripped.wat"
+wasm-tools parse "$STRIP_DIR/stripped.wat" -o plugin.wasm
 echo "Stripped unused imports from plugin.wasm"
 # Refresh build-manifest.json to match the post-strip plugin.wasm.
 # See bug #73177fafd75f.

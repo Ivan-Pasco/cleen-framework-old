@@ -4517,6 +4517,34 @@ functions:
 		parts.add(txt.substring(seg_start, n))
 		return parts.join("")
 
+	// Tabs at the start of the first non-blank line of text.
+	integer first_line_indent(string text)
+		string rest = text
+		while rest.length() > 0
+			integer nl = rest.indexOf("\n")
+			string line = rest
+			if nl == -1
+				rest = ""
+			else
+				line = rest.substring(0, nl)
+				rest = rest.substring(nl + 1, rest.length())
+			if line.trim() != ""
+				return leading_tabs(line)
+		return 0
+
+	// Tabs between the start of the line holding position pos and pos.
+	integer line_indent_at(string text, integer pos)
+		integer count = 0
+		integer i = pos - 1
+		boolean counting = true
+		while counting and i >= 0
+			if text.substring(i, i + 1) == "\t"
+				count = count + 1
+				i = i - 1
+			else
+				counting = false
+		return count
+
 	string parse_component_body(string body)
 		string beforeValue = ""
 		string html_content = ""
@@ -4524,6 +4552,10 @@ functions:
 		string fallback_content = ""
 		integer html_pos = -1
 		integer search_pos = 0
+		// The template is the `html:` written at the component's section
+		// indentation (that of its first line); an `html:` inside a
+		// functions: method is deeper and belongs to the method (issue #27).
+		integer section_indent = first_line_indent(body)
 		while search_pos < body.length()
 			integer pos = indexFrom(body, "html:", search_pos)
 			if pos == -1
@@ -4536,6 +4568,8 @@ functions:
 					string char_before = body.substring(pos - 1, pos)
 					if char_before == "\n" or char_before == "\t"
 						valid = true
+				if valid and line_indent_at(body, pos) != section_indent
+					valid = false
 				if valid
 					html_pos = pos
 					search_pos = body.length()
