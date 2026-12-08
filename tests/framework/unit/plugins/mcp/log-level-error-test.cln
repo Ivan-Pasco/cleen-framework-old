@@ -1,0 +1,15 @@
+// cln migrate: keep (this test checks that the old form is rejected)
+// Test: frame.mcp — mcp.log has five levels: trace, debug, info, warn and
+// error. A written level outside them is a compile error.
+// Semantic: gap MCP-14 (decisions/04-libraries.md Group 1)
+// test-expect-compile-error: tool "a": mcp.log level "warning" is not one of trace, debug, info, warn, error
+
+libraries: mcp
+
+mcp "s":
+	transport: stdio
+	tool "a":
+		description: "d"
+		mcp.log("trace", "starting")
+		mcp.log("warning", "careful")
+		return mcp.text("one")

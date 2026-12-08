@@ -1,0 +1,16 @@
+// cln migrate: keep (this test checks that the old form is rejected)
+// Test: frame.mcp — a prompt string uses the language's own {expression}
+// placeholders; the second form {{ expression }} is a compile error that
+// names the placeholder to write.
+// Semantic: gap MCP-05 (decisions/04-libraries.md Group 1)
+// test-expect-compile-error: prompt "outline": `{{ args.topic }}` is not a placeholder — write {args.topic}
+
+libraries: mcp
+
+mcp "s":
+	transport: stdio
+	prompt "outline":
+		description: "Outline for a post"
+		args:
+			string topic
+		return "Create an outline about {{ args.topic }}."

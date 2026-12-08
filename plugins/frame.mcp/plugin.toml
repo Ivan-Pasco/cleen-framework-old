@@ -1,6 +1,6 @@
 [plugin]
 name = "frame.mcp"
-version = "2.0.1"
+version = "3.0.0"
 description = "MCP server plugin — define AI-callable tools, resources, and prompts inside mcp: blocks. Handles the full MCP lifecycle: capability negotiation, JSON-RPC 2.0 dispatch (__mcp_handle), param validation and deserialization, and stdio/HTTP transports. Typed emission (plugin contracts v3): generated helpers are composed with _emit_stmt_from_source + batch.func2; user handler bodies pass through _emit_stmt_from_source. See foundation/spec/framework/contracts/typed-emission.md."
 author = "Clean Language Team"
 license = "MIT"
@@ -64,7 +64,7 @@ functions = [
   { name = "_mcp_http_header",  params = ["string"],           returns = "ptr", description = "Return the value of the named header (case-insensitive) of the request returned by the most recent _mcp_http_accept; empty string when absent.", expand_strings = true, hosts = ["server"] },
   { name = "_mcp_http_require_key", params = ["string"],       returns = "i32", description = "Require Authorization: Bearer <key> on every MCP HTTP request (apiKey:). The host answers 401 Unauthorized to requests without the matching key; they never reach _mcp_http_accept. Returns 1 on success, 0 for an empty key.", expand_strings = true, hosts = ["server"] },
   { name = "_mcp_sse_send",     params = ["string", "string"], returns = "i32", description = "Send a raw SSE event to the connected client identified by clientId.", expand_strings = true, hosts = ["server"] },
-  { name = "_mcp_log",          params = ["string", "string"], returns = "i32", description = "Write [frame.mcp] level: message to stderr only (never pollutes the stdio transport). level is debug, info, warn, or error.", expand_strings = true, hosts = ["server"] },
+  { name = "_mcp_log",          params = ["string", "string"], returns = "i32", description = "Write [frame.mcp] level: message to stderr only (never pollutes the stdio transport). level is trace, debug, info, warn or error.", expand_strings = true, hosts = ["server"] },
   # HTTP transport mounted on the app's server (a build that also serves
   # frame.server endpoints): the plugin registers POST /mcp as a route and
   # answers it from the request. Same declarations as frame.server's.
@@ -93,7 +93,7 @@ keywords = [
   { name = "prompt",    description = "Declare a parameterized prompt template inside an mcp: block", context = "block" },
   { name = "params",    description = "Declare tool input parameters (type name or type name = default); read them as params.name", context = "block" },
   { name = "args",      description = "Declare prompt template arguments (type name or type name = default); read them as args.name", context = "block" },
-  { name = "transport", description = "Configure the transport: stdio (default) or http: with port/host sub-fields", context = "config" },
+  { name = "transport", description = "Required: the transport, stdio or http: with port/host sub-fields", context = "config" },
   { name = "apiKey",    description = "API key for HTTP transport Bearer authentication — use env.get(\"VAR_NAME\") to read from environment", context = "config" },
   { name = "mimeType",  description = "MIME type hint for resource content (application/json, text/plain, text/markdown, text/csv)", context = "block" },
   { name = "version",   description = "Server version string reported in the initialize handshake", context = "config" },
@@ -107,18 +107,18 @@ types = []
 
 # Built-in functions available inside tool/resource/prompt bodies
 functions = [
-  { name = "mcpJson",  signature = "mcpJson(value) -> string",                 description = "Serialize value (model, list, number, string, boolean) to compact JSON and return it as an MCP text content block." },
-  { name = "mcpText",  signature = "mcpText(message) -> string",               description = "Return a plain-text string as an MCP text content block." },
-  { name = "mcpError", signature = "mcpError(message, code: \"CODE\") -> string", description = "Return an MCP error result with isError: true; the optional code is reported in _meta.errorCode. The server continues running." },
-  { name = "mcp.log",  signature = "mcp.log(level, message)",                  description = "Write a log line to stderr (never stdout). level is debug, info, warn, or error." },
+  { name = "mcp.json",  signature = "mcp.json(value) -> string",                 description = "Serialize value (model, list, number, string, boolean) to compact JSON and return it as an MCP text content block." },
+  { name = "mcp.text",  signature = "mcp.text(message) -> string",               description = "Return a plain-text string as an MCP text content block." },
+  { name = "mcp.error", signature = "mcp.error(message, code: \"CODE\") -> string", description = "Return an MCP error result with isError: true; the optional code is reported in _meta.errorCode. The server continues running." },
+  { name = "mcp.log",   signature = "mcp.log(level, message)",                   description = "Write a log line to stderr (never stdout). level is trace, debug, info, warn or error; any other written level is a compile error." },
 ]
 
 # Auto-completion suggestions
 completions = [
-  { trigger = "mcp ", insert = "mcp \"${1:server-name}\":\n\tversion: \"1.0.0\"\n\tdescription: \"${2:What this MCP server does}\"\n\ttransport: stdio\n\n\ttool \"${3:tool_name}\":\n\t\tdescription: \"${4:What this tool does}\"\n\t\tparams:\n\t\t\t${5:id}: ${6:integer}\n\t\treturn mcpJson(${7:result})" },
-  { trigger = "tool ", insert = "tool \"${1:name}\":\n\t\tdescription: \"${2:What this tool does}\"\n\t\tparams:\n\t\t\t${3:param}: ${4:string}\n\t\treturn mcpJson(${5:result})", context = "mcp" },
-  { trigger = "resource ", insert = "resource \"${1:scheme://path}\":\n\t\tdescription: \"${2:What this resource provides}\"\n\t\tmimeType: \"application/json\"\n\t\treturn mcpJson(${3:data})", context = "mcp" },
-  { trigger = "prompt ", insert = "prompt \"${1:name}\":\n\t\tdescription: \"${2:What this prompt template does}\"\n\t\targs:\n\t\t\t${3:arg}: ${4:string}\n\t\treturn \"${5:Prompt text about} {{ args.${3} }}\"", context = "mcp" },
+  { trigger = "mcp ", insert = "mcp \"${1:server-name}\":\n\tversion: \"1.0.0\"\n\tdescription: \"${2:What this MCP server does}\"\n\ttransport: stdio\n\n\ttool \"${3:tool_name}\":\n\t\tdescription: \"${4:What this tool does}\"\n\t\tparams:\n\t\t\t${5:id}: ${6:integer}\n\t\treturn mcp.json(${7:result})" },
+  { trigger = "tool ", insert = "tool \"${1:name}\":\n\t\tdescription: \"${2:What this tool does}\"\n\t\tparams:\n\t\t\t${3:param}: ${4:string}\n\t\treturn mcp.json(${5:result})", context = "mcp" },
+  { trigger = "resource ", insert = "resource \"${1:scheme://path}\":\n\t\tdescription: \"${2:What this resource provides}\"\n\t\tmimeType: \"application/json\"\n\t\treturn mcp.json(${3:data})", context = "mcp" },
+  { trigger = "prompt ", insert = "prompt \"${1:name}\":\n\t\tdescription: \"${2:What this prompt template does}\"\n\t\targs:\n\t\t\t${3:arg}: ${4:string}\n\t\treturn \"${5:Prompt text about} {args.${3}}\"", context = "mcp" },
 ]
 
 [paths]
@@ -147,16 +147,18 @@ block_folder_rules = [
 ]
 
 [ai]
-description = "MCP server plugin. Declare AI-callable tools, URI-addressable resources, and prompt templates inside a single mcp: block per file. The plugin generates all JSON-RPC boilerplate, handles the initialize handshake, validates and deserializes params, and dispatches calls. Read inputs as params.name (tools) and args.name (prompts). Return mcpJson() for structured data, mcpText() for plain strings, mcpError() for failures; prompts return the prompt text string. Combine with frame.data for database-backed tools."
+description = "MCP server plugin. Declare AI-callable tools, URI-addressable resources, and prompt templates inside a single mcp: block per file. The plugin generates all JSON-RPC boilerplate, handles the initialize handshake, validates and deserializes params, and dispatches calls. Read inputs as params.name (tools) and args.name (prompts). Return mcp.json() for structured data, mcp.text() for plain strings, mcp.error() for failures; prompts return the prompt text string. Combine with frame.data for database-backed tools."
 constraints = [
   "A build serves one MCP server: each file in app/mcp/ holds one mcp: block, and a second mcp: block in the build (same file or another app/mcp/ file) is a compile error",
-  "mcpJson(), mcpText() and mcpError() exist only inside tool, resource and prompt bodies — anywhere else they are not defined",
+  "mcp.json(), mcp.text() and mcp.error() exist only inside tool, resource and prompt bodies — anywhere else they are not defined; the old names mcpJson/mcpText/mcpError are a compile error",
+  "transport: is required in every mcp: block — transport: stdio or transport: http:",
+  "Prompt strings use the language's own {expression} placeholders; {{ expression }} is a compile error",
   "With transport: http: in an app that also has frame.server endpoints, the MCP endpoint is POST /mcp on the app's own address; port: and host: then do not apply (compile error). Only port: and host: may appear under transport: http:",
   "Tool params without a default value are required — the AI must supply them; params with a default are optional",
   "Read tool inputs as params.name and prompt inputs as args.name — bare names are not defined",
   "Resource bodies must not use the params: block — use a tool if you need parameterized data access",
-  "Every tool and resource return must be return mcpJson(...), return mcpText(...) or return mcpError(...); prompts return the prompt text string (or mcpError on failure)",
-  "Never call the _mcp_* transport bridges directly — the plugin owns the transport. For diagnostics use mcp.log(level, message); it writes to stderr and never pollutes the stdio JSON-RPC stream",
+  "Every tool and resource return must be return mcp.json(...), return mcp.text(...) or return mcp.error(...); prompts return the prompt text string (or mcp.error on failure)",
+  "Never call the _mcp_* transport bridges directly — the plugin owns the transport. For diagnostics use mcp.log(level, message) with level trace, debug, info, warn or error; it writes to stderr and never pollutes the stdio JSON-RPC stream",
   "apiKey: is valid only with transport: http: — every request must send Authorization: Bearer <key>; others get 401 Unauthorized. Read the key from the environment (apiKey: env.get(\"MCP_API_KEY\")); if it evaluates to an empty string the HTTP server is not started",
   "Do not print to stdout inside tool/resource/prompt bodies when using stdio transport — it corrupts the JSON-RPC stream",
   "Required params must be declared before optional params in the params: block",
@@ -165,7 +167,7 @@ constraints = [
 [[ai.patterns]]
 name = "database-tools"
 use_when = "building tools that read or write data from the application database (blog posts, users, orders, etc.)"
-anti_pattern = "returning raw SQL or unstructured strings — always return typed model values via mcpJson() so the AI client receives a consistent schema; pair frame.mcp with frame.data in main.cln"
+anti_pattern = "returning raw SQL or unstructured strings — always return typed model values via mcp.json() so the AI client receives a consistent schema; pair frame.mcp with frame.data in main.cln"
 example = "patterns/database-tools.cln"
 
 [[ai.patterns]]

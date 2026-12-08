@@ -1,4 +1,5 @@
 // Test: frame.mcp — an unknown line under `transport: http:` is a compile
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // error naming the setting.
 // Grammar: frame-mcp.ebnf transport_field (http settings: port, host)
 // Semantic: gap MCP-02 (path: is not ported); cleen-framework-old #41
@@ -14,4 +15,4 @@ mcp "s":
 		path: "/x"
 	tool "a":
 		description: "d"
-		return mcpText("one")
+		return mcp.text("one")

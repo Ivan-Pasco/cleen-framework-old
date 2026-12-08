@@ -1,4 +1,5 @@
 // Test: frame.mcp — an unhandled failure in a tool, resource or prompt body
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // is answered as an error for that call; the next call is served.
 // Spec: foundation/spec/framework/frame-mcp-semantics.md MCP-I005, gap MCP-07,
@@ -27,17 +28,17 @@ mcp "fail-tools":
 		params:
 			string s
 		integer v = s2i(params.s)
-		return mcpText(v.toString())
+		return mcp.text(v.toString())
 
 	tool "after":
 		description: "still alive"
-		return mcpText("alive")
+		return mcp.text("alive")
 
 	resource "app://broken":
 		description: "a resource whose body fails"
 		mimeType: "text/plain"
 		integer n = s2i("nope")
-		return mcpText(n.toString())
+		return mcp.text(n.toString())
 
 	prompt "broken":
 		description: "a prompt whose body fails"

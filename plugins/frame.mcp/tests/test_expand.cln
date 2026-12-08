@@ -5,14 +5,14 @@
 
 start:
 	integer failures = 0
-	string typed = "\ttool \"add\":\n\t\tdescription: \"Add two numbers\"\n\t\tparams:\n\t\t\tnumber a\n\t\t\tnumber b = 1\n\t\treturn mcpJson(params.a + params.b)\n"
+	string typed = "\ttransport: stdio\n\ttool \"add\":\n\t\tdescription: \"Add two numbers\"\n\t\tparams:\n\t\t\tnumber a\n\t\t\tnumber b = 1\n\t\treturn mcp.json(params.a + params.b)\n"
 	failures = failures + check(validate_block("mcp", "\"calc\"", typed) == "", "params: type name accepted")
 
-	string colon = "\ttool \"add\":\n\t\tdescription: \"Add two numbers\"\n\t\tparams:\n\t\t\ta: number\n\t\treturn mcpJson(params.a)\n"
+	string colon = "\ttransport: stdio\n\ttool \"add\":\n\t\tdescription: \"Add two numbers\"\n\t\tparams:\n\t\t\ta: number\n\t\treturn mcp.json(params.a)\n"
 	string colon_err = validate_block("mcp", "\"calc\"", colon)
 	failures = failures + check(colon_err.contains("`a: number`") and colon_err.contains("`number a`"), "params: name: type rejected with the type name form")
 
-	string colon_default = "\tprompt \"ask\":\n\t\tdescription: \"Ask about a topic\"\n\t\targs:\n\t\t\ttone: string = \"calm\"\n\t\treturn \"Write calmly\"\n"
+	string colon_default = "\ttransport: stdio\n\tprompt \"ask\":\n\t\tdescription: \"Ask about a topic\"\n\t\targs:\n\t\t\ttone: string = \"calm\"\n\t\treturn \"Write calmly\"\n"
 	failures = failures + check(validate_block("mcp", "\"calc\"", colon_default).contains("`string tone = \"calm\"`"), "args: name: type = default rejected with the type name form")
 
 	string record = parse_decl("list<string> tags = [\"a\"]")
@@ -29,19 +29,46 @@ start:
 	failures = failures + check(bound.contains("params.tags = __data[\"tags\"]\n"), "binding: any field keeps the value")
 
 	// Response helpers are recognised only when the whole name fits.
-	failures = failures + check(helper_at("return mcpText(x)", 7) == "mcpText", "helper_at: call")
-	failures = failures + check(helper_at("x mcpEr", 2) == "", "helper_at: name cut by the end of the text")
+	// Updated: convergence decision 04-libraries 4.1 (MCP-01): the helpers
+	// are mcp.json / mcp.text / mcp.error.
+	failures = failures + check(helper_at("return mcp.text(x)", 7) == "text", "helper_at: call")
+	failures = failures + check(helper_at("x mcp.te", 2) == "", "helper_at: name cut by the end of the text")
+	failures = failures + check(helper_at("x.mcp.text(y)", 2) == "", "helper_at: a member of another value is not the helper")
+	failures = failures + check(rewrite_body("return mcp.json(list)\n") == "return __mcp_reply(\"json\", json.dataToText(list))\n", "rewrite: mcp.json encodes its value")
+	failures = failures + check(rewrite_body("return mcp.error(\"no\", code: \"X\")\n") == "return __mcp_reply(\"error\", \"no\", code: \"X\")\n", "rewrite: mcp.error keeps its code")
+	failures = failures + check(rewrite_body("return \"mcp.text(x)\"\n") == "return \"mcp.text(x)\"\n", "rewrite: text in a string literal is left alone")
+	failures = failures + check(old_helper_problem("return mcpError(\"x\")\n").contains("write mcp.error(...)"), "old helper name named with its new form")
+	failures = failures + check(old_helper_problem("return mcp.text(\"mcpJson(x)\")\n") == "", "an old name inside text is not a call")
+
+	// transport: is required (MCP-03).
+	string no_transport = "\ttool \"t\":\n\t\tdescription: \"x\"\n\t\treturn mcp.text(\"x\")\n"
+	failures = failures + check(validate_block("mcp", "\"n\"", no_transport).contains("transport: is required"), "transport: is required")
+
+	// {{ expr }} is not a placeholder (MCP-05); an escaped brace is text.
+	failures = failures + check(double_brace_problem("return \"a \{\{ args.x }} b\"\n").contains("write \{args.x}"), "double brace named with the placeholder to write")
+	failures = failures + check(double_brace_problem("return \"a \\\{\{ b\"\n") == "", "escaped brace is text")
+
+	// mcp.log has five levels (MCP-14).
+	failures = failures + check(log_level_problem("mcp.log(\"trace\", \"m\")\nmcp.log(\"error\", \"m\")\n") == "", "the five levels are accepted")
+	failures = failures + check(log_level_problem("mcp.log(\"warning\", \"m\")\n").contains("\"warning\" is not one of"), "an unknown level is rejected")
+	failures = failures + check(log_level_problem("mcp.log(level, \"m\")\n") == "", "a level held in a variable is not checked")
+
+	// Model params: a marker in the schema text becomes a schema call (MCP-06).
+	string marked = "\{\"a\":" + type_to_json_schema("Post?") + ",\"b\":" + type_to_json_schema("Note") + "}"
+	failures = failures + check(json_models(marked) == ",Post,Note,", "json_models lists the classes once each")
+	failures = failures + check(json_source(marked).contains("__mcp_schema_Post()") and json_source(marked).contains("__mcp_schema_Note()"), "json_source calls the schema functions")
+	failures = failures + check(json_source("\{\"a\":1}") == clit("\{\"a\":1}"), "json_source of plain text is its literal")
 
 	// Handler names are one to one with primitive names.
 	failures = failures + check(sanitize_name("get-user") != sanitize_name("get_user"), "names: dash and underscore differ")
 	failures = failures + check(sanitize_name("get.user") != sanitize_name("get_user"), "names: dot and underscore differ")
 	failures = failures + check(sanitize_name("docs://readme") == "docs_c_s_sreadme", "names: resource uri spelled out")
-	string unicode = "\ttool \"café\":\n\t\tdescription: \"x\"\n\t\treturn mcpText(\"x\")\n"
+	string unicode = "\ttransport: stdio\n\ttool \"café\":\n\t\tdescription: \"x\"\n\t\treturn mcp.text(\"x\")\n"
 	failures = failures + check(validate_block("mcp", "\"n\"", unicode).contains("may only use"), "names: unsupported character rejected")
 
 	// Under stdio no body may write to stdout: print, printl and println
 	// (MCP-X003, cleen-framework-old #40).
-	string stdio_tool = "\ttransport: stdio\n\ttool \"t\":\n\t\tdescription: \"x\"\n\t\tPRINT(\"debug\")\n\t\treturn mcpText(\"x\")\n"
+	string stdio_tool = "\ttransport: stdio\n\ttool \"t\":\n\t\tdescription: \"x\"\n\t\tPRINT(\"debug\")\n\t\treturn mcp.text(\"x\")\n"
 	failures = failures + check(validate_block("mcp", "\"n\"", stdio_tool.replace("PRINT", "println")).contains("MCP-X003"), "stdio: println rejected")
 	failures = failures + check(validate_block("mcp", "\"n\"", stdio_tool.replace("PRINT", "printl")).contains("MCP-X003"), "stdio: printl rejected")
 

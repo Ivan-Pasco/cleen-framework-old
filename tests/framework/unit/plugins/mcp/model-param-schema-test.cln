@@ -1,0 +1,66 @@
+// Test: frame.mcp — a tool param whose type is a data model gets an
+// inputSchema object with one property per model field, so the AI client
+// knows the fields it must send. A class that is not a data model stays
+// {"type":"object"}.
+// Semantic: gap MCP-06 (decisions/04-libraries.md Group 1); it used to be
+// {"type":"object"} with no properties for models too.
+// Runs inside clean-server; start: calls the generated dispatcher. HTTP on an
+// ephemeral port (port: 0) keeps the transport loop off the runner's stdin.
+
+libraries: mcp, data
+
+data Post:
+	fields:
+		integer id primary generated
+		string title required
+		number rating required
+		boolean published required
+
+mcp "model-schema":
+	transport: http:
+		port: 0
+		host: "127.0.0.1"
+
+	tool "save_post":
+		description: "Store a post"
+		params:
+			Post post
+			Note note
+			integer copies = 1
+		return mcp.text("ok")
+
+start:
+	integer failures = 0
+	string tools = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")
+	any schema = json.textToData(tools).result.tools[0].inputSchema
+	if not expectEqual(schema.properties.post.type.asString() onError "", "object", "a model param is an object")
+		failures = failures + 1
+	if not expectEqual(schema.properties.post.properties.id.type.asString() onError "", "integer", "integer field")
+		failures = failures + 1
+	if not expectEqual(schema.properties.post.properties.title.type.asString() onError "", "string", "string field")
+		failures = failures + 1
+	if not expectEqual(schema.properties.post.properties.rating.type.asString() onError "", "number", "number field")
+		failures = failures + 1
+	if not expectEqual(schema.properties.post.properties.published.type.asString() onError "", "boolean", "boolean field")
+		failures = failures + 1
+	if not expectEqual(json.dataToText(schema.properties.note), "{\"type\":\"object\"}", "a class that is not a data model stays an object without properties")
+		failures = failures + 1
+	if not expectEqual(json.dataToText(schema.required), "[\"post\",\"note\"]", "required params")
+		failures = failures + 1
+	if failures == 0
+		print("PASS: mcp-model-param-schema")
+	else
+		print("FAIL: mcp-model-param-schema (" + failures.toString() + " assertion(s) failed)")
+
+class Note
+	public:
+		string text
+
+functions:
+	boolean expectEqual(string actual, string expected, string message)
+		if actual != expected
+			print("FAIL: " + message)
+			print("  Expected: " + expected)
+			print("  Actual:   " + actual)
+			return false
+		return true

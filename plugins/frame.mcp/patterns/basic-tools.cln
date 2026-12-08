@@ -17,14 +17,14 @@ mcp "math-tools":
 		params:
 			number a
 			number b
-		return mcpJson(params.a + params.b)
+		return mcp.json(params.a + params.b)
 
 	tool "multiply":
 		description: "Multiply two numbers and return the product"
 		params:
 			number a
 			number b
-		return mcpJson(params.a * params.b)
+		return mcp.json(params.a * params.b)
 
 	tool "greet":
 		description: "Generate a greeting in the requested language (english, spanish, french, german)"
@@ -32,12 +32,12 @@ mcp "math-tools":
 			string name
 			string language = "english"
 		if params.language == "spanish"
-			return mcpText("Hola, " + params.name + "!")
+			return mcp.text("Hola, " + params.name + "!")
 		if params.language == "french"
-			return mcpText("Bonjour, " + params.name + "!")
+			return mcp.text("Bonjour, " + params.name + "!")
 		if params.language == "german"
-			return mcpText("Hallo, " + params.name + "!")
-		return mcpText("Hello, " + params.name + "!")
+			return mcp.text("Hallo, " + params.name + "!")
+		return mcp.text("Hello, " + params.name + "!")
 
 	tool "word_count":
 		description: "Count the words in a text string"
@@ -55,20 +55,20 @@ mcp "math-tools":
 			if is_space
 				in_word = false
 			i = i + 1
-		return mcpJson(count)
+		return mcp.json(count)
 
 	resource "info://supported-languages":
 		description: "Languages supported by the greet tool"
 		list<string> languages = ["english", "spanish", "french", "german"]
-		return mcpJson(languages)
+		return mcp.json(languages)
 
 	resource "info://about":
 		description: "What this server does, as plain text"
-		return mcpText("math-tools adds, multiplies, greets and counts words.")
+		return mcp.text("math-tools adds, multiplies, greets and counts words.")
 
 	prompt "explain_calculation":
 		description: "Ask the AI to explain a mathematical concept for an audience level"
 		args:
 			string concept
 			string level = "beginner"
-		return "Explain the mathematical concept of '{{ args.concept }}' for a {{ args.level }} audience. Use simple, concrete examples and include one worked example."
+		return "Explain the mathematical concept of '{args.concept}' for a {args.level} audience. Use simple, concrete examples and include one worked example."

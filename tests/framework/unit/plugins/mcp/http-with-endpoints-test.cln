@@ -1,4 +1,5 @@
 // Test: frame.mcp — an HTTP MCP server next to frame.server endpoints.
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: foundation/docs/libraries/mcp.md (HTTP transport),
 //       foundation/spec/framework/frame-mcp-semantics.md (MCP-I001).
@@ -30,7 +31,7 @@ mcp "side-by-side":
 		description: "Echo a message back"
 		params:
 			string message
-		return mcpText(params.message)
+		return mcp.text(params.message)
 
 endpoints:
 	GET "/test":

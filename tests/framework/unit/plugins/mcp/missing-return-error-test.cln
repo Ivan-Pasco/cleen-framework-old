@@ -1,4 +1,5 @@
 // Test: frame.mcp — a tool body that can end without returning is a
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // compile error that names the tool and the statement it falls through.
 // Semantic: frame-mcp-semantics.md MCP-T003; cleen-framework-old #43 (it
 // was FUNC004 on the generated `__mcp_tool_a` at `:0:0`)
@@ -14,4 +15,4 @@ mcp "s":
 		params:
 			integer x
 		if params.x == 1
-			return mcpText("one")
+			return mcp.text("one")

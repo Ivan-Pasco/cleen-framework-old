@@ -1,4 +1,5 @@
 // Test: frame.mcp — tools whose names differ only in punctuation stay apart.
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: frame-mcp.ebnf (tool_decl = "tool" string_literal ":"),
 //       frame-mcp-semantics.md MCP-T001 (tools/call runs the named tool).
@@ -22,15 +23,15 @@ mcp "names":
 
 	tool "get-user":
 		description: "dash"
-		return mcpText("dash")
+		return mcp.text("dash")
 
 	tool "get_user":
 		description: "underscore"
-		return mcpText("underscore")
+		return mcp.text("underscore")
 
 	tool "get.user":
 		description: "dot"
-		return mcpText("dot")
+		return mcp.text("dot")
 
 start:
 	string dash = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get-user\",\"arguments\":\{\}}}")

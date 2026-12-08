@@ -1,4 +1,6 @@
 // Test: frame.mcp — JSON-RPC 2.0 dispatch generated from an mcp: block.
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
+// Updated: convergence decision 04-libraries MCP-05: prompt strings use {expr} only ({{ expr }} removed).
 // Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: foundation/docs/framework/plugins/mcp.md §5-§12,
 //       foundation/spec/framework/frame-mcp-semantics.md (MCP-B005, MCP-T001,
@@ -33,7 +35,7 @@ mcp "test-tools":
 			greeting = greeting + " x" + params.times.toString()
 		if params.excited
 			greeting = greeting + "!"
-		return mcpText(greeting)
+		return mcp.text(greeting)
 
 	tool "numbers":
 		description: "Return a list of numbers as JSON"
@@ -44,27 +46,27 @@ mcp "test-tools":
 		while i <= params.count
 			nums.add(i)
 			i = i + 1
-		return mcpJson(nums)
+		return mcp.json(nums)
 
 	tool "refuse":
 		description: "Always fails with a machine-readable code"
-		return mcpError("not allowed", code: "FORBIDDEN")
+		return mcp.error("not allowed", code: "FORBIDDEN")
 
 	resource "data://numbers":
 		description: "Two numbers as JSON"
 		list<integer> nums = [1, 2]
-		return mcpJson(nums)
+		return mcp.json(nums)
 
 	resource "docs://readme":
 		description: "Plain-text readme"
-		return mcpText("Read me")
+		return mcp.text("Read me")
 
 	prompt "write_about":
 		description: "Ask for a short text about a topic"
 		args:
 			string topic
 			string tone = "calm"
-		return "Write about {{ args.topic }} in a " + args.tone + " tone"
+		return "Write about {args.topic} in a " + args.tone + " tone"
 
 start:
 	integer failures = 0

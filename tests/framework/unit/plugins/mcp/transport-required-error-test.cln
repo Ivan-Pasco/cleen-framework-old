@@ -1,0 +1,14 @@
+// cln migrate: keep (this test checks that the old form is rejected)
+// Test: frame.mcp — an mcp: block must say its transport.
+// Semantic: gap MCP-03 (decisions/04-libraries.md Group 1): `transport` is
+// required, with no default — the transport decides how the program runs.
+// It used to default to stdio.
+// test-expect-compile-error: mcp "s": transport: is required
+
+libraries: mcp
+
+mcp "s":
+	version: "1.0.0"
+	tool "a":
+		description: "d"
+		return mcp.text("one")

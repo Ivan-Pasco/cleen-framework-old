@@ -1,10 +1,12 @@
 // Test: frame.mcp — a type error in a prompt body is reported on the user's
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // line, not on generated code.
 // Semantic: cleen-framework-old #43 (SEM001 in a prompt body was reported at
 // `<plugin:frame.mcp>:0:0`; `args.x` / `params.x` are now fields of a
 // generated input object, so handler lines reach the compiler unchanged)
 // test-expect-compile-error: needs it unwrapped
-// test-expect-compile-error: handler-error-location-error-test.cln:25:
+// Updated: the line moved down by two (these Updated notes).
+// test-expect-compile-error: handler-error-location-error-test.cln:27:
 // Updated: convergence decision 2.2 — the one-line `libraries:` replaced the
 // `plugins:` block, so the reported line moved up.
 // Updated: convergence decision 01-core-syntax 2.5 — text braces hold a
@@ -21,6 +23,6 @@ mcp "s":
 			string tone = "plain"
 		string? note = none
 		if args.topic == ""
-			return mcpError("topic is empty")
+			return mcp.error("topic is empty")
 		integer size = note.length()
 		return "Write about {args.topic} in a {args.tone} tone: {size}"

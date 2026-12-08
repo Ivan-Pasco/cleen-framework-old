@@ -1,8 +1,10 @@
-// Test: frame.mcp — mcpJson / mcpText / mcpError exist only inside tool,
+// Test: frame.mcp — mcp.json / mcp.text / mcp.error exist only inside tool,
 // resource and prompt bodies.
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): the helpers are
+// mcp.json / mcp.text / mcp.error (they were mcpJson / mcpText / mcpError).
 // Semantic: frame-mcp-semantics.md MCP-X004; cleen-framework-old #42 (the
 // helpers compiled in start:)
-// test-expect-compile-error: Function 'mcpText' not found
+// test-expect-compile-error: Function 'mcp.text' not found
 
 libraries: mcp
 
@@ -10,8 +12,8 @@ mcp "s":
 	transport: stdio
 	tool "a":
 		description: "d"
-		return mcpText("one")
+		return mcp.text("one")
 
 start:
-	string s = mcpText("x")
+	string s = mcp.text("x")
 	print(s)

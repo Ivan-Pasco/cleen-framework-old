@@ -1,4 +1,5 @@
 // Test: frame.mcp — a second mcp: block in one build is a compile error.
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // Grammar: frame-mcp.ebnf mcp_block
 // Semantic: frame-mcp-semantics.md MCP-B001; gap MCP-08, MCP-09;
 // cleen-framework-old #38 (the second block compiled and was silently dead)
@@ -13,10 +14,10 @@ mcp "first":
 	transport: stdio
 	tool "a":
 		description: "First server's tool"
-		return mcpText("a")
+		return mcp.text("a")
 
 mcp "second":
 	transport: stdio
 	tool "b":
 		description: "Second server's tool"
-		return mcpText("b")
+		return mcp.text("b")

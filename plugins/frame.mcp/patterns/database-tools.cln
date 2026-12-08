@@ -6,7 +6,7 @@
 //
 // Use when: AI agents need to list, look up, create or change records.
 // Anti-pattern: returning hand-built JSON strings or raw SQL text — return the
-//   model values through mcpJson() so every call has a consistent schema.
+//   model values through mcp.json() so every call has a consistent schema.
 
 libraries: mcp, data
 
@@ -40,7 +40,7 @@ mcp "blog-tools":
 				id desc
 			limit:
 				params.limit
-		return mcpJson(posts)
+		return mcp.json(posts)
 
 	tool "get_post":
 		description: "Get one post by its numeric id. Fails with NOT_FOUND when it does not exist."
@@ -50,8 +50,8 @@ mcp "blog-tools":
 			where:
 				id == params.id
 		if found.length() == 0
-			return mcpError("Post not found with id " + params.id.toString(), code: "NOT_FOUND")
-		return mcpJson(found[0])
+			return mcp.error("Post not found with id " + params.id.toString(), code: "NOT_FOUND")
+		return mcp.json(found[0])
 
 	tool "create_post":
 		description: "Create a draft post (published = false). Returns the created post with its id."
@@ -63,7 +63,7 @@ mcp "blog-tools":
 		post.content = params.content
 		post.published = false
 		Database.save(post)
-		return mcpJson(post)
+		return mcp.json(post)
 
 	tool "publish_post":
 		description: "Publish a draft post. Fails when the post does not exist or is already published."
@@ -73,13 +73,13 @@ mcp "blog-tools":
 			where:
 				id == params.id
 		if found.length() == 0
-			return mcpError("Post not found with id " + params.id.toString(), code: "NOT_FOUND")
+			return mcp.error("Post not found with id " + params.id.toString(), code: "NOT_FOUND")
 		Post post = found[0]
 		if post.published
-			return mcpError("Post is already published", code: "ALREADY_PUBLISHED")
+			return mcp.error("Post is already published", code: "ALREADY_PUBLISHED")
 		post.published = true
 		Database.save(post)
-		return mcpJson(post)
+		return mcp.json(post)
 
 	tool "add_comment":
 		description: "Add a comment to a post. Returns the created comment."
@@ -91,13 +91,13 @@ mcp "blog-tools":
 			where:
 				id == params.postId
 		if found.length() == 0
-			return mcpError("Post not found with id " + params.postId.toString(), code: "NOT_FOUND")
+			return mcp.error("Post not found with id " + params.postId.toString(), code: "NOT_FOUND")
 		Comment comment = Comment()
 		comment.postId = params.postId
 		comment.authorName = params.authorName
 		comment.body = params.body
 		Database.save(comment)
-		return mcpJson(comment)
+		return mcp.json(comment)
 
 	resource "posts://recent":
 		description: "The 10 most recent published posts — context about the blog"
@@ -109,12 +109,12 @@ mcp "blog-tools":
 				id desc
 			limit:
 				10
-		return mcpJson(posts)
+		return mcp.json(posts)
 
 	resource "stats://posts":
 		description: "Number of stored posts as plain text"
 		integer total = Post.count
-		return mcpText(total.toString() + " posts")
+		return mcp.text(total.toString() + " posts")
 
 	prompt "summarize_post":
 		description: "Prompt for a social media summary of one post"
@@ -125,6 +125,6 @@ mcp "blog-tools":
 			where:
 				id == args.postId
 		if found.length() == 0
-			return mcpError("Post not found with id " + args.postId.toString())
+			return mcp.error("Post not found with id " + args.postId.toString())
 		Post post = found[0]
-		return "Summarize this post for {{ args.platform }}:\n\nTitle: {{ post.title }}\n\n{{ post.content }}"
+		return "Summarize this post for {args.platform}:\n\nTitle: {post.title}\n\n{post.content}"

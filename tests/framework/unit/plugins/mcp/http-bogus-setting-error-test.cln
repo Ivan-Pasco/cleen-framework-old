@@ -1,4 +1,5 @@
 // Test: frame.mcp — any unknown line under `transport: http:` is rejected,
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // not only path:.
 // Grammar: frame-mcp.ebnf transport_field (http settings: port, host)
 // Semantic: cleen-framework-old #41
@@ -12,4 +13,4 @@ mcp "s":
 		bogus: 1
 	tool "a":
 		description: "d"
-		return mcpText("one")
+		return mcp.text("one")

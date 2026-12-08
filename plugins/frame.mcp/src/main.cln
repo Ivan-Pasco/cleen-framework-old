@@ -1,10 +1,10 @@
 // frame.mcp plugin - MCP Server DSL
-// Version: 2.0.1
+// Version: 3.0.0
 // ABI: Plugin Contracts v3 — typed AST emission (typed-emission.md)
 //
 // Expands one `mcp "name":` block (one per build) into:
-//   - the response helper __mcp_reply behind mcpJson(value),
-//     mcpText(message), mcpError(message, code = "") in handler bodies
+//   - the response helper __mcp_reply behind mcp.json(value),
+//     mcp.text(message), mcp.error(message, code = "") in handler bodies
 //   - one handler function per tool / resource / prompt, with an input
 //     class per params:/args: section
 //   - the JSON-RPC 2.0 dispatcher __mcp_handle(message) -> response
@@ -66,10 +66,18 @@ external:
 //     and the app's routes are served too (MCP-I001,
 //     cleen-framework-old #37).
 
+//
+// The slot also emits the schema of every class a tool param names
+// (__mcp_schema_<Class>, called by tools/list): every data model is known
+// by then (build state `frame.data:fields:<Model>`), whatever the order of
+// the files.
+
 functions:
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		if ctx_json.indexOf("\"client_mode\":true") >= 0
 			return 0
+		if emit_model_schemas(ctx, ctx_json) != 0
+			return 1
 		string httpValue = build_state_value(ctx_json, "frame.mcp:http")
 		if httpValue == ""
 			return 0
@@ -92,6 +100,92 @@ functions:
 	integer:32 emit_server_init_typed(integer:32 ctx, string ctx_json)
 		return 0
 
+	// __mcp_schema_<Class>() for each class a tool param names (build state
+	// `frame.mcp:models`, ",A,B,"). A data model's schema lists its fields
+	// with their JSON types (gap MCP-06): it is read from the JSON text of a
+	// new model value, whose fields all have a starting value. Any other
+	// class is {"type":"object"}.
+	integer emit_model_schemas(integer:32 ctx, string ctx_json)
+		string models = build_state_value(ctx_json, "frame.mcp:models")
+		if models == "" or _build_state_get("frame.mcp:schemas-emitted") != ""
+			return 0
+		_build_state_set("frame.mcp:schemas-emitted", "1")
+		boolean scanner = false
+		integer pos = 1
+		while pos < models.length()
+			integer stop = indexFrom(models, ",", pos)
+			string name = models.substring(pos, stop)
+			pos = stop + 1
+			string src = "return \"\\\{\\\"type\\\":\\\"object\\\"\\}\"\n"
+			if build_state_value(ctx_json, "frame.data:fields:" + name) != ""
+				src = "return __mcp_object_schema(json.dataToText(" + name + "()))\n"
+				scanner = true
+			if emit_src_function(ctx, "__mcp_schema_" + name, p0(ctx), "string", src) != 0
+				return 1
+		if scanner
+			return emit_object_schema(ctx)
+		return 0
+
+	// __mcp_object_schema(sample): the JSON Schema of an object from the
+	// compact JSON text of one value: one property per key, typed by its
+	// value (text string, true/false boolean, whole number integer, number
+	// with a fraction or exponent number, list array, object object, null
+	// any).
+	integer emit_object_schema(integer:32 ctx)
+		string src = "string props = \"\"\n"
+		src = src + "integer n = sample.length()\n"
+		src = src + "integer i = 1\n"
+		src = src + "while i < n and sample.substring(i, i + 1) == \"\\\"\"\n"
+		src = src + "\tinteger close = i + 1 + sample.substring(i + 1, n).indexOf(\"\\\"\")\n"
+		src = src + "\tstring key = sample.substring(i + 1, close)\n"
+		src = src + "\tinteger valueAt = close + 2\n"
+		src = src + "\tinteger j = valueAt\n"
+		src = src + "\tinteger depth = 0\n"
+		src = src + "\tboolean inText = false\n"
+		src = src + "\tboolean going = true\n"
+		src = src + "\twhile going and j < n\n"
+		src = src + "\t\tstring c = sample.substring(j, j + 1)\n"
+		src = src + "\t\tif inText\n"
+		src = src + "\t\t\tif c == \"\\\\\"\n"
+		src = src + "\t\t\t\tj = j + 1\n"
+		src = src + "\t\t\telse if c == \"\\\"\"\n"
+		src = src + "\t\t\t\tinText = false\n"
+		src = src + "\t\telse if c == \"\\\"\"\n"
+		src = src + "\t\t\tinText = true\n"
+		src = src + "\t\telse if c == \"[\" or c == \"\\\{\"\n"
+		src = src + "\t\t\tdepth = depth + 1\n"
+		src = src + "\t\telse if c == \"]\" or c == \"\\}\"\n"
+		src = src + "\t\t\tif depth == 0\n"
+		src = src + "\t\t\t\tgoing = false\n"
+		src = src + "\t\t\telse\n"
+		src = src + "\t\t\t\tdepth = depth - 1\n"
+		src = src + "\t\telse if c == \",\" and depth == 0\n"
+		src = src + "\t\t\tgoing = false\n"
+		src = src + "\t\tif going\n"
+		src = src + "\t\t\tj = j + 1\n"
+		src = src + "\tstring token = sample.substring(valueAt, j)\n"
+		src = src + "\tstring first = token.substring(0, 1)\n"
+		src = src + "\tstring kind = \"\\\{\\}\"\n"
+		src = src + "\tif first == \"\\\"\"\n"
+		src = src + "\t\tkind = \"\\\{\\\"type\\\":\\\"string\\\"\\}\"\n"
+		src = src + "\telse if token == \"true\" or token == \"false\"\n"
+		src = src + "\t\tkind = \"\\\{\\\"type\\\":\\\"boolean\\\"\\}\"\n"
+		src = src + "\telse if first == \"[\"\n"
+		src = src + "\t\tkind = \"\\\{\\\"type\\\":\\\"array\\\"\\}\"\n"
+		src = src + "\telse if first == \"\\\{\"\n"
+		src = src + "\t\tkind = \"\\\{\\\"type\\\":\\\"object\\\"\\}\"\n"
+		src = src + "\telse if first == \"-\" or (first >= \"0\" and first <= \"9\")\n"
+		src = src + "\t\tif token.contains(\".\") or token.contains(\"e\") or token.contains(\"E\")\n"
+		src = src + "\t\t\tkind = \"\\\{\\\"type\\\":\\\"number\\\"\\}\"\n"
+		src = src + "\t\telse\n"
+		src = src + "\t\t\tkind = \"\\\{\\\"type\\\":\\\"integer\\\"\\}\"\n"
+		src = src + "\tif props != \"\"\n"
+		src = src + "\t\tprops = props + \",\"\n"
+		src = src + "\tprops = props + \"\\\"\" + key + \"\\\":\" + kind\n"
+		src = src + "\ti = j + 1\n"
+		src = src + "return \"\\\{\\\"type\\\":\\\"object\\\",\\\"properties\\\":\\\{\" + props + \"\\}\\}\"\n"
+		return emit_src_function(ctx, "__mcp_object_schema", p1(ctx, "sample", "string"), "string", src)
+
 // ============================================================================
 // PLUGIN EXPORTS
 // ============================================================================
@@ -108,7 +202,7 @@ functions:
 		return ""
 
 	string get_keywords()
-		return "[\"mcp\", \"tool\", \"resource\", \"prompt\", \"params\", \"args\", \"transport\", \"apiKey\", \"mimeType\", \"version\", \"description\", \"port\", \"host\", \"mcpJson\", \"mcpText\", \"mcpError\"]"
+		return "[\"mcp\", \"tool\", \"resource\", \"prompt\", \"params\", \"args\", \"transport\", \"apiKey\", \"mimeType\", \"version\", \"description\", \"port\", \"host\"]"
 
 functions:
 	// Value of a build-state key in a lifecycle slot's ctx_json; "" when
@@ -396,12 +490,13 @@ functions:
 			pos = next_line(cfg, pos)
 		return false
 
-	// "stdio" or "http" (stdio when transport: is omitted — MCP-D001).
+	// "stdio" or "http" (transport: is required, gap MCP-03; validate_mcp
+	// rejects a block without it).
 	string transport_kind(string body)
 		string v = config_value(body, "transport")
 		if v.startsWith("http")
 			return "http"
-		if v == "" or v == "stdio"
+		if v == "stdio"
 			return "stdio"
 		return "invalid:" + v
 
@@ -652,39 +747,40 @@ functions:
 // `params.x` / `args.x` read fields of a generated input object named
 // `params` / `args` (see binding_source), not renamed locals.
 //
-// Two rewrites remain, both outside string literals:
-//   - the response helpers become calls of the one generated dispatcher
-//     __mcp_reply, which keeps the helper name as its first argument:
-//       mcpJson(value)        -> __mcp_reply("mcpJson", json.dataToText(value))
-//       mcpText(message)      -> __mcp_reply("mcpText", message)
-//       mcpError(message, ..) -> __mcp_reply("mcpError", message, ..)
-//     No global function is named mcpJson / mcpText / mcpError, so the
-//     helpers exist only inside tool, resource and prompt bodies
-//     (MCP-X004, cleen-framework-old #42). mcpJson encodes its value where
-//     the static type is known; json.encode through an `any` parameter loses
-//     class layouts (models would serialize wrongly).
-//   - in prompt bodies `{{ expr }}` (MCP-P003) becomes the core `{expr}`
-//     interpolation.
+// One rewrite remains, outside string literals: the response helpers
+// become calls of the one generated dispatcher __mcp_reply, which keeps the
+// helper name as its first argument (decision 4.1, gap MCP-01):
+//   mcp.json(value)        -> __mcp_reply("json", json.dataToText(value))
+//   mcp.text(message)      -> __mcp_reply("text", message)
+//   mcp.error(message, ..) -> __mcp_reply("error", message, ..)
+// No function mcp.json / mcp.text / mcp.error exists outside these bodies,
+// so the helpers exist only inside tool, resource and prompt bodies
+// (MCP-X004, cleen-framework-old #42). mcp.json encodes its value where the
+// static type is known; json.encode through an `any` parameter loses class
+// layouts (models would serialize wrongly).
+// Prompt strings use the language's own {expression} placeholders only: the
+// old second form {{ expression }} is a compile error (gap MCP-05).
 
 functions:
 	boolean ident_char(string ch)
 		return (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9") or ch == "_"
 
-	// The response helper called at `at` (mcpJson, mcpText, mcpError), or "".
+	// The response helper called at `at` (json, text, error for mcp.json,
+	// mcp.text, mcp.error), or "".
 	string helper_at(string src, integer at)
 		if at > 0
 			string prev = src.substring(at - 1, at)
 			if ident_char(prev) or prev == "."
 				return ""
-		if text_at(src, at, "mcpJson(")
-			return "mcpJson"
-		if text_at(src, at, "mcpText(")
-			return "mcpText"
-		if text_at(src, at, "mcpError(")
-			return "mcpError"
+		if text_at(src, at, "mcp.json(")
+			return "json"
+		if text_at(src, at, "mcp.text(")
+			return "text"
+		if text_at(src, at, "mcp.error(")
+			return "error"
 		return ""
 
-	string rewrite_body(string src, boolean prompt_templates)
+	string rewrite_body(string src)
 		string out = ""
 		boolean in_str = false
 		integer depth = 0
@@ -700,14 +796,6 @@ functions:
 			if in_str and depth == 0 and ch == "\\" and i + 1 < n
 				out = out + src.substring(i, i + 2)
 				i = i + 2
-			else if in_str and prompt_templates and depth == 0 and src.substring(i, i + 2) == "\{\{"
-				integer close = indexFrom(src, "}}", i + 2)
-				if close < 0
-					out = out + ch
-					i = i + 1
-				else
-					out = out + "\{" + src.substring(i + 2, close).trim() + "}"
-					i = close + 2
 			else if ch == "\""
 				if depth == 0
 					in_str = not in_str
@@ -721,15 +809,15 @@ functions:
 				depth = depth - 1
 				out = out + ch
 				i = i + 1
-			else if helper == "mcpJson"
-				out = out + "__mcp_reply(\"mcpJson\", json.dataToText("
+			else if helper == "json"
+				out = out + "__mcp_reply(\"json\", json.dataToText("
 				wraps = wraps + parens.toString() + ","
 				parens = parens + 1
-				i = i + 8
+				i = i + 9
 			else if helper != ""
 				out = out + "__mcp_reply(\"" + helper + "\", "
 				parens = parens + 1
-				i = i + helper.length() + 1
+				i = i + helper.length() + 5
 			else if not in_str and ch == "("
 				parens = parens + 1
 				out = out + ch
@@ -773,7 +861,58 @@ functions:
 			return "{\"type\":\"array\",\"items\":{\"type\":\"boolean\"}}"
 		if clean_type.startsWith("list<")
 			return "{\"type\":\"array\"}"
-		return "{\"type\":\"object\"}"
+		// A class: its schema is decided once the whole build is expanded
+		// (emit_model_schemas) — a data model lists its fields (gap MCP-06).
+		// The marker \0Name\0 becomes a call of __mcp_schema_Name().
+		return "\0" + model_type_name(clean_type) + "\0"
+
+	// The class named by a param type (`Post` for `Post` and `Post?`).
+	string model_type_name(string clean_type)
+		if clean_type.endsWith("?")
+			return clean_type.substring(0, clean_type.length() - 1)
+		return clean_type
+
+	// Clean source of a string expression whose value is `text`, a JSON
+	// text in which every \0Name\0 marker is the schema of class Name,
+	// built when the request is answered.
+	string json_source(string text)
+		string out = ""
+		integer pos = 0
+		while pos < text.length()
+			integer open = indexFrom(text, "\0", pos)
+			if open < 0
+				open = text.length()
+			if open > pos
+				if out != ""
+					out = out + " + "
+				out = out + clit(text.substring(pos, open))
+			if open < text.length()
+				integer close = indexFrom(text, "\0", open + 1)
+				if out != ""
+					out = out + " + "
+				out = out + "__mcp_schema_" + text.substring(open + 1, close) + "()"
+				pos = close + 1
+			else
+				pos = open
+		if out == ""
+			return "\"\""
+		return out
+
+	// The classes the markers of `text` name, as ",A,B,".
+	string json_models(string text)
+		string out = ","
+		integer pos = 0
+		while pos < text.length()
+			integer open = indexFrom(text, "\0", pos)
+			if open < 0
+				pos = text.length()
+			else
+				integer close = indexFrom(text, "\0", open + 1)
+				string name = text.substring(open + 1, close)
+				if out.indexOf("," + name + ",") < 0
+					out = out + name + ","
+				pos = close + 1
+		return out
 
 	string build_input_schema(string decls)
 		string props = ""
@@ -825,14 +964,14 @@ functions:
 			caps = caps + "\"prompts\":{\"listChanged\":false}"
 		return "\{" + caps + "}"
 
-	// MCP-D003: explicit mimeType wins; otherwise mcpText() bodies are
+	// MCP-D003: explicit mimeType wins; otherwise mcp.text() bodies are
 	// text/plain and everything else application/json.
 	string resource_mime(string block)
 		string declared = block_member(block, "mimeType")
 		if declared != ""
 			return declared
 		string handler = block_handler(block)
-		if handler.indexOf("mcpText(") >= 0 and handler.indexOf("mcpJson(") < 0
+		if handler.indexOf("mcp.text(") >= 0 and handler.indexOf("mcp.json(") < 0
 			return "text/plain"
 		return "application/json"
 
@@ -843,11 +982,11 @@ functions:
 functions:
 	integer emit_runtime_helpers(integer:32 ctx)
 		// __mcp_reply(helper, value, code = "") — the response helpers of
-		// handler bodies (see rewrite_body). mcpJson / mcpText give an MCP
-		// text content block whose text is the value (mcpJson's value is
-		// already JSON text); mcpError gives an isError tool result, with a
-		// code carried in _meta.errorCode (mcp.md §10).
-		string src = tpl("if helper == 'mcpError'\n\tstring __result = '\{~isError~:true,~content~:[\{~type~:~text~,~text~:' + json.dataToText(value) + '\}]'\n\tif code != ''\n\t\t__result = __result + ',~_meta~:\{~errorCode~:' + json.dataToText(code) + '\}'\n\treturn __result + '\}'\nreturn '\{~type~:~text~,~text~:' + json.dataToText(value) + '\}'\n")
+		// handler bodies (see rewrite_body). mcp.json / mcp.text give an MCP
+		// text content block whose text is the value (mcp.json's value is
+		// already JSON text); mcp.error gives an isError tool result, with a
+		// code carried in _meta.errorCode (mcp.md §3.6).
+		string src = tpl("if helper == 'error'\n\tstring __result = '\{~isError~:true,~content~:[\{~type~:~text~,~text~:' + json.dataToText(value) + '\}]'\n\tif code != ''\n\t\t__result = __result + ',~_meta~:\{~errorCode~:' + json.dataToText(code) + '\}'\n\treturn __result + '\}'\nreturn '\{~type~:~text~,~text~:' + json.dataToText(value) + '\}'\n")
 		integer body_h = _emit_stmt_from_source(ctx, src, 0)
 		integer str_t1 = _type_string(ctx)
 		integer str_t2 = _type_string(ctx)
@@ -878,7 +1017,7 @@ functions:
 		if emit_src_function(ctx, "__mcp_text", p1(ctx, "v", "any"), "string", src) != 0
 			return 1
 
-		// Message text of an mcpError result.
+		// Message text of an mcp.error result.
 		src = tpl("return __mcp_text((json.textToData(result) onError none).content[0].text)\n")
 		if emit_src_function(ctx, "__mcp_error_text", p1(ctx, "result", "string"), "string", src) != 0
 			return 1
@@ -1010,14 +1149,14 @@ functions:
 		integer params = 0
 		if kind == "tool"
 			src = "any __data = json.textToData(__args_json)\n" + binding_source(decls, "params", class_name)
-			src = src + rewrite_body(handler, false)
+			src = src + rewrite_body(handler)
 			params = p1(ctx, "__args_json", "string")
 		else if kind == "prompt"
 			src = "any __data = json.textToData(__args_json)\n" + binding_source(decls, "args", class_name)
-			src = src + rewrite_body(handler, true)
+			src = src + rewrite_body(handler)
 			params = p1(ctx, "__args_json", "string")
 		else
-			src = rewrite_body(handler, false)
+			src = rewrite_body(handler)
 			params = p0(ctx)
 		integer body_h = _emit_stmt_from_source(ctx, src, 0)
 		if body_h == 0
@@ -1046,7 +1185,7 @@ functions:
 		// "Internal error: <message>"; the server keeps serving (MCP-I005,
 		// gap MCP-07, cleen-framework-old #36).
 		body = body + "string __result = " + fn_name + "(arguments) onError:\n"
-		body = body + "\treturn __mcp_ok(id, __mcp_reply(\"mcpError\", \"Internal error: \" + error))\n"
+		body = body + "\treturn __mcp_ok(id, __mcp_reply(\"error\", \"Internal error: \" + error))\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_ok(id, __result)\n"
 		body = body + tpl("return __mcp_ok(id, '\{~content~:[' + __result + ']\}')\n")
 		return "if name == " + clit(name) + "\n" + indent1(body)
@@ -1183,6 +1322,12 @@ functions:
 		if emit_src_function(ctx, "__mcp_get_prompt", p3(ctx, "id", "string", "name", "string", "arguments", "string"), "string", src) != 0
 			return 1
 
+		// Classes named by tool params: their schemas are emitted by the
+		// module_helpers slot (emit_model_schemas).
+		string models = json_models(tools_json)
+		if models != ","
+			_build_state_set("frame.mcp:models", models)
+
 		string init_tail = "\",\"capabilities\":" + build_capabilities_json(tool_count, resource_count, prompt_count) + ",\"serverInfo\":{\"name\":" + jstr(server_name) + ",\"version\":" + jstr(server_version) + "}"
 		if server_desc != ""
 			init_tail = init_tail + ",\"instructions\":" + jstr(server_desc)
@@ -1216,7 +1361,7 @@ functions:
 		src = src + tpl("if __method == 'initialize'\n\tstring __pv = __mcp_text(__req.params.protocolVersion)\n\tif __pv != '2024-11-05' and __pv != '2025-03-26' and __pv != '2025-06-18'\n\t\t__pv = '2024-11-05'\n")
 		src = src + "\treturn __mcp_ok(__id, " + tpl("'\{~protocolVersion~:~'") + " + __pv + " + clit(init_tail) + ")\n"
 		src = src + tpl("if __method == 'ping'\n\treturn __mcp_ok(__id, '\\\{\\\}')\n")
-		src = src + tpl("if __method == 'tools/list'\n\treturn __mcp_ok(__id, ") + clit("{\"tools\":" + tools_json + "}") + ")\n"
+		src = src + tpl("if __method == 'tools/list'\n\treturn __mcp_ok(__id, ") + json_source("{\"tools\":" + tools_json + "}") + ")\n"
 		src = src + tpl("if __method == 'resources/list'\n\treturn __mcp_ok(__id, ") + clit("{\"resources\":" + resources_json + "}") + ")\n"
 		src = src + tpl("if __method == 'prompts/list'\n\treturn __mcp_ok(__id, ") + clit("{\"prompts\":" + prompts_json + "}") + ")\n"
 		src = src + tpl("if __method == 'tools/call' or __method == 'prompts/get'\n")
@@ -1241,7 +1386,10 @@ functions:
 		string src = "string __key = " + key_expr + "\nreturn __key\n"
 		if emit_src_function(ctx, "__mcp_api_key", p0(ctx), "string", src) != 0
 			return 1
-		src = tpl("if key == ''\n\treturn false\nreturn authorization == 'Bearer ' + key\n")
+		// Constant-time comparison (gap MCP-30): every character is
+		// compared, so the time taken does not tell how much of a wrong key
+		// matched.
+		src = tpl("if key == ''\n\treturn false\nstring __expected = 'Bearer ' + key\nif authorization.length() != __expected.length()\n\treturn false\ninteger __diff = 0\ninteger __i = 0\nwhile __i < __expected.length()\n\tinteger __d = authorization.charCodeAt(__i) - __expected.charCodeAt(__i)\n\t__diff = __diff + __d * __d\n\t__i = __i + 1\nreturn __diff == 0\n")
 		if emit_src_function(ctx, "__mcp_authorized", p2(ctx, "authorization", "string", "key", "string"), "boolean", src) != 0
 			return 1
 		src = tpl("return __mcp_err('null', -32001, 'Unauthorized')\n")
@@ -1318,6 +1466,10 @@ functions:
 		if extract_server_name(attributes) == ""
 			return "mcp: block must have a quoted server name: mcp \"my-server\":"
 
+		// Gap MCP-03: the transport is written, never assumed — it decides
+		// how the program runs.
+		if not has_config(body, "transport")
+			return "mcp \"" + extract_server_name(attributes) + "\": transport: is required — write transport: stdio (the AI client starts the program and talks over standard input and output) or transport: http: (MCP-03)"
 		string transport = transport_kind(body)
 		if transport.startsWith("invalid:")
 			return "mcp: transport must be stdio or http: (got " + transport.substring(8, transport.length()) + ")"
@@ -1572,9 +1724,23 @@ functions:
 		if handler == ""
 			return label + " has no handler body — it must return a response"
 
+		// Decision 4.1 (gap MCP-01): the helpers carry the library name.
+		string renamed = old_helper_problem(handler)
+		if renamed != ""
+			return label + ": " + renamed
+		// Gap MCP-05: one placeholder form, the language's own {expression}.
+		if kind == "prompt"
+			string braces = double_brace_problem(handler)
+			if braces != ""
+				return label + ": " + braces
+		// Gap MCP-14: five log levels.
+		string level = log_level_problem(handler)
+		if level != ""
+			return label + ": " + level
+
 		// MCP-X002: transport bridges are plugin-internal.
 		if handler.indexOf("_mcp_") >= 0 or handler.indexOf("mcp.stdio_") >= 0 or handler.indexOf("mcp.http_") >= 0 or handler.indexOf("mcp.sse_") >= 0
-			return label + " must not call MCP transport bridges directly (MCP-X002) — return mcpJson(), mcpText() or mcpError()"
+			return label + " must not call MCP transport bridges directly (MCP-X002) — return mcp.json(), mcp.text() or mcp.error()"
 		// MCP-X003: stdout belongs to the JSON-RPC stream under stdio.
 		if transport == "stdio" and (handler.indexOf("print(") >= 0 or handler.indexOf("printl(") >= 0 or handler.indexOf("println(") >= 0)
 			return label + " must not print to stdout under transport: stdio (MCP-X003) — use mcp.log(level, message)"
@@ -1584,9 +1750,9 @@ functions:
 		// in the source (cleen-framework-old #43).
 		string flow = body_flow(handler)
 		if flow.startsWith("no:")
-			string answer = "return mcpJson(...), mcpText(...) or mcpError(...)"
+			string answer = "return mcp.json(...), mcp.text(...) or mcp.error(...)"
 			if kind == "prompt"
-				answer = "return the prompt text or mcpError(...)"
+				answer = "return the prompt text or mcp.error(...)"
 			return label + " can reach the end of its body without returning — the path after `" + flow.substring(3, flow.length()) + "` falls through; end every path with " + answer + " (MCP-T003)"
 
 		// MCP-T003 / MCP-P002: shape of every return statement.
@@ -1595,14 +1761,66 @@ functions:
 			string t = line_at(handler, hp).trim()
 			hp = next_line(handler, hp)
 			if t.startsWith("return ") or t == "return"
-				boolean helper = t.startsWith("return mcpJson(") or t.startsWith("return mcpText(") or t.startsWith("return mcpError(")
+				boolean helper = t.startsWith("return mcp.json(") or t.startsWith("return mcp.text(") or t.startsWith("return mcp.error(")
 				if kind == "prompt"
-					if t.startsWith("return mcpJson(") or t.startsWith("return mcpText(")
-						return label + " must return the prompt text as a string, not mcpJson()/mcpText() (MCP-P002)"
+					if t.startsWith("return mcp.json(") or t.startsWith("return mcp.text(")
+						return label + " must return the prompt text as a string, not mcp.json()/mcp.text() (MCP-P002)"
 				else if not helper
-					return label + " must return mcpJson(), mcpText() or mcpError() on every path (MCP-T003): " + t
+					return label + " must return mcp.json(), mcp.text() or mcp.error() on every path (MCP-T003): " + t
 		return ""
 
+
+	// The first old response helper name (mcpJson, mcpText, mcpError) called
+	// outside string literals, as the error naming its new form; "" when none.
+	string old_helper_problem(string handler)
+		integer pos = 0
+		while pos < handler.length()
+			string code = without_strings(line_at(handler, pos))
+			pos = next_line(handler, pos)
+			string olds = "mcpJson,mcpText,mcpError"
+			string news = "json,text,error"
+			integer k = 0
+			while k < 3
+				string old_name = olds.split(",")[k]
+				integer at = code.indexOf(old_name + "(")
+				boolean called = at == 0
+				if at > 0
+					called = not ident_char(code.substring(at - 1, at))
+				if called
+					return old_name + "(...) was renamed — write mcp." + news.split(",")[k] + "(...) (decision 4.1)"
+				k = k + 1
+		return ""
+
+	// The first `{{ expr }}` in the body, as the error naming the
+	// placeholder to write; "" when none. An escaped `\{\{` is text.
+	string double_brace_problem(string handler)
+		integer at = indexFrom(handler, "\{\{", 0)
+		while at >= 0
+			if at == 0 or handler.substring(at - 1, at) != "\\"
+				integer close = indexFrom(handler, "}}", at + 2)
+				string inner = "expression"
+				string written = "\{\{ expression }}"
+				if close > at
+					inner = handler.substring(at + 2, close).trim()
+					written = handler.substring(at, close + 2)
+				return "`" + written + "` is not a placeholder — write \{" + inner + "} (the language's own placeholder, MCP-05)"
+			at = indexFrom(handler, "\{\{", at + 2)
+		return ""
+
+	// The first mcp.log call whose level is written as text outside the
+	// five levels, as the error; "" when none.
+	string log_level_problem(string handler)
+		integer at = indexFrom(handler, "mcp.log(", 0)
+		while at >= 0
+			string rest = handler.substring(at + 8, handler.length()).trim()
+			if rest.startsWith("\"")
+				integer close = indexFrom(rest, "\"", 1)
+				if close > 0
+					string level = rest.substring(1, close)
+					if level != "trace" and level != "debug" and level != "info" and level != "warn" and level != "error"
+						return "mcp.log level \"" + level + "\" is not one of trace, debug, info, warn, error (MCP-14)"
+			at = indexFrom(handler, "mcp.log(", at + 8)
+		return ""
 
 // ============================================================================
 // TEXT HELPERS

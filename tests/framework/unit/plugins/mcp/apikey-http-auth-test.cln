@@ -1,4 +1,5 @@
 // Test: frame.mcp — apiKey: on an HTTP transport server.
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // Updated: convergence decision 02-types-functions-modules.md TYP-13 (strict any: json.get answers any, so reads of the JSON text convert with .asString()).
 // Spec: foundation/docs/framework/plugins/mcp.md §4.1 and §8.2,
 //       foundation/spec/framework/grammar/frame-mcp.ebnf (api_key_field),
@@ -37,7 +38,7 @@ mcp "secured-tools":
 		description: "Echo a message back"
 		params:
 			string message
-		return mcpText(params.message)
+		return mcp.text(params.message)
 
 start:
 	integer failures = 0

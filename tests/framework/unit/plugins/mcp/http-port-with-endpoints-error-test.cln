@@ -1,4 +1,5 @@
 // Test: frame.mcp — with frame.server endpoints in the build the MCP endpoint
+// Updated: convergence decision 04-libraries 4.1 (MCP-01): mcpJson / mcpText / mcpError are mcp.json / mcp.text / mcp.error.
 // is POST /mcp on the app's own address, so port: / host: under
 // transport: http: do not apply and are a compile error (they would be
 // silently ignored otherwise).
@@ -18,4 +19,4 @@ mcp "co":
 		port: 4228
 	tool "a":
 		description: "d"
-		return mcpText("A")
+		return mcp.text("A")

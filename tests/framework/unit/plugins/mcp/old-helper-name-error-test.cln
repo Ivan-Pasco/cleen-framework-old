@@ -1,0 +1,15 @@
+// cln migrate: keep (this test checks that the old form is rejected)
+// Test: frame.mcp — the response helpers carry the library name:
+// mcp.json(...), mcp.text(...), mcp.error(...). The old names are a compile
+// error that names the form to write.
+// Semantic: decisions/04-libraries.md 4.1, gap MCP-01
+// test-expect-compile-error: tool "a": mcpJson(...) was renamed — write mcp.json(...)
+
+libraries: mcp
+
+mcp "s":
+	transport: stdio
+	tool "a":
+		description: "d"
+		list<integer> nums = [1, 2]
+		return mcpJson(nums)
