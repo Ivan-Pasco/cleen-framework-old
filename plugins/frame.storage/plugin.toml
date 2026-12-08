@@ -6,7 +6,7 @@ author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.33.219"
+min_compiler_version = "0.33.220"
 # Plugin Contracts v2 — runtime-abi.md §4.
 abi_version = "1.0.0"
 # Plugin Contracts v3 — typed-emission.md §2.1. Function-only plugin: no

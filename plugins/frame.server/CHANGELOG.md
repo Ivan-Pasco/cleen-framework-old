@@ -6,7 +6,7 @@ Extracted from plugin.toml description on 2026-07-19. Each entry below was previ
 
 ## v2.12.0
 
-Phase 5 slice 5.5 (storage; gap STO-13). Needs compiler 0.33.219.
+Phase 5 slice 5.5 (storage; gap STO-13). Needs compiler 0.33.220.
 
 - `req.bodySha256()`: the host's SHA-256 (lowercase hex) of the raw request body, from the exact bytes received (`_req_body_sha256_hex`).
 
