@@ -6,7 +6,7 @@ author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.33.216"
+min_compiler_version = "0.33.218"
 # Plugin Contracts v3 — typed-emission.md §2.1.
 # expansion_version = "3.0.0" opts into typed emission. Atomic migration:
 # every block and lifecycle slot is a v3 typed variant in this release.
@@ -255,4 +255,4 @@ anti_pattern = "moving mutations to GET routes or exempting browser routes with 
 example = "patterns/csrf-protection.cln"
 
 [build]
-built_with_compiler = "0.33.216"
+built_with_compiler = "0.33.218"

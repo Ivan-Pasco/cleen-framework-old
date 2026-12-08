@@ -6,7 +6,7 @@ Extracted from plugin.toml description on 2026-07-19. Each entry below was previ
 
 ## v2.11.0
 
-Phase 5 slice 5.2 (auth; convergence decisions 04-libraries Group 1, gaps AUT-14, AUT-46). Needs compiler 0.33.217, clean-server 1.9.140 and frame.auth 3.0.0.
+Phase 5 slice 5.2 (auth; convergence decisions 04-libraries Group 1, gaps AUT-14, AUT-46). Needs compiler 0.33.218, clean-server 1.9.140 and frame.auth 3.0.0.
 
 - `csrf("exempt")` / `csrf("enforce")` route modifier on POST, PUT, PATCH and DELETE routes: an exempt route (a webhook, a bearer-only API) skips the server's CSRF check; every other unsafe request of a program with the auth library is checked. Order on the header line: `[roles] cache() csrf() middleware()`.
 - The `auth.getSession`, `auth.requireAuth`, `auth.requireRole` and `auth.hasAnyRole` shortcuts were removed (FUNC001 naming `auth.user(req)`, `auth.require(req)`, a `[roles]` guard).

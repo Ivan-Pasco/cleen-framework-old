@@ -6,7 +6,7 @@ reference is `foundation/docs/libraries/auth.md`; the formal rules are
 `foundation/spec/framework/frame-auth-semantics.md` and
 `foundation/spec/framework/grammar/frame-auth.ebnf`.
 
-Version 3.0.0 needs compiler 0.33.217 and clean-server 1.9.140.
+Version 3.0.0 needs compiler 0.33.218 and clean-server 1.9.140.
 
 ## The `auth:` block
 
