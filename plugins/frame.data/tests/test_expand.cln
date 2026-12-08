@@ -47,7 +47,9 @@ start:
 	// each value with dots and brackets, as text (__frame_data_text).
 	// Updated: convergence decision 03-stdlib-state-async-testing STD-40 —
 	// json.get path strings were removed.
-	failures = failures + check(raise_on_db_error("__json") == "if __frame_data_text(__frame_data_decode(__json).ok) == \"false\"\n\terror(\"DB_ERROR: \" + __frame_data_text(__frame_data_decode(__json).err.message))\n", "db error check")
+	// Updated: convergence decision 04-libraries.md DAT-19 — a failed query
+	// raises its data-error case through __frame_data_fail.
+	failures = failures + check(raise_on_db_error("__json") == "if __frame_data_text(__frame_data_decode(__json).ok) == \"false\"\n\t__frame_data_fail(\"\", __json)\n", "db error check")
 	string row_src = row_field_assignments("id,title,score,done", "integer,string,number,boolean", "id,title,score,done")
 	failures = failures + check(row_src.contains("\tstring __v_id = __frame_data_text(__row_data[\"id\"])\n"), "integer column read as text")
 	failures = failures + check(row_src.contains("\t__row.title = __frame_data_text(__row_data[\"title\"])\n"), "string column")
