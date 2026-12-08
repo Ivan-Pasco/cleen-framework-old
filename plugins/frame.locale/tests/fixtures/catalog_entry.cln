@@ -8,3 +8,4 @@ locale:
 
 start:
 	print(t("hello"))
+	print("PASS: locale-catalog-entry")

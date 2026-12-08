@@ -1,6 +1,6 @@
-// Test: frame.locale — t() looks a key up and fills its placeholders from a
-// pairs literal (decision LOC-10); a missing placeholder value stays as
-// written; a missing key gives the key; schema_version is not a key (LOC-04).
+// Test: frame.locale — t() looks a key up and fills its {name} slots from a
+// pairs literal (decision LOC-10); a slot with no value stays as written; a
+// missing key gives the key; schema_version is not a key (LOC-04).
 // Updated: convergence decision lib-locale LOC-04, LOC-10 — params were JSON
 // text; exact texts are checked.
 // test-cwd: tests/framework/unit/plugins/locale/project
