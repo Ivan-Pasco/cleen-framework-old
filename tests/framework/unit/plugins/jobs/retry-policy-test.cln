@@ -15,7 +15,7 @@ jobs:
 			maxAttempts: 3
 			backoff: exponential
 			delay: 5
-		integer attempt = job.attempt
+		integer attempt = job.attempt()
 		if attempt >= 3
 			job.succeed("{\"eventually\":true}")
 		else

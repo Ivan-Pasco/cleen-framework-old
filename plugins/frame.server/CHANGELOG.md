@@ -4,12 +4,6 @@ Extracted from plugin.toml description on 2026-07-19. Each entry below was previ
 
 > Intro (pre-versioned): Server plugin for Clean Language - provides routing, request context, response helpers, and authentication guards.
 
-## v2.12.0
-
-Phase 5 slice 5.5 (storage; gap STO-13). Needs compiler 0.33.219.
-
-- `req.bodySha256()`: the host's SHA-256 (lowercase hex) of the raw request body, from the exact bytes received (`_req_body_sha256_hex`).
-
 ## v2.11.0
 
 Phase 5 slice 5.2 (auth; convergence decisions 04-libraries Group 1, gaps AUT-14, AUT-46). Needs compiler 0.33.218, clean-server 1.9.140 and frame.auth 3.0.0.

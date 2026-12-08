@@ -1,12 +1,12 @@
 [plugin]
 name = "frame.server"
-version = "2.12.0"
+version = "2.11.0"
 description = "HTTP endpoints, routing, middleware, and request/response helpers for Clean Language server-side applications. See CHANGELOG.md for release history."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.33.219"
+min_compiler_version = "0.33.215"
 requires = "clean-server"
 # Plugin Contracts v2 — foundation/spec/plugins/contracts/runtime-abi.md.
 # Compiler stamps plugin.wasm with this value in the `clean.abi_version`
@@ -147,7 +147,6 @@ functions = [
   # it as `integer` at the user layer; the compiler applies the ptr→integer coercion
   # at the alias site. Additive to _req_body (UTF-8 string surface). Host
   # implementation ships in clean-server (bridge.rs).
-  { name = "_req_body_sha256_hex", params = [], returns = "string", description = "Lowercase hex SHA-256 of the raw request body bytes, computed by the host (no UTF-8 detour).", hosts = ["server"] },
   { name = "_req_body_bytes", params = [], returns = "ptr", description = "Get raw request body as opaque byte handle. Returns pointer to length-prefixed byte buffer ([4-byte LE length][bytes]); pass verbatim to bridges that accept a ptr handle. Used for binary uploads (gzip tarballs, octet-stream) that must not be UTF-8 decoded.", hosts = ["server"] },
   { name = "_req_body_field", params = ["string"], returns = "string", description = "Get form field by name from request body", expand_strings = true, hosts = ["server"] },
   { name = "_req_form", params = [], returns = "string", description = "Get form data as JSON object", hosts = ["server"] },
@@ -345,7 +344,6 @@ functions = [
   { name = "req.cookies", signature = "req.cookies", description = "The request cookies, pairs<string, string>", maps_to_helper = "__server_cookies", params = [], returns = "pairs<string, string>", field = "value" },
   { name = "req.form", signature = "req.form", description = "The form fields of the body, pairs<string, string>", maps_to_helper = "__server_form", params = [], returns = "pairs<string, string>", field = "value" },
   { name = "req.body", signature = "req.body", description = "The request body as text", maps_to = "_req_body", params = [], returns = "string", field = "value" },
-  { name = "req.bodySha256", signature = "req.bodySha256() -> string", description = "The lowercase hex SHA-256 of the raw request body, computed by the host from the exact bytes received (gap STO-13)", maps_to = "_req_body_sha256_hex", params = [], returns = "string" },
   { name = "req.method", signature = "req.method", description = "The HTTP method (GET, POST, ...)", maps_to = "_req_method", params = [], returns = "string", field = "value" },
   { name = "req.path", signature = "req.path", description = "The request path", maps_to = "_req_path", params = [], returns = "string", field = "value" },
   { name = "req.ip", signature = "req.ip", description = "The client address (X-Forwarded-For, X-Real-IP or the connection)", maps_to = "_req_ip", params = [], returns = "string", field = "value" },

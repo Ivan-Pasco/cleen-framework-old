@@ -11,9 +11,9 @@ start:
 
 jobs:
 	Ctx:
-		string jid = job.id
-		string args = job.args
-		integer attempt = job.attempt
+		string jid = job.id()
+		string args = job.args()
+		integer attempt = job.attempt()
 		if jid.length() > 0 and args.length() >= 0 and attempt >= 1
 			job.succeed("{\"ok\":true}")
 		else

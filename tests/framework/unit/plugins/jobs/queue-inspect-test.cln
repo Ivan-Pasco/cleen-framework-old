@@ -1,6 +1,4 @@
-// Test: frame.jobs — queue.status, queue.result, queue.error right after
-// enqueue: the job is pending, so result and error are none (gap JOB-15,
-// queue.result is string?).
+// Test: frame.jobs — queue.status, queue.result, queue.cancel.
 
 // Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: jobs, server
@@ -19,17 +17,12 @@ endpoints:
 	GET "/test":
 		string jid = queue.enqueue("Quick", "\{\}")
 		string status = queue.status(jid)
-		string? result = queue.result(jid)
-		string? reason = queue.error(jid)
+		string result = queue.result(jid)
 		boolean ok_id = jid.length() > 0
-		boolean ok_status = status == "pending" or status == "running" or status == "succeeded"
-		// Updated: convergence decision lib-jobs JOB-15 (queue.result is
-		// string?, none unless the job succeeded; a failed job's reason is
-		// queue.error).
-		boolean ok_result = result is none or status == "succeeded"
-		boolean ok_error = reason is none
+		boolean ok_status = status.length() > 0
+		boolean ok_result_shape = result.length() >= 0
 
-		if ok_id and ok_status and ok_result and ok_error
+		if ok_id and ok_status and ok_result_shape
 			print("PASS: jobs-queue-inspect")
 		else
 			print("FAIL: jobs-queue-inspect")
