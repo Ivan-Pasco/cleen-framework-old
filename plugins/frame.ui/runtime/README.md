@@ -173,13 +173,12 @@ Copy runtime files to your dist folder:
 ### Example
 
 ```clean
-import frame.ui
-import frame.client
+libraries: ui, client
 
 start:
     integer s = ui.onEvent(".copy-btn", "click", "copyCode")
     s = ui.onEvent(".search-input", "input", "searchCards")
-    s = api.get("/api/data", "onDataLoaded")
+    loadData()
 
 functions:
     copyCode()
@@ -195,10 +194,10 @@ functions:
         string query = ui.eventValue()
         integer s = ui.filterByText(".card", "data-name", "data-desc", query)
 
-    onDataLoaded()
-        if api.ok() == 1
-            string body = api.body()
-            integer s = ui.updateElement("#content", body)
+    loadData()
+        later ApiResponse res = start api.get("/api/data")
+        if res.ok
+            integer s = ui.updateElement("#content", res.text)
 ```
 
 ## Fullstack Apps

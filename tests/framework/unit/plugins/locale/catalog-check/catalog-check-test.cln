@@ -1,0 +1,16 @@
+// Test: frame.locale — the translation files are checked at build time
+// (decisions LOC-04, LOC-05, LOC-06): each app/locale/<tag>.json is one
+// JSON object with "schema_version": 1 and text at every other leaf; a
+// problem is FRAME-LOCALE-E015 naming the file, so a broken catalog never
+// reaches users.
+// The check runs in the plugin assemble hook over the files of app/locale,
+// so this file is a package: manifest whose owned folder app/locale is the
+// one next to it; the entry is plugins/frame.locale/tests/fixtures/catalog_entry.cln.
+// test-expect-compile-error: FRAME-LOCALE-E015
+// test-expect-compile-error: en.json: "tasks.count" is a number; every translation is text
+// test-expect-compile-error: fr.json: needs "schema_version": 1
+// test-expect-compile-error: de.json: "schema_version": 2 is newer than this toolchain reads (1)
+// test-expect-compile-error: es.json: is not valid JSON
+
+package:
+	entry: "../../../../../../plugins/frame.locale/tests/fixtures/catalog_entry.cln"

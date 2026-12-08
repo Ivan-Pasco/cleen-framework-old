@@ -1,0 +1,34 @@
+// Fixture for client-runtime.test.mjs — api.upload with a file input, a form,
+// a form limited to one field, and an element that is neither (gap CLI-06).
+
+libraries: ui, client
+
+state:
+	string log = ""
+
+functions:
+	void sendAvatar()
+		later ApiResponse r = start api.upload("/api/avatar", "#avatar")
+		note("avatar " + r.status.toString())
+
+	void sendNamed()
+		later ApiResponse r = start api.upload("/api/avatar", "#avatar", "picture")
+		note("named " + r.status.toString())
+
+	void sendForm()
+		later ApiResponse r = start api.upload("/api/profile", "#profile", "", {"X-Token": "k"})
+		note("form " + r.status.toString())
+
+	void sendField()
+		later ApiResponse r = start api.upload("/api/profile", "#profile", "doc")
+		note("field " + r.status.toString())
+
+	void sendWrong()
+		later ApiResponse r = start api.upload("/api/profile", "#out") onError:
+			note("wrong: " + error)
+			return
+		note("wrong reached")
+
+	void note(string line)
+		log = log + line + ";"
+		integer s = ui.updateElement("#out", log)

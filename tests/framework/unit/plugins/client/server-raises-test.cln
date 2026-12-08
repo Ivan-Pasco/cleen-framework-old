@@ -1,0 +1,38 @@
+// Test: frame.client — the library's functions compile in a server build
+// (a component's code is compiled into the program that renders it), but
+// they run only in the browser: on the server the bridges answer 0 and
+// every request, connection or stream call raises "<name> runs in the
+// browser only" (client library §2, §5).
+
+libraries: server, client
+
+start:
+	integer failures = 0
+	string got = "no failure"
+	fetchUser() onError:
+		got = error
+	if got != "api.get runs in the browser only"
+		print("FAIL: api.get on the server: " + got)
+		failures = failures + 1
+	got = "no failure"
+	live.client.connect("/ws/chat") onError:
+		got = error
+	if got != "live.client.connect runs in the browser only"
+		print("FAIL: live.client.connect on the server: " + got)
+		failures = failures + 1
+	got = "no failure"
+	stream.client.open("/api/feed") onError:
+		got = error
+	if got != "stream.client.open runs in the browser only"
+		print("FAIL: stream.client.open on the server: " + got)
+		failures = failures + 1
+	if live.client.isConnected("/ws/chat")
+		print("FAIL: isConnected is false on the server")
+		failures = failures + 1
+	if failures == 0
+		print("PASS: client-server-raises")
+
+functions:
+	void fetchUser()
+		later ApiResponse r = start api.get("/api/users/1")
+		print(r.text)

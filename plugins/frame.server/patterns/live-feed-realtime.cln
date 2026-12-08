@@ -10,8 +10,9 @@
 //   persistent HTTP connection with automatic browser reconnection.
 //
 // Client-side usage:
-//   LIVE  — connect with live.connect(url) from frame.client
-//   FEED  — subscribe with feed.open(url, onMsg, onError) or the cl-stream directive
+//   LIVE  — connect with live.client.connect(url) from frame.client
+//   FEED  — subscribe with stream.client.open(url) (handlers with
+//           stream.client.onMessage / stream.client.on) or the cl-stream directive
 
 libraries: server, auth
 

@@ -1,12 +1,12 @@
 [plugin]
 name = "frame.locale"
-version = "1.0.6"
-description = "Internationalization: translation keys, locale detection, number/currency/date formatting. v1.0.6: Plugin Contracts v3 typed-emission migration — atomic switch from v1 string emission to v3 typed AST emission. Closes compiler gaps f4b7d6977f05 (linker now provides stdlib) and 1edabe431cad (atomic migration, no dual-ship). See foundation/spec/plugins/contracts/typed-emission.md."
+version = "2.0.0"
+description = "Internationalization: translation keys, locale detection, number/currency/date formatting. v2.0.0 (locale library slice 5.6): t(key, {name: value}) and tc(key, count, {...}) take their placeholder values as pairs; locale.set accepts only a loaded locale (else it raises); formatting takes options as pairs and an optional tag last (omitted = the active locale, \"\" is an error); dates are integer Unix milliseconds; detection is \"auto\" (query, cookie, then Accept-Language, each checked against the loaded locales) or \"manual\"; catalogs live in app/locale/<tag>.json with \"schema_version\": 1 and only text leaves, checked at build time (FRAME-LOCALE-E015); the i18n.* names are gone."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.30.411"
+min_compiler_version = "0.33.223"
 # Plugin Contracts v2 — runtime-abi.md §4. ABI version stamped into WASM at
 # compile time when built with --target=plugin; loader verifies it when
 # present.
@@ -23,18 +23,17 @@ locale = { expand = "expand_block_typed", version = 3 }
 
 [lifecycle]
 # Plugin Contracts v3 — lifecycle.md §3.1 + typed-emission.md §7.
-# module_helpers_are_roots: t()/tc() and locale.* helpers are bridge aliases;
-# the typed slot emits nothing, but the flag is preserved so the loader
-# correctly treats any future helper emissions as BFS roots.
-module_helpers_are_roots = true
-# v3 typed variant — emit_module_helpers_typed(ctx, ctx_json) -> integer.
-# Returns 0 (no module-scope declarations to emit for frame.locale).
+# t, tc, locale.set and locale.format* are helpers this slot emits into every
+# module that names the library; each turns its pairs argument into the JSON
+# object text the bridge takes.
+module_helpers_are_roots = false
 module_helpers = "emit_module_helpers_typed"
 
 # Note on [[artifacts]]: frame.locale does NOT produce a locales.json at
-# build time. Translation files are loaded at runtime by the _i18n_configure
+# build time. Translation files are loaded at run time by the _i18n_configure
 # call emitted into start: by expand_locale_typed(), which loads every
-# <tag>.json of the locale: block's path.
+# <tag>.json of app/locale (decision LOC-07). The assemble step checks them
+# at build time (decisions LOC-04, LOC-05, LOC-06).
 
 [handles]
 blocks = ["locale"]
@@ -42,25 +41,23 @@ blocks = ["locale"]
 [exports]
 expand = "expand_block_typed"
 get_keywords = "get_keywords"
+assemble = "assemble_typed"
 
 # Bridge function declarations
 #
 # Plugin Contracts v2 — foundation/spec/plugins/contracts/bridge-host-classes.md §2.
-# Translation lookup and locale-aware formatting (ICU-style) are Layer 2 pure
-# compute and run on every host. `_i18n_load` reads translation tables from
-# disk at startup, which is server/native-only — browsers receive translations
-# bundled or via api.* fetches, not from a local filesystem path.
-# `_i18n_configure` (also server-only) applies a locale: block: default and
-# fallback locales, detection strategy, and every translation file of the path.
+# Translation lookup and locale-aware formatting run on every host. `_i18n_load`
+# and `_i18n_configure` read translation files from disk at startup
+# (server-only); the browser gets the catalogs in the page (window.__CLEAN_I18N__).
 [bridge]
 functions = [
   { name = "_i18n_t", params = ["string", "string"], returns = "string", expand_strings = true, hosts = ["all"] },
   { name = "_i18n_t_count", params = ["string", "i64", "string"], returns = "string", expand_strings = true, hosts = ["all"] },
   { name = "_i18n_locale", params = [], returns = "string", hosts = ["all"] },
-  { name = "_i18n_set_locale", params = ["string"], returns = "void", expand_strings = true, hosts = ["all"] },
+  { name = "_i18n_set_locale", params = ["string"], returns = "integer", expand_strings = true, hosts = ["all"] },
   { name = "_i18n_format_number", params = ["number", "string", "string"], returns = "string", expand_strings = true, hosts = ["all"] },
   { name = "_i18n_format_currency", params = ["number", "string", "string"], returns = "string", expand_strings = true, hosts = ["all"] },
-  { name = "_i18n_format_date", params = ["number", "string", "string"], returns = "string", expand_strings = true, hosts = ["all"] },
+  { name = "_i18n_format_date", params = ["i64", "string", "string"], returns = "string", expand_strings = true, hosts = ["all"] },
   { name = "_i18n_load", params = ["string", "string"], returns = "void", expand_strings = true, hosts = ["server"] },
   { name = "_i18n_configure", params = ["string", "string", "string", "string"], returns = "void", expand_strings = true, hosts = ["server"] },
 ]
@@ -71,66 +68,56 @@ keywords = [
   { name = "locale", description = "Locale configuration block", context = "top-level" },
   { name = "default", description = "Default locale BCP 47 tag", context = "locale" },
   { name = "fallback", description = "Fallback locale", context = "locale" },
-  { name = "detection", description = "How a request picks its locale: header (Accept-Language, default) | cookie (cl_locale) | query (?locale=) | manual (only locale.set)", context = "locale" },
-  { name = "path", description = "Folder of the translation files; every <tag>.json in it is loaded", context = "locale" },
+  { name = "detection", description = "How a request picks its locale: auto (?locale=, then the cl_locale cookie, then Accept-Language, each checked against the loaded locales; default) | manual (only locale.set)", context = "locale" },
 ]
 functions = [
-  { name = "t", signature = "t(key, params) -> string", description = "Translate a key. params is a JSON object for interpolation." },
-  { name = "tc", signature = "tc(key, count, params) -> string", description = "Translate with plural form selection." },
-  { name = "locale.current", signature = "locale.current() -> string", description = "Current locale BCP 47 tag." },
-  { name = "locale.set", signature = "locale.set(locale)", description = "Change active locale." },
-  { name = "locale.formatNumber", signature = "locale.formatNumber(value, locale, options) -> string", description = "Format number in locale." },
-  { name = "locale.formatCurrency", signature = "locale.formatCurrency(value, currency, locale) -> string", description = "Format currency value." },
-  { name = "locale.formatDate", signature = "locale.formatDate(timestamp, style, locale) -> string", description = "Format date with style: short|medium|long|full." },
+  { name = "t", signature = "t(key, params = {}) -> string", description = "Translate a key; params fills {placeholders}: t(\"users.greeting\", {name: user.name})", maps_to_helper = "__locale_t", params = ["string", "pairs<string, string>"], param_defaults = ["", "{}"], param_names = ["key", "params"], returns = "string" },
+  { name = "tc", signature = "tc(key, count, params = {}) -> string", description = "Translate with the plural form for count; {count} is always filled", maps_to_helper = "__locale_tc", params = ["string", "integer", "pairs<string, string>"], param_defaults = ["", "", "{}"], param_names = ["key", "count", "params"], returns = "string" },
+  { name = "locale.current", signature = "locale.current() -> string", description = "The active locale's BCP 47 tag", maps_to = "_i18n_locale", params = [], returns = "string" },
+  { name = "locale.set", signature = "locale.set(tag)", description = "Change the active locale (server: this request; browser: the page); a tag with no loaded translations raises", maps_to_helper = "__locale_set", params = ["string"], returns = "void" },
+  { name = "locale.formatNumber", signature = "locale.formatNumber(value, options = {}, tag = locale.current()) -> string", description = "Format a number; options: style (decimal | percent), minimumFractionDigits, maximumFractionDigits, useGrouping", maps_to_helper = "__locale_formatNumber", params = ["number", "pairs<string, any>", "string"], param_defaults = ["", "{}", "locale.current()"], param_names = ["value", "options", "tag"], returns = "string" },
+  { name = "locale.formatCurrency", signature = "locale.formatCurrency(value, currency, tag = locale.current()) -> string", description = "Format an amount of an ISO 4217 currency", maps_to_helper = "__locale_formatCurrency", params = ["number", "string", "string"], param_defaults = ["", "", "locale.current()"], param_names = ["value", "currency", "tag"], returns = "string" },
+  { name = "locale.formatDate", signature = "locale.formatDate(timestamp, style, tag = locale.current()) -> string", description = "Format a date: integer Unix milliseconds (UTC), style short | medium | long | full", maps_to_helper = "__locale_formatDate", params = ["integer", "string", "string"], param_defaults = ["", "", "locale.current()"], param_names = ["timestamp", "style", "tag"], returns = "string" },
+  # Removed names (cln migrate rule locale-calls).
+  { name = "i18n.t", signature = "i18n.t(key, params)", description = "Removed", removed = "`t(key, params)`" },
+  { name = "i18n.tc", signature = "i18n.tc(key, count, params)", description = "Removed", removed = "`tc(key, count, params)`" },
+  { name = "i18n.locale", signature = "i18n.locale()", description = "Removed", removed = "`locale.current()`" },
+  { name = "i18n.setLocale", signature = "i18n.setLocale(tag)", description = "Removed", removed = "`locale.set(tag)`" },
+  { name = "i18n.formatNumber", signature = "i18n.formatNumber(value, tag, options)", description = "Removed", removed = "`locale.formatNumber(value, options, tag)`" },
+  { name = "i18n.formatCurrency", signature = "i18n.formatCurrency(value, currency, tag)", description = "Removed", removed = "`locale.formatCurrency(value, currency, tag)`" },
+  { name = "i18n.formatDate", signature = "i18n.formatDate(timestamp, style, tag)", description = "Removed", removed = "`locale.formatDate(milliseconds, style, tag)`" },
 ]
 completions = [
-  { trigger = "locale:", insert = "locale:\n\tdefault = \"${1:en}\"\n\tfallback = \"en\"\n\tdetection = \"header\"\n\tpath = \"app/i18n\"" },
-  { trigger = "t(", insert = "t(\"${1:key}\", \"{}\")" },
+  { trigger = "locale:", insert = "locale:\n\tdefault = \"${1:en}\"\n\tfallback = \"en\"" },
+  { trigger = "t(", insert = "t(\"${1:key}\")" },
 ]
 
 [paths]
-owns = ["app/i18n"]
+owns = ["app/locale"]
 auto_create = true
 patterns = ["*.json"]
 
-[aliases]
-functions = [
-  { clean_name = "t", bridge_name = "_i18n_t" },
-  { clean_name = "tc", bridge_name = "_i18n_t_count" },
-  { clean_name = "locale.current", bridge_name = "_i18n_locale" },
-  { clean_name = "locale.set", bridge_name = "_i18n_set_locale" },
-  { clean_name = "locale.formatNumber", bridge_name = "_i18n_format_number" },
-  { clean_name = "locale.formatCurrency", bridge_name = "_i18n_format_currency" },
-  { clean_name = "locale.formatDate", bridge_name = "_i18n_format_date" },
-  # i18n.* names are aliases of the same functions (frame-locale.ebnf).
-  { clean_name = "i18n.t", bridge_name = "_i18n_t" },
-  { clean_name = "i18n.tc", bridge_name = "_i18n_t_count" },
-  { clean_name = "i18n.locale", bridge_name = "_i18n_locale" },
-  { clean_name = "i18n.setLocale", bridge_name = "_i18n_set_locale" },
-  { clean_name = "i18n.formatNumber", bridge_name = "_i18n_format_number" },
-  { clean_name = "i18n.formatCurrency", bridge_name = "_i18n_format_currency" },
-  { clean_name = "i18n.formatDate", bridge_name = "_i18n_format_date" },
-]
-
 [ai]
-description = "Internationalization plugin. Use locale: block to configure default language and translation file path. Use t() for string lookups, tc() for pluralization, locale.format*() for numbers/currencies/dates. Set locale per-request in middleware — never at startup."
+description = "Internationalization plugin. A locale: block sets default, fallback and detection (auto | manual); translations live in app/locale/<tag>.json with \"schema_version\": 1. Use t(key, {name: value}) for text, tc(key, count, {...}) for plurals, locale.format*(value, ..., tag?) for numbers, currencies and dates (integer milliseconds)."
 constraints = [
-  "Always set locale per-request (in middleware or handler) — locale.set() is request-scoped on the server",
-  "Use tc() for any string involving a count — never concatenate count into a translated string manually",
-  "Translation keys must be dot-namespaced (e.g. 'tasks.empty', 'user.greeting') — flat keys become unmaintainable at scale",
+  "On the server, locale.set() lasts for the current request only and accepts only a locale with translations",
+  "Use tc() for any text that holds a count — never join a count into a translated text by hand",
+  "Translation keys are dot-namespaced (tasks.empty, user.greeting)",
+  "Placeholder values are passed as pairs: t(\"user.greeting\", {name: user.name}) — never as JSON text",
+  "Leave the tag out of locale.format*() to use the active locale; never pass \"\"",
 ]
 
 [[ai.patterns]]
 name = "per-request-locale"
-use_when = "a server API must return translated strings based on the caller's locale (Accept-Language header or stored user preference)"
-anti_pattern = "calling locale.set() once at startup and sharing it across all requests — the server handles concurrent requests; locale must be set per-request in middleware or at the top of each handler"
+use_when = "a server API must return translated text in the caller's locale (from ?locale=, the cl_locale cookie, Accept-Language, or a stored user preference)"
+anti_pattern = "calling locale.set() once at startup for every request, or parsing Accept-Language by hand — detection = \"auto\" picks each request's locale; call locale.set() in the handler when a stored preference must win"
 example = "patterns/per-request-locale.cln"
 
 [[ai.patterns]]
 name = "locale-aware-formatting"
 use_when = "displaying prices, statistics, or dates that must match the user's regional formatting conventions"
-anti_pattern = "hardcoding number formatting (e.g. '$' + price.toString()) — different locales use different decimal separators, grouping symbols, and currency placement. Use locale.formatCurrency(), locale.formatNumber(), locale.formatDate()."
+anti_pattern = "hardcoding number formatting (e.g. \"$\" + price.toString()) — use locale.formatCurrency(), locale.formatNumber(), locale.formatDate()"
 example = "patterns/locale-aware-formatting.cln"
 
 [build]
-built_with_compiler = "0.33.222"
+built_with_compiler = "0.33.223"

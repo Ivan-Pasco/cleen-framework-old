@@ -1,6 +1,7 @@
 /**
- * client-runtime.test.mjs — frame.client's load: / form: / send: blocks and
- * its browser bridges (runtime/bridge.js), end to end in the browser runtime.
+ * client-runtime.test.mjs — frame.client's browser bridges (runtime/bridge.js)
+ * and the load: / form: / send: sections of a component, end to end in the
+ * browser runtime (client library slice 5.6).
  *
  * Each fixture (fixtures/client_*.cln) is compiled for the browser with the
  * installed plugins; frame.ui's runtime/loader.js and this plugin's
@@ -22,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGINS = path.resolve(HERE, '..', '..', '..');
-const { createWindow, Event, CustomEvent, MutationObserver } = await import(path.join(PLUGINS, 'frame.ui', 'scripts', 'lib', 'dom_shim.mjs'));
+const { createWindow, Event, CustomEvent, MutationObserver, MouseEvent } = await import(path.join(PLUGINS, 'frame.ui', 'scripts', 'lib', 'dom_shim.mjs'));
 const LOADER = path.join(PLUGINS, 'frame.ui', 'runtime', 'loader.js');
 const BRIDGE = path.join(HERE, '..', 'bridge.js');
 const CLN = process.env.CLEEN_CLN || path.join(os.homedir(), '.cleen', 'bin', 'cln');
@@ -43,10 +44,12 @@ class TestFile {
 }
 
 // FormData over the shim's form controls: [name, value] in document order,
-// a file input contributing the File objects in its `files`.
+// a file input contributing the File objects in its `files`. Without a form
+// it starts empty and takes append().
 class ShimFormData {
 	constructor(form) {
 		this.entries = [];
+		if (!form) return;
 		for (const el of form.querySelectorAll('[name]')) {
 			const name = el.getAttribute('name');
 			if (el.getAttribute('type') === 'file') {
@@ -56,7 +59,27 @@ class ShimFormData {
 			}
 		}
 	}
+	append(name, value) { this.entries.push([name, value]); }
 	forEach(fn) { for (const [k, v] of this.entries) fn(v, k); }
+}
+
+// WebSocket / EventSource stand-ins the tests drive by hand.
+const sockets = [];
+class FakeWebSocket {
+	constructor(url) { this.url = url; this.readyState = 0; this.sent = []; this.listeners = {}; sockets.push(this); }
+	addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+	fire(type, e) { for (const fn of this.listeners[type] || []) fn(e || {}); }
+	open() { this.readyState = 1; this.fire('open'); }
+	receive(data) { this.fire('message', { data }); }
+	send(data) { this.sent.push(data); }
+	close(code, reason) { this.readyState = 3; this.fire('close', { code: code || 1000, reason: reason || '' }); }
+}
+const sources = [];
+class FakeEventSource {
+	constructor(url) { this.url = url; this.readyState = 1; this.listeners = {}; sources.push(this); }
+	addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+	emit(type, data) { if (this.readyState === 2) return; for (const fn of this.listeners[type] || []) fn({ data }); }
+	close() { this.readyState = 2; }
 }
 
 async function boot(bodyHtml, wasmBytes, responses, search) {
@@ -81,7 +104,8 @@ async function boot(bodyHtml, wasmBytes, responses, search) {
 			}
 			requests.push({ url, method: init && init.method, body: init && init.body, headers: (init && init.headers) || {} });
 			const r = responses[url] || { status: 404, body: '{"error":"not found"}' };
-			return { status: r.status, ok: r.status >= 200 && r.status < 300, text: async () => r.body, headers: new Map([['content-type', 'application/json']]) };
+			if (r.fail) throw new TypeError(r.fail);
+			return { status: r.status, ok: r.status >= 200 && r.status < 300, text: async () => r.body, headers: new Map(Object.entries(Object.assign({ 'content-type': 'application/json' }, r.headers || {}))) };
 		},
 		FormData: ShimFormData,
 		File: TestFile,
@@ -95,6 +119,9 @@ async function boot(bodyHtml, wasmBytes, responses, search) {
 		MutationObserver,
 		Event,
 		CustomEvent,
+		MouseEvent,
+		WebSocket: FakeWebSocket,
+		EventSource: FakeEventSource,
 		URL,
 		URLSearchParams,
 	};
@@ -131,83 +158,115 @@ const text = (doc, sel) => doc.querySelector(sel).textContent;
 async function main() {
 	console.log('frame.client runtime:');
 
-	await test('form: the JSON body escapes field values; "~" / "|" / "required" in a default stay text', async () => {
-		const { doc, requests } = await boot('<div id="out"></div>', compile('client_form'), { '/api/tasks': { status: 201, body: '{}' } });
-		eq(requests.length, 1, 'requests');
-		const sent = JSON.parse(requests[0].body);
-		eq(sent.title, 'Say "hi" \\ bye', 'title');
-		eq(sent.note, 'a~b|c (not required)', 'note');
-		eq(Object.keys(sent).join(','), 'title,note', 'body keys');
-		// emit "clearCache" is a callback, not the clear action: fields keep
-		// their values; the callback runs with submitting already false.
-		eq(text(doc, '#out'), 'ok=Saved submitting=false title=[Say "hi" \\ bye] note=[a~b|c (not required)]', '#out');
+	await test('api: text, data(), status, header; headers argument; a 404 is a response; no response runs onError: or raises at the first read', async () => {
+		const { doc, requests, errors } = await boot('<div id="out"></div>', compile('client_api'), {
+			'/api/user': { status: 200, body: '{"name":"Ann"}', headers: { 'x-id': '7' } },
+			'/api/missing': { status: 404, body: '{"ok":false,"err":{"code":"NOT_FOUND","message":"no such post"}}' },
+			'/api/offline': { fail: 'Failed to fetch' },
+			'/api/down': { fail: 'Network down' },
+		});
+		await wait(30);
+		const user = requests.find((r) => r.url === '/api/user');
+		eq(user.method, 'GET', 'GET method');
+		eq(user.headers.Authorization, 'Bearer t1', 'headers argument sent');
+		eq(requests.find((r) => r.url === '/api/missing').method, 'DELETE', 'DELETE method');
+		const down = requests.find((r) => r.url === '/api/down');
+		eq(down.body, '{}', 'POST body');
+		eq(down.headers['Content-Type'], 'application/json', 'JSON content type');
+		const entries = text(doc, '#out').split(';').filter((e) => e !== '').sort();
+		eq(entries.join(' | '), [
+			'before read',
+			'missing ok=false status=404 error=no such post',
+			'offline: Failed to fetch',
+			'read raised, ok=false',
+			'user 200 Ann 7 {"name":"Ann"}',
+		].join(' | '), 'log ' + errors.join(' / '));
 	});
 
-	await test('form: only the `required` word makes a field required; `clear` resets fields', async () => {
-		const { doc, requests } = await boot('<div id="out"></div>', compile('client_form_clear'), { '/api/notes': { status: 200, body: '{}' } });
-		eq(requests.length, 1, 'requests (an empty optional field must not block the submit)');
-		eq(requests[0].body, '{"note":"","body":"text"}', 'body');
-		eq(text(doc, '#out'), 'note=[not required] body=[] err=[]', '#out');
+	await test('api.upload: the files of a file input, every field of a form, one field, and a wrong element', async () => {
+		const page = '<input id="avatar" type="file" name="avatar"><form id="profile"><input name="title" value="t"><input id="doc" type="file" name="doc"></form><div id="out"></div>';
+		const ok = { status: 201, body: '{}' };
+		const { doc, requests, exports } = await boot(page, compile('client_upload'), { '/api/avatar': ok, '/api/profile': ok });
+		doc.querySelector('#avatar').files = [new TestFile('me.png')];
+		doc.querySelector('#doc').files = [new TestFile('cv.pdf')];
+		exports.sendAvatar();
+		exports.sendNamed();
+		exports.sendForm();
+		exports.sendField();
+		exports.sendWrong();
+		await wait(30);
+		const bodies = requests.map((r) => r.body.entries.map(([k, v]) => k + '=' + (v instanceof TestFile ? v.name : v)).join(','));
+		eq(bodies.join(' | '), 'avatar=me.png | picture=me.png | title=t,doc=cv.pdf | doc=cv.pdf', 'multipart bodies');
+		eq(requests[2].headers['X-Token'], 'k', 'headers argument');
+		eq(requests[2].headers['Content-Type'], undefined, 'multipart content type left to the browser');
+		eq(requests.every((r) => r.method === 'POST'), true, 'POST');
+		const entries = text(doc, '#out').split(';').filter((e) => e !== '').sort();
+		eq(entries.join(' | '), 'avatar 201 | field 201 | form 201 | named 201 | wrong: api.upload: "#out" is not a file input or a form (wrong-element)', 'log');
 	});
 
-	await test('send: {placeholder} values are URL-encoded; with: values are JSON-escaped', async () => {
-		const { requests } = await boot('<div id="out"></div>', compile('client_send'), { '/api/users/..%2Fadmin%3Fx%3D1': { status: 200, body: '{}' } });
-		eq(requests.length, 1, 'requests (the second call waits for the pending one)');
-		eq(requests[0].url, '/api/users/..%2Fadmin%3Fx%3D1', 'url');
-		eq(requests[0].method, 'PATCH', 'method');
-		eq(requests[0].body, '{"name":"N\\"q"}', 'body');
+	await test('live.client: one connection per URL, handlers get the message, close code and reason; send to a closed URL raises', async () => {
+		sockets.length = 0;
+		sources.length = 0;
+		const { doc, exports, errors } = await boot('<div id="out"></div>', compile('client_live'), {});
+		eq(sockets.length, 1, 'one socket');
+		eq(sockets[0].url, 'ws://localhost/ws/chat', 'relative URL made absolute');
+		sockets[0].open();
+		sockets[0].receive('hi');
+		eq(sockets[0].sent.join(','), 'echo hi', 'send in the handler');
+		exports.sendNowhere();
+		sockets[0].close(4001, 'bye');
+		exports.reconnectChat();
+		await wait(30);
+		eq(sockets.length, 2, 'reconnect opens a new socket');
+		eq(text(doc, '#out'), 'chat hi connected=true;send failed: live.client.send: the connection to /ws/other is not open;closed 4001 bye connected=false;', '#out ' + errors.join(' / '));
 	});
 
-	await test('send: callbacks run after <name>Pending is cleared (success and error)', async () => {
-		const ok = await boot('<div id="out"></div>', compile('client_send'), { '/api/users/..%2Fadmin%3Fx%3D1': { status: 200, body: '{}' } });
-		eq(text(ok.doc, '#out'), 'done pending=false ok=true', 'success callback');
-		const bad = await boot('<div id="out"></div>', compile('client_send'), { '/api/users/..%2Fadmin%3Fx%3D1': { status: 409, body: '{"error":"taken"}' } });
-		eq(text(bad.doc, '#out'), 'failed pending=false err=taken', 'error callback');
+	await test('stream.client: unnamed and named events reach their handlers; isOpen and close', async () => {
+		sockets.length = 0;
+		sources.length = 0;
+		const { doc } = await boot('<div id="out"></div>', compile('client_live'), {});
+		eq(sources.length, 1, 'one event source');
+		eq(sources[0].url, '/api/feed', 'url');
+		sources[0].emit('message', 'tick 1');
+		sources[0].emit('done', 'all');
+		sources[0].emit('message', 'after close');
+		eq(text(doc, '#out'), 'feed tick 1;done all open=true;closed=false;', '#out');
 	});
 
-	await test('a response callback that fails runs once and is reported', async () => {
-		const { doc, errors } = await boot('<div id="out"></div>', compile('client_send_throw'), { '/api/ping': { status: 200, body: '{}' } });
+	await test('component: load: runs on mount, the handlers get the body; send: sends the listed state as JSON with a percent-encoded URL; form: posts its fields; each response renders the component again', async () => {
+		const island = "<div data-island='posts-panel' data-client='on'></div>";
+		const { doc, requests, errors } = await boot(island, compile('client_component'), {
+			'/api/posts': { status: 200, body: '["p1"]' },
+			'/api/posts/a%2Fb/like': { status: 409, body: '{"error":"already liked"}' },
+			'/api/notes': { status: 201, body: '{"id":3}' },
+		});
+		await wait(30);
+		const q = (sel) => doc.querySelector('[data-island] ' + sel).textContent;
+		eq(requests[0] && requests[0].url, '/api/posts', 'load on mount ' + errors.join(' / '));
+		eq(q('.loading'), 'false', 'postsLoading');
+		eq(q('.data'), '["p1"]', 'postsData');
+		eq(q('.seen'), 'loaded ["p1"];', 'onSuccess got the body');
+		doc.querySelector('[data-island] .like').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		await wait(30);
+		const like = requests.find((r) => r.url.startsWith('/api/posts/'));
+		eq(like.url, '/api/posts/a%2Fb/like', 'placeholder percent-encoded');
+		eq(like.method, 'PATCH', 'method');
+		eq(like.body, '{"title":"T \\"q\\"","done":true}', 'body with the state\'s own types');
+		eq(q('.like-error'), 'already liked', 'likeError from the response');
+		eq(q('.pending'), 'false', 'likePending cleared');
+		doc.querySelector('[data-island] .save').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		await wait(30);
+		const note = requests.find((r) => r.url === '/api/notes');
+		eq(note.method, 'POST', 'form method');
+		eq(note.body, '{"body":"","author":""}', 'form fields');
+		eq(q('.seen'), 'loaded ["p1"];like failed already liked;saved {"id":3};', 'handlers in order');
+	});
+
+	await test('a response handler that fails runs once and is reported', async () => {
+		const { doc, errors } = await boot('<div id="out"></div>', compile('client_handler_throw'), { '/api/ping': { status: 200, body: '{}' } });
+		await wait(20);
 		eq(text(doc, '#out'), 'pinged;', '#out');
 		if (!errors.some((e) => e.includes('failed'))) throw new Error('failure not reported: ' + errors.join(' | '));
-	});
-
-	await test('load: compiles and loads every source in order; at path, loadError and on error', async () => {
-		const { doc, requests, exports } = await boot('<div id="out"></div><div id="out2"></div>', compile('client_load'), {
-			'/api/user': { status: 200, body: '{"name":"Ann"}' },
-			'/api/stats': { status: 500, body: '{}' },
-		});
-		eq(requests.map((r) => r.method + ' ' + r.url).join(','), 'GET /api/user,GET /api/stats', 'requests');
-		exports.show();
-		eq(text(doc, '#out'), 'loading=false err=Failed to load stats user=Ann', '#out');
-		eq(text(doc, '#out2'), 'stats failed', 'on error handler');
-	});
-
-	await test('load: {query.X} reads the page URL query, {name} a variable; both percent-encoded', async () => {
-		const url = '/api/users?cat=x%2Fy%20z&missing=&sort=new%2Fold';
-		const { doc, requests, exports, errors } = await boot('<div id="out"></div>', compile('client_load_query'), {
-			[url]: { status: 200, body: '{"data":"ann"}' },
-		}, '?cat=x%2Fy+z');
-		eq(requests.map((r) => r.url).join(','), url, 'request url ' + errors.join(' / '));
-		exports.show();
-		eq(text(doc, '#out'), 'users=ann err=', '#out');
-	});
-
-	await test('api.submit: repeated fields become an array; a file is sent as form data', async () => {
-		const page = '<form id="f"><input name="tag" value="a"><input name="tag" value="b"><input name="title" value="t"><input id="file" type="file" name="doc"></form><div id="out"></div>';
-		const json = await boot(page, compile('client_submit'), { '/api/submit': { status: 200, body: '{}' } });
-		json.exports.sendForm();
-		await wait(20);
-		eq(json.requests[0].body, '{"tag":["a","b"],"title":"t"}', 'JSON body');
-		eq(json.requests[0].headers['Content-Type'], 'application/json', 'JSON content type');
-		eq(text(json.doc, '#out'), 'status=200', '#out');
-
-		const multi = await boot(page, compile('client_submit'), { '/api/submit': { status: 200, body: '{}' } });
-		multi.doc.querySelector('#file').files = [new TestFile('report.pdf')];
-		multi.exports.sendForm();
-		await wait(20);
-		const body = multi.requests[0].body;
-		if (!(body instanceof ShimFormData)) throw new Error('expected a FormData body, got ' + JSON.stringify(body));
-		eq(multi.requests[0].headers['Content-Type'], undefined, 'multipart content type left to the browser');
 	});
 
 	await test('later: parameters and locals stay in scope, a while loop waits each time, each response is its own', async () => {

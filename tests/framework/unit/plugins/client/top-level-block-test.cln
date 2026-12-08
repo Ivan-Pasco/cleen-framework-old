@@ -1,0 +1,17 @@
+// Test: frame.client — load:, form: and send: are sections of a component
+// (decision CLI-09); written at the top level of a file they are
+// FRAME-CLIENT-E206, naming the component form.
+// Updated: convergence decision lib-client CLI-09 — replaces the old
+// one-load:-per-file / one-form:-per-file checks (E200, E201) and the
+// "not inside a component" check (E203): named sections, several per
+// component, are the one form now.
+// test-expect-compile-error: FRAME-CLIENT-E206
+// test-expect-compile-error: is a section of a component
+// cln migrate: keep (this test pins the old form's error)
+
+libraries: ui, client
+
+load: "/api/posts" as posts
+
+start:
+	print("FAIL: client-top-level-block compiled")

@@ -28,6 +28,9 @@ start:
 	test_page_access()
 	test_head_links()
 	test_decode_json_string()
+	test_client_url_expr()
+	test_client_lists()
+	test_client_sections()
 
 functions:
 	// html: without var= builds __html and returns it (UI-P004).
@@ -317,3 +320,38 @@ functions:
 		expectTrue(raw.length() == raw_line.length() * 4096)
 		expectTrue(raw.startsWith(raw_line + raw_line))
 		expectTrue(raw.endsWith(raw_line + raw_line))
+
+	// ======== client sections (frame.client, decisions CLI-09 to CLI-16) ========
+
+	// {name} placeholders become percent-encoded text; other text stays.
+	void test_client_url_expr()
+		expectTrue(client_url_expr("/api/posts") == "\"/api/posts\"")
+		expectTrue(client_url_expr("/api/posts/\{postId}/like") == "\"/api/posts/\" + \"\{postId}\".encodeUrl() + \"/like\"")
+		expectTrue(client_url_expr("/api/\{user.id}") == "\"/api/\" + \"\{user.id}\".encodeUrl()")
+		expectTrue(client_url_expr("/api/\{a + b}") == "")
+		expectTrue(client_url_expr("/api/\{query.page}") == "\"/api/\" + \"\{query.page}\".encodeUrl()")
+
+	void test_client_lists()
+		expectTrue(client_name_list("[title, note]") == "title\nnote\n")
+		expectTrue(client_name_list("[]") == "")
+		expectTrue(client_name_list("[\"title\"]") == "%")
+		expectTrue(client_name_list("title") == "%")
+		expectTrue(client_pairs_of("title\nnote\n") == "\{title: title, note: note}")
+		expectTrue(client_query_of("q\npage\n") == " + \"?q=\" + q.encodeUrl() + \"&page=\" + page.encodeUrl()")
+		expectTrue(capitalized("posts") == "Posts")
+
+	// A load: section becomes state, a load function and an onMount call;
+	// the generated sections go before html:.
+	void test_client_sections()
+		string body = "\tload: \"/api/posts\" as posts\n\t\tonSuccess = loaded\n\tfunctions:\n\t\tvoid loaded(string data)\n\t\t\treturn\n\thtml:\n\t\t<p>\{postsData}</p>\n"
+		string out = client_sections(0, "Panel", body)
+		expectTrue(out.indexOf("\tstate:\n\t\tboolean postsLoading = true\n") != -1)
+		expectTrue(out.indexOf("\t\tvoid loadPosts()\n") != -1)
+		expectTrue(out.indexOf("later ApiResponse postsResponse = start api.get(\"/api/posts\") onError:") != -1)
+		expectTrue(out.indexOf("\t\t\t\tloaded(postsResponse.text)\n") != -1)
+		expectTrue(out.indexOf("\t\tvoid onMount()\n\t\t\tloadPosts()\n") != -1)
+		expectTrue(out.indexOf("load:") == -1)
+		expectTrue(out.indexOf("\tstate:") < out.indexOf("\thtml:"))
+		// No client section: the body is unchanged.
+		expectTrue(client_sections(0, "Panel", "\thtml:\n\t\t<p>x</p>\n") == "\thtml:\n\t\t<p>x</p>\n")
+

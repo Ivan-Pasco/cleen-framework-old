@@ -1,10 +1,11 @@
-// Test: frame.locale — detection = "manual" ignores the request; locale.set selects
+// Test: frame.locale — detection = "manual" ignores the request; locale.set
+// selects, and only a locale with a catalog (decision LOC-13).
 // Spec: foundation/spec/framework/grammar/frame-locale.ebnf §1 (locale_block,
 //       detection_strategy); HOST_BRIDGE.md _i18n_configure.
-//
-// The locale: block loads every <tag>.json of its path (en, fr, de, es here —
-// not only the default and the fallback). The /test request carries all three
-// locale sources; the detection strategy decides which one counts.
+// Updated: convergence decision lib-locale LOC-07, LOC-10, LOC-13 — the
+// catalogs are app/locale/<tag>.json under the test's folder; t() takes no
+// JSON text; locale.set("xx") raises.
+// test-cwd: tests/framework/unit/plugins/locale/project
 // test-request-header: Accept-Language: de-DE,de;q=0.9
 // test-request-header: Cookie: theme=dark; cl_locale=fr
 // test-request-query: locale=es
@@ -15,7 +16,6 @@ locale:
 	default = "en"
 	fallback = "fr"
 	detection = "manual"
-	path = "tests/framework/unit/plugins/locale/translations"
 
 endpoints:
 	GET "/test":
@@ -24,7 +24,7 @@ endpoints:
 		if got_current != "en"
 			print("FAIL: current: expected en, got " + got_current)
 			failures = failures + 1
-		string got_hello = t("hello", "\{\}")
+		string got_hello = t("hello")
 		if got_hello != "Hello"
 			print("FAIL: hello: expected Hello, got " + got_hello)
 			failures = failures + 1
@@ -33,12 +33,26 @@ endpoints:
 		if got_after_set != "de"
 			print("FAIL: after_set: expected de, got " + got_after_set)
 			failures = failures + 1
-		string got_hello_de = t("hello", "\{\}")
+		string got_hello_de = t("hello")
 		if got_hello_de != "Hallo"
 			print("FAIL: hello_de: expected Hallo, got " + got_hello_de)
+			failures = failures + 1
+		// A key missing from de comes from the fallback (fr) as a whole.
+		string got_only_fr = t("only_fr")
+		if got_only_fr != "Seulement en français"
+			print("FAIL: only_fr: expected Seulement en français, got " + got_only_fr)
+			failures = failures + 1
+		string refused = "no"
+		locale.set("xx") onError:
+			refused = error
+		if refused.indexOf("xx") == -1
+			print("FAIL: locale.set(\"xx\") should raise, got " + refused)
+			failures = failures + 1
+		if locale.current() != "de"
+			print("FAIL: a refused locale.set changes nothing, got " + locale.current())
 			failures = failures + 1
 		if failures == 0
 			print("PASS: locale-detection-manual")
 		else
 			print("FAIL: locale-detection-manual")
-		return server.json({locale: locale.current()})
+		return server.json({tag: locale.current()})

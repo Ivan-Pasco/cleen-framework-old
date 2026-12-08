@@ -1,0 +1,20 @@
+// Fixture for client-runtime.test.mjs — a response handler that fails after
+// recording its run in #out. It runs once (the failure is reported), never
+// again as a request with no response.
+// Updated: convergence decision lib-client CLI-15 — was a top-level send:
+// block's success callback; the handler is the code after `later`.
+
+libraries: ui, client
+
+start:
+	ping()
+
+functions:
+	void ping()
+		later ApiResponse r = start api.post("/api/ping", "\{}") onError:
+			string seen = ui.getText("#out")
+			integer s = ui.updateElement("#out", seen + "failed;")
+			return
+		string beforeValue = ui.getText("#out")
+		integer s = ui.updateElement("#out", beforeValue + "pinged;")
+		error("callback-failed")

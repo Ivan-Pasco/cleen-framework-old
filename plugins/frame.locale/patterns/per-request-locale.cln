@@ -1,48 +1,48 @@
 // Pattern: per-request-locale
-// Use when: a server API must return translated strings based on the caller's locale —
-//   derived from the Accept-Language header or from a stored user preference.
-// Anti-pattern: DON'T call locale.set() once at application startup and rely on it for
-//   all requests, and don't parse Accept-Language by hand. With detection = "header"
-//   the server picks each request's locale from its Accept-Language header (the most
-//   preferred loaded locale). On the server, locale.set() lasts for the current request
-//   only — call it in the handler when a stored user preference must win.
+// Use when: a server API must return translated text in the caller's locale —
+//   from ?locale=, the cl_locale cookie, the Accept-Language header, or a stored
+//   user preference.
+// Anti-pattern: DON'T call locale.set() once at application startup and rely on it
+//   for all requests, and don't parse Accept-Language by hand. With detection =
+//   "auto" (the default) the server picks each request's locale: ?locale=, then the
+//   cl_locale cookie, then Accept-Language, each checked against the loaded
+//   catalogs. On the server, locale.set() lasts for the current request only, and
+//   accepts only a locale with a catalog (it raises otherwise) — call it in the
+//   handler when a stored user preference must win.
 
 libraries: server, locale
 
-// Translation files live at app/i18n/<locale>.json. Placeholders are written
-// {name}; tc() always provides {count}.
-// Example app/i18n/en.json:
-//   { "tasks": { "empty": "No tasks yet.", "count_one": "{count} task", "count_other": "{count} tasks" },
+// Translation files live at app/locale/<tag>.json, each with "schema_version": 1.
+// Placeholders are written {name}; tc() always provides {count}.
+// Example app/locale/en.json:
+//   { "schema_version": 1,
+//     "tasks": { "count_zero": "No tasks yet.", "count_one": "{count} task", "count_other": "{count} tasks" },
 //     "user": { "greeting": "Hello, {name}!" } }
 //
-// Example app/i18n/es.json:
-//   { "tasks": { "empty": "No hay tareas.", "count_one": "{count} tarea", "count_other": "{count} tareas" },
+// Example app/locale/es.json:
+//   { "schema_version": 1,
+//     "tasks": { "count_one": "{count} tarea", "count_other": "{count} tareas" },
 //     "user": { "greeting": "Hola, {name}!" } }
 
 locale:
 	default = "en"
 	fallback = "en"
-	detection = "header"
-	path = "app/i18n"
 
 endpoints:
-	// GET /api/tasks — the task list heading in the caller's locale (from Accept-Language)
+	// GET /api/tasks — the task list heading in the caller's locale
 	GET "/api/tasks":
 		list<string> tasks = []   // ... fetch real tasks ...
 		integer count = tasks.length()
-
-		string heading = tc("tasks.count", count, "\{\}")
-		if count == 0
-			heading = t("tasks.empty", "\{\}")
-
-		return server.json({count: count, heading: heading, locale: locale.current()})
+		string heading = tc("tasks.count", count)
+		return server.json({count: count, heading: heading, lang: locale.current()})
 
 	// GET /api/greeting — a stored user preference overrides the detected locale
 	GET "/api/greeting":
 		// ... load the user record ...
-		string user_name = "Ivan"            // from the database
-		string preferred_locale = "es"       // the user's saved language
-		locale.set(preferred_locale)         // this request only
-		string params_json = json.dataToText({name: user_name})
-		string greeting = t("user.greeting", params_json)
+		string userName = "Ivan"            // from the database
+		string preferredLocale = "es"       // the user's saved language
+		locale.set(preferredLocale) onError:
+			// no catalog for the saved language: keep the detected one
+			print("no translations for " + preferredLocale)
+		string greeting = t("user.greeting", {name: userName})
 		return server.json({greeting: greeting})

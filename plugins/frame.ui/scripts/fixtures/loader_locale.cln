@@ -1,0 +1,39 @@
+// Fixture for test_loader_runtime.mjs — frame.locale in the browser
+// (decisions LOC-08, LOC-10, LOC-12, LOC-13, LOC-14, LOC-16, LOC-17,
+// LOC-19): t / tc from the catalogs the server put in the page, pairs
+// params, plurals from one locale, locale.set with only a loaded locale,
+// formatting with the tag left out, and an explicit empty tag failing.
+
+libraries: ui, locale
+
+start:
+	show()
+
+functions:
+	void show()
+		string greeting = t("users.greeting", {name: "Ana"})
+		string zero = tc("users.count", 0)
+		string one = tc("users.count", 1)
+		string many = tc("users.count", 5, {count: "ignored"})
+		string fallback = t("only.en")
+		string missing = t("no.such.key", {name: "x"})
+		string tag = locale.current()
+		integer s = ui.updateElement("#out", greeting + "|" + zero + "|" + one + "|" + many + "|" + fallback + "|" + missing + "|" + tag)
+
+	void switchFr()
+		locale.set("fr-CA")
+		show()
+
+	void switchUnknown()
+		locale.set("xx") onError:
+			integer s = ui.updateElement("#err", error)
+
+	void formats()
+		string plain = locale.formatNumber(1234.5)
+		string percent = locale.formatNumber(0.5, {style: "percent"})
+		string digits = locale.formatNumber(0.1234, {maximumFractionDigits: 3, minimumFractionDigits: 1}, "en-US")
+		string euros = locale.formatCurrency(1299.0, "EUR", "de-DE")
+		string date = locale.formatDate(1780358400000, "long")
+		string empty = locale.formatNumber(1.0, {}, "") onError "empty tag fails"
+		string option = locale.formatNumber(1.0, {colour: "red"}) onError "bad option fails"
+		integer s = ui.updateElement("#fmt", plain + "|" + percent + "|" + digits + "|" + euros + "|" + date + "|" + empty + "|" + option)

@@ -290,7 +290,18 @@ run_test() {
     # The server runs from the framework root so tests can name fixture files
     # (translation tables, ...) by repo-relative paths whatever the caller's
     # cwd; stdin is closed so a stdio app can't swallow the runner's input.
-    (cd "$FRAMEWORK_DIR" && DATABASE_URL="$database_url" exec "$SERVER" "$wasm_file" --port "$test_port") < /dev/null > "$server_log" 2>&1 &
+    # A test may name another folder of the repo to run from:
+    #   // test-cwd: tests/framework/unit/plugins/locale/project
+    # (frame.locale reads its catalogs from app/locale/ under the cwd).
+    local server_dir="$FRAMEWORK_DIR"
+    if [ -n "$source_file" ]; then
+        local test_cwd
+        test_cwd=$(sed -n 's|^// test-cwd: ||p' "$source_file" | head -1)
+        if [ -n "$test_cwd" ]; then
+            server_dir="$FRAMEWORK_DIR/$test_cwd"
+        fi
+    fi
+    (cd "$server_dir" && DATABASE_URL="$database_url" exec "$SERVER" "$wasm_file" --port "$test_port") < /dev/null > "$server_log" 2>&1 &
     local server_pid=$!
 
     # Wait for server to initialize (it runs start() on load). start() may do

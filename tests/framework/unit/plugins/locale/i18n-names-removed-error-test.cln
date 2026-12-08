@@ -1,0 +1,11 @@
+// Test: frame.locale — one name per operation (decision LOC-20): the
+// i18n.* aliases are gone; a call names the function to write instead.
+// Updated: convergence decision lib-locale LOC-20 — replaces aliases-test,
+// which pinned the aliases.
+// test-expect-compile-error: `i18n.t` was removed: write `t(key, params)`
+// cln migrate: keep (this test pins the old form's error)
+
+libraries: locale
+
+start:
+	print(i18n.t("hello", {name: "x"}))

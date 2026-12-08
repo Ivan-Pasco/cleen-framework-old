@@ -1,0 +1,42 @@
+// Fixture for client-runtime.test.mjs — live.client.* and stream.client.*
+// keyed by URL, handlers that receive the message (gaps CLI-17 to CLI-20).
+
+libraries: ui, client
+
+start:
+	live.client.onMessage("/ws/chat", "onChat")
+	live.client.onClose("/ws/chat", "onChatClosed")
+	live.client.connect("/ws/chat")
+	stream.client.onMessage("/api/feed", "onFeed")
+	stream.client.on("/api/feed", "done", "onDone")
+	stream.client.open("/api/feed")
+
+state:
+	string log = ""
+
+functions:
+	void onChat(string message)
+		note("chat " + message + " connected=" + live.client.isConnected("/ws/chat").toString())
+		live.client.send("/ws/chat", "echo " + message)
+
+	void onChatClosed(integer code, string reason)
+		note("closed " + code.toString() + " " + reason + " connected=" + live.client.isConnected("/ws/chat").toString())
+
+	void onFeed(string data)
+		note("feed " + data)
+
+	void onDone(string data)
+		note("done " + data + " open=" + stream.client.isOpen("/api/feed").toString())
+		stream.client.close("/api/feed")
+		note("closed=" + stream.client.isOpen("/api/feed").toString())
+
+	void sendNowhere()
+		live.client.send("/ws/other", "x") onError:
+			note("send failed: " + error)
+
+	void reconnectChat()
+		live.client.reconnect("/ws/chat", 5)
+
+	void note(string line)
+		log = log + line + ";"
+		integer s = ui.updateElement("#out", log)

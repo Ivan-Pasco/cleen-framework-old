@@ -1,6 +1,10 @@
-// Test: frame.locale — t() basic translation lookup.
+// Test: frame.locale — t() looks a key up and fills its placeholders from a
+// pairs literal (decision LOC-10); a missing placeholder value stays as
+// written; a missing key gives the key; schema_version is not a key (LOC-04).
+// Updated: convergence decision lib-locale LOC-04, LOC-10 — params were JSON
+// text; exact texts are checked.
+// test-cwd: tests/framework/unit/plugins/locale/project
 
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: locale, server
 
 server:
@@ -9,22 +13,31 @@ server:
 start:
 	print("[boot] locale-translation-basic server ready")
 
-// Fixed: was `default: "en"` / `fallback: "en"`, which the plugin silently
-// ignored; frame-locale.ebnf §1 locale_field requires `name = "value"`, and
-// another form is now a compile error (cleen-framework-old #53).
 locale:
 	default = "en"
 	fallback = "en"
+	detection = "manual"
 
 endpoints:
 	GET "/test":
-		string s = t("greeting", "{\"name\":\"Alice\"}")
-		// t() may return the key itself if the JSON file is missing —
-		// either behavior is a valid bridge response.
-		boolean ok_call = s.length() >= 0
-
-		if ok_call
+		integer failures = 0
+		string name = "Al \"ice\""
+		string s = t("greeting", {name: name})
+		if s != "Hello, Al \"ice\"!"
+			print("FAIL: greeting: got " + s)
+			failures = failures + 1
+		string raw = t("greeting")
+		if raw != "Hello, \{name}!"
+			print("FAIL: no value: got " + raw)
+			failures = failures + 1
+		if t("no.such") != "no.such"
+			print("FAIL: missing key")
+			failures = failures + 1
+		if t("schema_version") != "schema_version"
+			print("FAIL: schema_version is not a translation")
+			failures = failures + 1
+		if failures == 0
 			print("PASS: locale-translation-basic")
 		else
 			print("FAIL: locale-translation-basic")
-		return server.json({ok: true, out: s})
+		return server.json({ok: failures == 0, out: s})

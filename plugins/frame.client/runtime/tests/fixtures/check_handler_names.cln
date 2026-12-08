@@ -1,27 +1,17 @@
-// Fixture for tests/framework/unit/plugins/client/handler-names-test.cln: unknown live.open / feed.open / feed.on handler names (#50).
-// Built through that test's package: manifest so the assemble checks run.
+// Fixture for tests/framework/unit/plugins/client/handler-names-test.cln:
+// live.client / stream.client handler names are checked at compile time.
 
 libraries: ui, client
 
-state:
-	integer conn = 0
-	integer feedId = 0
+start:
+	live.client.onMessage("/ws/a", "onMessageGood")
+	live.client.onMessage("/ws/a", "nosuch")
+	live.client.onClose("/ws/a", "onMessageGood")
+	stream.client.on("/api/s", "tick", "onTick")
 
 functions:
-	void connect()
-		conn = live.open("/ws/chat", "onMesage", "liveClosed", "liveFailed")
-		feedId = feed.open("/api/progress", "onMessage", "onEror")
-		integer h = feed.on(feedId, "complete", "onDone")
-		integer c = live.open("/ws/other", "withParam", "liveClosed", "liveFailed")
+	void onMessageGood(string message)
+		print(message)
 
-	void onMessage()
-		string m = live.message()
-
-	void liveClosed()
-		conn = 0
-
-	void liveFailed()
-		string e = live.error()
-
-	void withParam(string text)
-		string t = text
+	void onTick()
+		print("tick")

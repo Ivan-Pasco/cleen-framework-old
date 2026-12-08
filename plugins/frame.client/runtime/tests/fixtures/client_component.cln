@@ -1,0 +1,54 @@
+// Fixture for client-runtime.test.mjs — load:, form: and send: sections of
+// a hydrated component (decisions CLI-09 to CLI-16): the generated state and
+// functions, onMount() starting the load, the handlers receiving the body or
+// the message, and the component rendered again after each response.
+
+libraries: ui, client
+
+component PostsPanel: client="on"
+	state:
+		string postId = "a/b"
+		string title = "T \"q\""
+		boolean done = true
+		string seen = ""
+
+	load: "/api/posts" as posts
+		onSuccess = onPostsLoaded
+		onError = onPostsFailed
+
+	form: "/api/notes" as note
+		fields = [body, author]
+		onSuccess = onNoteSaved
+		onError = onNoteFailed
+
+	send: "/api/posts/{postId}/like" as like
+		method = "PATCH"
+		body = [title, done]
+		onError = onLikeFailed
+
+	functions:
+		void onPostsLoaded(string data)
+			seen = seen + "loaded " + data + ";"
+
+		void onPostsFailed(string message)
+			seen = seen + "load failed " + message + ";"
+
+		void onNoteSaved(string response)
+			seen = seen + "saved " + response + ";"
+
+		void onNoteFailed(string message)
+			seen = seen + "note failed " + message + ";"
+
+		void onLikeFailed(string message)
+			seen = seen + "like failed " + message + ";"
+
+	html:
+		<div>
+			<p class="loading">{postsLoading}</p>
+			<p class="data">{postsData}</p>
+			<p class="seen">{seen}</p>
+			<p class="like-error">{likeError}</p>
+			<p class="pending">{likePending}</p>
+			<button class="save" onclick="submitNote">Save</button>
+			<button class="like" onclick="like">Like</button>
+		</div>

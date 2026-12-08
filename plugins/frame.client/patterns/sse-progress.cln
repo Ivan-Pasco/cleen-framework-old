@@ -2,8 +2,10 @@
 // Use when: a component tracks progress of a long-running server operation:
 //           file import, batch job, report generation
 // Anti-pattern: polling with repeated api.get() calls every N seconds, or writing
-//               new EventSource(...) in a <script> tag — feed.open() handles
-//               reconnection, and feed.on() routes named events to Clean handlers.
+//               new EventSource(...) in a <script> tag — stream.client.open(url)
+//               keeps one stream per URL (the browser reconnects by itself), and
+//               stream.client.on routes named events to Clean handlers that take
+//               the event data (decisions CLI-19, CLI-20).
 // Target: browser (compile with --target browser).
 
 libraries: ui, client
@@ -12,7 +14,7 @@ start:
 	integer s = ui.updateElement("#import-host", renderImport())
 
 state:
-	integer feedId = 0
+	string progressUrl = ""
 
 functions:
 	string renderImport()
@@ -26,33 +28,26 @@ functions:
 	// One POST starts the job; progress then arrives as server-sent events.
 	void startImport()
 		showMessage("Starting...")
-		later ApiResponse res = start api.post("/api/import/start", "\{\}")
+		later ApiResponse res = start api.post("/api/import/start", "\{}")
 		if res.ok
-			string jobId = res.json("jobId")
-			// Unnamed "message" events go to onProgress; named events get feed.on.
-			feedId = feed.open("/api/import/progress?job=" + jobId, "onProgress", "onFeedError")
-			integer h = feed.on(feedId, "complete", "onComplete")
+			string jobId = res.data().jobId.asString() onError ""
+			progressUrl = "/api/import/progress?job=" + jobId.encodeUrl()
+			// Unnamed events go to onProgress; the named event "complete" to onComplete.
+			stream.client.onMessage(progressUrl, "onProgress")
+			stream.client.on(progressUrl, "complete", "onComplete")
+			stream.client.open(progressUrl)
 		else
-			showMessage("Could not start the import (" + res.status.toString() + ")")
+			showMessage("Could not start the import: " + res.error)
 
 	// Each event's data is the percentage, e.g. "42".
-	void onProgress()
-		string percent = feed.data()
+	void onProgress(string percent)
 		integer s = ui.setStyle(".progress-fill", "width", percent + "%")
 		showMessage(percent + "% complete")
 
-	void onComplete()
+	void onComplete(string data)
 		integer s = ui.setStyle(".progress-fill", "width", "100%")
 		showMessage("Import complete")
-		stopFeed()
-
-	void onFeedError()
-		showMessage("Connection lost, reconnecting...")
-
-	void stopFeed()
-		if feedId > 0
-			integer closed = feed.close(feedId)
-			feedId = 0
+		stream.client.close(progressUrl)
 
 	void showMessage(string text)
 		integer s = ui.updateElement("#import-message", text)

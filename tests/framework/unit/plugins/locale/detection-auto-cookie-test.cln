@@ -1,0 +1,35 @@
+// Test: frame.locale — detection = "auto" (the default) checks ?locale=,
+// then the cl_locale cookie, then Accept-Language, each against the loaded
+// locales (decision LOC-11): a ?locale= with no catalog (xx) is skipped; the cl_locale cookie comes next.
+// Spec: foundation/spec/framework/grammar/frame-locale.ebnf §1 (locale_block,
+//       detection_strategy); HOST_BRIDGE.md _i18n_configure.
+// Updated: convergence decision lib-locale LOC-11 — replaces the
+// single-source detection-cookie-test; the catalogs are app/locale/<tag>.json
+// (LOC-07) under the test's folder.
+// test-cwd: tests/framework/unit/plugins/locale/project
+// test-request-header: Accept-Language: de-DE,de;q=0.9
+// test-request-header: Cookie: theme=dark; cl_locale=fr
+// test-request-query: locale=xx
+
+libraries: locale, server
+
+locale:
+	default = "en"
+	fallback = "fr"
+
+endpoints:
+	GET "/test":
+		integer failures = 0
+		string got_current = locale.current()
+		if got_current != "fr"
+			print("FAIL: current: expected fr, got " + got_current)
+			failures = failures + 1
+		string got_hello = t("hello")
+		if got_hello != "Bonjour"
+			print("FAIL: hello: expected Bonjour, got " + got_hello)
+			failures = failures + 1
+		if failures == 0
+			print("PASS: locale-detection-auto-cookie")
+		else
+			print("FAIL: locale-detection-auto-cookie")
+		return server.json({tag: locale.current()})

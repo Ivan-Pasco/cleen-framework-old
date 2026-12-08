@@ -2,6 +2,7 @@
 // function's parameters and locals in scope, waits inside a while loop on
 // each iteration, and each response keeps its own body. Two calls of the
 // same function overlap: each continues with its own values.
+// Updated: convergence decision lib-client CLI-03 — the body is `r.text`.
 
 libraries: ui, client
 
@@ -19,6 +20,6 @@ functions:
 		while i < times
 			later ApiResponse r = start api.get("/api/" + who)
 			later ApiResponse r2 = start api.get("/api/x")
-			log = log + mark + r.body + "+" + r2.body + ";"
+			log = log + mark + r.text + "+" + r2.text + ";"
 			i = i + 1
 		integer s = ui.updateElement("#out", log)

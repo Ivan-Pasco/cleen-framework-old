@@ -1,12 +1,12 @@
 [plugin]
 name = "frame.client"
-version = "1.2.5"
-description = "Client-side communication plugin - HTTP API calls, WebSocket live connections, SSE feeds, and declarative blocks (load:, form:, send:). v1.2.5: Plugin Contracts v3 typed-emission migration — atomic switch from v1 string emission to v3 typed AST emission. All bridge functions carry hosts = [\"browser\"]; compiler enforces BRIDGE-HOST-MISMATCH at compile time for server-mode builds. See foundation/spec/plugins/contracts/typed-emission.md."
+version = "2.0.0"
+description = "Client-side communication plugin - HTTP requests (api.*), WebSocket connections (live.client.*), server-sent event streams (stream.client.*). v2.0.0 (client library slice 5.6): a response has ok, status, text, error, data() and header(name); any HTTP status is a response and no response at all is a failure (onError: block on the later line); every request verb takes an optional headers argument; api.upload sends files; live.client.* / stream.client.* are keyed by URL and call handlers with the message; load:, form: and send: are written inside a component (frame.ui writes their code). The bridges are declared for the server too, because components are rendered there: on the server a request or connection raises an error."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-min_compiler_version = "0.30.412"
+min_compiler_version = "0.33.223"
 # Plugin Contracts v2 — runtime-abi.md §4. ABI version stamped into WASM at
 # compile time when built with --target=plugin; loader verifies it when
 # present. "1.0.0" is the initial declared value per migration.md §1.5.
@@ -21,20 +21,19 @@ emission_ops_hash = "60d06836a7068ee66a330e8c26ca59bc47cc44991b4f31d56e95e06c707
 
 [lifecycle]
 # Plugin Contracts v3 — lifecycle.md §3.1 + typed-emission.md §7.
-# module_helpers_are_roots: api.*, live.*, feed.* aliases are bridge functions
-# resolved from [aliases] below; the typed slot emits nothing, but the flag is
-# preserved so the BFS treats any future helper emissions as roots.
-module_helpers_are_roots = true
-# v3 typed variant — emit_module_helpers_typed(ctx, ctx_json) -> integer.
-# Returns 0 (no module-scope declarations to emit; aliases handled by [aliases] below).
+# The api.*, live.client.* and stream.client.* functions are helpers this
+# slot emits into every module that names the library (each calls one
+# bridge and raises when the browser runtime is missing).
+module_helpers_are_roots = false
 module_helpers = "emit_module_helpers_typed"
 
 [handles]
+# load:, form: and send: are written inside a component, where frame.ui
+# writes their code (decision CLI-09). At the top level of a file they reach
+# this plugin, which reports FRAME-CLIENT-E206.
 blocks = ["load", "form", "send"]
 
 # Plugin Contracts v3 — typed-emission.md §2.1.
-# expand_block_typed is the single v3 entry point for all blocks.
-# version = 3 is required on every block when expansion_version = "3.0.0".
 [blocks]
 load = { expand = "expand_block_typed", version = 3 }
 form = { expand = "expand_block_typed", version = 3 }
@@ -50,7 +49,7 @@ get_keywords = "get_keywords"
 assemble = "assemble_typed"
 
 # Plugin Contracts v2 — foundation/spec/framework/contracts/artifacts.md §4.2.
-# The browser side of the api.* / live.* / feed.* bridges (runtime/bridge.js),
+# The browser side of the api.* / live.client.* / stream.client.* bridges (runtime/bridge.js),
 # copied next to the build output and served at /frame-client.js. Pages load
 # it right after frame.ui's /loader.js.
 [[artifacts]]
@@ -65,201 +64,166 @@ content_type    = "application/javascript"
 # Bridge function declarations
 #
 # Plugin Contracts v2 — foundation/spec/plugins/contracts/bridge-host-classes.md §2.
-# Every bridge in frame.client is browser-only. The `api.*`, `live.*`, and
-# `feed.*` namespaces are explicit replacements for the browser-side primitives
-# (fetch, WebSocket, EventSource); they have no meaning on the server. Tag
-# every entry `hosts = ["browser"]` so server-mode builds that mistakenly pull
-# them in fail with a clean BRIDGE-HOST-MISMATCH instead of a runtime LinkError.
+# The bridges are implemented by the browser runtime (runtime/bridge.js). They
+# are declared for the server too: a component's code (its load:, form: and
+# send: sections and its handlers) is compiled into the server build, which
+# renders the component, so the calls must link there. clean-server links
+# them to stubs that answer 0 ("no browser runtime"), and every helper the
+# library emits raises "<name> runs in the browser only" on that answer.
 #
-# Per typed-emission.md §2.3 and migration.md §1.5: the typed-emission sandbox
-# bridges (_emit_function, _stmt_call, _expr_string_lit, etc.) are NOT declared
-# here — they are provided exclusively inside the compiler's sandbox, not through
-# the host bridge layer.
+# Return codes of the request and connection bridges: 1 = done, 0 = no
+# browser runtime, 2 (live send) = the connection is not open.
 [bridge]
 functions = [
   # Build-state keystore (lifecycle.md §2.5), provided by the compiler's
   # plugin sandbox; same declaration as frame.ui's.
   { name = "_build_state_set", params = ["string", "string"], returns = "void", description = "Persist a key-value pair into the compiler-owned build_state keystore.", expand_strings = true, hosts = ["all"] },
 
-  # Percent-encoding for {placeholder} values in load:/send: URLs (registry
-  # entry http_encode_url; same declaration as frame.server's).
-  { name = "http_encode_url", params = ["string"], returns = "string", description = "Percent-encode a string for safe use in a URL", expand_strings = true, hosts = ["all"] },
-
-  # Query parameter of the page URL, for {query.X} placeholders in load:/form:
-  # URLs. Implemented by frame.ui's loader.js; same declaration as frame.ui's.
-  { name = "_ui_location_query", params = ["string"], returns = "string", description = "Get URL query parameter value", expand_strings = true, hosts = ["browser", "server"] },
-
   # ========== API: HTTP Requests ==========
-  { name = "_api_get", params = ["string", "string"], returns = "integer", description = "GET request: url, response handler name (exported function)", expand_strings = true, hosts = ["browser"] },
-  { name = "_api_post", params = ["string", "string", "string"], returns = "integer", description = "POST request: url, body, response handler name", expand_strings = true, hosts = ["browser"] },
-  { name = "_api_put", params = ["string", "string", "string"], returns = "integer", description = "PUT request: url, body, response handler name", expand_strings = true, hosts = ["browser"] },
-  { name = "_api_patch", params = ["string", "string", "string"], returns = "integer", description = "PATCH request: url, body, response handler name", expand_strings = true, hosts = ["browser"] },
-  { name = "_api_delete", params = ["string", "string"], returns = "integer", description = "DELETE request: url, response handler name", expand_strings = true, hosts = ["browser"] },
-  { name = "_api_header", params = ["string", "string"], returns = "integer", description = "Set header for next request: name, value", expand_strings = true, hosts = ["browser"] },
-  { name = "_api_timeout", params = ["integer"], returns = "integer", description = "Set timeout in ms for next request", hosts = ["browser"] },
-  { name = "_api_auth", params = ["string", "string"], returns = "integer", description = "Set auth for all requests: scheme (bearer/basic), credential", expand_strings = true, hosts = ["browser"] },
-  { name = "_api_clearAuth", params = [], returns = "integer", description = "Clear stored auth credentials", hosts = ["browser"] },
-  { name = "_api_submit", params = ["string", "string", "string", "string"], returns = "integer", description = "Collect form JSON + send: form selector, url, method, response handler name", expand_strings = true, hosts = ["browser"] },
+  # The response handler and the token are read from the module's exports
+  # __later_entry() / __later_token() when the request starts (the compiler
+  # sets them on the `later` line).
+  # One bridge for the five verbs (`api.get` and the others are helpers,
+  # so no bridge may carry the name `_api_get`, which the language name
+  # would map to directly).
+  { name = "_api_request", params = ["string", "string", "string", "string"], returns = "integer", description = "HTTP request: method (GET, POST, PUT, PATCH, DELETE), url, body (\"\" for GET and DELETE), headers as a JSON object", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_api_send_files", params = ["string", "string", "string", "string"], returns = "integer", description = "Multipart upload: url, selector of a file input or form, field name (\"\" = the input's name / every field), headers as a JSON object", expand_strings = true, hosts = ["browser", "server"] },
 
-  # ========== API: Response Context ==========
-  { name = "_api_status", params = [], returns = "integer", description = "HTTP status code (0 = network error)", hosts = ["browser"] },
-  { name = "_api_body", params = [], returns = "string", description = "Response body as string", hosts = ["browser"] },
-  { name = "_api_ok", params = [], returns = "integer", description = "1 if status 200-299, 0 otherwise", hosts = ["browser"] },
-  { name = "_api_json", params = ["string"], returns = "string", description = "Extract value from JSON response via dot-notation path", expand_strings = true, hosts = ["browser"] },
-  { name = "_api_responseHeader", params = ["string"], returns = "string", description = "Get response header value", expand_strings = true, hosts = ["browser"] },
+  # ========== API: the response being handled ==========
+  { name = "_api_ok", params = [], returns = "integer", description = "1 when the status is 2xx", hosts = ["browser", "server"] },
+  { name = "_api_status", params = [], returns = "integer", description = "HTTP status code; 0 when no response arrived", hosts = ["browser", "server"] },
+  { name = "_api_text", params = [], returns = "string", description = "Response body as text", hosts = ["browser", "server"] },
+  { name = "_api_error", params = [], returns = "string", description = "The error message: \"\" for a 2xx response, the message the server sent for another status, why no response arrived when there was none", hosts = ["browser", "server"] },
+  { name = "_api_responseHeader", params = ["string"], returns = "string", description = "A response header (case-insensitive name), \"\" when absent", expand_strings = true, hosts = ["browser", "server"] },
 
-  # ========== Live: WebSocket ==========
-  { name = "_live_open", params = ["string", "string", "string", "string"], returns = "integer", description = "Open WebSocket: url, onMessage handler name, onClose handler name, onError handler name. Returns connection ID.", expand_strings = true, hosts = ["browser"] },
-  { name = "_live_send", params = ["integer", "string"], returns = "integer", description = "Send message: connId, message", expand_strings = true, hosts = ["browser"] },
-  { name = "_live_close", params = ["integer"], returns = "integer", description = "Close connection: connId", hosts = ["browser"] },
-  { name = "_live_state", params = ["integer"], returns = "string", description = "Connection state: connecting, open, closing, closed", hosts = ["browser"] },
+  # ========== live.client: WebSocket, one connection per URL ==========
+  { name = "_live_connect", params = ["string"], returns = "integer", description = "Open the WebSocket connection of url", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_live_disconnect", params = ["string"], returns = "integer", description = "Close the connection of url", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_live_send", params = ["string", "string"], returns = "integer", description = "Send a text message: url, message (2 = not open)", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_live_on_message", params = ["string", "string"], returns = "integer", description = "Handler (exported function taking the message text) for url's messages", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_live_on_close", params = ["string", "string"], returns = "integer", description = "Handler (exported function taking the close code and reason) for url's close", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_live_is_connected", params = ["string"], returns = "integer", description = "1 when url's connection is open", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_live_reconnect", params = ["string", "integer"], returns = "integer", description = "Connect url again after delay milliseconds", expand_strings = true, hosts = ["browser", "server"] },
 
-  # ========== Live: WebSocket Context ==========
-  { name = "_live_message", params = [], returns = "string", description = "Message data (in onMessage handler)", hosts = ["browser"] },
-  { name = "_live_connId", params = [], returns = "integer", description = "Connection ID that triggered this handler", hosts = ["browser"] },
-  { name = "_live_closeCode", params = [], returns = "integer", description = "Close code (in onClose handler)", hosts = ["browser"] },
-  { name = "_live_closeReason", params = [], returns = "string", description = "Close reason (in onClose handler)", hosts = ["browser"] },
-  { name = "_live_error", params = [], returns = "string", description = "Error description (in onError handler)", hosts = ["browser"] },
-
-  # ========== Feed: Server-Sent Events ==========
-  { name = "_feed_open", params = ["string", "string", "string"], returns = "integer", description = "Open SSE feed: url, onMessage handler name, onError handler name. Returns connection ID.", expand_strings = true, hosts = ["browser"] },
-  { name = "_feed_on", params = ["integer", "string", "string"], returns = "integer", description = "Listen for named event: connId, event name, handler name", expand_strings = true, hosts = ["browser"] },
-  { name = "_feed_close", params = ["integer"], returns = "integer", description = "Close feed: connId", hosts = ["browser"] },
-
-  # ========== Feed: SSE Context ==========
-  { name = "_feed_data", params = [], returns = "string", description = "Event data", hosts = ["browser"] },
-  { name = "_feed_eventType", params = [], returns = "string", description = "Event type name", hosts = ["browser"] },
-  { name = "_feed_lastId", params = [], returns = "string", description = "Last event ID", hosts = ["browser"] },
-  { name = "_feed_connId", params = [], returns = "integer", description = "Connection ID that triggered this handler", hosts = ["browser"] },
+  # ========== stream.client: server-sent events, one stream per URL ==========
+  { name = "_stream_open", params = ["string"], returns = "integer", description = "Open the event stream of url", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_stream_close", params = ["string"], returns = "integer", description = "Close the event stream of url", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_stream_on_message", params = ["string", "string"], returns = "integer", description = "Handler (exported function taking the event data) for url's unnamed events", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_stream_on", params = ["string", "string", "string"], returns = "integer", description = "Handler for url's events named event: url, event name, handler", expand_strings = true, hosts = ["browser", "server"] },
+  { name = "_stream_is_open", params = ["string"], returns = "integer", description = "1 when url's event stream is open", expand_strings = true, hosts = ["browser", "server"] },
 ]
 
 [language]
 blocks = ["load", "form", "send"]
 
 keywords = [
-  { name = "api", description = "HTTP API client namespace", context = "namespace" },
-  { name = "live", description = "WebSocket live connection namespace", context = "namespace" },
-  { name = "feed", description = "Server-Sent Events feed namespace", context = "namespace" },
-  { name = "load", description = "Declarative page-level client data fetching block — fetches data from APIs when the page loads in the browser", context = "block" },
-  { name = "form", description = "Declarative form wiring — generates field state, submit handler, and loading/error state", context = "block" },
-  { name = "send", description = "Declarative single-action mutation block — generates <name>Pending, <name>Success, <name>Error state and a void <name>() function for delete, archive, toggle, or any fire-and-check API call", context = "block" },
-  { name = "from", description = "URL source for a load: declaration", context = "load-keyword" },
-  { name = "at", description = "JSON path to extract from response", context = "load-keyword" },
-  { name = "required", description = "Marks a form field as required — validated before submit", context = "form-keyword" },
-  { name = "optional", description = "Marks a form field as optional (default)", context = "form-keyword" },
-  { name = "with", description = "Lists module-level variables to serialize into the send: request body (post/patch only)", context = "send-keyword" },
+  { name = "api", description = "HTTP request namespace (browser)", context = "namespace" },
+  { name = "live", description = "WebSocket namespace: live.client.* in the browser", context = "namespace" },
+  { name = "stream", description = "Server-sent events namespace: stream.client.* in the browser", context = "namespace" },
+  { name = "load", description = "Component section: fetch data when the component mounts; generates <name>Loading, <name>Error, <name>Data and load<Name>()", context = "block" },
+  { name = "form", description = "Component section: form wiring; generates one text state per field, <name>Submitting, <name>FormError, <name>FormSuccess (and <name>Errors with rules) and submit<Name>()", context = "block" },
+  { name = "send", description = "Component section: a single action; generates <name>Pending, <name>Success, <name>Error and <name>()", context = "block" },
 ]
 
 types = []
 
 functions = [
-  # API request functions — use 'later result = api.get(url)' to suspend until response arrives
-  { name = "api.get", signature = "later result = api.get(url)", description = "GET request. Suspends until response arrives. Returns ApiResponse." },
-  { name = "api.post", signature = "later result = api.post(url, body)", description = "POST with JSON body. Returns ApiResponse." },
-  { name = "api.ok", signature = "result.ok", description = "True when the last response status is 200-299 (read through the response of a `later` api call).", maps_to = "_api_ok", params = [], returns = "boolean" },
-  { name = "api.put", signature = "later result = api.put(url, body)", description = "PUT with JSON body. Returns ApiResponse." },
-  { name = "api.patch", signature = "later result = api.patch(url, body)", description = "PATCH with JSON body. Returns ApiResponse." },
-  { name = "api.delete", signature = "later result = api.delete(url)", description = "DELETE request. Returns ApiResponse." },
-  { name = "api.submit", signature = "later result = api.submit(formSelector, url, method)", description = "Collect form fields as JSON and send. Returns ApiResponse." },
-  # Request configuration (call before the request)
-  { name = "api.header", signature = "api.header(name, value)", description = "Set header for next request only" },
-  { name = "api.timeout", signature = "api.timeout(ms)", description = "Set timeout for next request in ms" },
-  { name = "api.auth", signature = "api.auth(scheme, credential)", description = "Set auth for ALL subsequent requests (bearer or basic). Persists until api.clearAuth()." },
-  { name = "api.clearAuth", signature = "api.clearAuth()", description = "Clear stored auth credentials" },
-  # ApiResponse properties — read on 'result' after 'later' resolves
-  { name = "result.ok", signature = "result.ok", description = "boolean — true if HTTP status 200-299" },
-  { name = "result.status", signature = "result.status", description = "integer — HTTP status code (0 = network error)" },
-  { name = "result.body", signature = "result.body", description = "string — response body" },
-  { name = "result.json", signature = "result.json(path)", description = "Extract value from JSON body via dot-notation path. Returns any." },
-  { name = "result.header", signature = "result.header(name)", description = "Get response header value by name" },
-  # Live
-  { name = "live.open", signature = "live.open(url, onMessageName, onCloseName, onErrorName)", description = "Open WebSocket connection (handlers are exported function names), returns connection ID" },
-  { name = "live.send", signature = "live.send(connId, message)", description = "Send message on connection" },
-  { name = "live.close", signature = "live.close(connId)", description = "Close connection" },
-  { name = "live.state", signature = "live.state(connId)", description = "Get connection state" },
-  { name = "live.message", signature = "live.message()", description = "Message data (in handler)" },
-  { name = "live.connId", signature = "live.connId()", description = "Connection ID (in handler)" },
-  { name = "live.closeCode", signature = "live.closeCode()", description = "Close code (in handler)" },
-  { name = "live.closeReason", signature = "live.closeReason()", description = "Close reason (in handler)" },
-  { name = "live.error", signature = "live.error()", description = "Error message (in handler)" },
-  # Feed
-  { name = "feed.open", signature = "feed.open(url, onMessageName, onErrorName)", description = "Open SSE feed (handlers are exported function names), returns connection ID" },
-  { name = "feed.on", signature = "feed.on(connId, eventName, handlerName)", description = "Listen for named event type (handler is exported function name)" },
-  { name = "feed.close", signature = "feed.close(connId)", description = "Close feed" },
-  { name = "feed.data", signature = "feed.data()", description = "Event data (in handler)" },
-  { name = "feed.eventType", signature = "feed.eventType()", description = "Event type name (in handler)" },
-  { name = "feed.lastId", signature = "feed.lastId()", description = "Last event ID (in handler)" },
-  { name = "feed.connId", signature = "feed.connId()", description = "Connection ID (in handler)" },
+  # Requests: the started value of a `later` line.
+  { name = "api.get", signature = "later ApiResponse result = start api.get(url, headers = {})", description = "GET request", maps_to_helper = "__api_get", params = ["string", "pairs<string, string>"], param_defaults = ["", "{}"], param_names = ["url", "headers"], returns = "void" },
+  { name = "api.post", signature = "later ApiResponse result = start api.post(url, body, headers = {})", description = "POST with a body (sent as JSON unless a Content-Type header says otherwise)", maps_to_helper = "__api_post", params = ["string", "string", "pairs<string, string>"], param_defaults = ["", "", "{}"], param_names = ["url", "body", "headers"], returns = "void" },
+  { name = "api.put", signature = "later ApiResponse result = start api.put(url, body, headers = {})", description = "PUT with a body", maps_to_helper = "__api_put", params = ["string", "string", "pairs<string, string>"], param_defaults = ["", "", "{}"], param_names = ["url", "body", "headers"], returns = "void" },
+  { name = "api.patch", signature = "later ApiResponse result = start api.patch(url, body, headers = {})", description = "PATCH with a body", maps_to_helper = "__api_patch", params = ["string", "string", "pairs<string, string>"], param_defaults = ["", "", "{}"], param_names = ["url", "body", "headers"], returns = "void" },
+  { name = "api.delete", signature = "later ApiResponse result = start api.delete(url, headers = {})", description = "DELETE request", maps_to_helper = "__api_delete", params = ["string", "pairs<string, string>"], param_defaults = ["", "{}"], param_names = ["url", "headers"], returns = "void" },
+  { name = "api.upload", signature = "later ApiResponse result = start api.upload(url, selector, field = \"\", headers = {})", description = "Send the files of a file input, or every field of a form, as multipart/form-data", maps_to_helper = "__api_upload", params = ["string", "string", "string", "pairs<string, string>"], param_defaults = ["", "", "\"\"", "{}"], param_names = ["url", "selector", "field", "headers"], returns = "void" },
+  # Removed forms (cln migrate rule client-calls).
+  { name = "api.header", signature = "api.header(name, value)", description = "Removed", removed = "the headers argument of the request: `api.get(url, {name: value})`" },
+  { name = "api.timeout", signature = "api.timeout(ms)", description = "Removed", removed = "nothing: requests have no client-side timeout" },
+  { name = "api.auth", signature = "api.auth(scheme, credential)", description = "Removed", removed = "the headers argument of each request: `api.get(url, {Authorization: \"Bearer \" + token})`" },
+  { name = "api.clearAuth", signature = "api.clearAuth()", description = "Removed", removed = "nothing: no auth is kept between requests" },
+  { name = "api.submit", signature = "api.submit(formSelector, url, method)", description = "Removed", removed = "`api.post(url, ui.formJson(selector))` for fields, `api.upload(url, selector)` for files" },
+  # live.client: WebSocket, one connection per URL.
+  { name = "live.client.connect", signature = "live.client.connect(url)", description = "Open the WebSocket connection of url", maps_to_helper = "__live_connect", params = ["string"], returns = "void" },
+  { name = "live.client.disconnect", signature = "live.client.disconnect(url)", description = "Close the connection", maps_to_helper = "__live_disconnect", params = ["string"], returns = "void" },
+  { name = "live.client.send", signature = "live.client.send(url, message)", description = "Send a text message; raises when the connection is not open", maps_to_helper = "__live_send", params = ["string", "string"], returns = "void" },
+  { name = "live.client.onMessage", signature = "live.client.onMessage(url, \"handler\")", description = "Call handler(string message) for each message", maps_to_helper = "__live_onMessage", params = ["string", "string"], returns = "void" },
+  { name = "live.client.onClose", signature = "live.client.onClose(url, \"handler\")", description = "Call handler(integer code, string reason) when the connection closes", maps_to_helper = "__live_onClose", params = ["string", "string"], returns = "void" },
+  { name = "live.client.isConnected", signature = "live.client.isConnected(url) -> boolean", description = "True while the connection is open", maps_to_helper = "__live_isConnected", params = ["string"], returns = "boolean" },
+  { name = "live.client.reconnect", signature = "live.client.reconnect(url, delayMs)", description = "Connect again after delayMs milliseconds", maps_to_helper = "__live_reconnect", params = ["string", "integer"], returns = "void" },
+  # stream.client: server-sent events, one stream per URL.
+  { name = "stream.client.open", signature = "stream.client.open(url)", description = "Open the event stream of url (the browser reconnects by itself)", maps_to_helper = "__stream_open", params = ["string"], returns = "void" },
+  { name = "stream.client.close", signature = "stream.client.close(url)", description = "Close the event stream", maps_to_helper = "__stream_close", params = ["string"], returns = "void" },
+  { name = "stream.client.onMessage", signature = "stream.client.onMessage(url, \"handler\")", description = "Call handler(string data) for each unnamed event", maps_to_helper = "__stream_onMessage", params = ["string", "string"], returns = "void" },
+  { name = "stream.client.on", signature = "stream.client.on(url, eventName, \"handler\")", description = "Call handler(string data) for each event named eventName", maps_to_helper = "__stream_on", params = ["string", "string", "string"], returns = "void" },
+  { name = "stream.client.isOpen", signature = "stream.client.isOpen(url) -> boolean", description = "True while the event stream is open", maps_to_helper = "__stream_isOpen", params = ["string"], returns = "boolean" },
+  # Removed forms (cln migrate rule client-calls).
+  { name = "live.open", signature = "live.open(url, onMessage, onClose, onError)", description = "Removed", removed = "`live.client.connect(url)` with `live.client.onMessage(url, \"handler\")` / `live.client.onClose(url, \"handler\")`" },
+  { name = "live.send", signature = "live.send(conn, message)", description = "Removed", removed = "`live.client.send(url, message)`" },
+  { name = "live.close", signature = "live.close(conn)", description = "Removed", removed = "`live.client.disconnect(url)`" },
+  { name = "live.state", signature = "live.state(conn)", description = "Removed", removed = "`live.client.isConnected(url)`" },
+  { name = "live.message", signature = "live.message()", description = "Removed", removed = "the handler's parameter: `void onMessage(string message)`" },
+  { name = "feed.open", signature = "feed.open(url, onMessage, onError)", description = "Removed", removed = "`stream.client.open(url)` with `stream.client.onMessage(url, \"handler\")`" },
+  { name = "feed.on", signature = "feed.on(conn, event, handler)", description = "Removed", removed = "`stream.client.on(url, event, \"handler\")`" },
+  { name = "feed.close", signature = "feed.close(conn)", description = "Removed", removed = "`stream.client.close(url)`" },
+  { name = "feed.data", signature = "feed.data()", description = "Removed", removed = "the handler's parameter: `void onEvent(string data)`" },
 ]
 
 completions = [
-  { trigger = "load:", insert = "load:\n\t${1:data} from \"${2:/api/endpoint}\" at \"${3:data}\"" },
-  { trigger = "form:", insert = "form: post \"${1:/api/endpoint}\"\n\t${2:field} required\n\ton success: clear" },
-  { trigger = "send:", insert = "send: ${1:actionName} ${2:delete} \"${3:/api/endpoint}\"\n\ton success: emit \"${4:onDone}\"" },
-  { trigger = "api.get", insert = "later ${1:result} = api.get(\"${2:/api/}\")" },
-  { trigger = "api.post", insert = "later ${1:result} = api.post(\"${2:/api/}\", ${3:body})" },
-  { trigger = "api.put", insert = "later ${1:result} = api.put(\"${2:/api/}\", ${3:body})" },
-  { trigger = "api.patch", insert = "later ${1:result} = api.patch(\"${2:/api/}\", ${3:body})" },
-  { trigger = "api.delete", insert = "later ${1:result} = api.delete(\"${2:/api/}\")" },
-  { trigger = "api.submit", insert = "later ${1:result} = api.submit(\"${2:#form}\", \"${3:/api/}\", \"POST\")" },
-  { trigger = "api.auth", insert = "api.auth(\"bearer\", ${1:token})" },
-  { trigger = "live.open", insert = "live.open(\"${1:wss://}\", \"${2:onMessage}\", \"${3:onClose}\", \"${4:onError}\")" },
-  { trigger = "live.send", insert = "live.send(${1:conn}, ${2:message})" },
-  { trigger = "feed.open", insert = "feed.open(\"${1:/api/stream}\", \"${2:onMessage}\", \"${3:onError}\")" },
-  { trigger = "feed.on", insert = "feed.on(${1:conn}, \"${2:event}\", \"${3:onEvent}\")" },
+  { trigger = "load:", insert = "load: \"${1:/api/endpoint}\" as ${2:items}\n\tonSuccess = ${3:onItemsLoaded}" },
+  { trigger = "form:", insert = "form: \"${1:/api/endpoint}\" as ${2:signup}\n\tmethod = \"POST\"\n\tfields = [${3:email}]" },
+  { trigger = "send:", insert = "send: \"${1:/api/endpoint}\" as ${2:archive}\n\tmethod = \"POST\"" },
+  { trigger = "api.get", insert = "later ApiResponse ${1:result} = start api.get(\"${2:/api/}\")" },
+  { trigger = "api.post", insert = "later ApiResponse ${1:result} = start api.post(\"${2:/api/}\", ${3:body})" },
+  { trigger = "api.upload", insert = "later ApiResponse ${1:result} = start api.upload(\"${2:/api/}\", \"${3:#file-input}\")" },
+  { trigger = "live.client.connect", insert = "live.client.connect(\"${1:/ws/}\")" },
+  { trigger = "stream.client.open", insert = "stream.client.open(\"${1:/api/stream}\")" },
 ]
 
 [ai]
-description = "Client-side communication plugin. Use api.* with 'later result = api.get(url)' for HTTP requests, live.* for WebSocket connections, feed.* for SSE streams. Never use JavaScript fetch/XHR/WebSocket/EventSource. Use load: for declarative page-level data fetching — it generates module-level state and a start: block that fetches from APIs when the page loads. Use form: in a .client.cln companion file for page-level form submission — it generates field state variables, a submitting flag, formError, formSuccess, and a submit() handler. Use send: in a .client.cln companion file for single-action mutations (delete, archive, toggle, publish) — it generates <name>Pending, <name>Success, <name>Error state and a void <name>() function. Add 'with: field1 field2' inside a send: block to serialize module-level variables into the request body. Use {varName} in a send: URL to interpolate a module-level variable into the path."
+description = "Client-side communication. Requests: `later ApiResponse r = start api.get(url)` (also post/put/patch/delete with a body, upload for files), each with an optional headers argument (pairs); read r.ok, r.status, r.text, r.error, r.data() (any, read with .asX()) and r.header(name) on the lines after it. Any HTTP status is a response (ok false for non-2xx); no response at all is a failure: handle it with an onError: block on the later line. WebSocket: live.client.connect/send/onMessage/onClose/disconnect/isConnected/reconnect keyed by URL. Server-sent events: stream.client.open/onMessage/on/close/isOpen keyed by URL. Inside a component, the load:, form: and send: sections generate the request state and functions."
 constraints = [
-  "Never use JavaScript fetch(), XMLHttpRequest, or $.ajax() — use api.* for all HTTP calls",
-  "Never write <script> tags with WebSocket or EventSource — use live.* and feed.* instead",
-  "api.* uses 'later result = api.get(url)' — NEVER pass a handler name to api.get/post/put/patch/delete/submit",
-  "live.* and feed.* still use named handler strings — they are persistent streams, not one-shot requests",
-  "frame.client runs in the browser WASM context — never call db.*, http.*, or any server-only functions",
-  "api.auth(scheme, credential) persists for all subsequent requests — call once per session, not per request",
-  "Check result.ok before reading result.json() — always handle the error case to avoid silent failures",
-  "Use form: in a .client.cln companion file for page-level form submission — it generates field state, submitting flag, formError, formSuccess, and a submit() handler",
-  "Use send: in a .client.cln companion file for single-action mutations — it generates <name>Pending, <name>Success, <name>Error and a void <name>() function; use with: to include body fields; use {varName} in the URL for path parameters",
-  "load:, form: and send: URLs share one placeholder rule: {varName} is a variable in scope, {query.X} the query parameter X of the page URL; both are percent-encoded",
-  "load:, form: and send: are top-level blocks (one load: and one form: per file) — never inside a component body (FRAME-CLIENT-E203)",
-  "live.open / feed.open / feed.on handler names must name zero-parameter functions of the program (checked at compile time, FRAME-CLIENT-E204/E205)",
+  "Never use JavaScript fetch(), XMLHttpRequest, WebSocket or EventSource — use api.*, live.client.* and stream.client.*",
+  "An api request is only written as `later ApiResponse r = start api.get(url)`; a plain call is an error",
+  "Headers go in the request's headers argument: api.get(url, {Authorization: \"Bearer \" + token})",
+  "Check r.ok before reading r.data(); r.error holds the message of a non-2xx response",
+  "Handle 'no response' (network, CORS) with an onError: block on the later line",
+  "live.client / stream.client handlers are named with a text literal and take the message text (onClose: integer code, string reason); the names are checked at compile time",
+  "load:, form: and send: are sections of a component, never top-level blocks",
 ]
 
 [[ai.patterns]]
 name = "crud-form"
-use_when = "a component creates or updates a record via an API call with form data"
-anti_pattern = "calling fetch() or XMLHttpRequest directly, passing a handler name to api.post, or manually serializing form fields — use api.submit() which collects the form as JSON automatically"
+use_when = "a component creates or updates a record from form fields"
+anti_pattern = "calling fetch() or building the JSON body by hand — use a form: section in the component"
 example = "patterns/crud-form.cln"
 
 [[ai.patterns]]
 name = "auth-flow"
-use_when = "a component authenticates and must persist credentials for subsequent API calls"
-anti_pattern = "storing the token in a JS variable, localStorage, or passing it manually in every request header — call api.auth('bearer', token) once and it applies to all subsequent api.* calls automatically"
+use_when = "a component signs in and sends the token with later requests"
+anti_pattern = "keeping the token in a JS variable or localStorage — keep it in component or module state and pass it in each request's headers argument"
 example = "patterns/auth-flow.cln"
 
 [[ai.patterns]]
 name = "live-notifications"
-use_when = "the app needs real-time server-to-client push: chat, presence, live counters, or collaborative editing"
-anti_pattern = "writing new WebSocket(...) in a <script> tag, polling with repeated api.get() calls, or storing the connection object in JS — use live.open() with named handler functions and store the connId in state"
+use_when = "the app needs real-time server-to-client push: chat, presence, live counters"
+anti_pattern = "writing new WebSocket(...) or polling with api.get() — use live.client.connect(url) with an onMessage handler"
 example = "patterns/live-notifications.cln"
 
 [[ai.patterns]]
 name = "sse-progress"
-use_when = "a component tracks progress of a long-running server operation: file import, batch job, report generation"
-anti_pattern = "polling with repeated api.get() calls every N seconds, or writing new EventSource(...) in a <script> tag — use feed.open() which handles reconnection and named events automatically"
+use_when = "a component follows a long-running server operation: import, batch job, report generation"
+anti_pattern = "polling with repeated api.get() calls — use stream.client.open(url) with named events"
 example = "patterns/sse-progress.cln"
 
 [[ai.patterns]]
 name = "api-error-handling"
-use_when = "any component that makes API calls and must show user-facing error messages or handle network failures"
-anti_pattern = "ignoring result.ok and assuming success, showing the raw result.body as an error message, or crashing when result.status == 0 (network error) — always check result.ok first, then branch on result.status for specific cases"
+use_when = "any code that makes API calls and must show messages for failed requests"
+anti_pattern = "ignoring r.ok, or treating a 404 like a network failure — read r.error for a non-2xx response and handle 'no response' with onError:"
 example = "patterns/api-error-handling.cln"
 
 [[ai.patterns]]
 name = "send-mutation"
-use_when = "a button triggers a single API mutation — delete, archive, publish, toggle — and you need pending/success/error state without a full manual handler"
-anti_pattern = "writing a manual void deleteTask() handler for every button — the pending flag, double-click guard, ok check, and error string are identical every time; use send: in a .client.cln companion file instead; use with: to serialize body fields; use {varName} in the URL for path parameters"
+use_when = "a button triggers a single API mutation — delete, archive, publish, toggle"
+anti_pattern = "writing the pending flag, double-click guard and error handling by hand — use a send: section in the component"
 example = "patterns/send-mutation.cln"
 
 [paths]
@@ -277,43 +241,5 @@ restricted_functions = []
 required_blocks = []
 block_folder_rules = []
 
-[aliases]
-functions = [
-  # api.* aliases — browser-only bridge functions
-  { clean_name = "api.get", bridge_name = "_api_get" },
-  { clean_name = "api.post", bridge_name = "_api_post" },
-  { clean_name = "api.put", bridge_name = "_api_put" },
-  { clean_name = "api.patch", bridge_name = "_api_patch" },
-  { clean_name = "api.delete", bridge_name = "_api_delete" },
-  { clean_name = "api.header", bridge_name = "_api_header" },
-  { clean_name = "api.timeout", bridge_name = "_api_timeout" },
-  { clean_name = "api.auth", bridge_name = "_api_auth" },
-  { clean_name = "api.clearAuth", bridge_name = "_api_clearAuth" },
-  { clean_name = "api.submit", bridge_name = "_api_submit" },
-  { clean_name = "api.status", bridge_name = "_api_status" },
-  { clean_name = "api.body", bridge_name = "_api_body" },
-  { clean_name = "api.ok", bridge_name = "_api_ok" },
-  { clean_name = "api.json", bridge_name = "_api_json" },
-  { clean_name = "api.responseHeader", bridge_name = "_api_responseHeader" },
-  # live.* aliases
-  { clean_name = "live.open", bridge_name = "_live_open" },
-  { clean_name = "live.send", bridge_name = "_live_send" },
-  { clean_name = "live.close", bridge_name = "_live_close" },
-  { clean_name = "live.state", bridge_name = "_live_state" },
-  { clean_name = "live.message", bridge_name = "_live_message" },
-  { clean_name = "live.connId", bridge_name = "_live_connId" },
-  { clean_name = "live.closeCode", bridge_name = "_live_closeCode" },
-  { clean_name = "live.closeReason", bridge_name = "_live_closeReason" },
-  { clean_name = "live.error", bridge_name = "_live_error" },
-  # feed.* aliases
-  { clean_name = "feed.open", bridge_name = "_feed_open" },
-  { clean_name = "feed.on", bridge_name = "_feed_on" },
-  { clean_name = "feed.close", bridge_name = "_feed_close" },
-  { clean_name = "feed.data", bridge_name = "_feed_data" },
-  { clean_name = "feed.eventType", bridge_name = "_feed_eventType" },
-  { clean_name = "feed.lastId", bridge_name = "_feed_lastId" },
-  { clean_name = "feed.connId", bridge_name = "_feed_connId" },
-]
-
 [build]
-built_with_compiler = "0.33.222"
+built_with_compiler = "0.33.223"

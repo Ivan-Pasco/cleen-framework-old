@@ -1,10 +1,12 @@
-// Test: frame.locale — a locale: field other than default, fallback,
-// detection and path is a compile error, not silently ignored.
+// Test: frame.locale — a locale: field other than default, fallback and
+// detection is a compile error, not silently ignored.
 // Grammar: frame-locale.ebnf §1 locale_field
 // Semantic: gap LOC-02 (old rejects unknown fields until settings move to
 // the manifest), cleen-framework-old #53
+// Updated: convergence decision lib-locale LOC-07 — `path` is gone (the
+// catalogs are app/locale/<tag>.json).
 // test-expect-compile-error: FRAME-LOCALE-E013
-// test-expect-compile-error: locale: `colour` is not a locale setting; use default, fallback, detection or path
+// test-expect-compile-error: locale: `colour` is not a locale setting; use default, fallback or detection
 
 libraries: locale
 
@@ -13,4 +15,4 @@ locale:
 	colour = "blue"
 
 start:
-	print(t("common.save", "\{\}"))
+	print(t("common.save"))

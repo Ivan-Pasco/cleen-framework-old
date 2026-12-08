@@ -1,0 +1,10 @@
+// Entry of tests/framework/unit/plugins/locale/catalog-check/catalog-check-test.cln:
+// that package build checks the catalogs of its app/locale folder.
+
+libraries: locale
+
+locale:
+	default = "en"
+
+start:
+	print(t("hello"))

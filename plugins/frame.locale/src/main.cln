@@ -1,7 +1,7 @@
 // frame.locale plugin - Internationalization DSL
 // Provides: locale block for BCP 47 locale configuration, t() and tc() translation functions,
 //           locale.formatNumber, locale.formatCurrency, locale.formatDate helpers
-// Version: 1.0.6
+// Version: 2.0.0 (locale library slice 5.6)
 // Implements: Frame i18n Specification §16
 // ABI: Plugin Contracts v3 — typed AST emission (typed-emission.md)
 
@@ -24,6 +24,16 @@ external:
 	integer:32 _expr_string_lit(integer:32 ctx, string value)
 	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
 	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
+	// Helper emission (typed-emission.md §3.1, §3.10, §3.11).
+	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
+	integer:32 _stmt_block(integer:32 ctx, string stmts_json)
+	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_integer(integer:32 ctx)
+	integer:32 _type_number(integer:32 ctx)
+	integer:32 _type_void(integer:32 ctx)
+	integer:32 _type_any(integer:32 ctx)
+	integer:32 _type_pairs(integer:32 ctx, integer:32 key, integer:32 value)
 	// Build state (lifecycle.md §2.5): one string map shared by every block
 	// expansion of a build — how a second locale: block is noticed.
 	string _build_state_get(string key)
@@ -32,21 +42,45 @@ external:
 // ============================================================================
 // V3 LIFECYCLE SLOT: emit_module_helpers_typed
 // ============================================================================
-// foundation/spec/plugins/contracts/typed-emission.md §7
-// foundation/spec/plugins/contracts/lifecycle.md §3.1
-//
-// frame.locale has no helper functions to emit at module scope. The t() and
-// tc() functions are bridge aliases resolved from plugin.toml [aliases]; they
-// do not require any module-scope generated code. A locale tag is a plain
-// string; the plugin declares no type for it (gap LOC-21).
-//
-// This slot satisfies the v3 atomic-migration requirement (every lifecycle slot
-// must export a typed variant when expansion_version = "3.0.0").
-// Returns 0 = success; emits nothing.
+// One helper per library function that takes pairs or raises (plugin.toml
+// [language].functions maps_to_helper):
+//   __locale_t(key, params)              t(key, {name: value}) (LOC-10)
+//   __locale_tc(key, count, params)      tc(key, count, {...})
+//   __locale_set(tag)                    raises for a tag with no catalog (LOC-13)
+//   __locale_formatNumber(value, options, tag)   options as pairs (LOC-14),
+//   __locale_formatCurrency(value, currency, tag) tag last, left out = the
+//   __locale_formatDate(timestamp, style, tag)    active locale (LOC-17)
+// The pairs travel to the bridges as JSON object text.
 
 functions:
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
+		if helper(ctx, "__locale_t", "[" + p(ctx, "key", _type_string(ctx)) + "," + p(ctx, "params", text_pairs(ctx)) + "]", _type_string(ctx), "return _i18n_t(key, json.dataToText(params))\n") != 0
+			return 1
+		if helper(ctx, "__locale_tc", "[" + p(ctx, "key", _type_string(ctx)) + "," + p(ctx, "count", _type_integer(ctx)) + "," + p(ctx, "params", text_pairs(ctx)) + "]", _type_string(ctx), "return _i18n_t_count(key, count, json.dataToText(params))\n") != 0
+			return 1
+		if helper(ctx, "__locale_set", "[" + p(ctx, "tag", _type_string(ctx)) + "]", _type_void(ctx), "if _i18n_set_locale(tag) != 0\n\terror(\"locale.set: no translations are loaded for \\\"\" + tag + \"\\\"\")\n") != 0
+			return 1
+		integer options_type = _type_pairs(ctx, _type_string(ctx), _type_any(ctx))
+		if helper(ctx, "__locale_formatNumber", "[" + p(ctx, "value", _type_number(ctx)) + "," + p(ctx, "options", options_type) + "," + p(ctx, "tag", _type_string(ctx)) + "]", _type_string(ctx), "return _i18n_format_number(value, tag, json.dataToText(options))\n") != 0
+			return 1
+		if helper(ctx, "__locale_formatCurrency", "[" + p(ctx, "value", _type_number(ctx)) + "," + p(ctx, "currency", _type_string(ctx)) + "," + p(ctx, "tag", _type_string(ctx)) + "]", _type_string(ctx), "return _i18n_format_currency(value, currency, tag)\n") != 0
+			return 1
+		if helper(ctx, "__locale_formatDate", "[" + p(ctx, "timestamp", _type_integer(ctx)) + "," + p(ctx, "style", _type_string(ctx)) + "," + p(ctx, "tag", _type_string(ctx)) + "]", _type_string(ctx), "return _i18n_format_date(timestamp, style, tag)\n") != 0
+			return 1
 		return 0
+
+	integer helper(integer:32 ctx, string name, string params_json, integer return_type, string src)
+		integer body = _emit_stmt_from_source(ctx, src, 0)
+		if body == 0
+			_emit_error(ctx, 2, "FRAME-LOCALE-E006", "failed to build the helper " + name, "\{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
+			return 1
+		return _emit_function(ctx, name, params_json, return_type.toInteger(), _stmt_block(ctx, "[" + body.toString() + "]"), 2)
+
+	string p(integer:32 ctx, string name, integer type_handle)
+		return "\{\"name\":\"" + name + "\",\"type_handle\":" + type_handle.toString() + "}"
+
+	integer text_pairs(integer:32 ctx)
+		return _type_pairs(ctx, _type_string(ctx), _type_string(ctx))
 
 // ============================================================================
 // V3 BLOCK EXPAND ENTRY POINT: expand_block_typed
@@ -77,6 +111,111 @@ functions:
 		return "[\"locale\", \"t\", \"tc\", \"locale.current\", \"locale.set\", \"locale.formatNumber\", \"locale.formatCurrency\", \"locale.formatDate\"]"
 
 // ============================================================================
+// ASSEMBLE HOOK — the translation files, checked at build time
+// ============================================================================
+// assemble.md: runs once per package build with every source file and every
+// file of the owned folder app/locale that matches *.json ([paths]). Each
+// catalog app/locale/<tag>.json must be one JSON object with
+// "schema_version": 1 (an integer; a higher one is a newer format this
+// toolchain does not read) and text at every other leaf; nested objects
+// form dot paths (decisions LOC-04, LOC-05, LOC-06). A problem is
+// FRAME-LOCALE-E015 "<file>: <problem>", so a broken catalog never reaches
+// users; the server checks the files again when it starts.
+
+functions:
+	integer:32 assemble_typed(integer:32 ctx, string ctx_json)
+		any assembled = json.textToData(ctx_json) onError:
+			return 0
+		list<any> files = assembled.source_files.asList() onError []
+		integer errors = 0
+		iterate entry in files
+			string path = entry.path.asString() onError ""
+			string normalized = path.replace("\\", "/")
+			if normalized.indexOf("app/locale/") != -1 and normalized.endsWith(".json")
+				string content = entry.content.asString() onError ""
+				string problem = catalog_problem(content)
+				if problem != ""
+					_emit_error(ctx, 2, "FRAME-LOCALE-E015", path + ": " + problem, "\{\"source\":\"plugin\"}")
+					errors = errors + 1
+		if errors > 0
+			return 1
+		return 0
+
+	// "" for a valid catalog, else what is wrong with it.
+	string catalog_problem(string content)
+		any data = json.textToData(content) onError:
+			return "is not valid JSON (" + error + ")"
+		if data.typeName() != "pairs"
+			return "a translation file is one JSON object"
+		pairs<string, any> top = data.asPairs()
+		if not top.has("schema_version")
+			return "needs \"schema_version\": 1 (the catalog format version)"
+		any version = top["schema_version"]
+		if version.typeName() != "integer"
+			return "\"schema_version\" is the integer 1"
+		integer v = version.asInteger()
+		if v > 1
+			return "\"schema_version\": " + v.toString() + " is newer than this toolchain reads (1)"
+		if v < 1
+			return "\"schema_version\" is the integer 1"
+		return leaf_problem(json.dataToText(data))
+
+	// The end of the JSON string whose opening quote is at `at`.
+	integer string_end(string text, integer at)
+		integer i = at + 1
+		while i < text.length()
+			string c = text.substring(i, i + 1)
+			if c == "\\"
+				i = i + 2
+			else if c == "\""
+				return i
+			else
+				i = i + 1
+		return text.length()
+
+	// The first leaf of a catalog that is not text, as a problem; "" for
+	// none. `text` is the catalog as compact JSON (json.dataToText), so a
+	// value starts right after its key's ":"; nested objects form dot paths
+	// and the top-level "schema_version" is skipped.
+	string leaf_problem(string text)
+		list<string> path = []
+		integer i = 1
+		while i < text.length()
+			string c = text.substring(i, i + 1)
+			if c == "\""
+				integer close = string_end(text, i)
+				string key = text.substring(i + 1, close)
+				i = close + 2
+				string v = text.substring(i, i + 1)
+				string full = key
+				if path.length() > 0
+					full = path.join(".") + "." + key
+				if v == "\{"
+					path.add(key)
+					i = i + 1
+				else if v == "\""
+					i = string_end(text, i) + 1
+				else if path.length() == 0 and key == "schema_version"
+					while i < text.length() and text.substring(i, i + 1) != "," and text.substring(i, i + 1) != "}"
+						i = i + 1
+				else
+					string kind = "number"
+					if v == "t" or v == "f"
+						kind = "boolean"
+					else if v == "n"
+						kind = "null"
+					else if v == "["
+						kind = "list"
+					return "\"" + full + "\" is a " + kind + "; every translation is text"
+			else if c == "}"
+				if path.length() > 0
+					string dropped = path.removeLast()
+				i = i + 1
+			else
+				i = i + 1
+		return ""
+
+// ============================================================================
 // LOCALE BLOCK TYPED EXPANSION
 // ============================================================================
 
@@ -86,19 +225,22 @@ functions:
 	// Supported fields in DSL body (frame-locale.ebnf §1):
 	//   default   = "en"        — default locale BCP 47 tag (default: "en")
 	//   fallback  = "en"        — locale tried when a key is missing (default: the default locale)
-	//   detection = "header"    — how a request picks its locale: header|cookie|query|manual (default: header)
-	//   path      = "app/i18n"  — folder of the translation files <tag>.json (default: app/i18n)
+	//   detection = "auto"      — how a request picks its locale (default: auto):
+	//                             auto = ?locale=, then the cl_locale cookie, then
+	//                             Accept-Language, each checked against the loaded
+	//                             locales (LOC-11); manual = only locale.set
+	// The translation files are app/locale/<tag>.json (LOC-07): no path field.
 	//
 	// V3 emits typed AST directly — no string concatenation into Clean source.
 	// Emits one statement into the start: slot via _emit_statement_into_start:
-	//   _i18n_configure("en", "en", "header", "app/i18n")
+	//   _i18n_configure("en", "en", "auto", "app/locale")
 	// The server loads every <tag>.json of the folder, sets the default and
 	// fallback locales and selects the detection strategy (HOST_BRIDGE.md).
 	integer expand_locale_typed(integer:32 ctx, string body)
 		string default_locale = "en"
 		string fallback_locale = ""
-		string detection = "header"
-		string i18n_path = "app/i18n"
+		string detection = "auto"
+		string i18n_path = "app/locale"
 
 		// One locale: block per application: the block configures the
 		// server's locales, so a second one (in this file or another file of
@@ -139,14 +281,17 @@ functions:
 			else if key == "detection"
 				detection = val
 			else if key == "path"
-				i18n_path = val
+				return locale_error(ctx, "FRAME-LOCALE-E013", "locale: `path` was removed: the translation files live in app/locale/<tag>.json (decision LOC-07); move them there and delete this line")
 			else
-				return locale_error(ctx, "FRAME-LOCALE-E013", "locale: `" + key + "` is not a locale setting; use default, fallback, detection or path (frame-locale.ebnf §1)")
+				return locale_error(ctx, "FRAME-LOCALE-E013", "locale: `" + key + "` is not a locale setting; use default, fallback or detection (frame-locale.ebnf §1)")
 			if val.length() == 0
 				return locale_error(ctx, "FRAME-LOCALE-E013", "locale: `" + key + "` needs a value, for example `" + key + " = \"" + locale_field_example(key) + "\"`")
 
-		if detection != "header" and detection != "cookie" and detection != "query" and detection != "manual"
-			_emit_error(ctx, 2, "FRAME-LOCALE-E012", "locale: detection = \"" + detection + "\" is not a detection strategy; use \"header\", \"cookie\", \"query\" or \"manual\" (frame-locale.ebnf §1)", "{\"source\":\"plugin\"}")
+		if detection == "header" or detection == "cookie" or detection == "query"
+			_emit_error(ctx, 2, "FRAME-LOCALE-E012", "locale: detection = \"" + detection + "\" was replaced: \"auto\" checks ?locale=, the cl_locale cookie and Accept-Language in that order, each against the loaded locales (decision LOC-11); write detection = \"auto\" or leave the line out", "{\"source\":\"plugin\"}")
+			return 1
+		if detection != "auto" and detection != "manual"
+			_emit_error(ctx, 2, "FRAME-LOCALE-E012", "locale: detection = \"" + detection + "\" is not a detection strategy; use \"auto\" (the default) or \"manual\" (frame-locale.ebnf §1)", "{\"source\":\"plugin\"}")
 			return 1
 
 		if fallback_locale == ""
@@ -193,9 +338,7 @@ functions:
 	// An example value for a locale: setting, for error messages.
 	string locale_field_example(string key)
 		if key == "detection"
-			return "header"
-		if key == "path"
-			return "app/i18n"
+			return "auto"
 		return "en"
 
 	// Extract the value from a field line of the form:

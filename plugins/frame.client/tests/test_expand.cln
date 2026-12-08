@@ -1,219 +1,59 @@
-// Tests for the frame.client plugin's DSL parser and URL helpers
-// (plugin-internal). scripts/test-plugins.sh combines this file with
-// src/main.cln and runs it, so the functions below call the plugin's own
-// string-level helpers directly; a failed expectTrue() stops the run. The typed
-// emitters (expand_*_typed) need the compiler's emission context and are
-// covered by tests/framework/unit/plugins/client/ and the browser runtime
-// test (runtime/tests/client-runtime.test.mjs).
+// Tests for the frame.client plugin's helpers (plugin-internal).
+// scripts/test-plugins.sh combines this file with src/main.cln and runs it,
+// so the functions below call the plugin's own string-level helpers
+// directly; a failed expectTrue() stops the run. The emitted helpers need
+// the compiler's emission context and are covered by
+// tests/framework/unit/plugins/client/ and the browser runtime test
+// (runtime/tests/client-runtime.test.mjs).
+// Updated: convergence decision lib-client CLI-09 — the load:/form:/send:
+// parsers moved to frame.ui (component sections, plugins/frame.ui/tests/);
+// this file tests what frame.client keeps: the helper sources and the
+// handler-name checks of the assemble step.
 
 start:
-	// ---- parse_load_decl ----
-	test_parse_decl_basic()
-	test_parse_decl_with_at()
-	test_parse_decl_with_on_error()
-	test_parse_decl_missing_from()
-	// ---- get_field ----
-	test_get_field()
-	test_record_separators_in_values()
-	// ---- compile_url_segments ----
-	test_compile_url_segments_static()
-	test_compile_url_segments_interpolated()
-	test_compile_url_segments_no_query_prefix()
-	// ---- compile_send_url_segments ----
-	test_compile_send_url_segments_static()
-	test_compile_send_url_segments_interpolated()
-	test_compile_send_url_segments_multiple_placeholders()
-	// ---- parse_form_method ----
-	test_parse_form_method()
-	// ---- parse_form_url ----
-	test_parse_form_url()
-	// ---- parse_form_field ----
-	test_parse_form_field_required()
-	test_parse_form_field_optional()
-	test_parse_form_field_default()
-	test_parse_form_field_on_line_skipped()
-	test_parse_form_field_required_word_only()
-	test_success_actions()
-	// ---- parse_send_name ----
-	test_parse_send_name()
-	// ---- parse_send_method ----
-	test_parse_send_method_normalises_case()
-	// ---- parse_send_url ----
-	test_parse_send_url()
+	test_request_source()
+	test_declared_function_of()
+	test_call_args()
+	test_handler_shapes()
+	test_is_identifier()
+	print("PASS: frame.client helpers")
 
 functions:
-	// ======== parse_load_decl tests ========
+	// The helper body raises when the bridge answers 0 (no browser runtime).
+	void test_request_source()
+		string src = request_source("api.get", "_api_request(\"GET\", url, \"\", json.dataToText(headers))")
+		expectTrue(src.startsWith("if _api_request(\"GET\", url, \"\", json.dataToText(headers)) == 0\n"))
+		expectTrue(src.indexOf("error(\"api.get runs in the browser only\")") != -1)
+		expectTrue(live_send_source().indexOf("if sent == 2") != -1)
+		expectTrue(reconnect_source().indexOf("if delayMs < 0") != -1)
 
-	void test_parse_decl_basic()
-		string rec = parse_load_decl("users from \"/api/users\"")
-		expectTrue(get_field(rec, 0) == "users")
-		expectTrue(get_field(rec, 1) == "/api/users")
-		expectTrue(get_field(rec, 2) == "")
-		expectTrue(get_field(rec, 3) == "")
+	// Function declarations with their parameter types, for E204 / E205.
+	void test_declared_function_of()
+		expectTrue(declared_function_of("void onChat(string message)") == "onChat(string)")
+		expectTrue(declared_function_of("void onClose(integer code, string reason)") == "onClose(integer,string)")
+		expectTrue(declared_function_of("void tick()") == "tick()")
+		expectTrue(declared_function_of("string x = f(a)") == "")
+		expectTrue(declared_function_of("live.client.onMessage(\"/ws\", \"h\")") == "")
 
-	void test_parse_decl_with_at()
-		string rec = parse_load_decl("items from \"/api/items\" at \"data\"")
-		expectTrue(get_field(rec, 0) == "items")
-		expectTrue(get_field(rec, 1) == "/api/items")
-		expectTrue(get_field(rec, 2) == "data")
-		expectTrue(get_field(rec, 3) == "")
+	void test_call_args()
+		string t = "live.client.onMessage(\"/ws/a,b\", \"onChat\")"
+		list<string> args = call_args(t, t.indexOf("("))
+		expectTrue(args.length() == 2)
+		expectTrue(args[0] == "\"/ws/a,b\"")
+		expectTrue(args[1].trim() == "\"onChat\"")
+		string s = "stream.client.on(url, \"done\", \"onDone\")"
+		list<string> sargs = call_args(s, s.indexOf("("))
+		expectTrue(sargs.length() == 3)
 
-	void test_parse_decl_with_on_error()
-		string rec = parse_load_decl("cfg from \"/api/cfg\" on error: \"handleErr\"")
-		expectTrue(get_field(rec, 0) == "cfg")
-		expectTrue(get_field(rec, 1) == "/api/cfg")
-		expectTrue(get_field(rec, 3) == "handleErr")
+	void test_handler_shapes()
+		expectTrue(handler_arg("stream.client.on") == 2)
+		expectTrue(handler_arg("live.client.onMessage") == 1)
+		expectTrue(handler_types("live.client.onClose") == "integer,string")
+		expectTrue(handler_types("stream.client.onMessage") == "string")
+		expectTrue(handler_shape("live.client.onClose", "h") == "void h(integer code, string reason)")
 
-	void test_parse_decl_missing_from()
-		string rec = parse_load_decl("not-a-declaration")
-		expectTrue(rec == "")
-
-	// ======== get_field tests ========
-
-	void test_get_field()
-		string record = "name~/api/url~path~handler"
-		expectTrue(get_field(record, 0) == "name")
-		expectTrue(get_field(record, 1) == "/api/url")
-		expectTrue(get_field(record, 2) == "path")
-		expectTrue(get_field(record, 3) == "handler")
-		// Out of bounds returns ""
-		expectTrue(get_field(record, 4) == "")
-
-	// A "~" or "|" in a value (a default, a URL) does not split the record.
-	void test_record_separators_in_values()
-		string rec = parse_form_field("note default=\"a~b|c%7E\"")
-		expectTrue(get_field(rec, 0) == "note")
-		expectTrue(get_field(rec, 1) == "false")
-		expectTrue(get_field(rec, 2) == "a~b|c%7E")
-		string decl = parse_load_decl("x from \"/api/a~b|c\" at \"d~e\"")
-		expectTrue(get_field(decl, 1) == "/api/a~b|c")
-		expectTrue(get_field(decl, 2) == "d~e")
-		expectTrue(decl.indexOf("|") == -1)
-
-	// ======== compile_url_segments tests ========
-	// compile_url_segments returns "static:TEXT" or "static:A|query:FIELD|static:B" etc.
-
-	void test_compile_url_segments_static()
-		// No {query.*} placeholders — single static segment
-		string seg = compile_url_segments("/api/users")
-		expectTrue(seg == "static:/api/users")
-
-	void test_compile_url_segments_interpolated()
-		// {query.cat} becomes a page-URL query segment
-		// Updated: cleen-framework-old #48 (segment form var:query.PARAM)
-		string seg = compile_url_segments("/api/posts/\{query.cat\}")
-		expectTrue(seg.contains("static:/api/posts/"))
-		expectTrue(seg.contains("var:query.cat"))
-		expectTrue(seg.contains("|"))
-
-	void test_compile_url_segments_no_query_prefix()
-		// {plain} without query. prefix is not replaced — treated as a static rest
-		string seg = compile_url_segments("/api/users/\{plain\}")
-		expectTrue(seg.contains("static:"))
-		// No query: segment since there's no query. prefix
-		expectTrue(seg.contains("query:") == false)
-
-	// ======== compile_send_url_segments tests ========
-
-	void test_compile_send_url_segments_static()
-		// No {varName} placeholders — single static segment
-		string seg = compile_send_url_segments("/api/clear")
-		expectTrue(seg == "static:/api/clear")
-
-	void test_compile_send_url_segments_interpolated()
-		// {taskId} becomes a var segment
-		string seg = compile_send_url_segments("/api/tasks/\{taskId\}")
-		expectTrue(seg.contains("static:/api/tasks/"))
-		expectTrue(seg.contains("var:taskId"))
-
-	void test_compile_send_url_segments_multiple_placeholders()
-		// Multiple placeholders: /api/{org}/tasks/{taskId}
-		string seg = compile_send_url_segments("/api/\{org\}/tasks/\{taskId\}")
-		expectTrue(seg.contains("static:/api/"))
-		expectTrue(seg.contains("var:org"))
-		expectTrue(seg.contains("static:/tasks/"))
-		expectTrue(seg.contains("var:taskId"))
-
-	// ======== parse_form_method tests ========
-
-	void test_parse_form_method()
-		expectTrue(parse_form_method("post \"/api/\"") == "post")
-		expectTrue(parse_form_method("PUT \"/api/\"") == "put")
-		expectTrue(parse_form_method("PATCH \"/api/\"") == "patch")
-		expectTrue(parse_form_method("get \"/api/\"") == "get")
-		expectTrue(parse_form_method("DELETE \"/api/\"") == "delete")
-		expectTrue(parse_form_method("badword \"/api/\"") == "")
-
-	// ======== parse_form_url tests ========
-
-	void test_parse_form_url()
-		expectTrue(parse_form_url("post \"/api/tasks\"") == "/api/tasks")
-		expectTrue(parse_form_url("post") == "")
-
-	// ======== parse_form_field tests ========
-
-	void test_parse_form_field_required()
-		string rec = parse_form_field("title required")
-		expectTrue(get_field(rec, 0) == "title")
-		expectTrue(get_field(rec, 1) == "true")
-		expectTrue(get_field(rec, 2) == "")
-
-	void test_parse_form_field_optional()
-		string rec = parse_form_field("description")
-		expectTrue(get_field(rec, 0) == "description")
-		expectTrue(get_field(rec, 1) == "false")
-
-	void test_parse_form_field_default()
-		string rec = parse_form_field("priority default=\"medium\"")
-		expectTrue(get_field(rec, 0) == "priority")
-		expectTrue(get_field(rec, 1) == "false")
-		expectTrue(get_field(rec, 2) == "medium")
-
-	void test_parse_form_field_on_line_skipped()
-		// Lines starting with "on " are not fields
-		string rec = parse_form_field("on success: clear")
-		expectTrue(rec == "")
-		// Shorter than "on ": still a field (and no position past the end).
-		expectTrue(parse_form_field("o") != "")
-		// Escaped indentation: a trailing backslash is not a tab.
-		expectTrue(line_indent("  \\tx") == 3)
-		expectTrue(line_indent(" \\") == 1)
-
-	// `required` inside the default's text does not make the field required.
-	void test_parse_form_field_required_word_only()
-		expectTrue(get_field(parse_form_field("note default=\"not required\""), 1) == "false")
-		expectTrue(get_field(parse_form_field("note default=\"x\" required"), 1) == "true")
-		expectTrue(get_field(parse_form_field("requiredness"), 1) == "false")
-
-	// on success: `clear` is a word of its own; an emit callback named
-	// clearCache is not the clear action.
-	void test_success_actions()
-		expectTrue(has_word(without_quoted("clear emit \"created\""), "clear"))
-		expectTrue(has_word(without_quoted("emit \"clearCache\""), "clear") == false)
-		expectTrue(has_word(without_quoted("emit \"clear\""), "clear") == false)
-
-	// ======== parse_send_name tests ========
-
-	void test_parse_send_name()
-		expectTrue(parse_send_name("deleteUser delete \"/api/users\"") == "deleteUser")
-		expectTrue(parse_send_name("archivePost patch \"/api/posts/\{id\}/archive\"") == "archivePost")
-		// No space means no name extractable (returns "")
-		expectTrue(parse_send_name("deleteUser") == "")
-		expectTrue(parse_send_name("") == "")
-
-	// ======== parse_send_method tests ========
-
-	void test_parse_send_method_normalises_case()
-		expectTrue(parse_send_method("deleteUser delete \"/api/users\"") == "delete")
-		expectTrue(parse_send_method("archivePost patch \"/api/posts\"") == "patch")
-		expectTrue(parse_send_method("publishItem POST \"/api/items\"") == "post")
-		expectTrue(parse_send_method("updateItem PUT \"/api/items\"") == "put")
-		expectTrue(parse_send_method("badMethod badverb \"/api/x\"") == "")
-
-	// ======== parse_send_url tests ========
-
-	void test_parse_send_url()
-		expectTrue(parse_send_url("deleteUser delete \"/api/users\"") == "/api/users")
-		expectTrue(parse_send_url("deleteTask delete \"/api/tasks/\{taskId\}\"") == "/api/tasks/\{taskId\}")
-		// No URL present
-		expectTrue(parse_send_url("deleteUser delete") == "")
+	void test_is_identifier()
+		expectTrue(is_identifier("onChat"))
+		expectTrue(is_identifier("_x1"))
+		expectTrue(is_identifier("1x") == false)
+		expectTrue(is_identifier("a-b") == false)

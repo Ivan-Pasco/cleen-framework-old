@@ -1690,6 +1690,81 @@ functions:
 			_emit_function(ctx, handler, "[]", 0, body_h.toInteger(), 1)
 		return 0
 
+	// Exports for the component methods named as frame.client connection
+	// handlers (`live.client.onMessage(url, "onChat")`, `onClose`,
+	// `stream.client.onMessage` / `stream.client.on`): the browser runtime
+	// calls the export by name with the message (onClose: code and reason),
+	// on the instance that registered it. Parameters are text or integers.
+	integer emit_client_handler_exports(integer:32 ctx, string instance_var, string text)
+		list<string> lines = text.split("\n")
+		string done = "|"
+		integer i = 0
+		while i < lines.length()
+			string t = lines[i].trim()
+			i = i + 1
+			if t.indexOf("live.client.on") == -1 and t.indexOf("stream.client.on") == -1
+				continue
+			integer close_q = t.lastIndexOf("\"")
+			if close_q <= 0
+				continue
+			integer open_q = t.substring(0, close_q).lastIndexOf("\"")
+			if open_q == -1
+				continue
+			string handler = t.substring(open_q + 1, close_q)
+			if not is_name(handler) or done.indexOf("|" + handler + "|") != -1
+				continue
+			// The method declaration `void <handler>(<params>)`.
+			string params_src = ""
+			boolean found = false
+			integer k = 0
+			while k < lines.length() and not found
+				string h = lines[k].trim()
+				if h.startsWith("void " + handler + "(") and h.endsWith(")")
+					params_src = h.substring(h.indexOf("(") + 1, h.length() - 1).trim()
+					found = true
+				k = k + 1
+			if not found
+				continue
+			done = done + handler + "|"
+			string params_json = "["
+			string args = ""
+			list<string> params = params_src.split(",")
+			integer p = 0
+			while p < params.length()
+				string param = params[p].trim()
+				p = p + 1
+				if param == ""
+					continue
+				integer sp = param.indexOf(" ")
+				string ptype = param.substring(0, sp).trim()
+				string pname = param.substring(sp + 1, param.length()).trim()
+				integer th = 0
+				if ptype == "integer"
+					th = _type_integer(ctx)
+				else
+					th = _type_string(ctx)
+				if params_json != "["
+					params_json = params_json + ","
+					args = args + ", "
+				params_json = params_json + "\{\"name\":\"" + pname + "\",\"type_handle\":" + th.toString() + "}"
+				args = args + pname
+			params_json = params_json + "]"
+			string registered = _build_state_get("frame.ui:event_handlers")
+			string key = ";" + handler + "="
+			integer at = registered.indexOf(key)
+			if at != -1
+				integer owner_start = at + key.length()
+				string owner = registered.substring(owner_start, indexFrom(registered, ";", owner_start))
+				if owner != instance_var
+					return plugin_error(ctx, "FRAME-UI-E016", "handler `" + handler + "` is declared by both `" + owner + "` and `" + instance_var + "`; the browser calls handlers by export name, so handler names must be unique across components (frame-ui-semantics UI-B006). Rename one of the handlers.")
+				continue
+			if registered == ""
+				_build_state_set("frame.ui:event_handlers", key + instance_var + ";")
+			else
+				_build_state_set("frame.ui:event_handlers", registered + handler + "=" + instance_var + ";")
+			ui_helper_function(ctx, handler, params_json, 0, instance_var + "." + handler + "(" + args + ")\n", 1)
+		return 0
+
 	// Build a state:-block field entry: {"name":"...","type_handle":N,"default_expr_handle":N}
 	// per §3.4 fields_json_lp schema.
 	string spec_state_field(string name, integer type_handle, integer default_expr_handle)
@@ -1699,6 +1774,435 @@ functions:
 			result = result + ",\"default_expr_handle\":" + default_expr_handle.toString()
 		result = result + "}"
 		return result
+
+// ============================================================================
+// CLIENT SECTIONS OF A COMPONENT — load:, form:, send: (frame.client)
+// ============================================================================
+// Decisions CLI-09 to CLI-16 (gaps/lib-client.md): the declarative request
+// blocks of the client library are sections of the component that shows
+// their state. They become ordinary component code here, before the
+// component is expanded: state fields, methods that start the request with
+// `later ApiResponse ... = start api.<verb>(...)`, and calls in onMount().
+// The requests run in the browser (frame.client's runtime renders the
+// component again after each response); the file names `client` in its
+// libraries: line.
+//
+//   load: "<url>" as <name>          state <name>Loading (true), <name>Error,
+//   	method = "GET"                     <name>Data (the body text);
+//   	onSuccess = <handler>              load<Name>(), called from onMount()
+//   	onError = <handler>
+//
+//   form: "<url>" as <name>          state: one text per field, <name>Submitting,
+//   	method = "POST"                    <name>FormError, <name>FormSuccess,
+//   	fields = [a, b]                    <name>Errors (with rules);
+//   	rules = <RuleSet>                  submit<Name>() (an event handler)
+//   	onSuccess / onError
+//
+//   send: "<url>" as <name>          state <name>Pending, <name>Success,
+//   	method = "POST"                    <name>Error; <name>() (an event handler)
+//   	body = [a, b]                      body: the listed state as JSON
+//   	onSuccess / onError
+//
+// `{name}` in a URL is a name in scope (an input or state field), percent-
+// encoded. onSuccess handlers take (string) — the response body; onError
+// handlers take (string) — the error message. Errors: FRAME-UI-E030 (header
+// or URL), E031 (a setting), E032 (method), E033 (handler).
+
+functions:
+	string client_error_marker()
+		return "%%FRAME-UI-CLIENT-ERROR%%"
+
+	boolean is_client_section(string trimmed)
+		return trimmed.startsWith("load:") or trimmed.startsWith("form:") or trimmed.startsWith("send:")
+
+	// `name` with its first letter upper case (`posts` → `Posts`).
+	string capitalized(string name)
+		if name.length() == 0
+			return name
+		string lower = "abcdefghijklmnopqrstuvwxyz"
+		string upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+		string first = name.substring(0, 1)
+		integer at = lower.indexOf(first)
+		if at != -1
+			first = upper.substring(at, at + 1)
+		return first + name.substring(1, name.length())
+
+	boolean is_name(string s)
+		if s.length() == 0
+			return false
+		integer i = 0
+		while i < s.length()
+			integer c = s.charCodeAt(i)
+			boolean letter = (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
+			boolean digit = c >= 48 and c <= 57
+			if not letter and not (digit and i > 0)
+				return false
+			i = i + 1
+		return true
+
+	// A name or a field path (`user.id`).
+	boolean is_name_path(string s)
+		list<string> parts = s.split(".")
+		integer i = 0
+		while i < parts.length()
+			if not is_name(parts[i])
+				return false
+			i = i + 1
+		return parts.length() > 0
+
+	string tabs(integer n)
+		string out = ""
+		integer i = 0
+		while i < n
+			out = out + "\t"
+			i = i + 1
+		return out
+
+	// The Clean expression of a request URL: literal text joined with each
+	// `{name}` placeholder converted to text and percent-encoded (CLI-10).
+	// Returns "" for a placeholder that holds more than a name or field path.
+	string client_url_expr(string url)
+		string expr = ""
+		string literal = ""
+		integer i = 0
+		while i < url.length()
+			string c = url.substring(i, i + 1)
+			if c == "\{"
+				integer close = indexFrom(url, "}", i)
+				if close == -1
+					return ""
+				string inner = url.substring(i + 1, close).trim()
+				if not is_name_path(inner)
+					return ""
+				if literal != ""
+					if expr != ""
+						expr = expr + " + "
+					expr = expr + "\"" + literal + "\""
+					literal = ""
+				if expr != ""
+					expr = expr + " + "
+				expr = expr + "\"\{" + inner + "}\".encodeUrl()"
+				i = close + 1
+			else
+				if c == "\"" or c == "\\"
+					literal = literal + "\\" + c
+				else
+					literal = literal + c
+				i = i + 1
+		if literal != "" or expr == ""
+			if expr != ""
+				expr = expr + " + "
+			expr = expr + "\"" + literal + "\""
+		return expr
+
+	// The bare names of a `[a, b, c]` list, one per line; "%" when malformed.
+	string client_name_list(string value)
+		string v = value.trim()
+		if not (v.startsWith("[") and v.endsWith("]"))
+			return "%"
+		string inner = v.substring(1, v.length() - 1).trim()
+		if inner == ""
+			return ""
+		string out = ""
+		list<string> parts = inner.split(",")
+		integer i = 0
+		while i < parts.length()
+			string p = parts[i].trim()
+			if not is_name(p)
+				return "%"
+			out = out + p + "\n"
+			i = i + 1
+		return out
+
+	// `\{a: a, b: b}` for the names of a list.
+	string client_pairs_of(string names)
+		string out = "\{"
+		boolean first = true
+		string remaining = names
+		while remaining.length() > 0
+			integer nl = remaining.indexOf("\n")
+			string n = remaining.substring(0, nl)
+			remaining = remaining.substring(nl + 1, remaining.length())
+			if not first
+				out = out + ", "
+			out = out + n + ": " + n
+			first = false
+		return out + "}"
+
+	// `?a=<a>&b=<b>` for the fields of a GET / DELETE form (CLI-F9).
+	string client_query_of(string names)
+		string out = ""
+		string remaining = names
+		while remaining.length() > 0
+			integer nl = remaining.indexOf("\n")
+			string n = remaining.substring(0, nl)
+			remaining = remaining.substring(nl + 1, remaining.length())
+			string sep = "&"
+			if out == ""
+				sep = "?"
+			out = out + " + \"" + sep + n + "=\" + " + n + ".encodeUrl()"
+		return out
+
+	// True when the component declares method `name` taking one text
+	// (`void name(string x)` in functions:, `name(string x):` in events:).
+	boolean client_has_text_handler(string body, string name)
+		list<string> lines = body.split("\n")
+		integer i = 0
+		while i < lines.length()
+			string t = lines[i].trim()
+			string head = t
+			if head.endsWith(":")
+				head = head.substring(0, head.length() - 1).trim()
+			if head.startsWith("void ")
+				head = head.substring(5, head.length()).trim()
+			if head.startsWith(name + "(") and head.endsWith(")")
+				string params = head.substring(name.length() + 1, head.length() - 1).trim()
+				if params.startsWith("string ") and params.indexOf(",") == -1
+					return true
+			i = i + 1
+		return false
+
+	// The request statement: `later ApiResponse <var> = start api.<verb>(...)`.
+	string client_request(string verb, string url_expr, string body_expr, string variable)
+		string args = url_expr
+		if verb == "post" or verb == "put" or verb == "patch"
+			args = args + ", " + body_expr
+		return "later ApiResponse " + variable + " = start api." + verb + "(" + args + ")"
+
+	// The calls of a handler, or "" without one.
+	string client_handler_call(string indent, string handler, string value)
+		if handler == ""
+			return ""
+		return indent + handler + "(" + value + ")\n"
+
+	// Rewrite the load:, form: and send: sections of a component body into
+	// state:, functions: and events: sections, and calls in onMount().
+	// Returns the new body, or client_error_marker() after reporting.
+	string client_sections(integer:32 ctx, string component, string body)
+		if body.indexOf("load:") == -1 and body.indexOf("form:") == -1 and body.indexOf("send:") == -1
+			return body
+		list<string> lines = body.split("\n")
+		string kept = ""
+		string state_add = ""
+		string functions_add = ""
+		string events_add = ""
+		string mount_calls = ""
+		integer section_indent = -1
+		// The generated sections go where the first client section was, or
+		// before html: when that comes first (state must precede html:).
+		string marker = "%%CLIENT-SECTIONS%%"
+		boolean marker_placed = false
+		integer i = 0
+		while i < lines.length()
+			string line = lines[i]
+			string trimmed = line.trim()
+			if not is_client_section(trimmed)
+				if trimmed == "html:" and not marker_placed
+					kept = kept + marker + "\n"
+					marker_placed = true
+				kept = kept + line + "\n"
+				i = i + 1
+				continue
+			integer hi = leading_tabs(line)
+			if section_indent == -1
+				section_indent = hi
+			if not marker_placed
+				kept = kept + marker + "\n"
+				marker_placed = true
+			string kind = trimmed.substring(0, 4)
+			// Header: `<kind>: "<url>" as <name>`.
+			string rest = trimmed.substring(5, trimmed.length()).trim()
+			string url = ""
+			string name = ""
+			if rest.startsWith("\"")
+				integer q = indexFrom(rest, "\"", 1)
+				if q != -1
+					url = rest.substring(1, q)
+					string tail = rest.substring(q + 1, rest.length()).trim()
+					if tail.startsWith("as ")
+						name = tail.substring(3, tail.length()).trim()
+			if url == "" or not is_name(name)
+				plugin_error(ctx, "FRAME-UI-E030", component + ": a " + kind + ": section starts with `" + kind + ": \"<url>\" as <name>` (decision CLI-09, the name written bare); got `" + trimmed + "`")
+				return client_error_marker()
+			string url_expr = client_url_expr(url)
+			if url_expr == ""
+				plugin_error(ctx, "FRAME-UI-E030", component + ": " + kind + ": \"" + url + "\" — a `\{...}` in a URL holds a name or field path in scope (decision CLI-10)")
+				return client_error_marker()
+			// Settings: `key = value` lines under the header.
+			string method = ""
+			string on_success = ""
+			string on_error = ""
+			string fields = ""
+			string body_names = ""
+			string rules = ""
+			boolean has_fields = false
+			boolean has_body = false
+			i = i + 1
+			while i < lines.length() and (lines[i].trim() == "" or leading_tabs(lines[i]) > hi)
+				string setting = lines[i].trim()
+				i = i + 1
+				if setting == "" or setting.startsWith("//")
+					continue
+				integer eq = setting.indexOf("=")
+				if eq == -1
+					plugin_error(ctx, "FRAME-UI-E031", component + ": " + kind + ": " + name + " — a setting is written `name = value`; got `" + setting + "`")
+					return client_error_marker()
+				string key = setting.substring(0, eq).trim()
+				string value = setting.substring(eq + 1, setting.length()).trim()
+				if key == "method"
+					method = value.replace("\"", "").trim().toLowerCase()
+				else if key == "onSuccess" and is_name(value)
+					on_success = value
+				else if key == "onError" and is_name(value)
+					on_error = value
+				else if key == "fields" and kind == "form" and client_name_list(value) != "%"
+					fields = client_name_list(value)
+					has_fields = true
+				else if key == "body" and kind == "send" and client_name_list(value) != "%"
+					body_names = client_name_list(value)
+					has_body = true
+				else if key == "rules" and kind == "form" and is_name(value)
+					rules = value
+				else
+					string allowed = "method, onSuccess, onError"
+					if kind == "form"
+						allowed = "method, fields = [a, b], rules, onSuccess, onError"
+					if kind == "send"
+						allowed = "method, body = [a, b], onSuccess, onError"
+					plugin_error(ctx, "FRAME-UI-E031", component + ": " + kind + ": " + name + " — `" + setting + "` is not a setting; use " + allowed + " (names written bare)")
+					return client_error_marker()
+			// The method.
+			if method == ""
+				if kind == "load"
+					method = "get"
+				else
+					method = "post"
+			boolean method_ok = method == "get" or method == "post"
+			if kind != "load"
+				method_ok = method_ok or method == "put" or method == "patch" or method == "delete"
+			if not method_ok
+				string methods = "GET or POST"
+				if kind != "load"
+					methods = "POST, PUT, PATCH, DELETE or GET"
+				plugin_error(ctx, "FRAME-UI-E032", component + ": " + kind + ": " + name + " — method \"" + method.toUpperCase() + "\" is not allowed here; use " + methods)
+				return client_error_marker()
+			if kind == "form" and not has_fields
+				plugin_error(ctx, "FRAME-UI-E031", component + ": form: " + name + " — list its fields: `fields = [email, password]`")
+				return client_error_marker()
+			// The handlers are methods of this component taking one text.
+			if on_success != "" and not client_has_text_handler(body, on_success)
+				plugin_error(ctx, "FRAME-UI-E033", component + ": " + kind + ": " + name + " — onSuccess handler `" + on_success + "` is not a method of the component taking the response text (declare `void " + on_success + "(string response)`)")
+				return client_error_marker()
+			if on_error != "" and not client_has_text_handler(body, on_error)
+				plugin_error(ctx, "FRAME-UI-E033", component + ": " + kind + ": " + name + " — onError handler `" + on_error + "` is not a method of the component taking the error message (declare `void " + on_error + "(string message)`)")
+				return client_error_marker()
+
+			string Name = capitalized(name)
+			string t1 = tabs(section_indent + 2)
+			string t2 = tabs(section_indent + 3)
+			string t3 = tabs(section_indent + 4)
+			string head = tabs(section_indent + 1)
+			string response = name + "Response"
+			if kind == "load"
+				state_add = state_add + head + "boolean " + name + "Loading = true\n" + head + "string " + name + "Error = \"\"\n" + head + "string " + name + "Data = \"\"\n"
+				string fn = head + "void load" + Name + "()\n"
+				fn = fn + t1 + name + "Loading = true\n" + t1 + name + "Error = \"\"\n"
+				fn = fn + t1 + client_request(method, url_expr, "\"\{}\"", response) + " onError:\n"
+				fn = fn + t2 + name + "Loading = false\n" + t2 + name + "Error = error\n" + client_handler_call(t2, on_error, "error") + t2 + "return\n"
+				fn = fn + t1 + name + "Loading = false\n"
+				fn = fn + t1 + "if " + response + ".ok\n" + t2 + name + "Data = " + response + ".text\n" + client_handler_call(t2, on_success, response + ".text")
+				fn = fn + t1 + "else\n" + t2 + name + "Error = " + response + ".error\n" + client_handler_call(t2, on_error, response + ".error")
+				functions_add = functions_add + fn
+				mount_calls = mount_calls + "load" + Name + "()\n"
+			else if kind == "form"
+				string remaining = fields
+				while remaining.length() > 0
+					integer nl = remaining.indexOf("\n")
+					state_add = state_add + head + "string " + remaining.substring(0, nl) + " = \"\"\n"
+					remaining = remaining.substring(nl + 1, remaining.length())
+				state_add = state_add + head + "boolean " + name + "Submitting = false\n" + head + "string " + name + "FormError = \"\"\n" + head + "string " + name + "FormSuccess = \"\"\n"
+				if rules != ""
+					state_add = state_add + head + "pairs<string,string> " + name + "Errors = \{}\n"
+				string fn = head + "void submit" + Name + "()\n"
+				fn = fn + t1 + "if " + name + "Submitting\n" + t2 + "return\n"
+				fn = fn + t1 + name + "FormError = \"\"\n" + t1 + name + "FormSuccess = \"\"\n"
+				if rules != ""
+					fn = fn + t1 + name + "Errors = \{}\n"
+					fn = fn + t1 + "ValidationResult " + name + "Check = " + rules + ".check(" + client_pairs_of(fields) + ")\n"
+					fn = fn + t1 + "if " + name + "Check.ok == false\n"
+					fn = fn + t2 + "iterate problem in " + name + "Check.errors\n"
+					fn = fn + t3 + "if " + name + "Errors.has(problem.field) == false\n"
+					fn = fn + t3 + "\t" + name + "Errors[problem.field] = problem.message\n"
+					fn = fn + t2 + "return\n"
+				fn = fn + t1 + name + "Submitting = true\n"
+				string request_url = url_expr
+				if method == "get" or method == "delete"
+					request_url = url_expr + client_query_of(fields)
+				fn = fn + t1 + client_request(method, request_url, "json.dataToText(" + client_pairs_of(fields) + ")", response) + " onError:\n"
+				fn = fn + t2 + name + "Submitting = false\n" + t2 + name + "FormError = error\n" + client_handler_call(t2, on_error, "error") + t2 + "return\n"
+				fn = fn + t1 + name + "Submitting = false\n"
+				fn = fn + t1 + "if " + response + ".ok\n"
+				if on_success != ""
+					fn = fn + client_handler_call(t2, on_success, response + ".text")
+				else
+					fn = fn + t2 + "return\n"
+				fn = fn + t1 + "else\n" + t2 + name + "FormError = " + response + ".error\n" + client_handler_call(t2, on_error, response + ".error")
+				events_add = events_add + fn
+			else
+				state_add = state_add + head + "boolean " + name + "Pending = false\n" + head + "boolean " + name + "Success = false\n" + head + "string " + name + "Error = \"\"\n"
+				string body_expr = "\"\{}\""
+				if has_body
+					body_expr = "json.dataToText(" + client_pairs_of(body_names) + ")"
+				string fn = head + "void " + name + "()\n"
+				fn = fn + t1 + "if " + name + "Pending\n" + t2 + "return\n"
+				fn = fn + t1 + name + "Pending = true\n" + t1 + name + "Success = false\n" + t1 + name + "Error = \"\"\n"
+				fn = fn + t1 + client_request(method, url_expr, body_expr, response) + " onError:\n"
+				fn = fn + t2 + name + "Pending = false\n" + t2 + name + "Error = error\n" + client_handler_call(t2, on_error, "error") + t2 + "return\n"
+				fn = fn + t1 + name + "Pending = false\n"
+				fn = fn + t1 + "if " + response + ".ok\n" + t2 + name + "Success = true\n" + client_handler_call(t2, on_success, response + ".text")
+				fn = fn + t1 + "else\n" + t2 + name + "Error = " + response + ".error\n" + client_handler_call(t2, on_error, response + ".error")
+				events_add = events_add + fn
+
+		// onMount() starts every load: the user's, or one written here.
+		if mount_calls != ""
+			list<string> kept_lines = kept.split("\n")
+			string with_mount = ""
+			boolean placed = false
+			integer k = 0
+			while k < kept_lines.length()
+				string kl = kept_lines[k]
+				with_mount = with_mount + kl
+				if k < kept_lines.length() - 1
+					with_mount = with_mount + "\n"
+				string kt = kl.trim()
+				if not placed and (kt == "void onMount()" or kt == "onMount():")
+					string ind = tabs(leading_tabs(kl) + 1)
+					string calls = mount_calls
+					while calls.length() > 0
+						integer nl = calls.indexOf("\n")
+						with_mount = with_mount + ind + calls.substring(0, nl) + "\n"
+						calls = calls.substring(nl + 1, calls.length())
+					placed = true
+				k = k + 1
+			kept = with_mount
+			if not placed
+				string fn = tabs(section_indent + 1) + "void onMount()\n"
+				string calls = mount_calls
+				while calls.length() > 0
+					integer nl = calls.indexOf("\n")
+					fn = fn + tabs(section_indent + 2) + calls.substring(0, nl) + "\n"
+					calls = calls.substring(nl + 1, calls.length())
+				functions_add = functions_add + fn
+
+		string si = tabs(section_indent)
+		string added = ""
+		if state_add != ""
+			added = added + si + "state:\n" + state_add
+		if functions_add != ""
+			added = added + si + "functions:\n" + functions_add
+		if events_add != ""
+			added = added + si + "events:\n" + events_add
+		return kept.replace(marker + "\n", added)
 
 // ============================================================================
 // COMPONENT / PAGE / HTML BLOCK EMITTERS
@@ -1748,8 +2252,14 @@ functions:
 				string without_close = manifest_state.substring(0, manifest_state.length() - 1)
 				_build_state_set("frame.ui.components.json", without_close + "," + component_obj + "]")
 
+		// load:, form: and send: sections become component code (frame.client,
+		// decision CLI-09).
+		string component_body = client_sections(ctx, name, body)
+		if component_body == client_error_marker()
+			return 1
+
 		// Parse the component body (before html, html content, after html, fallback).
-		string parsed = parse_component_body(body)
+		string parsed = parse_component_body(component_body)
 		// Decode each section: extract_json_field returns raw escaped text and
 		// stops at the first escaped quote, which truncated html at `class="`
 		// and hid the state: and events: sections.
@@ -1909,6 +2419,9 @@ functions:
 			integer handlers_status = emit_event_handler_exports(ctx, "instance_" + tag.replace("-", "_"), section_text)
 			if handlers_status != 0
 				return handlers_status
+			integer client_status = emit_client_handler_exports(ctx, "instance_" + tag.replace("-", "_"), section_text)
+			if client_status != 0
+				return client_status
 
 		// -------- Request-time render export (component_tag_render) --------
 		// clean-server renders a custom tag in a request-time `.html` page by
@@ -1973,6 +2486,11 @@ functions:
 		string s_body = "if index >= 0 and index < " + list_ref + ".length()\n\t" + instance_var + " = " + list_ref + "[index]\n"
 		ui_helper_function(ctx, n + "_select", s_params, 0, s_body, 3)
 		ui_helper_function(ctx, n + "_mounted", "[]", 0, instance_var + ".onMount()\n", 3)
+		// string n_refresh(): the current instance rendered again, for the
+		// browser runtime to patch in after a frame.client response handler
+		// changed its state.
+		integer f_r = _type_string(ctx)
+		ui_helper_function(ctx, n + "_refresh", "[]", f_r, "return " + instance_var + ".render()\n", 3)
 		if has_unmount
 			ui_helper_function(ctx, n + "_unmount", "[]", 0, instance_var + ".onUnmount()\n", 3)
 		return 0

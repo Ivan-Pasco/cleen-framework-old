@@ -117,6 +117,7 @@ async function boot(bodyHtml, wasmBytes, opts = {}) {
 		URL,
 		...(opts.globals || {}),
 	};
+	if (opts.setup) opts.setup(win, doc);
 	vm.createContext(sandbox);
 	vm.runInContext(fs.readFileSync(LOADER, 'utf8'), sandbox, { filename: 'loader.js' });
 	const ready = async () => {
@@ -170,6 +171,7 @@ async function main() {
 	const asyncWasm = compile('loader_async');
 	const islandsWasm = compileProject('loader_islands');
 	const toastWasm = compile('loader_toast');
+	const localeWasm = compile('loader_locale');
 
 	console.log('loader runtime:');
 
@@ -488,6 +490,43 @@ async function main() {
 		const order = logs.log.filter((l) => /^(start|read|ran|describing)/.test(l));
 		eq(order.join(' / '), 'start begins / describing value / read described value / start ends / ran task', 'console order');
 		eq(logs.error.length, 0, 'errors: ' + logs.error.join(' | '));
+	});
+
+	await test('locale: t / tc from the page catalogs with pairs params; plurals from one locale; locale.set only for a loaded locale sets lang / dir, fires cl-locale-change and re-renders; formatting with the tag left out; "" fails', async () => {
+		const catalogs = {
+			en: { 'users.greeting': 'Hello, {name}!', 'users.count_zero': 'No users', 'users.count_one': 'One user', 'users.count_other': '{count} users', 'only.en': 'English only' },
+			fr: { 'users.greeting': 'Bonjour, {name} !', 'users.count_one': '{count} utilisateur', 'users.count_other': '{count} utilisateurs' },
+		};
+		const { win, doc, logs } = await boot('<div id="out"></div><div id="err"></div><div id="fmt"></div>', localeWasm, {
+			setup: (w, d) => {
+				w.__CLEAN_I18N__ = catalogs;
+				w.__CLEAN_I18N_FALLBACK__ = 'en';
+				d.documentElement.lang = 'en';
+			},
+		});
+		const out = () => doc.querySelector('#out').textContent;
+		eq(out(), 'Hello, Ana!|No users|One user|5 users|English only|no.such.key|en', 'en ' + logs.error.join(' | '));
+		const events = [];
+		win.addEventListener('cl-locale-change', (e) => events.push(e.detail.locale));
+		const ex = win.__cleanRuntime.getInstance().exports;
+		ex.switchFr();
+		// fr has no _zero: CLDR "one" for 0 in French, never the English text.
+		eq(out(), 'Bonjour, Ana !|0 utilisateur|1 utilisateur|5 utilisateurs|English only|no.such.key|fr-CA', 'fr');
+		eq(doc.documentElement.lang, 'fr-CA', 'lang');
+		eq(doc.documentElement.dir, 'ltr', 'dir');
+		eq(events.join(','), 'fr-CA', 'cl-locale-change');
+		ex.switchUnknown();
+		eq(doc.querySelector('#err').textContent, 'locale.set: no translations are loaded for "xx"', 'unknown locale raises');
+		eq(doc.documentElement.lang, 'fr-CA', 'lang unchanged');
+		ex.formats();
+		const fmt = doc.querySelector('#fmt').textContent.split('|');
+		eq(fmt[0].replace(/\s/g, ' '), '1 234,50', 'number in the active locale (fr-CA)');
+		eq(fmt[1].replace(/\s/g, ' '), '50 %', 'percent');
+		eq(fmt[2], '0.123', 'digits with an explicit tag');
+		eq(fmt[3].replace(/\s/g, ' '), '1.299,00 €', 'EUR in de-DE');
+		eq(fmt[4], '2 juin 2026', 'date in milliseconds, active locale');
+		eq(fmt[5], 'empty tag fails', '"" is an error');
+		eq(fmt[6], 'bad option fails', 'unknown option is an error');
 	});
 
 	console.log('\n' + passed + ' passed, ' + failures.length + ' failed');

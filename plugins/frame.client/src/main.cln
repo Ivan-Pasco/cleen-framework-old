@@ -1,90 +1,32 @@
-// frame.client plugin — expand_block_typed, emit_module_helpers_typed, get_keywords
-// Handles: load: (declarative page-level client data fetching)
-//          form: (declarative page-level form submission with state + handler)
-//          send: (declarative single-action mutation block)
-// Version: 1.2.5
+// frame.client plugin — emit_module_helpers_typed, expand_block_typed,
+// assemble_typed, get_keywords
+// Provides: api.* requests, live.client.* (WebSocket) and stream.client.*
+//           (server-sent events) as module helpers over the browser bridges
+//           of runtime/bridge.js.
+// Version: 2.0.0 (client library slice 5.6)
 // ABI: Plugin Contracts v3 — typed AST emission (typed-emission.md)
+//
+// load:, form: and send: are sections of a component (decision CLI-09):
+// frame.ui, which expands components, writes their code. Written at the top
+// level of a file they reach this plugin, which reports FRAME-CLIENT-E206.
 
 // ============================================================================
 // TYPED EMISSION BRIDGE DECLARATIONS (Plugin Contracts v3)
 // ============================================================================
 // foundation/spec/plugins/contracts/typed-emission.md §2.3, §3, §5
 //
-// Bridges required for frame.client's three blocks:
-//   State emission:
-//     _emit_state_block        — emit state: block declarations
-//   Function emission:
-//     _emit_function           — emit functions: declarations (submit, action)
-//     _emit_statement_into_start — inject statements into start: slot (load:)
-//   Statement constructors:
-//     _stmt_block              — wrap statement list into a block handle
-//     _stmt_call               — build a call statement
-//     _stmt_assign             — build an assignment statement
-//     _stmt_if                 — build an if/else statement
-//     _stmt_return             — build a return statement
-//   Expression constructors:
-//     _expr_string_lit         — build a string literal expression
-//     _expr_ident              — build an identifier reference
-//     _expr_call               — build a call expression
-//     _expr_field              — build a field-access expression (obj.field)
-//     _expr_binop              — build a binary operation expression
-//     _expr_bool_lit           — build a boolean literal expression
-//   Type constructors:
-//     _type_string             — string type handle
-//     _type_boolean            — boolean type handle
-//     _type_void               — void type handle
-//     _type_class_ref          — named type handle (used for "any")
-//   Error reporting:
-//     _emit_error              — emit a diagnostic (severity 2 = error)
-//
-// These are env imports provided by the compiler's typed-emission sandbox only.
-// They MUST NOT appear in plugin.toml [bridge].functions — they are sandbox-internal.
-// All bridges carry hosts = ["browser"] in plugin.toml (frame.client is browser-only).
+// These are env imports provided by the compiler's typed-emission sandbox
+// only. They MUST NOT appear in plugin.toml [bridge].functions.
 
 external:
-	// State emission
-	integer:32 _emit_state_block(integer:32 ctx, string fields_json)
-	// Function emission
 	integer:32 _emit_function(integer:32 ctx, string name, string params_json, integer:32 return_type, integer:32 body_stmt, integer:32 flags)
-	integer:32 _emit_statement_into_start(integer:32 ctx, integer:32 stmt_handle)
-	// Statement constructors
 	integer:32 _stmt_block(integer:32 ctx, string stmts_json)
-	integer:32 _stmt_call(integer:32 ctx, string callee, string args_json)
-	integer:32 _stmt_assign(integer:32 ctx, string target, integer:32 expr_handle)
-	// _stmt_var_decl produces a real Statement::VariableDecl (let-declaration).
-	// Required for first-introduction of a handler-scope local; _stmt_assign
-	// alone yields Statement::Assignment which SEM007-fails outside start: scope.
-	// See prompt #cc970925 (compiler side) and #f7183604 (framework adoption).
-	// Pass expr_handle_or_0 = 0 for a declaration with no initializer.
-	integer:32 _stmt_var_decl(integer:32 ctx, string name, string type_lp, integer:32 expr_handle_or_0)
-	integer:32 _stmt_if(integer:32 ctx, integer:32 cond_handle, integer:32 then_block_handle, integer:32 else_block_handle)
-	integer:32 _stmt_return(integer:32 ctx, integer:32 expr_handle)
-	// Expression constructors
-	integer:32 _expr_string_lit(integer:32 ctx, string value)
-	integer:32 _expr_ident(integer:32 ctx, string name)
-	// receiver.method(args) — a method call on an expression handle.
-	integer:32 _expr_method_call(integer:32 ctx, integer:32 recv_handle, string method, string args_json)
-	integer:32 _expr_call(integer:32 ctx, string callee, string args_json)
-	// §3.11 — parse a Clean statement into a stmt handle. Used only for the
-	// fixed `later __res = api.<method>(...)` request statement (see
-	// build_later_request); the op set has no later_assignment constructor.
 	integer:32 _emit_stmt_from_source(integer:32 ctx, string source, integer:32 origin_offset)
-	// §3.16 — parse a Clean expression into an expr handle. Used only for the
-	// fixed literal `null` (the initial value of a load: variable).
-	integer:32 _emit_expr_from_source(integer:32 ctx, string source, integer:32 origin_offset)
-	integer:32 _expr_field(integer:32 ctx, integer:32 receiver_handle, string field_name)
-	// _expr_binop is the LP-string variant in the compiler; _expr_binop_op is
-	// the numeric-op-code sibling. We use the numeric variant since callers
-	// already pass integer op codes (see foundation/spec/plugins/contracts/
-	// typed-emission-ops.toml §3.10).
-	integer:32 _expr_binop_op(integer:32 ctx, integer:32 op_code, integer:32 lhs_handle, integer:32 rhs_handle)
-	integer:32 _expr_bool_lit(integer:32 ctx, integer:32 value)
-	// Type constructors
 	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_integer(integer:32 ctx)
 	integer:32 _type_boolean(integer:32 ctx)
 	integer:32 _type_void(integer:32 ctx)
-	integer:32 _type_class_ref(integer:32 ctx, string name)
-	// Error reporting
+	integer:32 _type_pairs(integer:32 ctx, integer:32 key, integer:32 value)
 	integer:32 _emit_error(integer:32 ctx, integer:32 severity, string code, string message, string span)
 	// Build-state keystore (lifecycle.md §2.5)
 	void _build_state_set(string key, string value)
@@ -92,66 +34,118 @@ external:
 // ============================================================================
 // V3 LIFECYCLE SLOT: emit_module_helpers_typed
 // ============================================================================
-// foundation/spec/plugins/contracts/typed-emission.md §7
-// foundation/spec/plugins/contracts/lifecycle.md §3.1
-//
-// frame.client has no helper functions to emit at module scope. The api.*, live.*,
-// and feed.* namespaces are bridge aliases resolved from plugin.toml [aliases];
-// they do not require any module-scope generated code. The load:/form:/send: block
-// outputs are emitted per-file by expand_block_typed().
-//
-// This slot satisfies the v3 atomic-migration requirement (every lifecycle slot
-// must export a typed variant when expansion_version = "3.0.0"). Returns 0 = success.
+// One helper per library function (plugin.toml [language].functions
+// maps_to_helper). Each calls its bridge; a bridge answers 0 when there is
+// no browser runtime (the server links stubs, because components are
+// rendered there), and the helper raises "<name> runs in the browser only".
+// A request's headers travel to the bridge as a JSON object.
 
 functions:
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
+		// ── api.* requests (CLI-06, CLI-07) ──
+		if helper(ctx, "__api_get", "[" + p_text(ctx, "url") + "," + p_headers(ctx) + "]", _type_void(ctx), request_source("api.get", "_api_request(\"GET\", url, \"\", json.dataToText(headers))")) != 0
+			return 1
+		if helper(ctx, "__api_delete", "[" + p_text(ctx, "url") + "," + p_headers(ctx) + "]", _type_void(ctx), request_source("api.delete", "_api_request(\"DELETE\", url, \"\", json.dataToText(headers))")) != 0
+			return 1
+		if helper(ctx, "__api_post", "[" + p_text(ctx, "url") + "," + p_text(ctx, "body") + "," + p_headers(ctx) + "]", _type_void(ctx), request_source("api.post", "_api_request(\"POST\", url, body, json.dataToText(headers))")) != 0
+			return 1
+		if helper(ctx, "__api_put", "[" + p_text(ctx, "url") + "," + p_text(ctx, "body") + "," + p_headers(ctx) + "]", _type_void(ctx), request_source("api.put", "_api_request(\"PUT\", url, body, json.dataToText(headers))")) != 0
+			return 1
+		if helper(ctx, "__api_patch", "[" + p_text(ctx, "url") + "," + p_text(ctx, "body") + "," + p_headers(ctx) + "]", _type_void(ctx), request_source("api.patch", "_api_request(\"PATCH\", url, body, json.dataToText(headers))")) != 0
+			return 1
+		if helper(ctx, "__api_upload", "[" + p_text(ctx, "url") + "," + p_text(ctx, "selector") + "," + p_text(ctx, "field") + "," + p_headers(ctx) + "]", _type_void(ctx), request_source("api.upload", "_api_send_files(url, selector, field, json.dataToText(headers))")) != 0
+			return 1
+
+		// ── live.client.* (CLI-17, CLI-18) ──
+		if helper(ctx, "__live_connect", "[" + p_text(ctx, "url") + "]", _type_void(ctx), request_source("live.client.connect", "_live_connect(url)")) != 0
+			return 1
+		if helper(ctx, "__live_disconnect", "[" + p_text(ctx, "url") + "]", _type_void(ctx), request_source("live.client.disconnect", "_live_disconnect(url)")) != 0
+			return 1
+		if helper(ctx, "__live_send", "[" + p_text(ctx, "url") + "," + p_text(ctx, "message") + "]", _type_void(ctx), live_send_source()) != 0
+			return 1
+		if helper(ctx, "__live_onMessage", "[" + p_text(ctx, "url") + "," + p_text(ctx, "handler") + "]", _type_void(ctx), request_source("live.client.onMessage", "_live_on_message(url, handler)")) != 0
+			return 1
+		if helper(ctx, "__live_onClose", "[" + p_text(ctx, "url") + "," + p_text(ctx, "handler") + "]", _type_void(ctx), request_source("live.client.onClose", "_live_on_close(url, handler)")) != 0
+			return 1
+		if helper(ctx, "__live_isConnected", "[" + p_text(ctx, "url") + "]", _type_boolean(ctx), "return _live_is_connected(url) == 1\n") != 0
+			return 1
+		if helper(ctx, "__live_reconnect", "[" + p_text(ctx, "url") + "," + p_integer(ctx, "delayMs") + "]", _type_void(ctx), reconnect_source()) != 0
+			return 1
+
+		// ── stream.client.* (CLI-19, CLI-20) ──
+		if helper(ctx, "__stream_open", "[" + p_text(ctx, "url") + "]", _type_void(ctx), request_source("stream.client.open", "_stream_open(url)")) != 0
+			return 1
+		if helper(ctx, "__stream_close", "[" + p_text(ctx, "url") + "]", _type_void(ctx), request_source("stream.client.close", "_stream_close(url)")) != 0
+			return 1
+		if helper(ctx, "__stream_onMessage", "[" + p_text(ctx, "url") + "," + p_text(ctx, "handler") + "]", _type_void(ctx), request_source("stream.client.onMessage", "_stream_on_message(url, handler)")) != 0
+			return 1
+		if helper(ctx, "__stream_on", "[" + p_text(ctx, "url") + "," + p_text(ctx, "eventName") + "," + p_text(ctx, "handler") + "]", _type_void(ctx), request_source("stream.client.on", "_stream_on(url, eventName, handler)")) != 0
+			return 1
+		if helper(ctx, "__stream_isOpen", "[" + p_text(ctx, "url") + "]", _type_boolean(ctx), "return _stream_is_open(url) == 1\n") != 0
+			return 1
 		return 0
+
+	// `<name>(<params>) -> <ret>` with a body parsed from Clean source.
+	integer helper(integer:32 ctx, string name, string params_json, integer return_type, string src)
+		integer body = _emit_stmt_from_source(ctx, src, 0)
+		if body == 0
+			_emit_error(ctx, 2, "FRAME-CLIENT-E002", "failed to build the helper " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
+			return 1
+		return _emit_function(ctx, name, params_json, return_type.toInteger(), _stmt_block(ctx, "[" + body.toString() + "]"), 2)
+
+	string p_text(integer:32 ctx, string name)
+		return "{\"name\":\"" + name + "\",\"type_handle\":" + _type_string(ctx).toString() + "}"
+
+	string p_integer(integer:32 ctx, string name)
+		return "{\"name\":\"" + name + "\",\"type_handle\":" + _type_integer(ctx).toString() + "}"
+
+	string p_headers(integer:32 ctx)
+		integer t = _type_pairs(ctx, _type_string(ctx), _type_string(ctx))
+		return "{\"name\":\"headers\",\"type_handle\":" + t.toString() + "}"
+
+	// `if <call> == 0` → raise: the bridge found no browser runtime.
+	string request_source(string name, string call)
+		return "if " + call + " == 0\n\terror(\"" + name + " runs in the browser only\")\n"
+
+	string live_send_source()
+		string src = "integer sent = _live_send(url, message)\n"
+		src = src + "if sent == 0\n\terror(\"live.client.send runs in the browser only\")\n"
+		src = src + "if sent == 2\n\terror(\"live.client.send: the connection to \" + url + \" is not open\")\n"
+		return src
+
+	string reconnect_source()
+		string src = "if delayMs < 0\n\terror(\"live.client.reconnect: the delay is negative\")\n"
+		src = src + "if _live_reconnect(url, delayMs) == 0\n\terror(\"live.client.reconnect runs in the browser only\")\n"
+		return src
 
 // ============================================================================
 // V3 BLOCK EXPAND ENTRY POINT: expand_block_typed
 // ============================================================================
-// foundation/spec/plugins/contracts/typed-emission.md §2.2
-//
-// Parameters (LP-string pointers passed by the compiler):
-//   ctx        — opaque emission context handle (pass to every bridge)
-//   block_name — name of the block being expanded (load, form, or send)
-//   attrs_json — JSON block attributes
-//   body       — raw DSL body text of the block
-//
-// Returns 0 on success, non-zero on error.
-// All errors are also reported via _emit_error before returning non-zero.
+// load:, form: and send: written at the top level of a file (inside a
+// component frame.ui handles them and they never reach this plugin).
 
 functions:
 	integer:32 expand_block_typed(integer:32 ctx, string block_name, string attrs_json, string body)
-		if block_name == "load"
-			return expand_load_typed(ctx, body).toInteger()
-		if block_name == "form"
-			return expand_form_typed(ctx, attrs_json, body).toInteger()
-		if block_name == "send"
-			return expand_send_typed(ctx, attrs_json, body).toInteger()
+		if block_name == "load" or block_name == "form" or block_name == "send"
+			_emit_error(ctx, 2, "FRAME-CLIENT-E206", block_name + ": is a section of a component: write it inside `component <Name>:`, next to its state: and functions: (decision CLI-09)", "{\"start\":0,\"end\":0,\"source\":\"block_header\"}")
+			return 1
 		return 0
 
 // ============================================================================
 // ASSEMBLE HOOK
 // ============================================================================
-// assemble.md: runs once per build, before any block is expanded. frame.client
-// injects no source; it records that it is part of the build, so frame.ui
-// adds <script src='/frame-client.js'> (this plugin's [[artifacts]] entry)
-// after /loader.js on the pages that load the browser runtime.
-
+// assemble.md: runs once per build. frame.client injects no source; it
+// records that it is part of the build, so frame.ui adds
+// <script src='/frame-client.js'> (this plugin's [[artifacts]] entry) after
+// /loader.js on the pages that load the browser runtime.
 //
-// It also checks what no single block expansion can see (assemble is the only
-// slot that reads every source file; frame.ui scans sources the same way):
-//   FRAME-CLIENT-E200  a second load: block in one file
-//   FRAME-CLIENT-E201  a second form: block in one file
-//   FRAME-CLIENT-E202  two send: blocks with the same name in one file
-//   FRAME-CLIENT-E203  load:/form:/send: inside a component body (frame.ui
-//                      expands components and does not hand these blocks on)
-//   FRAME-CLIENT-E204  a live.open/feed.open/feed.on handler name that names
-//                      no function of the program
-//   FRAME-CLIENT-E205  such a handler declared with parameters (the runtime
-//                      calls it with none)
-// Each message starts with "<file>:<line>:" of the construct.
+// It also checks the handler names of the live.client / stream.client
+// registrations (assemble is the only slot that reads every source file):
+//   FRAME-CLIENT-E204  a handler name that names no function of the program
+//   FRAME-CLIENT-E205  a handler with the wrong parameters: onMessage and
+//                      every stream handler take (string), live onClose
+//                      takes (integer, string)
+// Each message starts with "<file>:<line>:" of the call.
 
 functions:
 	integer:32 assemble_typed(integer:32 ctx, string ctx_json)
@@ -204,21 +198,6 @@ functions:
 			pos = indexFrom(jsonValue, path_key, cend)
 		return files
 
-	// Indentation width of an escaped source line (a tab counts as one).
-	integer line_indent(string raw)
-		integer n = 0
-		integer i = 0
-		while i < raw.length()
-			if raw.substring(i, i + 1) == " "
-				n = n + 1
-				i = i + 1
-			else if text_at(raw, i, "\\t")
-				n = n + 1
-				i = i + 2
-			else
-				return n
-		return n
-
 	// The text of an escaped source line, unescaped and trimmed.
 	string line_text(string raw)
 		string l = raw
@@ -226,26 +205,9 @@ functions:
 			l = l.substring(0, l.length() - 2)
 		return l.replace("\\\"", "\"").replace("\\t", " ").replace(bs_marker(), "\\").trim()
 
-	// The block keyword a line opens ("load", "form", "send"), "" for none.
-	string client_block_of(string t)
-		if t.startsWith("load:")
-			return "load"
-		if t.startsWith("form:")
-			return "form"
-		if t.startsWith("send:")
-			return "send"
-		return ""
-
-	// The action name of a `send: <name> <method> "<url>"` line.
-	string send_name_of(string t)
-		string rest = t.substring(5, t.length()).trim()
-		integer sp = rest.indexOf(" ")
-		if sp == -1
-			return rest
-		return rest.substring(0, sp)
-
-	// "name" for a function declaration line `<type> name()` (no
-	// parameters), "name(" for one with parameters, "" for anything else.
+	// "name(types)" for a function declaration line `<type> name(<params>)`,
+	// where types are the parameter types joined by "," ("" for none);
+	// "" for anything else.
 	string declared_function_of(string t)
 		integer open = t.indexOf("(")
 		if open <= 0 or t.endsWith(")") == false
@@ -260,19 +222,29 @@ functions:
 		if is_identifier(name) == false
 			return ""
 		string params = t.substring(open + 1, t.length() - 1).trim()
-		if params.length() == 0
-			return name
-		return name + "("
+		string types = ""
+		if params.length() > 0
+			list<string> parts = params.split(",")
+			integer pi = 0
+			while pi < parts.length()
+				string part = parts[pi].trim()
+				integer psp = part.indexOf(" ")
+				string ptype = part
+				if psp != -1
+					ptype = part.substring(0, psp)
+				if pi > 0
+					types = types + ","
+				types = types + ptype
+				pi = pi + 1
+		return name + "(" + types + ")"
 
 	void report_at(integer:32 ctx, string code, string path, integer line, string message)
 		_emit_error(ctx, 2, code, path + ":" + line.toString() + ": " + message, "{\"source\":\"plugin\",\"line\":" + line.toString() + "}")
 
 	integer check_sources(integer:32 ctx, string ctx_json)
 		list<string> files = assemble_cln_files(ctx_json)
-		// Pass 1: every function the program declares, plus the functions
-		// form: (submit) and send: (<name>) generate. "|a|b|" lists.
-		string no_params = "|"
-		string with_params = "|"
+		// Pass 1: every function the program declares, "|name(types)|".
+		string declared = "|"
 		integer fi = 0
 		while fi < files.length()
 			string entry_f = files[fi]
@@ -283,19 +255,12 @@ functions:
 				string t = line_text(lines[li])
 				if t.startsWith("//") == false
 					string decl = declared_function_of(t)
-					if decl.endsWith("(")
-						with_params = with_params + decl.substring(0, decl.length() - 1) + "|"
-					else if decl.length() > 0
-						no_params = no_params + decl + "|"
-					string kw = client_block_of(t)
-					if kw == "form"
-						no_params = no_params + "submit|"
-					if kw == "send"
-						no_params = no_params + send_name_of(t) + "|"
+					if decl.length() > 0
+						declared = declared + decl + "|"
 				li = li + 1
 			fi = fi + 1
 
-		// Pass 2: per-file block checks and handler names.
+		// Pass 2: the handler names of the registrations.
 		integer errors = 0
 		fi = 0
 		while fi < files.length()
@@ -303,57 +268,11 @@ functions:
 			integer nl = entry_f.indexOf("\n")
 			string path = entry_f.substring(0, nl)
 			list<string> lines = entry_f.substring(nl + 1, entry_f.length()).split("\\n")
-			errors = errors + check_file_blocks(ctx, path, lines)
-			errors = errors + check_file_handlers(ctx, path, lines, no_params, with_params)
+			errors = errors + check_file_handlers(ctx, path, lines, declared)
 			fi = fi + 1
 		if errors > 0
 			return 1
 		return 0
-
-	integer check_file_blocks(integer:32 ctx, string path, list<string> lines)
-		integer errors = 0
-		integer loads = 0
-		integer forms = 0
-		string sends = "|"
-		string component = ""
-		integer member_indent = -1
-		integer li = 0
-		while li < lines.length()
-			string raw = lines[li]
-			string t = line_text(raw)
-			if t.length() > 0 and t.startsWith("//") == false
-				integer ind = line_indent(raw)
-				string kw = client_block_of(t)
-				if ind == 0
-					component = ""
-					if t.startsWith("component ") and t.endsWith(":")
-						component = t.substring(10, t.length() - 1).trim()
-						member_indent = -1
-					else if kw == "load"
-						loads = loads + 1
-						if loads > 1
-							report_at(ctx, "FRAME-CLIENT-E200", path, li + 1, "second load: block in this file; put every declaration in the first load: block (one load: per file)")
-							errors = errors + 1
-					else if kw == "form"
-						forms = forms + 1
-						if forms > 1
-							report_at(ctx, "FRAME-CLIENT-E201", path, li + 1, "second form: block in this file; a file has one form: (its submit, submitting, formError and formSuccess are shared names) - put the second form in its own .client.cln file")
-							errors = errors + 1
-					else if kw == "send"
-						string sname = send_name_of(t)
-						if sends.indexOf("|" + sname + "|") != -1
-							report_at(ctx, "FRAME-CLIENT-E202", path, li + 1, "second send: block named '" + sname + "' in this file; give each send: its own name")
-							errors = errors + 1
-						else
-							sends = sends + sname + "|"
-				else if component != ""
-					if member_indent == -1
-						member_indent = ind
-					if ind == member_indent and kw != ""
-						report_at(ctx, "FRAME-CLIENT-E203", path, li + 1, kw + ": inside component " + component + " is not supported; write it at the top level of the page or of its .client.cln file")
-						errors = errors + 1
-			li = li + 1
-		return errors
 
 	// The arguments of the call whose "(" is at `open` in `t`, as written.
 	list<string> call_args(string t, integer open)
@@ -387,17 +306,24 @@ functions:
 			i = i + 1
 		return args
 
-	// True when argument `index` of `fn_name` is a handler name.
-	boolean is_handler_arg(string fn_name, integer index)
-		if fn_name == "live.open"
-			return index >= 1 and index <= 3
-		if fn_name == "feed.open"
-			return index >= 1 and index <= 2
-		if fn_name == "feed.on"
-			return index == 2
-		return false
+	// The position of the handler argument of `fn_name`.
+	integer handler_arg(string fn_name)
+		if fn_name == "stream.client.on"
+			return 2
+		return 1
 
-	integer check_handler_calls(integer:32 ctx, string path, integer line, string t, string fn_name, string no_params, string with_params)
+	// The parameter types a handler of `fn_name` takes.
+	string handler_types(string fn_name)
+		if fn_name == "live.client.onClose"
+			return "integer,string"
+		return "string"
+
+	string handler_shape(string fn_name, string name)
+		if fn_name == "live.client.onClose"
+			return "void " + name + "(integer code, string reason)"
+		return "void " + name + "(string message)"
+
+	integer check_handler_calls(integer:32 ctx, string path, integer line, string t, string fn_name, string declared)
 		integer errors = 0
 		string needle = fn_name + "("
 		integer hit = t.indexOf(needle)
@@ -409,30 +335,31 @@ functions:
 					own_call = false
 			if own_call
 				list<string> args = call_args(t, hit + fn_name.length())
-				integer ai = 0
-				while ai < args.length()
-					string a = args[ai].trim()
-					if is_handler_arg(fn_name, ai) and a.length() >= 2 and a.startsWith("\"") and a.endsWith("\"")
+				integer index = handler_arg(fn_name)
+				if index < args.length()
+					string a = args[index].trim()
+					if a.length() >= 2 and a.startsWith("\"") and a.endsWith("\"")
 						string name = a.substring(1, a.length() - 1)
-						if name.indexOf("\"") == -1 and no_params.indexOf("|" + name + "|") == -1
-							if name.length() > 0 and with_params.indexOf("|" + name + "|") != -1
-								report_at(ctx, "FRAME-CLIENT-E205", path, line, fn_name + " handler \"" + name + "\" takes parameters; the runtime calls a handler with none (declare void " + name + "())")
+						if name.indexOf("\"") == -1 and declared.indexOf("|" + name + "(" + handler_types(fn_name) + ")|") == -1
+							if declared.indexOf("|" + name + "(") != -1
+								report_at(ctx, "FRAME-CLIENT-E205", path, line, fn_name + " handler \"" + name + "\" has the wrong parameters; the runtime calls it as " + handler_shape(fn_name, name))
 							else
-								report_at(ctx, "FRAME-CLIENT-E204", path, line, fn_name + " handler \"" + name + "\" is not a function of this program (declare void " + name + "())")
+								report_at(ctx, "FRAME-CLIENT-E204", path, line, fn_name + " handler \"" + name + "\" is not a function of this program (declare " + handler_shape(fn_name, name) + ")")
 							errors = errors + 1
-					ai = ai + 1
 			hit = indexFrom(t, needle, hit + needle.length())
 		return errors
 
-	integer check_file_handlers(integer:32 ctx, string path, list<string> lines, string no_params, string with_params)
+	integer check_file_handlers(integer:32 ctx, string path, list<string> lines, string declared)
+		list<string> registrations = ["live.client.onMessage", "live.client.onClose", "stream.client.onMessage", "stream.client.on"]
 		integer errors = 0
 		integer li = 0
 		while li < lines.length()
 			string t = line_text(lines[li])
-			if t.startsWith("//") == false and (t.indexOf("live.open(") != -1 or t.indexOf("feed.") != -1)
-				errors = errors + check_handler_calls(ctx, path, li + 1, t, "live.open", no_params, with_params)
-				errors = errors + check_handler_calls(ctx, path, li + 1, t, "feed.open", no_params, with_params)
-				errors = errors + check_handler_calls(ctx, path, li + 1, t, "feed.on", no_params, with_params)
+			if t.startsWith("//") == false and (t.indexOf("live.client.on") != -1 or t.indexOf("stream.client.on") != -1)
+				integer ri = 0
+				while ri < registrations.length()
+					errors = errors + check_handler_calls(ctx, path, li + 1, t, registrations[ri], declared)
+					ri = ri + 1
 			li = li + 1
 		return errors
 
@@ -442,1527 +369,25 @@ functions:
 
 functions:
 	string get_keywords()
-		return "[\"load\",\"form\",\"send\",\"required\",\"optional\",\"api\",\"live\",\"feed\",\"from\",\"at\",\"success\",\"pending\",\"with\"]"
-
-// ============================================================================
-// DSL PARSER HELPERS (unchanged from v1 — pure string processing, no emission)
-// ============================================================================
-
-functions:
-	// Records are "~"-separated fields and record lists are "|"-separated.
-	// Every field value goes through rec_enc, so a "~" or "|" in user text
-	// (a default value, a URL, an at path) cannot split a record; get_field
-	// decodes it again.
-	string rec_enc(string value)
-		return value.replace("%", "%25").replace("~", "%7E").replace("|", "%7C")
-
-	string rec_dec(string value)
-		return value.replace("%7C", "|").replace("%7E", "~").replace("%25", "%")
-
-	// Field N (0-based) of a record, decoded.
-	// get_field("name~url~at~err", 0) -> "name"
-	// get_field("name~url~at~err", 2) -> "at"
-	string get_field(string record, integer index)
-		string remaining = record
-		integer i = 0
-		while i < index
-			integer tilde = remaining.indexOf("~")
-			if tilde == -1
-				return ""
-			remaining = remaining.substring(tilde + 1, remaining.length())
-			i = i + 1
-		integer tilde = remaining.indexOf("~")
-		if tilde == -1
-			return rec_dec(remaining)
-		return rec_dec(remaining.substring(0, tilde))
-
-	// True for a Clean identifier (letters, digits, _; not starting with a
-	// digit). Names from the DSL become state variables and functions.
-	boolean is_identifier(string s)
-		if s.length() == 0
-			return false
-		string letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
-		string digits = "0123456789"
-		if letters.indexOf(s.substring(0, 1)) == -1
-			return false
-		integer i = 1
-		while i < s.length()
-			string c = s.substring(i, i + 1)
-			if letters.indexOf(c) == -1 and digits.indexOf(c) == -1
-				return false
-			i = i + 1
-		return true
-
-	// `text` with every "double-quoted" part removed, so words inside a
-	// quoted value are not read as keywords.
-	string without_quoted(string text)
-		string result = ""
-		string rem = text
-		while rem.length() > 0
-			integer q1 = rem.indexOf("\"")
-			if q1 == -1
-				result = result + rem
-				rem = ""
-			else
-				result = result + rem.substring(0, q1) + " "
-				integer q2 = indexFrom(rem, "\"", q1 + 1)
-				if q2 == -1
-					rem = ""
-				else
-					rem = rem.substring(q2 + 1, rem.length())
-		return result
-
-	// The first field name of a "|"-separated record list that is not an
-	// identifier, "" when all are.
-	string first_bad_name(string records)
-		string rem = records
-		while rem.length() > 0
-			integer pipe = rem.indexOf("|")
-			string entry = rem
-			if pipe != -1
-				entry = rem.substring(0, pipe)
-				rem = rem.substring(pipe + 1, rem.length())
-			else
-				rem = ""
-			string field_name = get_field(entry, 0)
-			if is_identifier(field_name) == false
-				return field_name
-		return ""
-
-	// True when `word` appears in `text` as a whole space-separated word.
-	boolean has_word(string text, string word)
-		list<string> parts = text.split(" ")
-		integer i = 0
-		while i < parts.length()
-			if parts[i].trim() == word
-				return true
-			i = i + 1
-		return false
-
-	// Parse one declaration line into a tilde-separated record: name~url~at~onerror
-	// Input: "users from \"/api/users\" at \"data\" on error: \"handleErr\""
-	// Returns "" if malformed.
-	string parse_load_decl(string line)
-		integer from_pos = line.indexOf(" from ")
-		if from_pos == -1
-			return ""
-		string var_name = line.substring(0, from_pos).trim()
-
-		integer q1 = indexFrom(line, "\"", from_pos + 6)
-		if q1 == -1
-			return ""
-		integer q2 = indexFrom(line, "\"", q1 + 1)
-		if q2 == -1
-			return ""
-		string url = line.substring(q1 + 1, q2)
-
-		string at_path = ""
-		integer at_pos = indexFrom(line, " at \"", q2)
-		if at_pos != -1
-			integer aq1 = at_pos + 5
-			integer aq2 = indexFrom(line, "\"", aq1)
-			if aq2 != -1
-				at_path = line.substring(aq1, aq2)
-
-		string on_err = ""
-		integer ep = line.indexOf(" on error: \"")
-		if ep != -1
-			integer eq1 = ep + 12
-			integer eq2 = indexFrom(line, "\"", eq1)
-			if eq2 != -1
-				on_err = line.substring(eq1, eq2)
-
-		return rec_enc(var_name) + "~" + rec_enc(url) + "~" + rec_enc(at_path) + "~" + rec_enc(on_err)
-
-	// Parse the HTTP method from form attributes string.
-	// Returns lowercase method (post, put, patch, get, delete) or "" if not found.
-	string parse_form_method(string attributes)
-		string attr = attributes.trim()
-		integer sp = attr.indexOf(" ")
-		string word = attr
-		if sp != -1
-			word = attr.substring(0, sp)
-		string lower = word.toLowerCase()
-		if lower == "post"
-			return "post"
-		if lower == "put"
-			return "put"
-		if lower == "patch"
-			return "patch"
-		if lower == "get"
-			return "get"
-		if lower == "delete"
-			return "delete"
-		return ""
-
-	// Parse the URL from form attributes string.
-	// Returns the URL string (without quotes) or "" if not found.
-	string parse_form_url(string attributes)
-		integer q1 = attributes.indexOf("\"")
-		if q1 == -1
-			return ""
-		integer q2 = indexFrom(attributes, "\"", q1 + 1)
-		if q2 == -1
-			return ""
-		return attributes.substring(q1 + 1, q2)
-
-	// Parse one form field declaration line into a tilde-separated record: name~required~default
-	// Returns "" if malformed or starts with "on ".
-	string parse_form_field(string line)
-		string trimmed = line.trim()
-		if trimmed.length() == 0
-			return ""
-		if trimmed.startsWith("on ")
-			return ""
-
-		integer sp = trimmed.indexOf(" ")
-		string field_name = trimmed
-		string rest = ""
-		if sp != -1
-			field_name = trimmed.substring(0, sp)
-			rest = trimmed.substring(sp + 1, trimmed.length()).trim()
-
-		// Modifiers (frame-client.ebnf form_field_modifier): `required`,
-		// `optional`, `default="value"`. Only a whole `required` word outside
-		// the default's quotes marks the field required.
-		string default_val = ""
-		integer dpos = rest.indexOf("default=\"")
-		if dpos != -1
-			integer dq1 = dpos + 9
-			integer dq2 = indexFrom(rest, "\"", dq1)
-			if dq2 != -1
-				default_val = rest.substring(dq1, dq2)
-
-		string req_str = "false"
-		if has_word(without_quoted(rest), "required")
-			req_str = "true"
-
-		return rec_enc(field_name) + "~" + req_str + "~" + rec_enc(default_val)
-
-	// Parse the function name from send: attributes (first word).
-	string parse_send_name(string attributes)
-		string attr = attributes.trim()
-		integer sp = attr.indexOf(" ")
-		if sp == -1
-			return ""
-		return attr.substring(0, sp)
-
-	// Parse the HTTP method from send: attributes (second word).
-	string parse_send_method(string attributes)
-		string attr = attributes.trim()
-		integer sp1 = attr.indexOf(" ")
-		if sp1 == -1
-			return ""
-		string rest = attr.substring(sp1 + 1, attr.length()).trim()
-		integer sp2 = rest.indexOf(" ")
-		string word = rest
-		if sp2 != -1
-			word = rest.substring(0, sp2)
-		string lower = word.toLowerCase()
-		if lower == "post"
-			return "post"
-		if lower == "put"
-			return "put"
-		if lower == "patch"
-			return "patch"
-		if lower == "get"
-			return "get"
-		if lower == "delete"
-			return "delete"
-		return ""
-
-	// Parse the URL from send: attributes (first quoted string).
-	string parse_send_url(string attributes)
-		integer q1 = attributes.indexOf("\"")
-		if q1 == -1
-			return ""
-		integer q2 = indexFrom(attributes, "\"", q1 + 1)
-		if q2 == -1
-			return ""
-		return attributes.substring(q1 + 1, q2)
-
-	// Compile a URL template with {varName} placeholders to a pipe-separated
-	// descriptor for the typed emitter. Returns segments as
-	// "static:TEXT|var:VARNAME|static:TEXT|..." so the typed expander can
-	// build the right binop tree without string concatenation in the output.
-	// If there are no placeholders, returns "static:URL".
-	string compile_send_url_segments(string url)
-		string open_brace = "\{"
-		if url.indexOf(open_brace) == -1
-			return "static:" + url
-
-		string result = ""
-		string rem = url
-		integer safety = 0
-		while rem.length() > 0 and safety < 50
-			safety = safety + 1
-			integer open = rem.indexOf(open_brace)
-			if open == -1
-				if result.length() > 0
-					result = result + "|"
-				result = result + "static:" + rem
-				rem = ""
-			else
-				if open > 0
-					if result.length() > 0
-						result = result + "|"
-					result = result + "static:" + rem.substring(0, open)
-				integer close = indexFrom(rem, "}", open)
-				if close == -1
-					if result.length() > 0
-						result = result + "|"
-					result = result + "static:" + rem.substring(open, rem.length())
-					rem = ""
-				else
-					string field = rem.substring(open + 1, close)
-					if result.length() > 0
-						result = result + "|"
-					result = result + "var:" + field
-					rem = rem.substring(close + 1, rem.length())
-		return result
-
-	// load: and form: URLs follow the same placeholder rule as send: URLs
-	// (one rule for every request URL): `{name}` is a variable in scope and
-	// `{query.X}` is the query parameter X of the page URL. Both become
-	// "var:" segments; build_url_expr tells them apart.
-	string compile_url_segments(string url)
-		return compile_send_url_segments(url)
-
-// ============================================================================
-// TYPED EMIT HELPERS
-// ============================================================================
-
-functions:
-	// Build a typed URL expression handle from a compile_url_segments/
-	// compile_send_url_segments descriptor. Each segment is either
-	// "static:TEXT", "var:query.PARAM" (page URL query parameter) or
-	// "var:VARNAME". Segments are joined
-	// with op_code 0 ("+"). Returns 0 on bridge failure.
-	integer build_url_expr(integer:32 ctx, string segments_desc)
-		// Walk pipe-separated segments and fold into a binary-concat tree.
-		integer result_expr = 0
-		string rem = segments_desc
-		integer safety = 0
-		while rem.length() > 0 and safety < 100
-			safety = safety + 1
-			integer pipe = rem.indexOf("|")
-			string seg = rem
-			if pipe != -1
-				seg = rem.substring(0, pipe)
-				rem = rem.substring(pipe + 1, rem.length())
-			else
-				rem = ""
-
-			integer seg_expr = 0
-			if seg.startsWith("static:")
-				string text = seg.substring(7, seg.length())
-				seg_expr = _expr_string_lit(ctx, text)
-			// A placeholder value is percent-encoded (http_encode_url) so a
-			// `/`, `?`, `#` or `..` in it stays inside its path segment.
-			// `{query.X}` reads the query parameter X of the page URL in the
-			// browser (frame.ui's _ui_location_query, "" when absent).
-			if seg.startsWith("var:query.")
-				string param = seg.substring(10, seg.length())
-				if param.length() > 0
-					integer param_lit = _expr_string_lit(ctx, param)
-					if param_lit != 0
-						seg_expr = url_encoded(ctx, _expr_call(ctx, "_ui_location_query", json_array1(param_lit)))
-			else if seg.startsWith("var:")
-				string var_name = seg.substring(4, seg.length())
-				if is_identifier(var_name)
-					seg_expr = url_encoded(ctx, _expr_ident(ctx, var_name))
-
-			if seg_expr == 0
-				return 0
-
-			if result_expr == 0
-				result_expr = seg_expr
-			else
-				// op_code 0 = "+" (string concat)
-				result_expr = _expr_binop_op(ctx, 0, result_expr.toInteger(), seg_expr.toInteger())
-				if result_expr == 0
-					return 0
-
-		return result_expr
-
-	// http_encode_url(value.toString()) — `value` may be any scalar state
-	// variable (an integer id, a string slug). Returns 0 on bridge failure.
-	integer url_encoded(integer:32 ctx, integer value_expr)
-		if value_expr == 0
-			return 0
-		integer as_text = _expr_method_call(ctx, value_expr.toInteger(), "toString", "[]")
-		if as_text == 0
-			return 0
-		return _expr_call(ctx, "http_encode_url", json_array1(as_text))
-
-	// Build a _stmt_block handle from a JSON array of stmt handles encoded as
-	// a bracket-enclosed comma-separated integer list.
-	// Accepts up to max_stmts handles in stmts_json string "[h1,h2,...]".
-	// Returns 0 on failure.
-	integer make_block(integer:32 ctx, string stmts_json)
-		integer h = _stmt_block(ctx, stmts_json)
-		return h
-
-	// Build the awaited request statement of a generated submit()/<name>()
-	// handler: `later __res = api.<method>(__url[, __body])`.
-	//
-	// Spec: grammar.ebnf §4.9 later_assignment; frame-client.ebnf §2/§3 — the
-	// handler stays in the submitting/pending state while it awaits the
-	// response. The compiler splits the handler at the `later` statement and
-	// runs every statement after it in a continuation once the response
-	// arrives; inside that continuation `__res.ok` / `__res.json(path)` read
-	// the response.
-	//
-	// The typed-emission op set has no later_assignment constructor, so the
-	// statement is parsed from a fixed plugin-authored source string. Nothing
-	// user-authored is concatenated into it: the URL and body are bound to the
-	// `__url` / `__body` locals with typed expressions beforehand, and the
-	// method is chosen from the five fixed spellings.
-	// Returns 0 when `method` is not a recognised HTTP method.
-	integer build_later_request(integer:32 ctx, string method)
-		if method == "get"
-			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.get(__url)", 0)
-		if method == "delete"
-			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.delete(__url)", 0)
-		if method == "post"
-			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.post(__url, __body)", 0)
-		if method == "put"
-			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.put(__url, __body)", 0)
-		if method == "patch"
-			return _emit_stmt_from_source(ctx, "later ApiResponse __res = start api.patch(__url, __body)", 0)
-		return 0
-
-	// Encode a single integer into a JSON array string "[N]".
-	string json_array1(integer a)
-		return "[" + a.toString() + "]"
-
-	// Encode two integers into a JSON array string "[A,B]".
-	string json_array2(integer a, integer b)
-		return "[" + a.toString() + "," + b.toString() + "]"
-
-// ============================================================================
-// LOAD: BLOCK — V3 TYPED EXPANSION
-// ============================================================================
-// Emits:
-//   state: { loading: boolean = true, loadError: string = "", <varN>: any = none, ... }
-//   functions: { void __load_<varN>() { __url = ...; later __res = api.get(__url);
-//                  if __res.ok { varN = __res.json(at) } else { loadError = ...; [onerror()] }
-//                  __load_<varN+1>() — or loading = false after the last one } }
-//   start: { __load_<var1>() }
-
-functions:
-	integer expand_load_typed(integer:32 ctx, string body)
-		// Parse each non-empty line as a declaration record: name~url~at~onerror
-		string decls = ""
-		integer ls = 0
-		while ls < body.length()
-			integer nl = indexFrom(body, "\n", ls)
-			if nl == -1
-				nl = body.length()
-			string line = body.substring(ls, nl).trim()
-			if line.length() > 0
-				string d = parse_load_decl(line)
-				if d.length() > 0
-					if decls.length() > 0
-						decls = decls + "|"
-					decls = decls + d
-			ls = nl + 1
-
-		if decls.length() == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E001", "load: block had no valid declarations", "{\"source\":\"plugin\"}")
-			return 1
-
-		// ---- Emit state: block ----
-		// Fields: boolean loading = true, string loadError = "", any <var> = none per decl
-		integer bool_t = _type_boolean(ctx)
-		if bool_t == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E002", "failed to build boolean type handle", "{\"source\":\"plugin\"}")
-			return 1
-		integer str_t = _type_string(ctx)
-		if str_t == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E003", "failed to build string type handle", "{\"source\":\"plugin\"}")
-			return 1
-
-		// Build state fields JSON: [{"name":"loading","type_handle":N,"default_expr_handle":M}, ...]
-		integer true_expr = _expr_bool_lit(ctx, 1)
-		if true_expr == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E004", "failed to build true literal", "{\"source\":\"plugin\"}")
-			return 1
-		integer empty_str_expr = _expr_string_lit(ctx, "")
-		if empty_str_expr == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E005", "failed to build empty string literal", "{\"source\":\"plugin\"}")
-			return 1
-
-		// Build state fields JSON array dynamically
-		string state_fields = "[{\"name\":\"loading\",\"type_handle\":" + bool_t.toString() + ",\"default_expr_handle\":" + true_expr.toString() + "},{\"name\":\"loadError\",\"type_handle\":" + str_t.toString() + ",\"default_expr_handle\":" + empty_str_expr.toString() + "}"
-
-		// One any-typed field per declaration
-		string rem_s = decls
-		integer idx_s = 0
-		while idx_s < 100
-			integer pipe_s = rem_s.indexOf("|")
-			string entry_s = rem_s
-			if pipe_s != -1
-				entry_s = rem_s.substring(0, pipe_s)
-				rem_s = rem_s.substring(pipe_s + 1, rem_s.length())
-			else
-				rem_s = ""
-
-			string var_name = get_field(entry_s, 0)
-			if var_name.length() > 0
-				integer any_t = _type_class_ref(ctx, "any")
-				if any_t == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E006", "failed to build any type handle for " + var_name, "{\"source\":\"plugin\"}")
-					return 1
-				// `none` is a literal, not a name: parse the fixed fragment.
-				integer null_expr = _emit_expr_from_source(ctx, "none", 0)
-				if null_expr == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E007", "failed to build the none literal for " + var_name, "{\"source\":\"plugin\"}")
-					return 1
-				state_fields = state_fields + ",{\"name\":\"" + var_name + "\",\"type_handle\":" + any_t.toString() + ",\"default_expr_handle\":" + null_expr.toString() + "}"
-
-			if pipe_s == -1
-				idx_s = 100
-			else
-				idx_s = idx_s + 1
-
-		state_fields = state_fields + "]"
-
-		integer state_result = _emit_state_block(ctx, state_fields)
-		if state_result != 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E008", "failed to emit state block for load:", "{\"source\":\"plugin\"}")
-			return 1
-
-		// ---- Emit one loader function per declaration ----
-		// Each declaration gets `void __load_<var>()`:
-		//   string __url = <url>
-		//   later __res = api.get(__url)
-		//   -- continuation (runs when the response arrives): --
-		//   if __res.ok { <var> = __res.json(<at>) } else { loadError = "Failed to load <var>"; [onerror()] }
-		//   __load_<next>()        (the next declaration; the last one sets loading = false)
-		// and start: calls the first one, so the sources load in order and
-		// `loading` stays true until the last response has arrived.
-		list<string> load_vars = []
-		list<string> load_entries = []
-		string rem2 = decls
-		while rem2.length() > 0
-			integer pipe2 = rem2.indexOf("|")
-			string entry2 = rem2
-			if pipe2 != -1
-				entry2 = rem2.substring(0, pipe2)
-				rem2 = rem2.substring(pipe2 + 1, rem2.length())
-			else
-				rem2 = ""
-			if get_field(entry2, 0).length() > 0 and get_field(entry2, 1).length() > 0
-				load_vars.add(get_field(entry2, 0))
-				load_entries.add(entry2)
-
-		integer li = 0
-		while li < load_entries.length()
-			string entry_l = load_entries[li]
-			string vn = get_field(entry_l, 0)
-			string url = get_field(entry_l, 1)
-			string at_path = get_field(entry_l, 2)
-			string on_err = get_field(entry_l, 3)
-			if is_identifier(vn) == false
-				_emit_error(ctx, 2, "FRAME-CLIENT-E009", "load: '" + vn + "' is not a valid variable name", "{\"source\":\"plugin\"}")
-				return 1
-
-			integer url_expr = build_url_expr(ctx, compile_url_segments(url))
-			if url_expr == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E010", "failed to build URL expression for " + vn, "{\"source\":\"plugin\"}")
-				return 1
-			integer url_decl = _stmt_var_decl(ctx, "__url", "string", url_expr.toInteger())
-			integer req = build_later_request(ctx, "get")
-			if url_decl == 0 or req == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E011", "failed to build the request for " + vn, "{\"source\":\"plugin\"}")
-				return 1
-
-			// if __res.ok { vn = __res.json(at) } else { loadError = ...; [on_err()] }
-			integer ok_expr = _expr_field(ctx, _expr_ident(ctx, "__res"), "ok")
-			integer then_call = _expr_method_call(ctx, _expr_ident(ctx, "__res"), "json", json_array1(_expr_string_lit(ctx, at_path)))
-			integer then_assign = _stmt_assign(ctx, vn, then_call.toInteger())
-			integer then_block = make_block(ctx, json_array1(then_assign))
-			integer load_err_assign = _stmt_assign(ctx, "loadError", _expr_string_lit(ctx, "Failed to load " + vn))
-			string else_stmts = json_array1(load_err_assign)
-			if on_err.length() > 0
-				if is_identifier(on_err) == false
-					_emit_error(ctx, 2, "FRAME-CLIENT-E022", "load: on error: '" + on_err + "' is not a function name", "{\"source\":\"plugin\"}")
-					return 1
-				else_stmts = json_array2(load_err_assign, _stmt_call(ctx, on_err, "[]"))
-			integer else_block = make_block(ctx, else_stmts)
-			integer if_stmt = _stmt_if(ctx, ok_expr.toInteger(), then_block.toInteger(), else_block.toInteger())
-			if if_stmt == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E024", "failed to build the response check for " + vn, "{\"source\":\"plugin\"}")
-				return 1
-
-			integer next_stmt = 0
-			if li + 1 < load_entries.length()
-				next_stmt = _stmt_call(ctx, "__load_" + load_vars[li + 1], "[]")
-			else
-				next_stmt = _stmt_assign(ctx, "loading", _expr_bool_lit(ctx, 0))
-			if next_stmt == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E026", "failed to build the step after " + vn, "{\"source\":\"plugin\"}")
-				return 1
-
-			string fn_stmts = "[" + url_decl.toString() + "," + req.toString() + "," + if_stmt.toString() + "," + next_stmt.toString() + "]"
-			integer fn_body = make_block(ctx, fn_stmts)
-			integer void_t = _type_void(ctx)
-			if fn_body == 0 or void_t == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E027", "failed to build the loader of " + vn, "{\"source\":\"plugin\"}")
-				return 1
-			// flags = 3: exported (the response continuation calls back into
-			// it) + BFS root.
-			if _emit_function(ctx, "__load_" + vn, "[]", void_t.toInteger(), fn_body.toInteger(), 3) != 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E012", "failed to emit the loader of " + vn, "{\"source\":\"plugin\"}")
-				return 1
-			li = li + 1
-
-		if load_entries.length() == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E001", "load: block had no valid declarations", "{\"source\":\"plugin\"}")
-			return 1
-		integer first_call = _stmt_call(ctx, "__load_" + load_vars[0], "[]")
-		if first_call.toInteger() == 0 or _emit_statement_into_start(ctx, first_call.toInteger()) != 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E028", "failed to start loading in start:", "{\"source\":\"plugin\"}")
-			return 1
-
-		return 0
-
-// ============================================================================
-// FORM: BLOCK — V3 TYPED EXPANSION
-// ============================================================================
-// Emits:
-//   state: { <field>: string = "<default>", ..., submitting: boolean = false,
-//             formError: string = "", formSuccess: string = "" }
-//   functions: { void submit() { guard; guards; submitting=true; formError=""; formSuccess="";
-//                  __url = ...; [__body = ...;] later __res = api.<method>(__url[, __body]);
-//                  -- continuation (runs when the response arrives): --
-//                  submitting=false
-//                  if __res.ok { [clears;] formSuccess="Saved"; [emit()] }
-//                  else { formError=__res.json("error"); if formError=="" formError="Request failed" } } }
-
-functions:
-	integer expand_form_typed(integer:32 ctx, string attributes, string body)
-		// Method + URL routing.
-		//
-		// Historical: the plugin expected `attributes` to carry space-separated
-		// `post "/api/tasks"` because that's what appeared after the colon in
-		// `form: post "/api/tasks"`. But the compiler's framework-block parser
-		// (blocks.rs) does NOT capture same-line content after `:` as
-		// attributes — that content is folded into the block's `body`. When the
-		// file uses implicit plugin activation, `attributes` happens to be empty
-		// `{}` but the block ALSO gets an empty body, so the whole thing bails
-		// silently (no error emission). Under explicit `plugins: frame.client`,
-		// the parser routes the same input differently and the mismatch surfaces
-		// as FRAME-CLIENT-E030.
-		//
-		// Fix: parse the first non-empty line of `body` as the method+URL header,
-		// falling back to `attributes` for backwards compatibility with any host
-		// that DOES route them there in the future.
-		string method = parse_form_method(attributes)
-		string url = parse_form_url(attributes)
-		string effective_body = body
-
-		if method.length() == 0 or url.length() == 0
-			integer first_nl = body.indexOf("\n")
-			string first_line = body
-			if first_nl != -1
-				first_line = body.substring(0, first_nl)
-			first_line = first_line.trim()
-			if first_line.length() > 0
-				string method_from_body = parse_form_method(first_line)
-				string url_from_body = parse_form_url(first_line)
-				if method_from_body.length() > 0 and url_from_body.length() > 0
-					method = method_from_body
-					url = url_from_body
-					// Strip the header line so field parsing below sees only fields.
-					if first_nl == -1
-						effective_body = ""
-					else
-						effective_body = body.substring(first_nl + 1, body.length())
-
-		if method.length() == 0 or url.length() == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E030", "form: block requires method and url (e.g. form: post \"/api/endpoint\")", "{\"source\":\"plugin\"}")
-			return 1
-
-		// Parse body lines into field records (tilde-separated: name~required~default)
-		// and options
-		string fields = ""
-		boolean clear_on_success = false
-		string emit_on_success = ""
-
-		integer ls = 0
-		while ls < effective_body.length()
-			integer nl = indexFrom(effective_body, "\n", ls)
-			if nl == -1
-				nl = effective_body.length()
-			string line = effective_body.substring(ls, nl).trim()
-			if line.length() > 0
-				if line.startsWith("on ")
-					integer succ_pos = line.indexOf("on success:")
-					if succ_pos != -1
-						string succ_val = line.substring(succ_pos + 11, line.length()).trim()
-						// `clear` is an action word; a callback name written in
-						// quotes (emit "clearCache") is not.
-						if has_word(without_quoted(succ_val), "clear")
-							clear_on_success = true
-						integer emit_pos = succ_val.indexOf("emit \"")
-						if emit_pos != -1
-							integer eq1 = emit_pos + 6
-							integer eq2 = indexFrom(succ_val, "\"", eq1)
-							if eq2 != -1
-								emit_on_success = succ_val.substring(eq1, eq2)
-				else
-					string field_record = parse_form_field(line)
-					if field_record.length() > 0
-						if fields.length() > 0
-							fields = fields + "|"
-						fields = fields + field_record
-			ls = nl + 1
-
-		if fields.length() == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E031", "form: block has no field declarations", "{\"source\":\"plugin\"}")
-			return 1
-		string bad_field = first_bad_name(fields)
-		if bad_field != ""
-			_emit_error(ctx, 2, "FRAME-CLIENT-E094", "form: field '" + bad_field + "' is not a valid variable name", "{\"source\":\"plugin\"}")
-			return 1
-		if emit_on_success != "" and is_identifier(emit_on_success) == false
-			_emit_error(ctx, 2, "FRAME-CLIENT-E095", "form: emit \"" + emit_on_success + "\" does not name a function", "{\"source\":\"plugin\"}")
-			return 1
-
-		// ---- Emit state: block ----
-		// Fields per declaration + submitting/formError/formSuccess
-		integer str_t = _type_string(ctx)
-		if str_t == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E032", "failed to build string type for form state", "{\"source\":\"plugin\"}")
-			return 1
-		integer bool_t = _type_boolean(ctx)
-		if bool_t == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E033", "failed to build boolean type for form state", "{\"source\":\"plugin\"}")
-			return 1
-
-		string state_fields = "["
-
-		// Per-field string state
-		string rem_sf = fields
-		integer idx_sf = 0
-		boolean first_sf = true
-		while idx_sf < 100
-			integer pipe_sf = rem_sf.indexOf("|")
-			string entry_sf = rem_sf
-			if pipe_sf != -1
-				entry_sf = rem_sf.substring(0, pipe_sf)
-				rem_sf = rem_sf.substring(pipe_sf + 1, rem_sf.length())
-			else
-				rem_sf = ""
-
-			string fn_sf = get_field(entry_sf, 0)
-			string fd_sf = get_field(entry_sf, 2)
-			if fn_sf.length() > 0
-				// Build a fresh str_t and default expr handle for each field
-				integer ft = _type_string(ctx)
-				if ft == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E034", "failed to build string type for field " + fn_sf, "{\"source\":\"plugin\"}")
-					return 1
-				integer def_expr = _expr_string_lit(ctx, fd_sf)
-				if def_expr == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E035", "failed to build default literal for field " + fn_sf, "{\"source\":\"plugin\"}")
-					return 1
-				if first_sf == false
-					state_fields = state_fields + ","
-				state_fields = state_fields + "{\"name\":\"" + fn_sf + "\",\"type_handle\":" + ft.toString() + ",\"default_expr_handle\":" + def_expr.toString() + "}"
-				first_sf = false
-
-			if pipe_sf == -1
-				idx_sf = 100
-			else
-				idx_sf = idx_sf + 1
-
-		// submitting: boolean = false
-		integer submitting_bt = _type_boolean(ctx)
-		if submitting_bt == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E036", "failed to build submitting boolean type", "{\"source\":\"plugin\"}")
-			return 1
-		integer false_lit = _expr_bool_lit(ctx, 0)
-		if false_lit == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E037", "failed to build false literal for submitting", "{\"source\":\"plugin\"}")
-			return 1
-		state_fields = state_fields + ",{\"name\":\"submitting\",\"type_handle\":" + submitting_bt.toString() + ",\"default_expr_handle\":" + false_lit.toString() + "}"
-
-		// formError: string = ""
-		integer fe_t = _type_string(ctx)
-		if fe_t == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E038", "failed to build string type for formError", "{\"source\":\"plugin\"}")
-			return 1
-		integer fe_def = _expr_string_lit(ctx, "")
-		if fe_def == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E039", "failed to build empty literal for formError", "{\"source\":\"plugin\"}")
-			return 1
-		state_fields = state_fields + ",{\"name\":\"formError\",\"type_handle\":" + fe_t.toString() + ",\"default_expr_handle\":" + fe_def.toString() + "}"
-
-		// formSuccess: string = ""
-		integer fs_t = _type_string(ctx)
-		if fs_t == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E040", "failed to build string type for formSuccess", "{\"source\":\"plugin\"}")
-			return 1
-		integer fs_def = _expr_string_lit(ctx, "")
-		if fs_def == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E041", "failed to build empty literal for formSuccess", "{\"source\":\"plugin\"}")
-			return 1
-		state_fields = state_fields + ",{\"name\":\"formSuccess\",\"type_handle\":" + fs_t.toString() + ",\"default_expr_handle\":" + fs_def.toString() + "}]"
-
-		integer state_result = _emit_state_block(ctx, state_fields)
-		if state_result != 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E042", "failed to emit state block for form:", "{\"source\":\"plugin\"}")
-			return 1
-
-		// ---- Build submit() function body ----
-		// Statement list (we accumulate handle ids as comma-separated in a growing json array)
-		string body_stmts = ""
-
-		// if submitting { return }
-		integer sub_ident_g = _expr_ident(ctx, "submitting")
-		if sub_ident_g == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E043", "failed to build submitting ident", "{\"source\":\"plugin\"}")
-			return 1
-		integer ret_void = _stmt_return(ctx, 0)
-		if ret_void == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E044", "failed to build return stmt", "{\"source\":\"plugin\"}")
-			return 1
-		integer ret_block = make_block(ctx, json_array1(ret_void))
-		if ret_block == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E045", "failed to build return block", "{\"source\":\"plugin\"}")
-			return 1
-		integer guard_if = _stmt_if(ctx, sub_ident_g.toInteger(), ret_block.toInteger(), 0)
-		if guard_if == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E046", "failed to build submitting guard", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = json_array1(guard_if)
-
-		// Required field guards: if fieldN.trim() == "" { formError = "N is required"; return }
-		string rem_req = fields
-		integer idx_req = 0
-		while idx_req < 100
-			integer pipe_req = rem_req.indexOf("|")
-			string entry_req = rem_req
-			if pipe_req != -1
-				entry_req = rem_req.substring(0, pipe_req)
-				rem_req = rem_req.substring(pipe_req + 1, rem_req.length())
-			else
-				rem_req = ""
-
-			string fn_req = get_field(entry_req, 0)
-			string freq_req = get_field(entry_req, 1)
-			if fn_req.length() > 0 and freq_req == "true"
-				// trim_call = fieldN.trim()
-				integer trim_call = _expr_method_call(ctx, _expr_ident(ctx, fn_req), "trim", "[]")
-				if trim_call == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E047", "failed to build .trim() for " + fn_req, "{\"source\":\"plugin\"}")
-					return 1
-				// empty_lit = ""
-				integer empty_cmp_lit = _expr_string_lit(ctx, "")
-				if empty_cmp_lit == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E048", "failed to build empty cmp literal", "{\"source\":\"plugin\"}")
-					return 1
-				// cond = trim_call == "" (op_code 5 = "==")
-				integer req_cond = _expr_binop_op(ctx, 5, trim_call.toInteger(), empty_cmp_lit.toInteger())
-				if req_cond == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E049", "failed to build == for " + fn_req, "{\"source\":\"plugin\"}")
-					return 1
-				// formError = "N is required"
-				integer req_msg_lit = _expr_string_lit(ctx, fn_req + " is required")
-				if req_msg_lit == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E050", "failed to build req msg literal for " + fn_req, "{\"source\":\"plugin\"}")
-					return 1
-				integer req_err_assign = _stmt_assign(ctx, "formError", req_msg_lit.toInteger())
-				if req_err_assign == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E051", "failed to build formError assign for " + fn_req, "{\"source\":\"plugin\"}")
-					return 1
-				integer req_ret = _stmt_return(ctx, 0)
-				if req_ret == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E052", "failed to build return for required guard", "{\"source\":\"plugin\"}")
-					return 1
-				integer req_then = make_block(ctx, json_array2(req_err_assign, req_ret))
-				if req_then == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E053", "failed to build required guard block", "{\"source\":\"plugin\"}")
-					return 1
-				integer req_if = _stmt_if(ctx, req_cond.toInteger(), req_then.toInteger(), 0)
-				if req_if == 0
-					_emit_error(ctx, 2, "FRAME-CLIENT-E054", "failed to build required if for " + fn_req, "{\"source\":\"plugin\"}")
-					return 1
-				body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + req_if.toString() + "]"
-
-			if pipe_req == -1
-				idx_req = 100
-			else
-				idx_req = idx_req + 1
-
-		// submitting = true
-		integer true_sub = _expr_bool_lit(ctx, 1)
-		if true_sub == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E055", "failed to build true for submitting=true", "{\"source\":\"plugin\"}")
-			return 1
-		integer sub_true_assign = _stmt_assign(ctx, "submitting", true_sub.toInteger())
-		if sub_true_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E056", "failed to build submitting=true assign", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + sub_true_assign.toString() + "]"
-
-		// formError = ""
-		integer fe_clear = _expr_string_lit(ctx, "")
-		if fe_clear == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E057", "failed to build empty for formError clear", "{\"source\":\"plugin\"}")
-			return 1
-		integer fe_clear_assign = _stmt_assign(ctx, "formError", fe_clear.toInteger())
-		if fe_clear_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E058", "failed to build formError clear assign", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + fe_clear_assign.toString() + "]"
-
-		// formSuccess = ""
-		integer fs_clear = _expr_string_lit(ctx, "")
-		if fs_clear == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E059", "failed to build empty for formSuccess clear", "{\"source\":\"plugin\"}")
-			return 1
-		integer fs_clear_assign = _stmt_assign(ctx, "formSuccess", fs_clear.toInteger())
-		if fs_clear_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E060", "failed to build formSuccess clear assign", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + fs_clear_assign.toString() + "]"
-
-		// Build request: later __res = api.<method>(url[, body])
-		// URL expression
-		string url_segs = compile_url_segments(url)
-		integer url_expr = build_url_expr(ctx, url_segs)
-		if url_expr == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E061", "failed to build URL expr for form:", "{\"source\":\"plugin\"}")
-			return 1
-
-		// __url is a handler-scope local read by the `later` request statement.
-		integer url_decl = _stmt_var_decl(ctx, "__url", "string", url_expr.toInteger())
-		if url_decl == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E093", "failed to build __url var-decl for form:", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + url_decl.toString() + "]"
-
-		// Determine if method sends a body
-		boolean has_body = method != "get" and method != "delete"
-
-		if has_body
-			// Build JSON body string: __body = "{\"field\":\"" + field + "\", ...}"
-			// For typed emission we build the concatenation chain via binop "+".
-			// We collect all field names and build: "{" + "\"f1\":\"" + f1 + "\",...}"
-			// This does involve string concat in the EMITTED code — which is legitimate
-			// because the user's data goes into the fields at runtime, not at compile time.
-			// The binop chain is typed AST, not plugin string concatenation.
-			integer body_expr = build_form_json_body_expr(ctx, fields)
-			if body_expr == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E062", "failed to build JSON body expr for form:", "{\"source\":\"plugin\"}")
-				return 1
-			// __body is a first-introduction of a handler-scope local — use
-			// _stmt_var_decl. See prompt #f7183604.
-			integer body_assign = _stmt_var_decl(ctx, "__body", "string", body_expr.toInteger())
-			if body_assign == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E063", "failed to build __body var-decl", "{\"source\":\"plugin\"}")
-				return 1
-			body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + body_assign.toString() + "]"
-
-		// later __res = api.<method>(__url[, __body]) — every statement after
-		// this one runs once the response has arrived.
-		integer res_later = build_later_request(ctx, method)
-		if res_later == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E066", "failed to build later api." + method + " request for form:", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + res_later.toString() + "]"
-
-		// Build if __res.ok { ... } else { formError = __res.json("error"); if formError=="" formError="Request failed" }
-		integer res_ok_ident = _expr_ident(ctx, "__res")
-		if res_ok_ident == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E067", "failed to build __res ident for ok check", "{\"source\":\"plugin\"}")
-			return 1
-		integer ok_field = _expr_field(ctx, res_ok_ident.toInteger(), "ok")
-		if ok_field == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E068", "failed to build __res.ok field", "{\"source\":\"plugin\"}")
-			return 1
-
-		// Then block statements
-		string then_stmts = "["
-
-		// Clear fields if requested
-		if clear_on_success
-			string rem_cl = fields
-			integer idx_cl = 0
-			boolean first_cl = true
-			while idx_cl < 100
-				integer pipe_cl = rem_cl.indexOf("|")
-				string entry_cl = rem_cl
-				if pipe_cl != -1
-					entry_cl = rem_cl.substring(0, pipe_cl)
-					rem_cl = rem_cl.substring(pipe_cl + 1, rem_cl.length())
-				else
-					rem_cl = ""
-
-				string fn_cl = get_field(entry_cl, 0)
-				string fd_cl = get_field(entry_cl, 2)
-				if fn_cl.length() > 0
-					integer clear_lit = _expr_string_lit(ctx, fd_cl)
-					if clear_lit == 0
-						_emit_error(ctx, 2, "FRAME-CLIENT-E069", "failed to build clear literal for " + fn_cl, "{\"source\":\"plugin\"}")
-						return 1
-					integer clear_assign = _stmt_assign(ctx, fn_cl, clear_lit.toInteger())
-					if clear_assign == 0
-						_emit_error(ctx, 2, "FRAME-CLIENT-E070", "failed to build clear assign for " + fn_cl, "{\"source\":\"plugin\"}")
-						return 1
-					if first_cl == false
-						then_stmts = then_stmts.substring(0, then_stmts.length() - 1) + "," + clear_assign.toString() + "]"
-					else
-						then_stmts = json_array1(clear_assign)
-						first_cl = false
-
-				if pipe_cl == -1
-					idx_cl = 100
-				else
-					idx_cl = idx_cl + 1
-
-		// formSuccess = "Saved"
-		integer saved_lit = _expr_string_lit(ctx, "Saved")
-		if saved_lit == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E071", "failed to build Saved literal", "{\"source\":\"plugin\"}")
-			return 1
-		integer success_assign = _stmt_assign(ctx, "formSuccess", saved_lit.toInteger())
-		if success_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E072", "failed to build formSuccess=Saved assign", "{\"source\":\"plugin\"}")
-			return 1
-
-		if then_stmts == "["
-			then_stmts = json_array1(success_assign)
-		else
-			then_stmts = then_stmts.substring(0, then_stmts.length() - 1) + "," + success_assign.toString() + "]"
-
-		// emit callback on success
-		if emit_on_success.length() > 0
-			integer cb_call = _stmt_call(ctx, emit_on_success, "[]")
-			if cb_call == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E073", "failed to build success callback call", "{\"source\":\"plugin\"}")
-				return 1
-			then_stmts = then_stmts.substring(0, then_stmts.length() - 1) + "," + cb_call.toString() + "]"
-
-		integer then_block_h = make_block(ctx, then_stmts)
-		if then_block_h == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E074", "failed to build then block for form if", "{\"source\":\"plugin\"}")
-			return 1
-
-		// Else block: formError = __res.json("error"); if formError == "" { formError = "Request failed" }
-		integer res_ident_else = _expr_ident(ctx, "__res")
-		if res_ident_else == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E075", "failed to build __res ident for else", "{\"source\":\"plugin\"}")
-			return 1
-		integer err_key_lit = _expr_string_lit(ctx, "error")
-		if err_key_lit == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E076", "failed to build error key literal", "{\"source\":\"plugin\"}")
-			return 1
-		integer json_err_call = _expr_method_call(ctx, res_ident_else.toInteger(), "json", json_array1(err_key_lit))
-		if json_err_call == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E077", "failed to build __res.json(error) call", "{\"source\":\"plugin\"}")
-			return 1
-		integer fe_err_assign = _stmt_assign(ctx, "formError", json_err_call.toInteger())
-		if fe_err_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E078", "failed to build formError=json(error) assign", "{\"source\":\"plugin\"}")
-			return 1
-
-		// if formError == "" { formError = "Request failed" }
-		integer fe_ident_cmp = _expr_ident(ctx, "formError")
-		if fe_ident_cmp == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E079", "failed to build formError ident for cmp", "{\"source\":\"plugin\"}")
-			return 1
-		integer empty_fe_cmp = _expr_string_lit(ctx, "")
-		if empty_fe_cmp == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E080", "failed to build empty literal for fe cmp", "{\"source\":\"plugin\"}")
-			return 1
-		integer fe_empty_cond = _expr_binop_op(ctx, 5, fe_ident_cmp.toInteger(), empty_fe_cmp.toInteger())
-		if fe_empty_cond == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E081", "failed to build formError==\"\" cond", "{\"source\":\"plugin\"}")
-			return 1
-		integer req_fail_lit = _expr_string_lit(ctx, "Request failed")
-		if req_fail_lit == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E082", "failed to build Request failed literal", "{\"source\":\"plugin\"}")
-			return 1
-		integer fe_fallback_assign = _stmt_assign(ctx, "formError", req_fail_lit.toInteger())
-		if fe_fallback_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E083", "failed to build formError=Request failed assign", "{\"source\":\"plugin\"}")
-			return 1
-		integer fe_fallback_block = make_block(ctx, json_array1(fe_fallback_assign))
-		if fe_fallback_block == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E084", "failed to build formError fallback block", "{\"source\":\"plugin\"}")
-			return 1
-		integer fe_if = _stmt_if(ctx, fe_empty_cond.toInteger(), fe_fallback_block.toInteger(), 0)
-		if fe_if == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E085", "failed to build formError fallback if", "{\"source\":\"plugin\"}")
-			return 1
-
-		integer else_block_h = make_block(ctx, json_array2(fe_err_assign, fe_if))
-		if else_block_h == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E086", "failed to build else block for form if", "{\"source\":\"plugin\"}")
-			return 1
-
-		integer res_ok_if = _stmt_if(ctx, ok_field.toInteger(), then_block_h.toInteger(), else_block_h.toInteger())
-		if res_ok_if == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E087", "failed to build __res.ok if", "{\"source\":\"plugin\"}")
-			return 1
-
-		// submitting = false — before the response branch
-		integer false_sub = _expr_bool_lit(ctx, 0)
-		if false_sub == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E088", "failed to build false for submitting=false", "{\"source\":\"plugin\"}")
-			return 1
-		integer sub_false_assign = _stmt_assign(ctx, "submitting", false_sub.toInteger())
-		if sub_false_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E089", "failed to build submitting=false assign", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + sub_false_assign.toString() + "]"
-		// The response branch runs after submitting is cleared, so a success /
-		// error callback sees the request as finished (and may start another).
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + res_ok_if.toString() + "]"
-
-		// Build submit() function body block
-		integer submit_body = make_block(ctx, body_stmts)
-		if submit_body == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E090", "failed to build submit body block", "{\"source\":\"plugin\"}")
-			return 1
-
-		// Emit: void submit() — flags = 1 (exported) | 2 (BFS root)
-		integer void_t = _type_void(ctx)
-		if void_t == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E091", "failed to build void type for submit", "{\"source\":\"plugin\"}")
-			return 1
-
-		integer emit_submit = _emit_function(ctx, "submit", "[]", void_t.toInteger(), submit_body.toInteger(), 3)
-		if emit_submit != 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E092", "failed to emit submit function", "{\"source\":\"plugin\"}")
-			return 1
-
-		return 0
-
-	// The JSON request body of form: / send: as a typed expression:
-	// "{\"f1\":" + json.dataToText(f1) + ",\"f2\":" + json.dataToText(f2) + "}".
-	// json.dataToText writes each value as JSON — a string quoted and escaped, a
-	// number or boolean as itself — so a field holding `"` or `\` cannot
-	// change the body's structure. Returns 0 on bridge failure or when a
-	// field name is not an identifier.
-	integer build_form_json_body_expr(integer:32 ctx, string fields)
-		integer result_expr = 0
-		string rem = fields
-		while rem.length() > 0
-			integer pipe = rem.indexOf("|")
-			string entry = rem
-			if pipe != -1
-				entry = rem.substring(0, pipe)
-				rem = rem.substring(pipe + 1, rem.length())
-			else
-				rem = ""
-			string field_name = get_field(entry, 0)
-			if field_name.length() > 0
-				if is_identifier(field_name) == false
-					return 0
-				string key_text = ",\"" + field_name + "\":"
-				if result_expr == 0
-					key_text = "\{\"" + field_name + "\":"
-				integer key_lit = _expr_string_lit(ctx, key_text)
-				integer value_json = _expr_call(ctx, "json.dataToText", json_array1(_expr_ident(ctx, field_name)))
-				if key_lit == 0 or value_json == 0
-					return 0
-				integer part = _expr_binop_op(ctx, 0, key_lit.toInteger(), value_json.toInteger())
-				if result_expr == 0
-					result_expr = part
-				else
-					result_expr = _expr_binop_op(ctx, 0, result_expr.toInteger(), part.toInteger())
-				if result_expr == 0
-					return 0
-		if result_expr == 0
-			return 0
-		return _expr_binop_op(ctx, 0, result_expr.toInteger(), _expr_string_lit(ctx, "\}"))
-
-// ============================================================================
-// SEND: BLOCK — V3 TYPED EXPANSION
-// ============================================================================
-// Emits:
-//   state: { <name>Pending: boolean = false, <name>Success: boolean = false,
-//             <name>Error: string = "" }
-//   functions: { void <name>() { if <name>Pending { return }
-//                  <name>Pending = true; <name>Success = false; <name>Error = "";
-//                  __url = ...; [__body = ...;] later __res = api.<method>(__url[, __body]);
-//                  -- continuation (runs when the response arrives): --
-//                  <name>Pending = false
-//                  if __res.ok { <name>Success = true; [emit_success()] }
-//                  else { <name>Error = __res.json("error"); if <name>Error=="" <name>Error="Request failed"; [emit_error()] } } }
-
-functions:
-	integer expand_send_typed(integer:32 ctx, string attributes, string body)
-		string name = parse_send_name(attributes)
-		string method = parse_send_method(attributes)
-		string url = parse_send_url(attributes)
-
-		// The compiler folds the same-line header (`deleteUser delete "/x"`)
-		// into the first line of `body`, as it does for form: — read the
-		// header from there when `attributes` does not carry it.
-		if name.length() == 0 or method.length() == 0 or url.length() == 0
-			integer first_nl_s = body.indexOf("\n")
-			string first_line_s = body
-			if first_nl_s != -1
-				first_line_s = body.substring(0, first_nl_s)
-			first_line_s = first_line_s.trim()
-			string name_from_body = parse_send_name(first_line_s)
-			string method_from_body = parse_send_method(first_line_s)
-			string url_from_body = parse_send_url(first_line_s)
-			if name_from_body.length() > 0 and method_from_body.length() > 0 and url_from_body.length() > 0
-				name = name_from_body
-				method = method_from_body
-				url = url_from_body
-				if first_nl_s == -1
-					body = ""
-				else
-					body = body.substring(first_nl_s + 1, body.length())
-
-		if name.length() == 0 or method.length() == 0 or url.length() == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E100", "send: requires name method url (e.g. send: deleteUser delete /api/users/id)", "{\"source\":\"plugin\"}")
-			return 1
-
-		string emit_success = ""
-		string emit_error_cb = ""
-		string with_fields = ""
-
-		integer ls = 0
-		while ls < body.length()
-			integer nl = indexFrom(body, "\n", ls)
-			if nl == -1
-				nl = body.length()
-			string line = body.substring(ls, nl).trim()
-			if line.length() > 0
-				integer succ_pos = line.indexOf("on success:")
-				if succ_pos != -1
-					string succ_val = line.substring(succ_pos + 11, line.length()).trim()
-					integer emit_pos = succ_val.indexOf("emit \"")
-					if emit_pos != -1
-						integer eq1 = emit_pos + 6
-						integer eq2 = indexFrom(succ_val, "\"", eq1)
-						if eq2 != -1
-							emit_success = succ_val.substring(eq1, eq2)
-				integer err_pos = line.indexOf("on error:")
-				if err_pos != -1
-					string err_val = line.substring(err_pos + 9, line.length()).trim()
-					integer emit_ep = err_val.indexOf("emit \"")
-					if emit_ep != -1
-						integer ee1 = emit_ep + 6
-						integer ee2 = indexFrom(err_val, "\"", ee1)
-						if ee2 != -1
-							emit_error_cb = err_val.substring(ee1, ee2)
-				integer with_pos = line.indexOf("with:")
-				if with_pos != -1
-					string with_val = line.substring(with_pos + 5, line.length()).trim()
-					string rem_w = with_val
-					while rem_w.length() > 0
-						integer sp_w = rem_w.indexOf(" ")
-						string field_w = rem_w
-						if sp_w != -1
-							field_w = rem_w.substring(0, sp_w)
-							rem_w = rem_w.substring(sp_w + 1, rem_w.length()).trim()
-						else
-							rem_w = ""
-						if field_w.length() > 0
-							if with_fields.length() > 0
-								with_fields = with_fields + "|"
-							with_fields = with_fields + rec_enc(field_w) + "~false~"
-			ls = nl + 1
-
-		if is_identifier(name) == false
-			_emit_error(ctx, 2, "FRAME-CLIENT-E150", "send: '" + name + "' is not a valid function name", "{\"source\":\"plugin\"}")
-			return 1
-		string bad_with = first_bad_name(with_fields)
-		if bad_with != ""
-			_emit_error(ctx, 2, "FRAME-CLIENT-E151", "send: with: '" + bad_with + "' is not a valid variable name", "{\"source\":\"plugin\"}")
-			return 1
-		if (emit_success != "" and is_identifier(emit_success) == false) or (emit_error_cb != "" and is_identifier(emit_error_cb) == false)
-			_emit_error(ctx, 2, "FRAME-CLIENT-E152", "send: an emit callback does not name a function", "{\"source\":\"plugin\"}")
-			return 1
-
-		string pending_var = name + "Pending"
-		string success_var = name + "Success"
-		string error_var = name + "Error"
-
-		// ---- Emit state: block ----
-		integer bool_t1 = _type_boolean(ctx)
-		if bool_t1 == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E101", "failed to build boolean type for send state", "{\"source\":\"plugin\"}")
-			return 1
-		integer bool_t2 = _type_boolean(ctx)
-		if bool_t2 == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E102", "failed to build boolean type 2 for send state", "{\"source\":\"plugin\"}")
-			return 1
-		integer str_t = _type_string(ctx)
-		if str_t == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E103", "failed to build string type for send state", "{\"source\":\"plugin\"}")
-			return 1
-
-		integer false1 = _expr_bool_lit(ctx, 0)
-		if false1 == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E104", "failed to build false1", "{\"source\":\"plugin\"}")
-			return 1
-		integer false2 = _expr_bool_lit(ctx, 0)
-		if false2 == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E105", "failed to build false2", "{\"source\":\"plugin\"}")
-			return 1
-		integer empty_err = _expr_string_lit(ctx, "")
-		if empty_err == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E106", "failed to build empty error literal", "{\"source\":\"plugin\"}")
-			return 1
-
-		string send_state = "[{\"name\":\"" + pending_var + "\",\"type_handle\":" + bool_t1.toString() + ",\"default_expr_handle\":" + false1.toString() + "},{\"name\":\"" + success_var + "\",\"type_handle\":" + bool_t2.toString() + ",\"default_expr_handle\":" + false2.toString() + "},{\"name\":\"" + error_var + "\",\"type_handle\":" + str_t.toString() + ",\"default_expr_handle\":" + empty_err.toString() + "}]"
-
-		integer state_result = _emit_state_block(ctx, send_state)
-		if state_result != 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E107", "failed to emit state block for send:", "{\"source\":\"plugin\"}")
-			return 1
-
-		// ---- Build <name>() function body ----
-		string body_stmts = ""
-
-		// if <name>Pending { return }
-		integer pend_ident = _expr_ident(ctx, pending_var)
-		if pend_ident == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E108", "failed to build pending ident", "{\"source\":\"plugin\"}")
-			return 1
-		integer ret_void2 = _stmt_return(ctx, 0)
-		if ret_void2 == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E109", "failed to build return for pending guard", "{\"source\":\"plugin\"}")
-			return 1
-		integer ret_blk2 = make_block(ctx, json_array1(ret_void2))
-		if ret_blk2 == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E110", "failed to build return block for pending guard", "{\"source\":\"plugin\"}")
-			return 1
-		integer pend_guard = _stmt_if(ctx, pend_ident.toInteger(), ret_blk2.toInteger(), 0)
-		if pend_guard == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E111", "failed to build pending guard if", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = json_array1(pend_guard)
-
-		// <name>Pending = true
-		integer true_pend = _expr_bool_lit(ctx, 1)
-		if true_pend == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E112", "failed to build true for pending=true", "{\"source\":\"plugin\"}")
-			return 1
-		integer pend_true_assign = _stmt_assign(ctx, pending_var, true_pend.toInteger())
-		if pend_true_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E113", "failed to build pending=true assign", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + pend_true_assign.toString() + "]"
-
-		// <name>Success = false
-		integer false_succ = _expr_bool_lit(ctx, 0)
-		if false_succ == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E114", "failed to build false for success=false", "{\"source\":\"plugin\"}")
-			return 1
-		integer succ_false_assign = _stmt_assign(ctx, success_var, false_succ.toInteger())
-		if succ_false_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E115", "failed to build success=false assign", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + succ_false_assign.toString() + "]"
-
-		// <name>Error = ""
-		integer empty_e2 = _expr_string_lit(ctx, "")
-		if empty_e2 == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E116", "failed to build empty for error clear", "{\"source\":\"plugin\"}")
-			return 1
-		integer err_clear_assign = _stmt_assign(ctx, error_var, empty_e2.toInteger())
-		if err_clear_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E117", "failed to build error clear assign", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + err_clear_assign.toString() + "]"
-
-		// Build request
-		string url_segs = compile_send_url_segments(url)
-		integer url_expr = build_url_expr(ctx, url_segs)
-		if url_expr == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E118", "failed to build URL expr for send:", "{\"source\":\"plugin\"}")
-			return 1
-
-		// __url is a handler-scope local read by the `later` request statement.
-		integer url_decl_s = _stmt_var_decl(ctx, "__url", "string", url_expr.toInteger())
-		if url_decl_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E149", "failed to build __url var-decl for send:", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + url_decl_s.toString() + "]"
-
-		boolean has_body_s = method != "get" and method != "delete"
-		if has_body_s
-			integer body_expr_s = 0
-			if with_fields.length() > 0
-				body_expr_s = build_form_json_body_expr(ctx, with_fields)
-			else
-				body_expr_s = _expr_string_lit(ctx, "\{\}")
-			if body_expr_s == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E119", "failed to build body expr for send:", "{\"source\":\"plugin\"}")
-				return 1
-			// First-introduction of __body in send handler — var-decl. See #f7183604.
-			integer body_assign_s = _stmt_var_decl(ctx, "__body", "string", body_expr_s.toInteger())
-			if body_assign_s == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E120", "failed to build __body var-decl for send:", "{\"source\":\"plugin\"}")
-				return 1
-			body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + body_assign_s.toString() + "]"
-
-		// later __res = api.<method>(__url[, __body]) — every statement after
-		// this one runs once the response has arrived.
-		integer res_later_s = build_later_request(ctx, method)
-		if res_later_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E123", "failed to build later api." + method + " request for send:", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + res_later_s.toString() + "]"
-
-		// if __res.ok { <name>Success = true; [emit_success()] } else { ... }
-		integer res_ok_ident_s = _expr_ident(ctx, "__res")
-		if res_ok_ident_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E124", "failed to build __res ident for ok", "{\"source\":\"plugin\"}")
-			return 1
-		integer ok_field_s = _expr_field(ctx, res_ok_ident_s.toInteger(), "ok")
-		if ok_field_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E125", "failed to build __res.ok field", "{\"source\":\"plugin\"}")
-			return 1
-
-		// Then block
-		integer true_succ = _expr_bool_lit(ctx, 1)
-		if true_succ == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E126", "failed to build true for success=true", "{\"source\":\"plugin\"}")
-			return 1
-		integer succ_true_assign = _stmt_assign(ctx, success_var, true_succ.toInteger())
-		if succ_true_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E127", "failed to build success=true assign", "{\"source\":\"plugin\"}")
-			return 1
-
-		string then_stmts_s = json_array1(succ_true_assign)
-		if emit_success.length() > 0
-			integer succ_cb = _stmt_call(ctx, emit_success, "[]")
-			if succ_cb == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E128", "failed to build success callback", "{\"source\":\"plugin\"}")
-				return 1
-			then_stmts_s = then_stmts_s.substring(0, then_stmts_s.length() - 1) + "," + succ_cb.toString() + "]"
-
-		integer then_block_s = make_block(ctx, then_stmts_s)
-		if then_block_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E129", "failed to build then block for send if", "{\"source\":\"plugin\"}")
-			return 1
-
-		// Else block: <name>Error = __res.json("error"); if <name>Error=="" <name>Error="Request failed"; [emit_error_cb()]
-		integer res_ident_else_s = _expr_ident(ctx, "__res")
-		if res_ident_else_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E130", "failed to build __res ident for else", "{\"source\":\"plugin\"}")
-			return 1
-		integer err_key_lit_s = _expr_string_lit(ctx, "error")
-		if err_key_lit_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E131", "failed to build error key literal", "{\"source\":\"plugin\"}")
-			return 1
-		integer json_err_call_s = _expr_method_call(ctx, res_ident_else_s.toInteger(), "json", json_array1(err_key_lit_s))
-		if json_err_call_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E132", "failed to build __res.json(error) call", "{\"source\":\"plugin\"}")
-			return 1
-		integer ev_assign = _stmt_assign(ctx, error_var, json_err_call_s.toInteger())
-		if ev_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E133", "failed to build errorVar=json(error) assign", "{\"source\":\"plugin\"}")
-			return 1
-
-		// if <name>Error == "" { <name>Error = "Request failed" }
-		integer ev_ident_cmp = _expr_ident(ctx, error_var)
-		if ev_ident_cmp == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E134", "failed to build errorVar ident for cmp", "{\"source\":\"plugin\"}")
-			return 1
-		integer empty_ev_cmp = _expr_string_lit(ctx, "")
-		if empty_ev_cmp == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E135", "failed to build empty literal for ev cmp", "{\"source\":\"plugin\"}")
-			return 1
-		integer ev_empty_cond = _expr_binop_op(ctx, 5, ev_ident_cmp.toInteger(), empty_ev_cmp.toInteger())
-		if ev_empty_cond == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E136", "failed to build errorVar==\"\" cond", "{\"source\":\"plugin\"}")
-			return 1
-		integer req_fail_lit_s = _expr_string_lit(ctx, "Request failed")
-		if req_fail_lit_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E137", "failed to build Request failed literal", "{\"source\":\"plugin\"}")
-			return 1
-		integer ev_fallback_assign = _stmt_assign(ctx, error_var, req_fail_lit_s.toInteger())
-		if ev_fallback_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E138", "failed to build errorVar=Request failed assign", "{\"source\":\"plugin\"}")
-			return 1
-		integer ev_fallback_blk = make_block(ctx, json_array1(ev_fallback_assign))
-		if ev_fallback_blk == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E139", "failed to build errorVar fallback block", "{\"source\":\"plugin\"}")
-			return 1
-		integer ev_if = _stmt_if(ctx, ev_empty_cond.toInteger(), ev_fallback_blk.toInteger(), 0)
-		if ev_if == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E140", "failed to build errorVar fallback if", "{\"source\":\"plugin\"}")
-			return 1
-
-		string else_stmts_s = json_array2(ev_assign, ev_if)
-		if emit_error_cb.length() > 0
-			integer err_cb = _stmt_call(ctx, emit_error_cb, "[]")
-			if err_cb == 0
-				_emit_error(ctx, 2, "FRAME-CLIENT-E141", "failed to build error callback", "{\"source\":\"plugin\"}")
-				return 1
-			else_stmts_s = else_stmts_s.substring(0, else_stmts_s.length() - 1) + "," + err_cb.toString() + "]"
-
-		integer else_block_s = make_block(ctx, else_stmts_s)
-		if else_block_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E142", "failed to build else block for send if", "{\"source\":\"plugin\"}")
-			return 1
-
-		integer res_if_s = _stmt_if(ctx, ok_field_s.toInteger(), then_block_s.toInteger(), else_block_s.toInteger())
-		if res_if_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E143", "failed to build __res.ok if for send:", "{\"source\":\"plugin\"}")
-			return 1
-
-		// <name>Pending = false — before the response branch
-		integer false_pend2 = _expr_bool_lit(ctx, 0)
-		if false_pend2 == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E144", "failed to build false for pending=false", "{\"source\":\"plugin\"}")
-			return 1
-		integer pend_false_assign = _stmt_assign(ctx, pending_var, false_pend2.toInteger())
-		if pend_false_assign == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E145", "failed to build pending=false assign", "{\"source\":\"plugin\"}")
-			return 1
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + pend_false_assign.toString() + "]"
-		// The response branch runs after <name>Pending is cleared, so a success /
-		// error callback sees the request as finished (and may start another).
-		body_stmts = body_stmts.substring(0, body_stmts.length() - 1) + "," + res_if_s.toString() + "]"
-
-		// Build action function body block and emit
-		integer action_body = make_block(ctx, body_stmts)
-		if action_body == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E146", "failed to build action body block", "{\"source\":\"plugin\"}")
-			return 1
-
-		integer void_t_s = _type_void(ctx)
-		if void_t_s == 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E147", "failed to build void type for action fn", "{\"source\":\"plugin\"}")
-			return 1
-
-		// flags = 3: exported (bit 0) + BFS root (bit 1)
-		integer emit_action = _emit_function(ctx, name, "[]", void_t_s.toInteger(), action_body.toInteger(), 3)
-		if emit_action != 0
-			_emit_error(ctx, 2, "FRAME-CLIENT-E148", "failed to emit " + name + " function", "{\"source\":\"plugin\"}")
-			return 1
-
-		return 0
-
+		return "[\"load\",\"form\",\"send\",\"api\",\"live\",\"stream\"]"
 
 // ============================================================================
 // TEXT HELPERS
 // ============================================================================
 
 functions:
-	// True when `word` appears in `s` at character position `at`; false when
-	// `word` would run past either end of `s` (a position outside a text
-	// stops the program, so scanners test with this instead).
-	boolean text_at(string s, integer at, string word)
-		if at < 0 or at + word.length() > s.length()
+	boolean is_identifier(string s)
+		if s.length() == 0
 			return false
-		return s.substring(at, at + word.length()) == word
+		integer i = 0
+		while i < s.length()
+			integer c = s.charCodeAt(i)
+			boolean letter = (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
+			boolean digit = c >= 48 and c <= 57
+			if not letter and not (digit and i > 0)
+				return false
+			i = i + 1
+		return true
 
 	integer indexFrom(string text, string search, integer position)
 		integer n = text.length()

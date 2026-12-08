@@ -1,0 +1,41 @@
+// Fixture for client-runtime.test.mjs — a response's members (text, data(),
+// status, error, header), the headers argument, a non-2xx status as a normal
+// response, and a request that gets no response: handled by the onError:
+// block on the `later` line, or raised at the first read (gap CLI-05).
+
+libraries: ui, client
+
+start:
+	fetchUser()
+	fetchMissing()
+	fetchOffline()
+	fetchUnhandled()
+
+state:
+	string log = ""
+
+functions:
+	void fetchUser()
+		later ApiResponse r = start api.get("/api/user", {Authorization: "Bearer t1"})
+		string name = r.data().name.asString() onError "?"
+		note("user " + r.status.toString() + " " + name + " " + r.header("X-Id") + " " + r.text)
+
+	void fetchMissing()
+		later ApiResponse r = start api.delete("/api/missing")
+		note("missing ok=" + r.ok.toString() + " status=" + r.status.toString() + " error=" + r.error)
+
+	void fetchOffline()
+		later ApiResponse r = start api.get("/api/offline") onError:
+			note("offline: " + error)
+			return
+		note("offline reached")
+
+	void fetchUnhandled()
+		later ApiResponse r = start api.post("/api/down", "\{}")
+		note("before read")
+		boolean ok = r.ok onError false
+		note("read raised, ok=" + ok.toString())
+
+	void note(string line)
+		log = log + line + ";"
+		integer s = ui.updateElement("#out", log)

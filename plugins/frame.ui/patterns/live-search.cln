@@ -42,13 +42,13 @@ functions:
 		showStatus("Searching...")
 		later ApiResponse res = start api.get("/api/search/users?q=" + http.encodeUrl(query))
 		if res.ok
-			showResults(renderResults(res.body), "")
+			showResults(renderResults(res.text), "")
 		else
-			showResults("", "Search failed (" + res.status.toString() + ")")
+			showResults("", "Search failed: " + res.error)
 
 	// cl-iterate renders one <li> per result; only the list is replaced.
 	string renderResults(string body)
-		list<any> results = json.textToData(body).results
+		list<any> results = json.textToData(body).results.asList() onError []
 		html:
 			<li cl-iterate="user in results">
 				<a href="/users/{user.id}">{user.name}</a>

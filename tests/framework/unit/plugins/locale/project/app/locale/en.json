@@ -1,0 +1,11 @@
+{
+	"schema_version": 1,
+	"hello": "Hello",
+	"bye": "Goodbye",
+	"greeting": "Hello, {name}!",
+	"tasks": {
+		"count_zero": "No tasks",
+		"count_one": "One task",
+		"count_other": "{count} tasks"
+	}
+}

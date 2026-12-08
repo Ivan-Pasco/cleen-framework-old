@@ -1,141 +1,127 @@
 # frame.client
 
-Client-side communication plugin for Clean Language. Provides HTTP API calls, WebSocket live connections, Server-Sent Events feeds, and the declarative `load:`, `form:` and `send:` blocks.
+Client-side communication plugin for Clean Language (2.0.0, client library slice 5.6). Provides HTTP requests, WebSocket connections and server-sent event streams in the browser, and the `load:`, `form:` and `send:` sections of a component.
 
 ## Namespaces
 
 | Namespace | Protocol | Purpose |
 |-----------|----------|---------|
-| `api.*` | HTTP | Call APIs, submit forms, read responses |
-| `live.*` | WebSocket | Bidirectional real-time connections |
-| `feed.*` | SSE | Server-push event streams |
+| `api.*` | HTTP | Requests and their responses |
+| `live.client.*` | WebSocket | Two-way connections, one per URL |
+| `stream.client.*` | SSE | Server-push event streams, one per URL |
 
-## Usage
+## Requests
 
-An `api.*` request is awaited with `later`: the statements after it run when the response has arrived, and the response is read on the variable.
+A request is the started value of a `later` line; the lines after it run when the response has arrived, and the response is read on the variable. A plain call (`api.get(url)` on its own) is a compile error.
 
 ```clean
 libraries: ui, client
 
 start:
-	integer s = ui.onEvent("#load-btn", "click", "loadUsers")
+	integer s = ui.onEvent("#load-btn", "click", "loadUser")
 
 functions:
-	void loadUsers()
-		later ApiResponse res = start api.get("/api/users/1")
+	void loadUser()
+		later ApiResponse res = start api.get("/api/users/1", {Authorization: "Bearer " + token}) onError:
+			integer s = ui.updateElement("#user-name", "No connection: " + error)
+			return
 		if res.ok
-			string name = res.json("name")
+			string name = res.data().name.asString() onError "?"
 			integer s = ui.updateElement("#user-name", name)
 		else
-			integer s = ui.updateElement("#user-name", "Could not load the user")
+			integer s = ui.updateElement("#user-name", "Could not load the user: " + res.error)
 ```
 
-Never pass a handler name to `api.get` / `post` / `put` / `patch` / `delete` / `submit`.
+| Request | Description |
+|---------|-------------|
+| `api.get(url, headers = {})` | GET |
+| `api.post(url, body, headers = {})` | POST with a text body (JSON unless a `Content-Type` header says otherwise) |
+| `api.put(url, body, headers = {})` | PUT |
+| `api.patch(url, body, headers = {})` | PATCH |
+| `api.delete(url, headers = {})` | DELETE |
+| `api.upload(url, selector, field = "", headers = {})` | The files of a file input, or every field of a form, as `multipart/form-data` |
 
-## API Functions (HTTP)
-
-### Requests
-
-| Function | Description |
-|----------|-------------|
-| `later res = api.get(url)` | GET request |
-| `later res = api.post(url, body)` | POST with a JSON body |
-| `later res = api.put(url, body)` | PUT with a JSON body |
-| `later res = api.patch(url, body)` | PATCH with a JSON body |
-| `later res = api.delete(url)` | DELETE request |
-| `later res = api.submit(formSelector, url, method)` | Send a form's fields as JSON (repeated fields as arrays; a form with a chosen file goes as multipart form data) |
-| `api.header(name, value)` | Set a header for the next request only |
-| `api.timeout(ms)` | Set the timeout of the next request |
-| `api.auth(scheme, credential)` | Set auth (`bearer` / `basic`) for all later requests |
-| `api.clearAuth()` | Clear stored auth |
+`headers` is `pairs<string, string>`. There is no hidden request state: no "next request" header, timeout or stored credential.
 
 ### Response (on the `later` variable)
 
-| Property | Description |
-|----------|-------------|
-| `res.ok` | `true` if the status is 200-299 |
-| `res.status` | HTTP status code (0 = network error) |
-| `res.body` | Response body string |
-| `res.json(path)` | Value at a dot-path in the JSON body |
-| `res.header(name)` | Response header value |
+| Member | Description |
+|--------|-------------|
+| `res.ok` | `true` for a 2xx status |
+| `res.status` | HTTP status code |
+| `res.text` | Body as text |
+| `res.error` | `""` for 2xx; otherwise the message the server sent (`err.message`, `error` or `message` of a JSON body), else `HTTP <status>` |
+| `res.data()` | The body parsed as JSON (`any`, read with `.asX()`) |
+| `res.header(name)` | A response header (case-insensitive), until the next `later` |
 
-## Declarative Blocks
+Any HTTP status is a response. No response at all (network, DNS, CORS, an `api.upload` selector that is neither a file input nor a form) is a failure: an `onError:` block on the `later` line runs instead of the lines after it, with `error` holding the reason; without one, the first read of the response raises it.
+
+## Component Sections
 
 ```clean
-load:
-	users from "/api/users" at "data"
-	stats from "/api/stats" on error: "statsFailed"
+component TaskPanel: client="on"
+	load: "/api/tasks" as tasks
+		onSuccess = tasksLoaded
 
-form: post "/api/tasks"
-	title required
-	note default="none"
-	on success: clear emit "loadTasks"
-	on error: show
+	form: "/api/tasks" as task
+		method = "POST"
+		fields = [title, note]
+		rules = TaskRules
+		onError = taskFailed
 
-send: deleteTask delete "/api/tasks/{taskId}"
-	on success: emit "loadTasks"
-	on error: emit "showError"
+	send: "/api/tasks/{taskId}/archive" as archive
+		method = "PATCH"
+		body = [reason]
 ```
 
-- `load:` declares `boolean loading = true`, `string loadError = ""` and one `any` variable per source, and fetches the sources in order when the page starts; `loading` becomes `false` after the last response.
-- `form:` declares one string variable per field, `submitting`, `formError` and `formSuccess`, and a `void submit()` that checks the `required` fields, sends the fields as a JSON body and, once the response arrives, clears `submitting` before setting `formSuccess` / `formError`, clearing the fields (`clear`) and calling the `emit` callback.
-- `send:` declares `<name>Pending`, `<name>Success` and `<name>Error` and a `void <name>()` that sends the request (the `with:` variables as a JSON body) and clears `<name>Pending` before its callbacks run.
-
-In load:, form: and send: URLs, `{name}` (a variable in scope) and `{query.name}` (a query parameter of the page URL) placeholders are percent-encoded; body values are JSON-encoded.
+- `load:` — state `<name>Loading` (true), `<name>Error`, `<name>Data` (the body text) and `load<Name>()`, called from `onMount()`. Method GET (default) or POST.
+- `form:` — one text state per field, `<name>Submitting`, `<name>FormError`, `<name>FormSuccess`, with `rules` also `<name>Errors` (`pairs<string, string>`, the first message of each failing field), and the event handler `submit<Name>()`: it checks the rules first, then sends the fields as a JSON object (GET / DELETE: as query parameters).
+- `send:` — state `<name>Pending`, `<name>Success`, `<name>Error` and the event handler `<name>()`; `body = [a, b]` sends that state as JSON with its own types.
+- `onSuccess` handlers take the response body (`void h(string response)`), `onError` handlers the message (`void h(string message)`); both must be methods of the component (FRAME-UI-E033). Names are written bare.
+- `{name}` in a URL is a name in scope, percent-encoded.
+- frame.ui writes the code of these sections; at the top level of a file they are FRAME-CLIENT-E206. After a response handler runs, the browser renders the component again.
 
 ## Live Functions (WebSocket)
 
-Handlers are exported function names.
+| Function | Description |
+|----------|-------------|
+| `live.client.connect(url)` | Open the connection of `url` (one per URL) |
+| `live.client.disconnect(url)` | Close it |
+| `live.client.send(url, message)` | Send a text message; raises when the connection is not open |
+| `live.client.onMessage(url, "handler")` | `void handler(string message)` for each message |
+| `live.client.onClose(url, "handler")` | `void handler(integer code, string reason)` when it closes |
+| `live.client.isConnected(url)` | `true` while open |
+| `live.client.reconnect(url, delayMs)` | Connect again after `delayMs` milliseconds |
+
+## Stream Functions (SSE)
 
 | Function | Description |
 |----------|-------------|
-| `live.open(url, "onMsg", "onClose", "onError")` | Open connection, returns ID |
-| `live.send(connId, message)` | Send message |
-| `live.close(connId)` | Close connection |
-| `live.state(connId)` | "connecting", "open", "closing", "closed" |
-| `live.message()` | Message data (in handler) |
-| `live.connId()` | Connection ID (in handler) |
-| `live.closeCode()` | Close code (in handler) |
-| `live.closeReason()` | Close reason (in handler) |
-| `live.error()` | Error message (in handler) |
+| `stream.client.open(url)` | Open the event stream of `url` (the browser reconnects by itself) |
+| `stream.client.close(url)` | Close it |
+| `stream.client.onMessage(url, "handler")` | `void handler(string data)` for each unnamed event |
+| `stream.client.on(url, eventName, "handler")` | `void handler(string data)` for each event named `eventName` |
+| `stream.client.isOpen(url)` | `true` while open |
 
-## Feed Functions (SSE)
-
-| Function | Description |
-|----------|-------------|
-| `feed.open(url, "onMsg", "onError")` | Open feed, returns ID |
-| `feed.on(connId, eventName, "handler")` | Listen for a named event |
-| `feed.close(connId)` | Close feed |
-| `feed.data()` | Event data (in handler) |
-| `feed.eventType()` | Event type name (in handler) |
-| `feed.lastId()` | Last event ID (in handler) |
-| `feed.connId()` | Connection ID (in handler) |
+Handler names are checked at compile time (FRAME-CLIENT-E204 unknown, E205 wrong parameters). A handler may be a method of a hydrated component; it runs on the instance that registered it.
 
 ## Form Helpers
 
-Form reading helpers are in **frame.ui** (not frame.client), since reading DOM inputs is a UI operation:
-
-| Function | Description |
-|----------|-------------|
-| `ui.inputValue(selector)` | Read input value |
-| `ui.formJson(selector)` | Collect form as JSON string |
-| `ui.formData(selector)` | Collect form as URL-encoded |
-| `ui.checked(selector)` | Checkbox state (0/1) |
-| `ui.setInput(selector, value)` | Set input value |
+Form reading helpers are in **frame.ui** (not frame.client), since reading DOM inputs is a UI operation: `ui.inputValue(selector)`, `ui.formJson(selector)` (send with `api.post`), `ui.formData(selector)`, `ui.checked(selector)`, `ui.setInput(selector, value)`.
 
 ## Runtime Architecture
 
-`src/main.cln` (built to `plugin.wasm`) expands the `load:`, `form:` and `send:` blocks. The browser side of the bridges is `runtime/bridge.js`: the build writes it next to the output as the `frame-client.js` artifact, clean-server serves it at `/frame-client.js`, and frame.ui adds it to the pages that load the browser runtime, right after the loader:
+`src/main.cln` (built to `plugin.wasm`) emits one helper per library function; each calls one bridge. The browser side of the bridges is `runtime/bridge.js`: the build writes it next to the output as the `frame-client.js` artifact, clean-server serves it at `/frame-client.js`, and frame.ui adds it to the pages that load the browser runtime, right after the loader:
 
 ```html
 <script src="/loader.js" data-wasm="/frontend.wasm"></script>
 <script src="/frame-client.js"></script>
 ```
 
-It registers its functions through `window.__cleanRuntime.registerEnv()`; `loader.js` instantiates the WASM once the document is parsed, so they are part of the imports.
+The bridges are declared for the server too, because components are rendered there; clean-server links stubs that answer 0, and the helpers raise "<name> runs in the browser only".
 
 Tests: `runtime/tests/client-runtime.test.mjs` (browser runtime) and `tests/test_expand.cln` (run by `scripts/test-plugins.sh`).
 
 ## Specification
 
-Grammar: `foundation/spec/framework/grammar/frame-client.ebnf`. Prose: `foundation/docs/framework/plugins/client.md`.
+Grammar: `foundation/spec/framework/grammar/frame-client.ebnf`. Prose: `foundation/docs/framework/plugins/client.md`, `foundation/docs/libraries/client.md`.

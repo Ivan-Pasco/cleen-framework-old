@@ -1,15 +1,17 @@
 // Pattern: auth-flow
-// Use when: a component authenticates and must persist credentials for subsequent API calls
-// Anti-pattern: storing the token in a JS variable or localStorage, or setting the
-//               Authorization header by hand on every request — call
-//               api.auth("bearer", token) once after login; every later api.* call
-//               sends it automatically until api.clearAuth() is called.
+// Use when: a component signs in and sends the token with later requests
+// Anti-pattern: storing the token in a JS variable or localStorage, or relying on
+//               hidden per-session auth state — keep the token in state and pass it
+//               in each request's headers argument (decision CLI-07).
 // Target: browser (compile with --target browser).
 
 libraries: ui, client
 
 start:
 	integer s = ui.updateElement("#auth-host", renderLogin())
+
+state:
+	string token = ""
 
 functions:
 	string renderLogin()
@@ -29,26 +31,28 @@ functions:
 			</div>
 
 	void login()
-		later ApiResponse res = start api.submit("#login-form", "/api/auth/login", "POST")
+		later ApiResponse res = start api.post("/api/auth/login", ui.formJson("#login-form")) onError:
+			showLoginError("No connection: " + error)
+			return
 		if res.ok
-			// Register the token once. No header handling anywhere else.
-			api.auth("bearer", res.json("token"))
+			token = res.data().token.asString() onError ""
 			loadAccount()
 		else if res.status == 401
 			showLoginError("Invalid email or password")
 		else
-			showLoginError("Login failed (" + res.status.toString() + ")")
+			showLoginError("Login failed: " + res.error)
 
-	// An authenticated call: api.auth already attached the bearer token.
+	// An authenticated call: the token goes in the headers argument.
 	void loadAccount()
-		later ApiResponse res = start api.get("/api/me")
+		later ApiResponse res = start api.get("/api/me", {Authorization: "Bearer " + token})
 		if res.ok
-			integer s = ui.updateElement("#auth-host", renderAccount(res.json("name")))
+			string name = res.data().name.asString() onError "?"
+			integer s = ui.updateElement("#auth-host", renderAccount(name))
 		else
-			showLoginError("Could not load your account")
+			showLoginError("Could not load your account: " + res.error)
 
 	void logout()
-		api.clearAuth()
+		token = ""
 		integer s = ui.updateElement("#auth-host", renderLogin())
 
 	void showLoginError(string text)

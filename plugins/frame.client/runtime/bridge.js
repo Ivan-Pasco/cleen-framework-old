@@ -1,12 +1,33 @@
 // Frame Client Bridge
-// Registers api.*, live.*, feed.* bridge functions into __cleanRuntime
-// Version: 1.0.0
+// Registers the api.*, live.client.* and stream.client.* bridge functions
+// into __cleanRuntime.
+// Version: 2.0.0 (client library slice 5.6)
 //
 // Served as /frame-client.js (plugin.toml [[artifacts]]). Load it AFTER
 // frame.ui's loader.js: loader.js defines window.__cleanRuntime when it
 // starts and instantiates the WASM only once the document has been parsed,
 // so the functions registered here are in its imports. This file does NOT
 // load WASM -- it only registers bridge functions.
+//
+// Requests. A module compiled with `later ApiResponse r = start api.get(..)`
+// exports __later_entry() (the name of the response handler) and
+// __later_token() (the token under which the compiler stored the variables
+// the `later` keeps in scope); both are read when the request starts. The
+// handler runs once, with the response readable through _api_ok,
+// _api_status, _api_text, _api_error and _api_responseHeader. Any HTTP
+// status is a response; no response at all (network, CORS, a bad upload
+// element) runs the handler with status 0 and the reason in _api_error, which
+// the compiled code raises as a failure (gap CLI-05).
+//
+// Components. A request, connection handler or stream handler started while
+// frame.ui runs code of a hydrated component (onMount, an event handler)
+// runs its handler on that component again, and the component is rendered
+// again afterwards, so its state changes show (frame.ui's runInIsland /
+// refreshIsland).
+//
+// Every bridge answers 1 when it did its work. The server links stubs that
+// answer 0; the library's helpers raise "<name> runs in the browser only" on
+// that answer.
 
 (function() {
 	const rt = window.__cleanRuntime;
@@ -15,132 +36,247 @@
 		return;
 	}
 
-	// ========== API: HTTP State ==========
+	const exportsOf = () => rt.getInstance().exports;
+	const text = (ptr, len) => rt.readString(ptr, len);
 
-	let pendingHeaders = {};
-	let pendingTimeout = 0;
-	// The token of the request being started: a module compiled with
-	// `later r = api.*(...)` exports `__later_token()`, under which the
-	// compiler stored the variables the `later` keeps in scope. The response
-	// handler receives it as its one argument.
-	function laterToken() {
-		const fn = rt.getInstance().exports.__later_token;
-		return typeof fn === 'function' ? fn() : 0;
+	// A length-prefixed string returned by an export: [u32 length][bytes].
+	function readExportString(ptr) {
+		const p = Number(ptr);
+		if (!p) return '';
+		const buffer = rt.getMemory().buffer;
+		const len = new DataView(buffer).getUint32(p, true);
+		return new TextDecoder().decode(new Uint8Array(buffer, p + 4, len));
 	}
-	let storedAuth = null;
 
-	let currentResponse = null;
-	let currentResponseBody = null;
-	let currentResponseHeaders = null;
+	function laterToken() {
+		const fn = exportsOf().__later_token;
+		return typeof fn === 'function' ? Number(fn()) : 0;
+	}
 
-	// Run the handler export once. A failure inside it is reported here and
-	// never reaches the caller's promise chain (where it would be taken for
-	// a failed request and run the handler a second time).
-	function callExport(handlerName, context, token) {
-		const fn = rt.getInstance().exports[handlerName];
-		if (!fn) {
-			console.error(
-				'[frame.client] ' + context + ' handler export "' + handlerName +
-				'" not found. Declare it as a top-level function in your Clean source.'
-			);
+	function laterEntry() {
+		const fn = exportsOf().__later_entry;
+		return typeof fn === 'function' ? readExportString(fn()) : '';
+	}
+
+	// The hydrated component whose code is running, if any (frame.ui).
+	function currentIsland() {
+		return typeof rt.currentIsland === 'function' ? rt.currentIsland() : null;
+	}
+
+	function inIsland(island, fn) {
+		if (island && typeof rt.runInIsland === 'function') return rt.runInIsland(island, fn);
+		return fn();
+	}
+
+	function refresh(island) {
+		if (island && typeof rt.refreshIsland === 'function') rt.refreshIsland(island);
+	}
+
+	// Run the exported handler `name` once with `args`, inside `island`, then
+	// render the island again. A failure inside the handler is reported here.
+	function callHandler(name, context, island, args) {
+		const fn = exportsOf()[name];
+		if (typeof fn !== 'function') {
+			console.error('[frame.client] ' + context + ' handler export "' + name + '" not found. Declare it as a function of your Clean source.');
 			return;
 		}
 		try {
-			fn(token || 0);
+			inIsland(island, () => fn(...args));
 		} catch (err) {
-			console.error('[frame.client] ' + context + ' handler "' + handlerName + '" failed: ' + (err && err.message ? err.message : String(err)));
+			console.error('[frame.client] ' + context + ' handler "' + name + '" failed: ' + (err && err.message ? err.message : String(err)));
 		}
+		refresh(island);
 	}
 
-	function dispatchResponse(resp, body, handlerName, token) {
-		const headers = {};
-		resp.headers.forEach((v, k) => { headers[k] = v; });
-		currentResponse = { status: resp.status, ok: resp.ok };
-		currentResponseBody = body;
-		currentResponseHeaders = headers;
-		callExport(handlerName, 'api', token);
-		currentResponse = null;
-		currentResponseBody = null;
-		currentResponseHeaders = null;
+	function hasHeader(headers, name) {
+		const lower = name.toLowerCase();
+		return Object.keys(headers).some((k) => k.toLowerCase() === lower);
 	}
 
-	function dispatchError(err, handlerName, token) {
-		currentResponse = { status: 0, ok: false };
-		currentResponseBody = JSON.stringify({ error: err.message || String(err) });
-		currentResponseHeaders = {};
-		callExport(handlerName, 'api', token);
-		currentResponse = null;
-		currentResponseBody = null;
-		currentResponseHeaders = null;
-	}
-
-	function buildOptions(method, body) {
-		const headers = { ...pendingHeaders };
-		const timeout = pendingTimeout;
-		pendingHeaders = {};
-		pendingTimeout = 0;
-
-		if (storedAuth && !headers['Authorization']) {
-			if (storedAuth.scheme === 'bearer') {
-				headers['Authorization'] = 'Bearer ' + storedAuth.credential;
-			} else if (storedAuth.scheme === 'basic') {
-				headers['Authorization'] = 'Basic ' + storedAuth.credential;
+	function parseHeaders(json) {
+		try {
+			const h = JSON.parse(json || '{}');
+			if (h && typeof h === 'object' && !Array.isArray(h)) {
+				const out = {};
+				for (const k of Object.keys(h)) out[k] = String(h[k]);
+				return out;
 			}
-		}
-
-		const options = { method, headers };
-		if (body && method !== 'GET' && method !== 'HEAD') {
-			options.body = body;
-			// A FormData body (files) carries its own multipart content type.
-			const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
-			if (!isFormData && !headers['Content-Type']) {
-				headers['Content-Type'] = 'application/json';
-			}
-		}
-		if (!headers['Accept']) {
-			headers['Accept'] = 'application/json';
-		}
-
-		if (timeout > 0) {
-			const controller = new AbortController();
-			options.signal = controller.signal;
-			setTimeout(() => controller.abort(), timeout);
-		}
-
-		return options;
+		} catch (_) { /* the compiled code always sends a JSON object */ }
+		return {};
 	}
 
-	// The response handler runs exactly once: the request / body-read
-	// failure path is the second argument of then(), so it never sees an
-	// exception from the handler itself.
-	function doFetch(url, method, body, handlerName) {
-		const options = buildOptions(method, body);
+	// The message of a non-2xx response: the server's error text when the
+	// body is a JSON error envelope, else "HTTP <status>".
+	function errorMessage(status, statusText, body) {
+		try {
+			const d = JSON.parse(body);
+			if (d && typeof d === 'object') {
+				if (d.err && typeof d.err.message === 'string' && d.err.message) return d.err.message;
+				if (typeof d.error === 'string' && d.error) return d.error;
+				if (d.error && typeof d.error.message === 'string' && d.error.message) return d.error.message;
+				if (typeof d.message === 'string' && d.message) return d.message;
+			}
+		} catch (_) { /* not JSON */ }
+		return 'HTTP ' + status + (statusText ? ' ' + statusText : '');
+	}
+
+	// ========== API: the response being handled ==========
+
+	let current = null;
+
+	function respond(entry, token, island, response) {
+		const previous = current;
+		current = response;
+		try {
+			callHandler(entry, 'api', island, [token]);
+		} finally {
+			current = previous;
+		}
+	}
+
+	function noResponse(entry, token, island, message) {
+		respond(entry, token, island, { status: 0, ok: false, text: '', error: message || 'no response', headers: {} });
+	}
+
+	function startRequest(method, url, body, headersJson) {
+		const entry = laterEntry();
 		const token = laterToken();
-		fetch(url, options)
-			.then((resp) => resp.text().then((text) => ({ resp, text })))
-			.then(({ resp, text }) => dispatchResponse(resp, text, handlerName, token),
-				(err) => dispatchError(err, handlerName, token));
-		return 0;
+		const island = currentIsland();
+		const headers = parseHeaders(headersJson);
+		const options = { method, headers };
+		if (body !== null && body !== undefined) {
+			options.body = body;
+			// A FormData body carries its own multipart content type.
+			const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+			if (!isFormData && !hasHeader(headers, 'Content-Type')) headers['Content-Type'] = 'application/json';
+		}
+		if (!hasHeader(headers, 'Accept')) headers['Accept'] = 'application/json';
+		let request;
+		try {
+			request = fetch(url, options);
+		} catch (err) {
+			queueMicrotask(() => noResponse(entry, token, island, err && err.message ? err.message : String(err)));
+			return 1;
+		}
+		request
+			.then((resp) => resp.text().then((body) => ({ resp, body })))
+			.then(({ resp, body }) => {
+				const headers = {};
+				if (resp.headers && typeof resp.headers.forEach === 'function') {
+					resp.headers.forEach((v, k) => { headers[String(k).toLowerCase()] = v; });
+				}
+				respond(entry, token, island, {
+					status: resp.status,
+					ok: resp.ok,
+					text: body,
+					error: resp.ok ? '' : errorMessage(resp.status, resp.statusText, body),
+					headers,
+				});
+			}, (err) => noResponse(entry, token, island, err && err.message ? err.message : String(err)));
+		// The lines before the `later` may have changed the component's
+		// state (a pending flag): show it once the handler has returned.
+		if (island) queueMicrotask(() => refresh(island));
+		return 1;
 	}
 
-	// ========== Live: WebSocket State ==========
+	// A request that cannot be sent: its handler runs with no response.
+	function failRequest(message) {
+		const entry = laterEntry();
+		const token = laterToken();
+		const island = currentIsland();
+		queueMicrotask(() => noResponse(entry, token, island, message));
+		return 1;
+	}
 
-	let liveNextId = 1;
-	const liveConnections = new Map();
-	let currentLiveMessage = null;
-	let currentLiveConnId = 0;
-	let currentLiveCloseCode = 0;
-	let currentLiveCloseReason = null;
-	let currentLiveError = null;
+	const isFile = (v) => typeof File !== 'undefined' && v instanceof File;
 
-	// ========== Feed: SSE State ==========
+	// The multipart body of api.upload: the files of a file input (under
+	// `field`, else the input's name), or every field of a form (only the
+	// files of `field` when it is given).
+	function uploadBody(selector, field) {
+		const el = document.querySelector(selector);
+		if (!el) return { problem: 'api.upload: no element matches "' + selector + '"' };
+		const tag = String(el.tagName || '').toLowerCase();
+		if (tag === 'form') {
+			const all = new FormData(el);
+			if (!field) return { data: all };
+			const data = new FormData();
+			all.forEach((v, k) => { if (k === field && isFile(v)) data.append(k, v); });
+			return { data };
+		}
+		if (tag === 'input' && String(el.getAttribute('type') || '').toLowerCase() === 'file') {
+			const data = new FormData();
+			const name = field || el.getAttribute('name') || 'file';
+			for (const f of Array.from(el.files || [])) data.append(name, f);
+			return { data };
+		}
+		return { problem: 'api.upload: "' + selector + '" is not a file input or a form (wrong-element)' };
+	}
 
-	let feedNextId = 1;
-	const feedConnections = new Map();
-	let currentFeedData = null;
-	let currentFeedEventType = null;
-	let currentFeedLastId = null;
-	let currentFeedConnId = 0;
+	// ========== live.client: one WebSocket per URL ==========
+
+	const lives = new Map();
+
+	function liveRecord(url) {
+		let rec = lives.get(url);
+		if (!rec) {
+			rec = { ws: null, onMessage: null, onClose: null, messageIsland: null, closeIsland: null, timer: null };
+			lives.set(url, rec);
+		}
+		return rec;
+	}
+
+	function socketUrl(url) {
+		if (/^wss?:\/\//i.test(url)) return url;
+		if (/^https?:\/\//i.test(url)) return url.replace(/^http/i, 'ws');
+		const loc = window.location || {};
+		const scheme = loc.protocol === 'https:' ? 'wss://' : 'ws://';
+		return scheme + (loc.host || 'localhost') + (url.startsWith('/') ? url : '/' + url);
+	}
+
+	function openLive(url, rec) {
+		if (rec.ws && (rec.ws.readyState === 0 || rec.ws.readyState === 1)) return;
+		let ws;
+		try {
+			ws = new WebSocket(socketUrl(url));
+		} catch (err) {
+			console.error('[frame.client] live connection to ' + url + ' failed: ' + (err && err.message ? err.message : String(err)));
+			return;
+		}
+		rec.ws = ws;
+		ws.addEventListener('message', (e) => {
+			if (rec.onMessage) callHandler(rec.onMessage, 'live.client.onMessage', rec.messageIsland, [rt.writeString(typeof e.data === 'string' ? e.data : '')]);
+		});
+		ws.addEventListener('close', (e) => {
+			if (rec.ws === ws) rec.ws = null;
+			if (rec.onClose) callHandler(rec.onClose, 'live.client.onClose', rec.closeIsland, [e && e.code ? e.code : 0, rt.writeString((e && e.reason) || '')]);
+		});
+		ws.addEventListener('error', () => {
+			console.error('[frame.client] live connection to ' + url + ' reported an error');
+		});
+	}
+
+	// ========== stream.client: one EventSource per URL ==========
+
+	const streams = new Map();
+
+	function streamRecord(url) {
+		let rec = streams.get(url);
+		if (!rec) {
+			rec = { source: null, onMessage: null, messageIsland: null, named: new Map(), attached: new Set() };
+			streams.set(url, rec);
+		}
+		return rec;
+	}
+
+	function attachNamed(rec, eventName) {
+		if (!rec.source || rec.attached.has(eventName)) return;
+		rec.attached.add(eventName);
+		rec.source.addEventListener(eventName, (e) => {
+			const h = rec.named.get(eventName);
+			if (h) callHandler(h.handler, 'stream.client.on ' + eventName, h.island, [rt.writeString((e && e.data) || '')]);
+		});
+	}
 
 	// ========== Register All Bridge Functions ==========
 
@@ -148,260 +284,143 @@
 
 		// ========== API: HTTP Requests ==========
 
-		_api_get: (urlPtr, urlLen, handlerPtr, handlerLen) => {
-			return doFetch(rt.readString(urlPtr, urlLen), 'GET', null, rt.readString(handlerPtr, handlerLen));
+		_api_request: (mPtr, mLen, urlPtr, urlLen, bPtr, bLen, hPtr, hLen) => {
+			const method = text(mPtr, mLen).toUpperCase();
+			const body = method === 'GET' || method === 'DELETE' ? null : text(bPtr, bLen);
+			return startRequest(method, text(urlPtr, urlLen), body, text(hPtr, hLen));
 		},
 
-		_api_post: (urlPtr, urlLen, bodyPtr, bodyLen, handlerPtr, handlerLen) => {
-			return doFetch(rt.readString(urlPtr, urlLen), 'POST', rt.readString(bodyPtr, bodyLen), rt.readString(handlerPtr, handlerLen));
-		},
-
-		_api_put: (urlPtr, urlLen, bodyPtr, bodyLen, handlerPtr, handlerLen) => {
-			return doFetch(rt.readString(urlPtr, urlLen), 'PUT', rt.readString(bodyPtr, bodyLen), rt.readString(handlerPtr, handlerLen));
-		},
-
-		_api_patch: (urlPtr, urlLen, bodyPtr, bodyLen, handlerPtr, handlerLen) => {
-			return doFetch(rt.readString(urlPtr, urlLen), 'PATCH', rt.readString(bodyPtr, bodyLen), rt.readString(handlerPtr, handlerLen));
-		},
-
-		_api_delete: (urlPtr, urlLen, handlerPtr, handlerLen) => {
-			return doFetch(rt.readString(urlPtr, urlLen), 'DELETE', null, rt.readString(handlerPtr, handlerLen));
-		},
-
-		_api_header: (namePtr, nameLen, valPtr, valLen) => {
-			pendingHeaders[rt.readString(namePtr, nameLen)] = rt.readString(valPtr, valLen);
-			return 0;
-		},
-
-		_api_timeout: (ms) => {
-			pendingTimeout = ms;
-			return 0;
-		},
-
-		_api_auth: (schemePtr, schemeLen, credPtr, credLen) => {
-			storedAuth = {
-				scheme: rt.readString(schemePtr, schemeLen),
-				credential: rt.readString(credPtr, credLen)
-			};
-			return 0;
-		},
-
-		_api_clearAuth: () => {
-			storedAuth = null;
-			return 0;
-		},
-
-		_api_submit: (formPtr, formLen, urlPtr, urlLen, methodPtr, methodLen, handlerPtr, handlerLen) => {
-			const handlerName = rt.readString(handlerPtr, handlerLen);
-			const form = document.querySelector(rt.readString(formPtr, formLen));
-			if (!form) {
-				dispatchError(new Error('Form not found'), handlerName, laterToken());
-				return -1;
+		_api_send_files: (urlPtr, urlLen, selPtr, selLen, fieldPtr, fieldLen, hPtr, hLen) => {
+			const body = uploadBody(text(selPtr, selLen), text(fieldPtr, fieldLen));
+			if (body.problem) {
+				console.error('[frame.client] ' + body.problem);
+				return failRequest(body.problem);
 			}
-			// Fields go as JSON; a field repeated in the form (checkbox
-			// groups, multi-selects) becomes an array of its values. A form
-			// with a chosen file is sent as multipart FormData instead, since
-			// file contents cannot travel in JSON.
-			const formData = new FormData(form);
-			const data = {};
-			let hasFile = false;
-			formData.forEach((v, k) => {
-				if (typeof File !== 'undefined' && v instanceof File) hasFile = true;
-				if (Object.prototype.hasOwnProperty.call(data, k)) {
-					if (!Array.isArray(data[k])) data[k] = [data[k]];
-					data[k].push(v);
-				} else {
-					data[k] = v;
-				}
-			});
-			return doFetch(
-				rt.readString(urlPtr, urlLen),
-				rt.readString(methodPtr, methodLen).toUpperCase(),
-				hasFile ? formData : JSON.stringify(data),
-				handlerName
-			);
+			return startRequest('POST', text(urlPtr, urlLen), body.data, text(hPtr, hLen));
 		},
 
-		// ========== API: Response Context ==========
+		// ========== API: the response being handled ==========
 
-		_api_status: () => currentResponse ? currentResponse.status : 0,
-
-		_api_body: () => rt.writeString(currentResponseBody || ''),
-
-		_api_ok: () => (currentResponse && currentResponse.ok) ? 1 : 0,
-
-		_api_json: (pathPtr, pathLen) => {
-			if (!currentResponseBody) return rt.writeString('');
-			const path = rt.readString(pathPtr, pathLen);
-			try {
-				let obj = JSON.parse(currentResponseBody);
-				if (path === '') return rt.writeString(currentResponseBody);
-				for (const part of path.split('.')) {
-					if (obj == null) return rt.writeString('');
-					obj = obj[part];
-				}
-				if (obj == null) return rt.writeString('');
-				return rt.writeString(typeof obj === 'object' ? JSON.stringify(obj) : String(obj));
-			} catch {
-				return rt.writeString('');
-			}
-		},
-
+		_api_ok: () => (current && current.ok ? 1 : 0),
+		_api_status: () => (current ? current.status : 0),
+		_api_text: () => rt.writeString(current ? current.text : ''),
+		_api_error: () => rt.writeString(current ? current.error : 'no response'),
 		_api_responseHeader: (namePtr, nameLen) => {
-			if (!currentResponseHeaders) return rt.writeString('');
-			const name = rt.readString(namePtr, nameLen).toLowerCase();
-			return rt.writeString(currentResponseHeaders[name] || '');
+			if (!current) return rt.writeString('');
+			const name = text(namePtr, nameLen).toLowerCase();
+			return rt.writeString(current.headers[name] || '');
 		},
 
-		// ========== Live: WebSocket ==========
+		// ========== live.client ==========
 
-		_live_open: (urlPtr, urlLen, onMsgPtr, onMsgLen, onClosePtr, onCloseLen, onErrorPtr, onErrorLen) => {
-			const url = rt.readString(urlPtr, urlLen);
-			const onMsgName = rt.readString(onMsgPtr, onMsgLen);
-			const onCloseName = rt.readString(onClosePtr, onCloseLen);
-			const onErrorName = rt.readString(onErrorPtr, onErrorLen);
-			const connId = liveNextId++;
+		_live_connect: (urlPtr, urlLen) => {
+			const url = text(urlPtr, urlLen);
+			const rec = liveRecord(url);
+			if (rec.timer) { clearTimeout(rec.timer); rec.timer = null; }
+			openLive(url, rec);
+			return 1;
+		},
 
+		_live_disconnect: (urlPtr, urlLen) => {
+			const rec = lives.get(text(urlPtr, urlLen));
+			if (rec) {
+				if (rec.timer) { clearTimeout(rec.timer); rec.timer = null; }
+				if (rec.ws) rec.ws.close();
+			}
+			return 1;
+		},
+
+		_live_send: (urlPtr, urlLen, msgPtr, msgLen) => {
+			const rec = lives.get(text(urlPtr, urlLen));
+			if (!rec || !rec.ws || rec.ws.readyState !== 1) return 2;
+			rec.ws.send(text(msgPtr, msgLen));
+			return 1;
+		},
+
+		_live_on_message: (urlPtr, urlLen, hPtr, hLen) => {
+			const rec = liveRecord(text(urlPtr, urlLen));
+			rec.onMessage = text(hPtr, hLen);
+			rec.messageIsland = currentIsland();
+			return 1;
+		},
+
+		_live_on_close: (urlPtr, urlLen, hPtr, hLen) => {
+			const rec = liveRecord(text(urlPtr, urlLen));
+			rec.onClose = text(hPtr, hLen);
+			rec.closeIsland = currentIsland();
+			return 1;
+		},
+
+		_live_is_connected: (urlPtr, urlLen) => {
+			const rec = lives.get(text(urlPtr, urlLen));
+			return rec && rec.ws && rec.ws.readyState === 1 ? 1 : 0;
+		},
+
+		_live_reconnect: (urlPtr, urlLen, delay) => {
+			const url = text(urlPtr, urlLen);
+			const rec = liveRecord(url);
+			if (rec.timer) clearTimeout(rec.timer);
+			rec.timer = setTimeout(() => {
+				rec.timer = null;
+				if (rec.ws) {
+					const old = rec.ws;
+					rec.ws = null;
+					old.close();
+				}
+				openLive(url, rec);
+			}, Math.max(0, Number(delay)));
+			return 1;
+		},
+
+		// ========== stream.client ==========
+
+		_stream_open: (urlPtr, urlLen) => {
+			const url = text(urlPtr, urlLen);
+			const rec = streamRecord(url);
+			if (rec.source && rec.source.readyState !== 2) return 1;
+			let source;
 			try {
-				const ws = new WebSocket(url);
-				liveConnections.set(connId, ws);
-
-				ws.addEventListener('message', (e) => {
-					currentLiveMessage = typeof e.data === 'string' ? e.data : '';
-					currentLiveConnId = connId;
-					callExport(onMsgName, 'live.onMessage');
-					currentLiveMessage = null;
-					currentLiveConnId = 0;
-				});
-
-				ws.addEventListener('close', (e) => {
-					currentLiveConnId = connId;
-					currentLiveCloseCode = e.code;
-					currentLiveCloseReason = e.reason || '';
-					callExport(onCloseName, 'live.onClose');
-					currentLiveConnId = 0;
-					currentLiveCloseCode = 0;
-					currentLiveCloseReason = null;
-					liveConnections.delete(connId);
-				});
-
-				ws.addEventListener('error', () => {
-					currentLiveConnId = connId;
-					currentLiveError = 'WebSocket error';
-					callExport(onErrorName, 'live.onError');
-					currentLiveConnId = 0;
-					currentLiveError = null;
-				});
+				source = new EventSource(url);
 			} catch (err) {
-				currentLiveConnId = connId;
-				currentLiveError = err.message;
-				callExport(onErrorName, 'live.onError');
-				currentLiveConnId = 0;
-				currentLiveError = null;
-				return 0;
+				console.error('[frame.client] event stream ' + url + ' failed: ' + (err && err.message ? err.message : String(err)));
+				return 1;
 			}
-
-			return connId;
-		},
-
-		_live_send: (connId, msgPtr, msgLen) => {
-			const ws = liveConnections.get(connId);
-			if (!ws || ws.readyState !== WebSocket.OPEN) return -1;
-			ws.send(rt.readString(msgPtr, msgLen));
-			return 0;
-		},
-
-		_live_close: (connId) => {
-			const ws = liveConnections.get(connId);
-			if (ws) ws.close();
-			return 0;
-		},
-
-		_live_state: (connId) => {
-			const ws = liveConnections.get(connId);
-			if (!ws) return rt.writeString('closed');
-			return rt.writeString(['connecting', 'open', 'closing', 'closed'][ws.readyState] || 'closed');
-		},
-
-		// Live Context
-		_live_message: () => rt.writeString(currentLiveMessage || ''),
-		_live_connId: () => currentLiveConnId,
-		_live_closeCode: () => currentLiveCloseCode,
-		_live_closeReason: () => rt.writeString(currentLiveCloseReason || ''),
-		_live_error: () => rt.writeString(currentLiveError || ''),
-
-		// ========== Feed: Server-Sent Events ==========
-
-		_feed_open: (urlPtr, urlLen, onMsgPtr, onMsgLen, onErrorPtr, onErrorLen) => {
-			const url = rt.readString(urlPtr, urlLen);
-			const onMsgName = rt.readString(onMsgPtr, onMsgLen);
-			const onErrorName = rt.readString(onErrorPtr, onErrorLen);
-			const connId = feedNextId++;
-
-			try {
-				const source = new EventSource(url);
-				feedConnections.set(connId, source);
-
-				source.addEventListener('message', (e) => {
-					currentFeedData = e.data || '';
-					currentFeedEventType = 'message';
-					currentFeedLastId = e.lastEventId || '';
-					currentFeedConnId = connId;
-					callExport(onMsgName, 'feed.onMessage');
-					currentFeedData = null;
-					currentFeedEventType = null;
-					currentFeedLastId = null;
-					currentFeedConnId = 0;
-				});
-
-				source.addEventListener('error', () => {
-					currentFeedConnId = connId;
-					currentFeedData = 'SSE connection error';
-					callExport(onErrorName, 'feed.onError');
-					currentFeedConnId = 0;
-					currentFeedData = null;
-				});
-			} catch {
-				return 0;
-			}
-
-			return connId;
-		},
-
-		_feed_on: (connId, eventPtr, eventLen, handlerPtr, handlerLen) => {
-			const source = feedConnections.get(connId);
-			if (!source) return -1;
-			const eventName = rt.readString(eventPtr, eventLen);
-			const handlerName = rt.readString(handlerPtr, handlerLen);
-
-			source.addEventListener(eventName, (e) => {
-				currentFeedData = e.data || '';
-				currentFeedEventType = eventName;
-				currentFeedLastId = e.lastEventId || '';
-				currentFeedConnId = connId;
-				callExport(handlerName, 'feed.' + eventName);
-				currentFeedData = null;
-				currentFeedEventType = null;
-				currentFeedLastId = null;
-				currentFeedConnId = 0;
+			rec.source = source;
+			rec.attached = new Set();
+			source.addEventListener('message', (e) => {
+				if (rec.onMessage) callHandler(rec.onMessage, 'stream.client.onMessage', rec.messageIsland, [rt.writeString((e && e.data) || '')]);
 			});
-
-			return 0;
+			for (const eventName of rec.named.keys()) attachNamed(rec, eventName);
+			return 1;
 		},
 
-		_feed_close: (connId) => {
-			const source = feedConnections.get(connId);
-			if (source) {
-				source.close();
-				feedConnections.delete(connId);
+		_stream_close: (urlPtr, urlLen) => {
+			const rec = streams.get(text(urlPtr, urlLen));
+			if (rec && rec.source) {
+				rec.source.close();
+				rec.source = null;
 			}
-			return 0;
+			return 1;
 		},
 
-		// Feed Context
-		_feed_data: () => rt.writeString(currentFeedData || ''),
-		_feed_eventType: () => rt.writeString(currentFeedEventType || ''),
-		_feed_lastId: () => rt.writeString(currentFeedLastId || ''),
-		_feed_connId: () => currentFeedConnId,
+		_stream_on_message: (urlPtr, urlLen, hPtr, hLen) => {
+			const rec = streamRecord(text(urlPtr, urlLen));
+			rec.onMessage = text(hPtr, hLen);
+			rec.messageIsland = currentIsland();
+			return 1;
+		},
+
+		_stream_on: (urlPtr, urlLen, evPtr, evLen, hPtr, hLen) => {
+			const rec = streamRecord(text(urlPtr, urlLen));
+			const eventName = text(evPtr, evLen);
+			rec.named.set(eventName, { handler: text(hPtr, hLen), island: currentIsland() });
+			attachNamed(rec, eventName);
+			return 1;
+		},
+
+		_stream_is_open: (urlPtr, urlLen) => {
+			const rec = streams.get(text(urlPtr, urlLen));
+			return rec && rec.source && rec.source.readyState === 1 ? 1 : 0;
+		},
 	});
 })();

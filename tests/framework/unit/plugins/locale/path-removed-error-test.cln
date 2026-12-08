@@ -1,0 +1,15 @@
+// Test: frame.locale — the translation files live in app/locale/<tag>.json
+// (decision LOC-07): the old `path` setting is a compile error that says so.
+// Grammar: frame-locale.ebnf §1 locale_field
+// test-expect-compile-error: FRAME-LOCALE-E013
+// test-expect-compile-error: locale: `path` was removed: the translation files live in app/locale/<tag>.json
+// cln migrate: keep (this test pins the old form's error)
+
+libraries: locale
+
+locale:
+	default = "en"
+	path = "app/i18n"
+
+start:
+	print(t("common.save"))

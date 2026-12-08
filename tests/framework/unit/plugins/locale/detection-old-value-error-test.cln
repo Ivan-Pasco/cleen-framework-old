@@ -1,0 +1,15 @@
+// Test: frame.locale — detection is "auto" or "manual" (decision LOC-11);
+// the old single-source values are a compile error naming the chain.
+// Grammar: frame-locale.ebnf §1 detection_strategy
+// test-expect-compile-error: FRAME-LOCALE-E012
+// test-expect-compile-error: locale: detection = "header" was replaced: "auto" checks ?locale=, the cl_locale cookie and Accept-Language in that order
+// cln migrate: keep (this test pins the old form's error)
+
+libraries: locale
+
+locale:
+	default = "en"
+	detection = "header"
+
+start:
+	print(t("common.save"))

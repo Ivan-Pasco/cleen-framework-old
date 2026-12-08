@@ -1,18 +1,22 @@
-// Test: frame.client — handler names passed to live.open, feed.open and
-// feed.on are checked at compile time (cleen-framework-old #50), like the
-// emit names of send: and form:. Each unknown name is reported with its line.
+// Test: frame.client — the handler names given to live.client.onMessage /
+// onClose and stream.client.onMessage / on are checked at compile time
+// (cleen-framework-old #50, decision CLI-16): an unknown name is
+// FRAME-CLIENT-E204; a function with the wrong parameters is
+// FRAME-CLIENT-E205 (onMessage and every stream handler take the message
+// text, onClose takes the close code and reason). Each is reported with its
+// line.
 //
 // The source is the fixture plugins/frame.client/runtime/tests/fixtures/check_handler_names.cln;
 // this file is a package: manifest for it, because the checks run in the
-// plugin assemble hook, which the compiler calls for package builds only.
+// plugin assemble hook.
+// Updated: convergence decision lib-client CLI-17, CLI-19 — connections are
+// live.client.* / stream.client.* keyed by URL, with handlers that take the
+// message.
 // test-expect-compile-error: FRAME-CLIENT-E204
-// test-expect-compile-error: check_handler_names.cln:12: live.open handler "onMesage"
-// test-expect-compile-error: check_handler_names.cln:13: feed.open handler "onEror"
-// test-expect-compile-error: check_handler_names.cln:14: feed.on handler "onDone"
+// test-expect-compile-error: check_handler_names.cln:8: live.client.onMessage handler "nosuch"
 // test-expect-compile-error: FRAME-CLIENT-E205
-// test-expect-compile-error: check_handler_names.cln:15: live.open handler "withParam"
-// Updated: convergence decision 2.2 — the one-line `libraries:` replaced the
-// `plugins:` block, so the reported line moved up.
+// test-expect-compile-error: check_handler_names.cln:9: live.client.onClose handler "onMessageGood"
+// test-expect-compile-error: check_handler_names.cln:10: stream.client.on handler "onTick"
 
 package:
 	entry: "../../../../../plugins/frame.client/runtime/tests/fixtures/check_handler_names.cln"

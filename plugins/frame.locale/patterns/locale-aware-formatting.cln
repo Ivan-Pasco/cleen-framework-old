@@ -4,64 +4,62 @@
 // Anti-pattern: DON'T hardcode number formatting (e.g. "$" + price.toString() or
 //   number.toString() + " items"). Different locales use different decimal separators
 //   ("1,234.56" vs "1.234,56"), digit grouping rules, and currency placement (prefix vs
-//   suffix). Always use locale.formatCurrency(), locale.formatNumber(), and
-//   locale.formatDate() so the server emits correctly formatted strings for each caller.
+//   suffix). Use locale.formatCurrency(), locale.formatNumber() and locale.formatDate();
+//   leave the tag out to format for the request's locale.
 
 libraries: server, locale
 
-// detection = "header": each request's locale comes from its Accept-Language
-// header, matched against the translation files loaded from path (every
-// <tag>.json there, e.g. en.json, de.json, fr.json, es.json).
+// detection = "auto" (the default): each request's locale comes from ?locale=, the
+// cl_locale cookie or its Accept-Language header, matched against the catalogs of
+// app/locale (every <tag>.json there, e.g. en.json, de.json, fr.json).
 locale:
 	default = "en"
 	fallback = "en"
-	detection = "header"
-	path = "app/i18n/translations"
 
 endpoints:
-	// GET /api/dashboard — returns stats and prices formatted for the caller's locale.
-	// The request's locale was detected from its Accept-Language header.
+	// GET /api/dashboard — stats and prices formatted for the caller's locale.
 	GET "/api/dashboard":
 		// Fetch raw values from the data layer
-		number total_revenue = 184329.47       // from DB aggregation
-		integer total_orders = 1247
-		number avg_order_value = 147.81
-		number low_stock_threshold = 5.0
+		number totalRevenue = 184329.47       // from DB aggregation
+		integer totalOrders = 1247
+		number avgOrderValue = 147.81
 
-		// locale.formatNumber — formats with locale-appropriate digit grouping and decimal mark
-		// en:    "1,247"           de: "1.247"           fr: "1 247"
-		string orders_formatted = locale.formatNumber(total_orders.toNumber(), locale.current(), "\{\}")
+		// locale.formatNumber — locale-appropriate digit grouping and decimal mark;
+		// options are pairs: style (decimal | percent), minimum/maximumFractionDigits,
+		// useGrouping.
+		// en: "1,247"           de: "1.247"           fr: "1 247"
+		string ordersFormatted = locale.formatNumber(totalOrders.toNumber(), {maximumFractionDigits: 0})
 
-		// locale.formatCurrency — places currency symbol and decimal correctly for the locale
+		// locale.formatCurrency — currency sign and decimal placed for the locale
 		// en: "$184,329.47"        de: "184.329,47 $"    fr: "184 329,47 $"
-		string revenue_formatted = locale.formatCurrency(total_revenue, "USD", locale.current())
-		string avg_order_formatted = locale.formatCurrency(avg_order_value, "USD", locale.current())
+		string revenueFormatted = locale.formatCurrency(totalRevenue, "USD")
+		string avgOrderFormatted = locale.formatCurrency(avgOrderValue, "USD")
 
-		return json({
-			revenue: revenue_formatted,
-			orders: orders_formatted,
-			avgOrder: avg_order_formatted
+		return server.json({
+			revenue: revenueFormatted,
+			orders: ordersFormatted,
+			avgOrder: avgOrderFormatted
 		})
 
-	// GET /api/products/:id — returns product detail with locale-formatted price and dates.
+	// GET /api/products/:id — product detail with a locale-formatted price and dates.
 	GET "/api/products/:id":
-		string product_id = req.params.id
+		string productId = req.params.id
 		// ... load product from DB ...
 		number price = 49.99
-		number created_ts = 1748822400.0     // Unix timestamp from DB
-		number updated_ts = 1751500800.0
+		integer createdAt = 1748822400000     // Unix milliseconds from DB
+		integer updatedAt = 1751500800000
 
-		string price_formatted = locale.formatCurrency(price, "USD", locale.current())
+		string priceFormatted = locale.formatCurrency(price, "USD")
 
 		// locale.formatDate style "long"   — en: "June 2, 2025"   de: "2. Juni 2025"
-		// locale.formatDate style "medium" — en: "Jul 3, 2025"    de: "3 Juli 2025"
-		// (styles: short | medium | long | full)
-		string created_long = locale.formatDate(created_ts, "long", locale.current())
-		string updated_medium = locale.formatDate(updated_ts, "medium", locale.current())
+		// locale.formatDate style "medium" — en: "Jul 3, 2025"    de: "03.07.2025"
+		// (styles: short | medium | long | full; the timestamp is integer milliseconds)
+		string createdLong = locale.formatDate(createdAt, "long")
+		string updatedMedium = locale.formatDate(updatedAt, "medium")
 
-		return json({
-			id: product_id,
-			price: price_formatted,
-			createdAt: created_long,
-			updatedAt: updated_medium
+		return server.json({
+			id: productId,
+			price: priceFormatted,
+			createdAt: createdLong,
+			updatedAt: updatedMedium
 		})

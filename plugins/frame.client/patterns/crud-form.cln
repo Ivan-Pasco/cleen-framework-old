@@ -1,40 +1,39 @@
 // Pattern: crud-form
-// Use when: a component creates or updates a record via an API call with form data
-// Anti-pattern: calling fetch() / XMLHttpRequest directly, passing a handler name to
-//               api.post, or reading each field and building the JSON by hand —
-//               api.submit(formSelector, url, method) collects the form as JSON
-//               automatically (repeated fields as arrays, files as multipart).
-// Target: browser (compile with --target browser).
+// Use when: a component creates or updates a record from form fields
+// Anti-pattern: calling fetch() / XMLHttpRequest directly, or reading each field
+//               and building the JSON body by hand — a form: section of the
+//               component generates the field state, the submitting flag, the
+//               error and success texts and submit<Name>(), and sends the fields
+//               as a JSON object (decisions CLI-12, CLI-16).
+// File: app/ui/web/components/UserForm.cln   Target: the component's island runs
+// in the browser; the server renders it first.
 
 libraries: ui, client
 
-start:
-	integer s = ui.updateElement("#user-form-host", renderForm())
+component UserForm: client="on"
+	// fields = [name, email] declares one text state per field (cl-bind keeps
+	// them in sync with the inputs); submitUser() posts {"name":..,"email":..}.
+	form: "/api/users" as user
+		method = "POST"
+		fields = [name, email]
+		onSuccess = userSaved
+		onError = userFailed
 
-functions:
-	// The form markup. onsubmit.prevent stops the browser's own submit and
-	// calls the Clean function saveUser instead — no JavaScript.
-	string renderForm()
-		html:
-			<form id="user-form" onsubmit.prevent="saveUser">
-				<input name="name" type="text" placeholder="Name">
-				<input name="email" type="email" placeholder="Email">
-				<button type="submit">Save</button>
-				<p id="user-form-status"></p>
-			</form>
+	functions:
+		// The handlers receive the response body / the error message.
+		void userSaved(string response)
+			userFormSuccess = "Saved"
+			name = ""
+			email = ""
 
-	// api.submit sends every field of #user-form as a JSON body. `later`
-	// awaits the response; the statements after it run when it arrives.
-	void saveUser()
-		showStatus("Saving...")
-		later ApiResponse res = start api.submit("#user-form", "/api/users", "POST")
-		if res.ok
-			showStatus("Saved")
-		else
-			string message = res.json("message")
-			if message == ""
-				message = "Save failed (" + res.status.toString() + ")"
-			showStatus(message)
+		void userFailed(string message)
+			userFormError = "Save failed: " + message
 
-	void showStatus(string text)
-		integer s = ui.updateElement("#user-form-status", text)
+	html:
+		<form onsubmit.prevent="submitUser">
+			<input cl-bind="name" type="text" placeholder="Name">
+			<input cl-bind="email" type="email" placeholder="Email">
+			<button type="submit" cl-if="userSubmitting == false">Save</button>
+			<p class="error">{userFormError}</p>
+			<p class="success">{userFormSuccess}</p>
+		</form>

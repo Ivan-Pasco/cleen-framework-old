@@ -15,12 +15,7 @@ libraries: ui, client
 state:
 	string targetId = ""
 	string targetName = ""
-
-// The destructive request itself: deleteUser() is generated, with the
-// deleteUserPending double-click guard and deleteUserError.
-send: deleteUser delete "/api/users/{targetId}"
-	on success: emit "userDeleted"
-	on error: emit "deleteFailed"
+	boolean deletePending = false
 
 functions:
 	// Step 1: the Delete button only remembers the target and opens the modal.
@@ -49,10 +44,22 @@ functions:
 		targetId = ""
 		integer s = ui.updateElement("#confirm-modal", "")
 
-	// Step 2 happened (deleteUser ran from the modal): update the list.
-	void userDeleted()
-		integer s = ui.updateElement("#user-" + targetId, "")
-		closeModal()
+	// Step 2: the destructive request, sent only from the modal's confirm
+	// button; deletePending guards against a double click.
+	void deleteUser()
+		if deletePending
+			return
+		deletePending = true
+		later ApiResponse res = start api.delete("/api/users/" + targetId.encodeUrl()) onError:
+			deletePending = false
+			showError("No connection: " + error)
+			return
+		deletePending = false
+		if res.ok
+			integer s = ui.updateElement("#user-" + targetId, "")
+			closeModal()
+		else
+			showError(res.error)
 
-	void deleteFailed()
-		integer s = ui.updateElement("#confirm-error", deleteUserError)
+	void showError(string text)
+		integer s = ui.updateElement("#confirm-error", text)

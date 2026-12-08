@@ -1,9 +1,11 @@
 // Pattern: api-error-handling
-// Use when: any component that makes API calls and must show user-facing error
+// Use when: any code that makes API calls and must show user-facing error
 //           messages or handle network failures
-// Anti-pattern: ignoring res.ok and assuming success, showing the raw res.body as
-//               an error message, or crashing when res.status == 0 (network error /
-//               offline) — always check res.ok first, then branch on res.status.
+// Anti-pattern: ignoring res.ok and assuming success, or showing the raw body as an
+//               error message. Any HTTP status is a response: check res.ok, branch on
+//               res.status, show res.error (the message the server sent). No response
+//               at all (offline, DNS, CORS) is a failure, handled by the onError:
+//               block on the later line (decisions CLI-04, CLI-05).
 // Target: browser (compile with --target browser).
 
 libraries: ui, client
@@ -14,13 +16,13 @@ start:
 functions:
 	void loadUsers()
 		showMessage("Loading...")
-		later ApiResponse res = start api.get("/api/users")
-		if res.ok
-			integer s = ui.updateElement("#user-list", renderUsers(res.body))
-			showMessage("")
-		else if res.status == 0
-			// No response at all: offline, DNS failure, server down, timeout.
+		later ApiResponse res = start api.get("/api/users") onError:
+			// No response: offline, DNS failure, server down.
 			showError("Network error. Check your connection.")
+			return
+		if res.ok
+			integer s = ui.updateElement("#user-list", renderUsers(res.data()))
+			showMessage("")
 		else if res.status == 401
 			ui.navigate("/login")
 		else if res.status == 403
@@ -28,15 +30,12 @@ functions:
 		else if res.status >= 500
 			showError("Server error. Please try again later.")
 		else
-			// A 4xx with a JSON error body: show its message field, never the raw body.
-			string message = res.json("message")
-			if message == ""
-				message = "Could not load users (" + res.status.toString() + ")"
-			showError(message)
+			// A 4xx: res.error holds the server's message.
+			showError("Could not load users: " + res.error)
 
-	// body is the JSON response, e.g. {"data":[{"name":"Ann"}]}.
-	string renderUsers(string body)
-		list<any> users = json.textToData(body).data
+	// data is the JSON response, e.g. {"data":[{"name":"Ann"}]}.
+	string renderUsers(any data)
+		list<any> users = data.data.asList() onError []
 		html:
 			<ul>
 				<li cl-iterate="user in users">{user.name}</li>

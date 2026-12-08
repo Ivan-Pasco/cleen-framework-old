@@ -1,6 +1,11 @@
-// Test: frame.locale — locale.formatNumber / formatCurrency / formatDate.
+// Test: frame.locale — locale.formatNumber / formatCurrency / formatDate:
+// options as pairs, the tag last and optional (left out = the active
+// locale), "" an error, dates in integer milliseconds (decisions LOC-14,
+// LOC-15, LOC-16, LOC-17).
+// Updated: convergence decision lib-locale LOC-14, LOC-16, LOC-17 — was
+// (value, tag, options JSON text) with seconds and "" for the active locale.
+// test-cwd: tests/framework/unit/plugins/locale/project
 
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: locale, server
 
 server:
@@ -9,23 +14,43 @@ server:
 start:
 	print("[boot] locale-format-helpers server ready")
 
-// Fixed: was `default: "en"` / `fallback: "en"`, which the plugin silently
-// ignored; frame-locale.ebnf §1 locale_field requires `name = "value"`, and
-// another form is now a compile error (cleen-framework-old #53).
 locale:
 	default = "en"
 	fallback = "en"
+	detection = "manual"
 
 endpoints:
 	GET "/test":
-		string n = locale.formatNumber(1234.5, "en", "\{\}")
-		string c = locale.formatCurrency(19.99, "USD", "en")
-		string d = locale.formatDate(1704067200, "short", "en")
-		boolean ok_n = n.length() > 0
-		boolean ok_c = c.length() > 0
-		boolean ok_d = d.length() > 0
-
-		if ok_n and ok_c and ok_d
+		integer failures = 0
+		string n = locale.formatNumber(1234.5)
+		if n != "1,234.50"
+			print("FAIL: formatNumber: expected 1,234.50, got " + n)
+			failures = failures + 1
+		string p = locale.formatNumber(0.5, {style: "percent"})
+		if p != "50%"
+			print("FAIL: percent: expected 50%, got " + p)
+			failures = failures + 1
+		string g = locale.formatNumber(1234.5, {useGrouping: false, maximumFractionDigits: 1}, "en")
+		if g != "1234.5"
+			print("FAIL: options and tag: expected 1234.5, got " + g)
+			failures = failures + 1
+		string c = locale.formatCurrency(19.99, "USD")
+		if c != "$19.99"
+			print("FAIL: formatCurrency: expected $19.99, got " + c)
+			failures = failures + 1
+		string d = locale.formatDate(1704067200000, "short")
+		if d != "1/1/24"
+			print("FAIL: formatDate: expected 1/1/24, got " + d)
+			failures = failures + 1
+		string empty = locale.formatNumber(1.0, {}, "") onError "failed"
+		if empty != "failed"
+			print("FAIL: an empty tag is an error, got " + empty)
+			failures = failures + 1
+		string style = locale.formatDate(1704067200000, "huge") onError "failed"
+		if style != "failed"
+			print("FAIL: an unknown style is an error, got " + style)
+			failures = failures + 1
+		if failures == 0
 			print("PASS: locale-format-helpers")
 		else
 			print("FAIL: locale-format-helpers")

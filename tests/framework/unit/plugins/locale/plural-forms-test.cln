@@ -1,6 +1,10 @@
-// Test: frame.locale — tc() plural translation.
+// Test: frame.locale — tc() plural forms: _zero for 0 when the locale that
+// supplies the key has it, the CLDR category, then _other; all forms of a
+// key from one locale (decision LOC-08); {count} always filled.
+// Updated: convergence decision lib-locale LOC-08, LOC-10 — exact texts are
+// checked; params are pairs.
+// test-cwd: tests/framework/unit/plugins/locale/project
 
-// Fixed: added missing plugin declarations — plugin-contract.md §9 only auto-detects by path
 libraries: locale, server
 
 server:
@@ -9,21 +13,28 @@ server:
 start:
 	print("[boot] locale-plural-forms server ready")
 
-// Fixed: was `default: "en"` / `fallback: "en"`, which the plugin silently
-// ignored; frame-locale.ebnf §1 locale_field requires `name = "value"`, and
-// another form is now a compile error (cleen-framework-old #53).
 locale:
 	default = "en"
 	fallback = "en"
+	detection = "manual"
 
 endpoints:
 	GET "/test":
-		string one = tc("tasks.count", 1, "\{\}")
-		string many = tc("tasks.count", 5, "\{\}")
-		boolean ok_one = one.length() >= 0
-		boolean ok_many = many.length() >= 0
-
-		if ok_one and ok_many
+		integer failures = 0
+		string zero = tc("tasks.count", 0)
+		string one = tc("tasks.count", 1)
+		string many = tc("tasks.count", 5)
+		if zero + "|" + one + "|" + many != "No tasks|One task|5 tasks"
+			print("FAIL: en: got " + zero + "|" + one + "|" + many)
+			failures = failures + 1
+		locale.set("fr")
+		// fr has no _zero: French puts 0 in "one", never the English text.
+		string fr0 = tc("tasks.count", 0)
+		string fr5 = tc("tasks.count", 5)
+		if fr0 + "|" + fr5 != "0 tâche|5 tâches"
+			print("FAIL: fr: got " + fr0 + "|" + fr5)
+			failures = failures + 1
+		if failures == 0
 			print("PASS: locale-plural-forms")
 		else
 			print("FAIL: locale-plural-forms")

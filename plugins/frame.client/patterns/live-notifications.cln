@@ -2,9 +2,11 @@
 // Use when: the app needs real-time server-to-client push: chat, presence, live
 //           counters, or collaborative editing
 // Anti-pattern: writing new WebSocket(...) in a <script> tag, polling with repeated
-//               api.get() calls, or keeping the connection object in JS — call
-//               live.open() with the names of exported Clean handler functions and
-//               keep the returned connId in state so the connection can be closed.
+//               api.get() calls, or keeping the connection object in JS — the
+//               connection is named by its URL: live.client.connect(url), handlers
+//               registered by name take the message (onClose: the close code and
+//               reason), and live.client.reconnect(url, delayMs) tries again
+//               (decisions CLI-17, CLI-18).
 // Target: browser (compile with --target browser).
 
 libraries: ui, client
@@ -14,7 +16,6 @@ start:
 	connect()
 
 state:
-	integer conn = 0
 	integer unread = 0
 
 functions:
@@ -26,34 +27,29 @@ functions:
 				<button onclick="disconnect">Pause</button>
 			</div>
 
-	// Handlers are passed by name; live.open returns the connection id.
 	void connect()
-		conn = live.open("/ws/notifications", "onNotify", "onLiveClose", "onLiveError")
+		live.client.onMessage("/ws/notifications", "onNotify")
+		live.client.onClose("/ws/notifications", "onLiveClose")
+		live.client.connect("/ws/notifications")
 		integer s = ui.updateElement("#bell-state", "live")
 
-	// live.message() is the text of the message being handled.
-	void onNotify()
-		string msg = live.message()
+	void onNotify(string message)
 		unread = unread + 1
 		integer s = ui.updateElement("#bell-count", unread.toString())
-		s = ui.updateAttr("#bell-count", "title", msg)
+		s = ui.updateAttr("#bell-count", "title", message)
 
-	void onLiveClose()
-		conn = 0
-		integer s = ui.updateElement("#bell-state", "offline (" + live.closeCode().toString() + ")")
-
-	void onLiveError()
-		integer s = ui.updateElement("#bell-state", "error: " + live.error())
+	// 1000 is a normal close (Pause); anything else tries again in 2 s.
+	void onLiveClose(integer code, string reason)
+		integer s = ui.updateElement("#bell-state", "offline (" + code.toString() + ")")
+		if code != 1000
+			live.client.reconnect("/ws/notifications", 2000)
 
 	// Sending on the same connection: tell the server everything was read.
 	void clearAll()
 		unread = 0
 		integer s = ui.updateElement("#bell-count", "0")
-		if conn > 0
-			integer sent = live.send(conn, "{\"type\":\"read-all\"}")
+		if live.client.isConnected("/ws/notifications")
+			live.client.send("/ws/notifications", "\{\"type\":\"read-all\"}")
 
-	// Close explicitly through the stored id (Pause button, or before navigating away).
 	void disconnect()
-		if conn > 0
-			integer closed = live.close(conn)
-			conn = 0
+		live.client.disconnect("/ws/notifications")

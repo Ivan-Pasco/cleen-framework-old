@@ -1,10 +1,12 @@
-// Test: frame.locale — detection = "query" picks the ?locale= parameter
+// Test: frame.locale — detection = "auto" (the default) checks ?locale=,
+// then the cl_locale cookie, then Accept-Language, each against the loaded
+// locales (decision LOC-11): the ?locale= parameter comes first.
 // Spec: foundation/spec/framework/grammar/frame-locale.ebnf §1 (locale_block,
 //       detection_strategy); HOST_BRIDGE.md _i18n_configure.
-//
-// The locale: block loads every <tag>.json of its path (en, fr, de, es here —
-// not only the default and the fallback). The /test request carries all three
-// locale sources; the detection strategy decides which one counts.
+// Updated: convergence decision lib-locale LOC-11 — replaces the
+// single-source detection-query-test; the catalogs are app/locale/<tag>.json
+// (LOC-07) under the test's folder.
+// test-cwd: tests/framework/unit/plugins/locale/project
 // test-request-header: Accept-Language: de-DE,de;q=0.9
 // test-request-header: Cookie: theme=dark; cl_locale=fr
 // test-request-query: locale=es
@@ -14,8 +16,6 @@ libraries: locale, server
 locale:
 	default = "en"
 	fallback = "fr"
-	detection = "query"
-	path = "tests/framework/unit/plugins/locale/translations"
 
 endpoints:
 	GET "/test":
@@ -24,12 +24,12 @@ endpoints:
 		if got_current != "es"
 			print("FAIL: current: expected es, got " + got_current)
 			failures = failures + 1
-		string got_hello = t("hello", "\{\}")
+		string got_hello = t("hello")
 		if got_hello != "Hola"
 			print("FAIL: hello: expected Hola, got " + got_hello)
 			failures = failures + 1
 		if failures == 0
-			print("PASS: locale-detection-query")
+			print("PASS: locale-detection-auto-query")
 		else
-			print("FAIL: locale-detection-query")
-		return server.json({locale: locale.current()})
+			print("FAIL: locale-detection-auto-query")
+		return server.json({tag: locale.current()})

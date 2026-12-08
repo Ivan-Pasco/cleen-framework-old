@@ -1113,6 +1113,109 @@
 		}
 	}
 
+	// ========== frame.locale helpers (browser) ==========
+	const I18N_RTL = new Set(['ar', 'he', 'fa', 'ur']);
+
+	function i18nCatalogs() {
+		const c = typeof window !== 'undefined' ? window.__CLEAN_I18N__ : null;
+		return c && typeof c === 'object' ? c : {};
+	}
+
+	function i18nFallback() {
+		const f = typeof window !== 'undefined' ? window.__CLEAN_I18N_FALLBACK__ : null;
+		return typeof f === 'string' && f ? f : 'en';
+	}
+
+	function i18nActive() {
+		const lang = document.documentElement.lang;
+		return lang && i18nCatalogTag(lang) !== null ? lang : i18nFallback();
+	}
+
+	// The catalog tag serving `tag`: the tag itself, else its language.
+	function i18nCatalogTag(tag) {
+		const cats = i18nCatalogs();
+		if (Object.prototype.hasOwnProperty.call(cats, tag)) return tag;
+		const primary = tag.split('-')[0];
+		if (Object.prototype.hasOwnProperty.call(cats, primary)) return primary;
+		return null;
+	}
+
+	// The catalog that supplies `key`: the active locale's when `has` holds
+	// there, else the fallback locale's; null when neither has it.
+	function i18nSourceFor(key, has) {
+		const cats = i18nCatalogs();
+		for (const tag of [i18nActive(), i18nFallback()]) {
+			const source = i18nCatalogTag(tag);
+			if (source !== null && has(cats[source])) return source;
+		}
+		return null;
+	}
+
+	function i18nArgs(text) {
+		try {
+			const a = JSON.parse(text || '{}');
+			return a && typeof a === 'object' && !Array.isArray(a) ? a : {};
+		} catch (_) {
+			return {};
+		}
+	}
+
+	// {name} filled from args; a placeholder with no value stays as written.
+	function i18nFill(template, args) {
+		return template.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(args, k) ? String(args[k]) : m));
+	}
+
+	// Number options (LOC-14): style decimal | percent, minimum / maximum
+	// fraction digits 0..20 (minimum <= maximum), useGrouping; anything else
+	// is null (a failure). Without fraction digits a decimal has 2, a
+	// percent 0, as on the server.
+	function i18nNumberOptions(text) {
+		let o;
+		try { o = JSON.parse(text || '{}'); } catch (_) { return null; }
+		if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+		const out = {};
+		for (const k of Object.keys(o)) {
+			const v = o[k];
+			if (k === 'style') {
+				if (v !== 'decimal' && v !== 'percent') return null;
+				out.style = v;
+			} else if (k === 'minimumFractionDigits' || k === 'maximumFractionDigits') {
+				if (!Number.isInteger(v) || v < 0 || v > 20) return null;
+				out[k] = v;
+			} else if (k === 'useGrouping') {
+				if (typeof v !== 'boolean') return null;
+				out.useGrouping = v;
+			} else {
+				return null;
+			}
+		}
+		const digits = out.style === 'percent' ? 0 : 2;
+		if (out.minimumFractionDigits === undefined && out.maximumFractionDigits === undefined) {
+			out.minimumFractionDigits = digits;
+			out.maximumFractionDigits = digits;
+		} else if (out.minimumFractionDigits === undefined) {
+			out.minimumFractionDigits = Math.min(digits, out.maximumFractionDigits);
+		} else if (out.maximumFractionDigits === undefined) {
+			out.maximumFractionDigits = Math.max(digits, out.minimumFractionDigits);
+		}
+		if (out.minimumFractionDigits > out.maximumFractionDigits) return null;
+		return out;
+	}
+
+	// Render a hydrated island again with its current state and patch the
+	// element (frame.client calls it after a response or message handler).
+	function refreshIsland(island) {
+		if (!island || island.__clIndex === undefined || island.__clUnmounted || !instance) return;
+		const refresh = instance.exports[islandExportName(island, 'refresh')];
+		if (typeof refresh !== 'function') return;
+		try {
+			const html = runInIsland(island, () => readLPString(refresh()));
+			patchIsland(island, html);
+		} catch (err) {
+			console.error('[frame.ui] rendering <' + island.getAttribute('data-island') + '> again failed: ' + (err && err.message ? err.message : String(err)));
+		}
+	}
+
 	function invokeExportIn(island, name, context, ...args) {
 		return runInIsland(island, () => invokeExport(name, context, ...args));
 	}
@@ -3200,215 +3303,97 @@
 			},
 
 			// ========== frame.locale — browser i18n ==========
-			// Translation lookup, plural selection, number/currency/date formatting.
-			// Translation bundles are loaded by the SSR renderer as window.__CLEAN_I18N__
-			// = Record<localeCode, Record<key, string | {zero,one,two,few,many,other}>>.
-			// All 7 functions are hosts=["all"] — they run in both server and browser.
-			// _i18n_load (hosts=["server"]) stays in the server-guard stubs below.
+			// The catalogs come from the page: the server injects
+			// window.__CLEAN_I18N__ = { "<tag>": { "<dot.key>": "text", ... } }
+			// (flat dot keys) and window.__CLEAN_I18N_FALLBACK__ = "<tag>", and
+			// writes lang / dir on the document root (decision LOC-19). The
+			// active locale is the root's lang. Lookups follow the server
+			// (decisions LOC-08, LOC-13, LOC-14, LOC-17): a key comes from the
+			// active locale (its exact tag, then its language), else from the
+			// fallback locale as a whole; locale.set accepts only a locale
+			// with a catalog; formatting with an empty or unknown tag, or a bad
+			// option, is a failure (the null string, which the compiled code
+			// raises). _i18n_load / _i18n_configure stay server-only (stubs
+			// below).
 
-			_i18n_locale: () => {
-				// Returns the active locale from the document's lang attribute.
-				// Falls back to 'en' when the attribute is absent or empty.
-				const locale = document.documentElement.lang || 'en';
-				return writeString(locale);
-			},
+			_i18n_locale: () => writeString(i18nActive()),
 
 			_i18n_set_locale: (localePtr, localeLen) => {
-				// Sets the active locale on the document root element.
-				// Automatically configures LTR/RTL directionality based on the
-				// primary language tag. Fires a cl-locale-change custom event so
-				// that reactive components can re-render their translated strings.
-				const locale = readString(localePtr, localeLen);
-				const rtlTags = new Set(['ar', 'he', 'fa', 'ur', 'ku', 'dv', 'ps']);
-				const primaryTag = locale.split('-')[0].toLowerCase();
-				document.documentElement.lang = locale;
-				document.documentElement.dir = rtlTags.has(primaryTag) ? 'rtl' : 'ltr';
-				window.dispatchEvent(new CustomEvent('cl-locale-change', { detail: { locale } }));
+				const tag = readString(localePtr, localeLen);
+				if (!tag || i18nCatalogTag(tag) === null) return 1;
+				const primary = tag.split('-')[0].toLowerCase();
+				document.documentElement.lang = tag;
+				document.documentElement.dir = I18N_RTL.has(primary) ? 'rtl' : 'ltr';
+				// The components read their texts again (LOC-12).
+				queueMicrotask(() => {
+					for (const el of document.querySelectorAll('[data-island]')) refreshIsland(el);
+				});
+				window.dispatchEvent(new CustomEvent('cl-locale-change', { detail: { locale: tag } }));
+				return 0;
 			},
 
 			_i18n_t: (keyPtr, keyLen, argsPtr, argsLen) => {
-				// Translates a dot-separated key using the window.__CLEAN_I18N__ bundle.
-				// Falls back: active locale → document lang → 'en' → key verbatim.
-				// argsPtr/argsLen is a JSON object string for {placeholder} substitution.
 				const key = readString(keyPtr, keyLen);
-				const argsStr = readString(argsPtr, argsLen);
-				const bundles = window.__CLEAN_I18N__ ?? {};
-				const locale = document.documentElement.lang || 'en';
-				const fallback = 'en';
-
-				const resolveKey = (bundle, dotKey) => {
-					// Walk dot-separated key path into the bundle object.
-					const parts = dotKey.split('.');
-					let node = bundle;
-					for (const part of parts) {
-						if (node == null || typeof node !== 'object') return undefined;
-						node = node[part];
-					}
-					// Accept a plain string value; reject objects (those are plural maps).
-					return typeof node === 'string' ? node : undefined;
-				};
-
-				const substitute = (template, args) => {
-					if (!args || typeof args !== 'object') return template;
-					return template.replace(/\{(\w+)\}/g, (_, k) => (k in args ? String(args[k]) : `{${k}}`));
-				};
-
-				let args = {};
-				if (argsStr && argsStr !== '{}') {
-					try { args = JSON.parse(argsStr); } catch (_) { /* malformed JSON — use empty args */ }
-				}
-
-				const template =
-					resolveKey(bundles[locale], key) ??
-					resolveKey(bundles[fallback], key) ??
-					key; // ultimate fallback: return the key verbatim
-
-				return writeString(substitute(template, args));
+				const args = i18nArgs(readString(argsPtr, argsLen));
+				const source = i18nSourceFor(key, (cat) => typeof cat[key] === 'string');
+				const template = source ? i18nCatalogs()[source][key] : key;
+				return writeString(i18nFill(template, args));
 			},
 
 			_i18n_t_count: (keyPtr, keyLen, countArg, argsPtr, argsLen) => {
-				// count is an i64 (function-registry.toml) — a BigInt at the
-				// JS-WASM boundary. Plural selection works on a JS number.
+				// count is an i64 — a Number at this boundary.
 				const count = Number(countArg);
-				// Selects the correct plural form from the bundle, then substitutes.
-				// Plural maps: key_zero / key_one / key_two / key_few / key_many / key_other
-				// Uses Intl.PluralRules for CLDR-accurate category selection.
-				// count is injected as {count} regardless of user-supplied args.
 				const key = readString(keyPtr, keyLen);
-				const argsStr = readString(argsPtr, argsLen);
-				const bundles = window.__CLEAN_I18N__ ?? {};
-				const locale = document.documentElement.lang || 'en';
-				const fallback = 'en';
-
-				const substitute = (template, args) => {
-					if (!args || typeof args !== 'object') return template;
-					return template.replace(/\{(\w+)\}/g, (_, k) => (k in args ? String(args[k]) : `{${k}}`));
-				};
-
-				const pickPluralKey = (bundle, baseKey, n) => {
-					// Walk to the parent node then test CLDR suffixes.
-					const parts = baseKey.split('.');
-					let parent = bundle;
-					for (const part of parts) {
-						if (parent == null || typeof parent !== 'object') return undefined;
-						parent = parent[part];
-					}
-					// parent is now the leaf — but plural keys live as siblings of the base key,
-					// using the convention <lastSegment>_<category>. Re-walk from the grandparent.
-					const grandParentParts = parts.slice(0, -1);
-					const leafName = parts[parts.length - 1];
-					let grandParent = bundle;
-					for (const part of grandParentParts) {
-						if (grandParent == null || typeof grandParent !== 'object') return undefined;
-						grandParent = grandParent[part];
-					}
-					if (grandParent == null || typeof grandParent !== 'object') return undefined;
-
-					// zero check first — explicit zero key takes priority over plural rules
-					if (n === 0 && typeof grandParent[`${leafName}_zero`] === 'string') {
-						return grandParent[`${leafName}_zero`];
-					}
-
-					let category;
-					try {
-						category = new Intl.PluralRules(locale).select(n);
-					} catch (_) {
-						category = n === 1 ? 'one' : 'other';
-					}
-
-					// Try the CLDR category, then fall back to _other.
-					return (
-						(typeof grandParent[`${leafName}_${category}`] === 'string'
-							? grandParent[`${leafName}_${category}`]
-							: undefined) ??
-						(typeof grandParent[`${leafName}_other`] === 'string'
-							? grandParent[`${leafName}_other`]
-							: undefined)
-					);
-				};
-
-				let args = {};
-				if (argsStr && argsStr !== '{}') {
-					try { args = JSON.parse(argsStr); } catch (_) { /* malformed JSON */ }
+				const args = i18nArgs(readString(argsPtr, argsLen));
+				args.count = count;
+				const forms = ['zero', 'one', 'two', 'few', 'many', 'other'];
+				// All forms of one key come from one locale (LOC-08).
+				const source = i18nSourceFor(key, (cat) => forms.some((f) => typeof cat[key + '_' + f] === 'string'));
+				if (!source) return writeString(i18nFill(key, args));
+				const cat = i18nCatalogs()[source];
+				let template;
+				if (count === 0 && typeof cat[key + '_zero'] === 'string') template = cat[key + '_zero'];
+				if (template === undefined) {
+					let category = 'other';
+					try { category = new Intl.PluralRules(source).select(count); } catch (_) { category = count === 1 ? 'one' : 'other'; }
+					if (typeof cat[key + '_' + category] === 'string') template = cat[key + '_' + category];
+					else if (typeof cat[key + '_other'] === 'string') template = cat[key + '_other'];
+					else template = key;
 				}
-				args.count = count; // always inject {count}
-
-				const template =
-					pickPluralKey(bundles[locale], key, count) ??
-					pickPluralKey(bundles[fallback], key, count) ??
-					key;
-
-				return writeString(substitute(template, args));
+				return writeString(i18nFill(template, args));
 			},
 
 			_i18n_format_number: (value, localePtr, localeLen, optionsPtr, optionsLen) => {
-				// Formats a number using Intl.NumberFormat.
-				// locale: BCP 47 string — empty string uses the document's active locale.
-				// options: JSON object string matching Intl.NumberFormat options.
-				const localeStr = readString(localePtr, localeLen) || document.documentElement.lang || 'en';
-				const optionsStr = readString(optionsPtr, optionsLen);
-				let options = {};
-				if (optionsStr && optionsStr !== '{}') {
-					try { options = JSON.parse(optionsStr); } catch (_) { /* use empty options */ }
-				}
+				const tag = readString(localePtr, localeLen);
+				const options = i18nNumberOptions(readString(optionsPtr, optionsLen));
+				if (!tag || options === null) return 0;
 				try {
-					return writeString(new Intl.NumberFormat(localeStr, options).format(value));
+					return writeString(new Intl.NumberFormat(tag, options).format(value));
 				} catch (_) {
-					return writeString(String(value));
+					return 0;
 				}
 			},
 
 			_i18n_format_currency: (value, currencyPtr, currencyLen, localePtr, localeLen) => {
-				// Formats a number as a currency amount using Intl.NumberFormat.
-				// currency: ISO 4217 code (e.g. "USD", "EUR", "GBP").
-				// locale: BCP 47 string — empty string uses the document's active locale.
 				const currency = readString(currencyPtr, currencyLen);
-				const localeStr = readString(localePtr, localeLen) || document.documentElement.lang || 'en';
+				const tag = readString(localePtr, localeLen);
+				if (!tag || !/^[A-Za-z]{3}$/.test(currency)) return 0;
 				try {
-					return writeString(
-						new Intl.NumberFormat(localeStr, { style: 'currency', currency }).format(value)
-					);
+					return writeString(new Intl.NumberFormat(tag, { style: 'currency', currency: currency.toUpperCase() }).format(value));
 				} catch (_) {
-					// Fall back to plain number if the currency code is invalid or Intl fails.
-					return writeString(String(value));
+					return 0;
 				}
 			},
 
-			_i18n_format_date: (timestampMs, formatPtr, formatLen, localePtr, localeLen) => {
-				// Formats a Unix-millisecond timestamp using Intl.DateTimeFormat.
-				// format: "short" | "medium" | "long" | "full"
-				//   Custom CLDR patterns are not yet supported — they fall back to "medium"
-				//   and emit a console.warn so developers know to use a named style.
-				// locale: BCP 47 string — empty string uses the document's active locale.
-				const format = readString(formatPtr, formatLen) || 'medium';
-				const localeStr = readString(localePtr, localeLen) || document.documentElement.lang || 'en';
-				const date = new Date(timestampMs);
-
-				/** @type {Record<string, Intl.DateTimeFormatOptions>} */
-				const styleMap = {
-					short:  { dateStyle: 'short' },
-					medium: { dateStyle: 'medium' },
-					long:   { dateStyle: 'long' },
-					full:   { dateStyle: 'full' },
-				};
-
-				let dtfOptions;
-				if (format in styleMap) {
-					dtfOptions = styleMap[format];
-				} else {
-					// CLDR pattern strings (e.g. "yyyy-MM-dd") are not supported by Intl.DateTimeFormat.
-					// Log a warning and fall back to "medium" so the page remains functional.
-					console.warn(
-						`[frame.locale] Custom CLDR date pattern "${format}" is not supported in the browser. ` +
-						'Use "short", "medium", "long", or "full". Falling back to "medium".'
-					);
-					dtfOptions = styleMap.medium;
-				}
-
+			_i18n_format_date: (timestampMs, stylePtr, styleLen, localePtr, localeLen) => {
+				// Unix milliseconds (an i64 — a Number at this boundary), UTC.
+				const style = readString(stylePtr, styleLen);
+				const tag = readString(localePtr, localeLen);
+				if (!tag || !['short', 'medium', 'long', 'full'].includes(style)) return 0;
 				try {
-					return writeString(new Intl.DateTimeFormat(localeStr, dtfOptions).format(date));
+					return writeString(new Intl.DateTimeFormat(tag, { dateStyle: style, timeZone: 'UTC' }).format(new Date(Number(timestampMs))));
 				} catch (_) {
-					return writeString(date.toLocaleDateString());
+					return 0;
 				}
 			},
 
@@ -3841,6 +3826,13 @@
 			window.__cleanRuntime.getMemory = () => memory;
 			window.__cleanRuntime.writeString = writeString;
 			window.__cleanRuntime.readString = readString;
+			// frame.client: the hydrated component whose code is running
+			// (null outside one), running code inside a component, and
+			// rendering a component again after a response handler changed
+			// its state (export <n>_refresh).
+			window.__cleanRuntime.currentIsland = () => activeIsland;
+			window.__cleanRuntime.runInIsland = runInIsland;
+			window.__cleanRuntime.refreshIsland = refreshIsland;
 		}
 
 		checkMemoryGrowth();

@@ -1,0 +1,76 @@
+// Test: frame.client — the load:, form: and send: sections of a component
+// generate their state and functions (decisions CLI-09, CLI-12, CLI-14,
+// CLI-15): several named sections per component, each with its own
+// prefixed state; a form with rules checks its fields before anything is
+// sent and fills <name>Errors with the first message of each field.
+// The requests themselves run in the browser (plugins/frame.client/runtime/
+// tests/client-runtime.test.mjs); this test runs on the server, where the
+// component is rendered, and drives only the code that runs before a
+// request is sent.
+// Updated: convergence decision lib-client CLI-09, CLI-12 — replaces
+// form-parser-test and form-submit-state-test (top-level form: with
+// `required` words and unprefixed state).
+
+libraries: ui, client
+
+validator TaskRules:
+	field title:
+		required: true
+		minLength: 3
+
+component TaskPanel: client="on"
+	load: "/api/tasks" as tasks
+
+	load: "/api/stats" as stats
+		onSuccess = statsLoaded
+
+	form: "/api/tasks" as task
+		fields = [title, note]
+		rules = TaskRules
+
+	send: "/api/tasks/archive" as archive
+		method = "PATCH"
+		body = [title]
+
+	functions:
+		void statsLoaded(string data)
+			note = data
+
+		string report()
+			return "{tasksLoading}|{statsLoading}|{tasksData}|{taskSubmitting}|{taskFormError}|{archivePending}|{archiveError}"
+
+		// The message taskErrors holds for title, "" for none; whether a
+		// request was started.
+		string titleError()
+			string message = taskErrors["title"] onError ""
+			return message
+
+		boolean sending()
+			return taskSubmitting
+
+		void setTitle(string text)
+			title = text
+
+	html:
+		<p>{tasksLoading}</p>
+
+start:
+	boolean ok = true
+	TaskPanel panel = TaskPanel()
+	if panel.report() != "true|true||false||false|"
+		ok = false
+		print("FAIL: generated state starts as documented, got " + panel.report())
+	panel.submitTask()
+	if panel.titleError() == ""
+		ok = false
+		print("FAIL: a field that fails its rules gets a message in taskErrors")
+	if panel.sending()
+		ok = false
+		print("FAIL: nothing is sent when the rules fail")
+	panel.setTitle("ab")
+	panel.submitTask()
+	if panel.titleError().indexOf("3") == -1
+		ok = false
+		print("FAIL: taskErrors holds the first message of the field, got " + panel.titleError())
+	if ok
+		print("PASS: client-component-sections")
