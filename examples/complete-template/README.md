@@ -27,7 +27,7 @@ cd examples/complete-template
 curl http://localhost:3000/api/hello
 ```
 
-Start the server from the example folder: `./public` is served at `/public/`, which is where the pages link their stylesheets.
+Start the server from the example folder: `./public` is the web root (`public/css/style.css` answers at `/css/style.css`), which is where the pages link their stylesheets.
 
 Page URLs follow the file path under `app/ui/web/pages/` (`index.html` → `/`).
 

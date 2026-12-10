@@ -4,7 +4,7 @@
 # For each example:
 #   1. compile main.cln with the old-toolchain compiler (--plugins);
 #   2. start it in clean-server on a free port, from the example folder (so
-#      render() finds app/ui/web/pages and ./public is mounted), with an
+#      render() finds app/ui/web/pages and ./public is the web root), with an
 #      in-memory SQLite database and a random JWT secret;
 #   3. request its routes and check the answers:
 #      - every page under app/ui/web/pages/ without a [param] segment is
@@ -13,7 +13,8 @@
 #        routes: guard protects (their example flow checks them);
 #      - every GET endpoint without a :param answers 200, or 401/403 when
 #        it is role-guarded;
-#      - every /public/... stylesheet the home page links is served (200);
+#      - every local stylesheet the home page links is served (200) from
+#        public/, the web root (gap UI-03);
 #      - example-specific flows (register/login/session) listed below.
 #
 # A browser-target example (no app/ folder, root index.html) is compiled
@@ -288,7 +289,7 @@ smoke_server_example() {
         while IFS= read -r css; do
             [ -n "$css" ] || continue
             expect 200 GET "$css"
-        done < <(grep -oE 'href="/public/[^"]+\.css"' "$dir/app/ui/web/pages/index.html" | sed -E 's/href="([^"]+)"/\1/')
+        done < <(grep -oE 'href="/[^"/][^"]*\.css"' "$dir/app/ui/web/pages/index.html" | sed -E 's/href="([^"]+)"/\1/')
     fi
 
     case "$name" in

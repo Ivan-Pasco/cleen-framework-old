@@ -29,7 +29,7 @@ curl -X POST http://localhost:3000/api/register \
   -d '{"name": "Ada", "email": "ada@example.com", "password": "secret123"}'
 ```
 
-Start the server from the example folder: `./public` is served at `/public/`, which is where the pages link their stylesheets.
+Start the server from the example folder: `./public` is the web root (`public/css/style.css` answers at `/css/style.css`), which is where the pages link their stylesheets.
 
 Page URLs follow the file path under `app/ui/web/pages/` (`index.html` → `/`).
 

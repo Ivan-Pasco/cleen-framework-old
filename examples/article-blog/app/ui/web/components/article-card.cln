@@ -4,7 +4,7 @@ component ArticleCard:
 	html:
 		<article class="article-card">
 			<div class="card-image">
-				<img src="/public/images/placeholder.jpg" alt="Article thumbnail">
+				<img src="/images/placeholder.jpg" alt="Article thumbnail">
 			</div>
 			<div class="card-content">
 				<span class="category">Technology</span>

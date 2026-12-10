@@ -20,13 +20,13 @@ component TodoPanel:
 				itemCount = itemCount + 1
 				draft = ""
 				ui.updateElement("#todo-title", "Todo List (" + itemCount.toString() + " items)")
-				s = ui.updateElement("#todo-list", "<pre>" + items + "</pre>")
+				ui.updateElement("#todo-list", "<pre>" + items + "</pre>")
 
 		void clearAll()
 			items = ""
 			itemCount = 0
 			ui.updateElement("#todo-title", "Todo List (0 items)")
-			s = ui.updateElement("#todo-list", "<pre></pre>")
+			ui.updateElement("#todo-list", "<pre></pre>")
 
 	html:
 		<div class="todo-container">

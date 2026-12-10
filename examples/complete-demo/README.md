@@ -36,7 +36,7 @@ DATABASE_URL=sqlite::memory: JWT_SECRET=dev-secret \
   ~/.cleen/bin/clean-server complete-demo.wasm --port 3000
 ```
 
-Start the server from the example folder: `./public` is served at `/public/`, which is where the pages link their stylesheets.
+Start the server from the example folder: `./public` is the web root (`public/css/style.css` answers at `/css/style.css`), which is where the pages link their stylesheets.
 
 To compile, start and request every route in one step, run `./scripts/smoke-examples.sh complete-demo` from the framework root.
 
@@ -48,7 +48,7 @@ The canvas scene is built on its own, because every frame.canvas bridge function
 ~/.cleen/bin/cln compile app/canvas/particles.cln -o public/particles.wasm
 ```
 
-The pages name that module on their canvas, `<canvas id="particles" ... data-scene="/public/particles.wasm">`; frame.ui adds the canvas runtime's two script tags to such a page, and the runtime starts the scene. The page itself has no script of its own.
+The pages name that module on their canvas, `<canvas id="particles" ... data-scene="/particles.wasm">`; frame.ui adds the canvas runtime's two script tags to such a page, and the runtime starts the scene. The page itself has no script of its own.
 
 ## Endpoints
 
