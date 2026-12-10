@@ -13,7 +13,7 @@
 //     although the browser loader provides it (BRIDGE-HOST-MISMATCH).
 // Updated: convergence decision lib-ui UI-07 / UI-20 (one header form,
 // `component Name:`, settings as body lines), UI-10 (no `page` block: the
-// component is placed from an html: block), UI-32 (a placeholder holds a
+// component is placed from an html: block), UI-32 (a interpolation holds a
 // name or field path) and UI-05 (attribute quotes stay as written).
 
 libraries: ui

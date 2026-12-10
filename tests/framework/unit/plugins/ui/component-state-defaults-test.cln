@@ -4,7 +4,7 @@
 // typed-emission.md Amendment 14 (class-spec field `default`).
 // `integer visits = 2` must start at 2; an input default holds until the
 // component tag sets the input. Fields without a default start empty.
-// Updated: convergence decision lib-ui UI-32 (a placeholder holds a name or
+// Updated: convergence decision lib-ui UI-32 (a interpolation holds a name or
 // a field path: the sums are computed values of the state), UI-24 (section
 // order: inputs: before state:), UI-07 / UI-20 (settings are body lines),
 // UI-10 (no `page` block) and UI-05 (whitespace between tags is kept).

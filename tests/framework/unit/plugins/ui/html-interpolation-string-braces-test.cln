@@ -1,12 +1,12 @@
-// Test: frame.ui — a `{...}` placeholder ends at its own closing brace:
+// Test: frame.ui — a `{...}` interpolation ends at its own closing brace:
 // braces and escaped quotes inside a string literal do not end it
 // (frame-ui.ebnf interpolation; issue cleen-framework-old #54, reported for
 // frame.locale's `{t("key", "\{\"name\": \"Ana\"\}")}`).
-// Regression: the placeholder ended at the first `}`, inside the string,
+// Regression: the interpolation ended at the first `}`, inside the string,
 // and the generated fragment failed with SYN001.
-// Updated: convergence decision lib-ui UI-32 — a placeholder holds a name or
+// Updated: convergence decision lib-ui UI-32 — an interpolation holds a name or
 // a field path only, so this call is a compile error; the error names the
-// whole placeholder, up to its own closing brace (`+ name +` is past the
+// whole interpolation, up to its own closing brace (`+ name +` is past the
 // string's braces).
 // test-expect-compile-error: FRAME-UI-E039
 // test-expect-compile-error: + name +

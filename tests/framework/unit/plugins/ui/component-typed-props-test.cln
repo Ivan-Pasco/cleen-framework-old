@@ -4,7 +4,7 @@
 // boolean input. Regression: every literal attribute was assigned as a string,
 // so a component with a non-string input failed to compile (SEM001).
 // `{name}` values keep their type.
-// Updated: convergence decision lib-ui UI-32 (a placeholder holds a name or
+// Updated: convergence decision lib-ui UI-32 (a interpolation holds a name or
 // a field path: `{7}` is the variable seven, the derived values are computed
 // values of the state), UI-07 / UI-20 and UI-10 (no `page` block).
 

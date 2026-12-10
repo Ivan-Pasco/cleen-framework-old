@@ -4,7 +4,7 @@
 // Regression: html: blocks copied the directives into the markup as plain
 // attributes — every element rendered once, whatever its condition or
 // collection.
-// Updated: convergence decision lib-ui UI-32 (a placeholder holds a name or
+// Updated: convergence decision lib-ui UI-32 (a interpolation holds a name or
 // a field path: the count is the variable n) and UI-05 (whitespace between
 // tags is kept as written).
 
