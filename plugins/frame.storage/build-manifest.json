@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "compiler_version": "0.33.225",
+  "compiler_version": "0.33.226",
   "contract_version": "1.0.0",
   "runtime_abi_version": "1.0.0",
   "artifacts": [
@@ -10,8 +10,8 @@
       "purpose": "main_module",
       "public": false,
       "content_type": "application/wasm",
-      "size_bytes": 5072,
-      "sha256": "5eb9eca3b9d5733b1892b0c808ab8678d00fc54d42de5cb14df3f8d5c2f9b2e9",
+      "size_bytes": 5412,
+      "sha256": "e81e11fbb4f88b774d128dad214ddafa50fc89eae51c2006784b7d064f534633",
       "source_plugin": null
     }
   ],
