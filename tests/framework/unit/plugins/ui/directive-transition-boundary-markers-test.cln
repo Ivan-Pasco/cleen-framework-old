@@ -6,7 +6,7 @@
 
 libraries: ui
 
-component HeroCard: tag="hero-card"
+component HeroCard:
 	html:
 		<section cl-boundary><img src="/hero.jpg" cl-transition="hero-image"></section>
 

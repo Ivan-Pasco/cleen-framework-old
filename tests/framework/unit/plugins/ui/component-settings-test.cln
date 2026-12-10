@@ -8,6 +8,10 @@
 // Regression: a `client = "on"` line in the body was ignored, so the
 // component never hydrated (gap UI-07).
 
+// The handler and hydration exports are browser-only code (gap UI-12):
+// a server build leaves them out.
+// test-target: browser
+
 libraries: ui
 
 component SiteHeader:

@@ -214,8 +214,18 @@ compile_test() {
         print_info "Compiling: $relative_path" >&2
     fi
 
+    # A test of browser-only code (handler and hydration exports, which a
+    # server build leaves out: gap UI-12) names its build:
+    #   // test-target: browser
+    local -a target_args=()
+    local test_target
+    test_target=$(sed -n 's|^// test-target: ||p' "$test_file" | head -1)
+    if [ -n "$test_target" ]; then
+        target_args=(--target "$test_target")
+    fi
+
     # Compile the test file (redirect all output to stderr or /dev/null)
-    if "$COMPILER" compile "$test_file" -o "$output_path" --plugins >/dev/null 2>&1; then
+    if "$COMPILER" compile "$test_file" -o "$output_path" --plugins "${target_args[@]}" >/dev/null 2>&1; then
         if [ "$VERBOSE" = true ]; then
             print_success "Compiled: $output_name" >&2
         fi
@@ -268,6 +278,13 @@ run_test() {
     fi
 
     # --compile-only: the test compiled (compile_test succeeded); do not run it.
+    # A browser-only program cannot run in clean-server, which has no browser
+    # functions (gap UI-12); its behavior runs in the node runtime tests:
+    #   // test-run: compile-only
+    if [ -n "$source_file" ] && grep -q '^// test-run: compile-only' "$source_file"; then
+        print_success "$test_name (compiled; runs in the browser runtime tests)"
+        return 0
+    fi
     if [ "$COMPILE_ONLY" = true ]; then
         print_success "$test_name (compiled only)"
         return 0

@@ -5,7 +5,7 @@
 
 libraries: ui
 
-component UserWidget: tag="user-widget"
+component UserWidget:
 	inputs:
 		string userId = "u1"
 	state:
@@ -27,7 +27,7 @@ component UserWidget: tag="user-widget"
 			boolean noUser = user is none
 			return label + "/" + count.toString() + "/" + open.toString() + "/" + noUser.toString() + "/" + userId
 	html:
-		<p>{label} {count.toString()}</p>
+		<p>{label} {count}</p>
 
 start:
 	visits = 7

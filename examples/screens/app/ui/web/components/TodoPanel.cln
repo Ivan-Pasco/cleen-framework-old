@@ -19,13 +19,13 @@ component TodoPanel:
 				items = items + draft + "\n"
 				itemCount = itemCount + 1
 				draft = ""
-				integer s = ui.updateElement("#todo-title", "Todo List (" + itemCount.toString() + " items)")
+				ui.updateElement("#todo-title", "Todo List (" + itemCount.toString() + " items)")
 				s = ui.updateElement("#todo-list", "<pre>" + items + "</pre>")
 
 		void clearAll()
 			items = ""
 			itemCount = 0
-			integer s = ui.updateElement("#todo-title", "Todo List (0 items)")
+			ui.updateElement("#todo-title", "Todo List (0 items)")
 			s = ui.updateElement("#todo-list", "<pre></pre>")
 
 	html:

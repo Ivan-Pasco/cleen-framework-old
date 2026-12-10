@@ -1,0 +1,30 @@
+// Test: frame.ui — a component handler that calls browser functions builds
+// in a server program (convergence decision lib-ui UI-12): the server
+// renders the component; only the browser runs its handlers, so the server
+// module imports no browser function.
+
+libraries: ui, server
+
+component ToggleBox:
+	client = "on"
+	state:
+		integer n = 0
+	functions:
+		void flip()
+			n = n + 1
+			ui.addClass(".box", "on")
+	html:
+		<div class="box" onclick="flip">{n}</div>
+
+start:
+	ToggleBox b = ToggleBox()
+	string out = b.render()
+	if out.contains("class=\"box\"")
+		print("PASS: ui-component-handler-browser-call")
+	else
+		print("FAIL: ui-component-handler-browser-call " + out)
+
+endpoints:
+	GET "/":
+		ToggleBox b = ToggleBox()
+		return server.html(b.render())

@@ -1,0 +1,17 @@
+// Test: frame.ui — a handler name given as text names a function of the
+// program (convergence decisions lib-ui UI-42, UI-60): a misspelled name is
+// a compile error, not a silent no-op in the browser.
+// test-expect-compile-error: "tikc" names no function of the program
+
+libraries: ui
+
+start:
+	integer timer = ui.setInterval("tikc", 1000)
+	ui.onEvent(".search", "input", "search")
+
+functions:
+	void tick()
+		print("tick")
+
+	void search(InputEvent e)
+		print(e.value default "")

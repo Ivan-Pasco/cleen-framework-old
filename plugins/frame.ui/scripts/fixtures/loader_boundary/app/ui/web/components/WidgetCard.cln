@@ -4,26 +4,32 @@
 // buttons run fix() (the next render succeeds) and stillBroken() (it fails
 // again).
 
-component WidgetCard: client="on"
+component WidgetCard:
+	client = "on"
 	state:
 		boolean broken = false
 		integer fixes = 0
-	events:
-		breakIt():
+
+		computed:
+			string label
+				if broken
+					error("render failed")
+				return "ok " + fixes.toString()
+
+	functions:
+		void breakIt()
 			broken = true
 			error("boom in handler")
-		fix():
+
+		void fix()
 			broken = false
 			fixes = fixes + 1
-		stillBroken():
+
+		void stillBroken()
 			fixes = fixes + 0
-	functions:
-		string label()
-			if broken
-				error("render failed")
-			return "ok " + fixes.toString()
+
 	html:
-		<button class="w" onclick="breakIt">{label()}</button>
+		<button class="w" onclick="breakIt">{label}</button>
 	fallback:
 		html:
 			<div class="oops"><button class="fix" onclick="fix">Try again</button><button class="again" onclick="stillBroken">Again</button></div>

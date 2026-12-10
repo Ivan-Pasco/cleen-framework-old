@@ -176,7 +176,7 @@ functions:
 			integer p_text = _type_string(ctx)
 			integer r_type = _type_class_ref(ctx, types[i])
 			string params = "[{\"name\":\"text\",\"type_handle\":" + p_text.toString() + "}]"
-			ui_helper_function(ctx, "_ui_event_of_" + types[i], params, r_type, "return " + types[i] + ".fromData(json.textToData(text))\n", 3)
+			ui_helper_function(ctx, "_ui_event_of_" + types[i], params, r_type, "return " + types[i] + ".fromData(json.textToData(text))\n", 11)
 			i = i + 1
 		return 0
 
@@ -1536,6 +1536,9 @@ functions:
 	// the typed-emission shape [{"name":"<name>","type_handle":<int>}, ...]
 	// and return_type is a type handle (_type_string / _type_boolean / ...).
 	// flags: bit 1 = exported.
+	// flags: 1 exported, 2 private, 8 browser only (left out of server
+	// builds, so browser-only bridges never reach the server module: gap
+	// UI-12; needs compiler 0.33.227).
 	integer ui_helper_function(integer:32 ctx, string name, string params_json, integer return_type, string body_source, integer flags)
 		integer body_h = _emit_stmt_from_source(ctx, body_source, 0)
 		return _emit_function(ctx, name, params_json, return_type.toInteger(), body_h.toInteger(), flags.toInteger())
@@ -2067,11 +2070,11 @@ functions:
 				_build_state_set("frame.ui:event_handlers", registered + handler + "=" + instance_var + ";")
 			if got == ""
 				integer body_h = _emit_stmt_from_source(ctx, instance_var + "." + handler + "()\n", 0)
-				_emit_function(ctx, handler, "[]", 0, body_h.toInteger(), 1)
+				_emit_function(ctx, handler, "[]", 0, body_h.toInteger(), 9)
 			else
 				integer th = _type_class_ref(ctx, got)
 				string p_json = "[{\"name\":\"__event\",\"type_handle\":" + th.toString() + "}]"
-				ui_helper_function(ctx, handler, p_json, 0, instance_var + "." + handler + "(__event)\n", 1)
+				ui_helper_function(ctx, handler, p_json, 0, instance_var + "." + handler + "(__event)\n", 9)
 		return 0
 
 	// Exports for the component methods named as frame.client connection
@@ -2146,7 +2149,7 @@ functions:
 				_build_state_set("frame.ui:event_handlers", key + instance_var + ";")
 			else
 				_build_state_set("frame.ui:event_handlers", registered + handler + "=" + instance_var + ";")
-			ui_helper_function(ctx, handler, params_json, 0, instance_var + "." + handler + "(" + args + ")\n", 1)
+			ui_helper_function(ctx, handler, params_json, 0, instance_var + "." + handler + "(" + args + ")\n", 9)
 		return 0
 
 	// Build a state:-block field entry: {"name":"...","type_handle":N,"default_expr_handle":N}
@@ -2833,7 +2836,8 @@ functions:
 		// -------- Event handler exports (UI-B006) --------
 		// Every component checks its handlers (UI-40, UI-42); a hydrated
 		// one exports them.
-		integer handlers_status = emit_handler_exports(ctx, name, "instance_" + tag.replace("-", "_"), html_content, section_text, tag != "" and client != "off")
+		// The fallback's buttons run handlers too (gap UI-31: a retry).
+		integer handlers_status = emit_handler_exports(ctx, name, "instance_" + tag.replace("-", "_"), html_content + "\n" + fallback_html, section_text, tag != "" and client != "off")
 		if handlers_status != 0
 			return handlers_status
 		if tag != "" and client != "off"
@@ -2863,7 +2867,7 @@ functions:
 			string instance_name = "instance_" + tag.replace("-", "_")
 			string bx_body = instance_name + ".setBound(field, value)\n"
 			bx_body = bx_body + "return " + instance_name + ".render()\n"
-			ui_helper_function(ctx, component_bind_export(tag), bx_params, bx_r, bx_body, 3)
+			ui_helper_function(ctx, component_bind_export(tag), bx_params, bx_r, bx_body, 11)
 		// -------- Per-element hydration exports (gap UI-13, UI-06, UI-25) --------
 		if tag != "" and client != "off"
 			island_exports(ctx, tag, name, methods_json.indexOf("\"name\":\"onUnmount\"") != -1, fallback_html)
@@ -2904,22 +2908,22 @@ functions:
 		m_body = m_body + list_ref + ".add(__island)\n"
 		m_body = m_body + instance_var + " = __island\n"
 		m_body = m_body + "return __island.render()\n"
-		ui_helper_function(ctx, n + "_mount", "[]", m_r, m_body, 3)
+		ui_helper_function(ctx, n + "_mount", "[]", m_r, m_body, 11)
 		integer s_p = _type_integer(ctx)
 		string s_params = "[{\"name\":\"index\",\"type_handle\":" + s_p.toString() + "}]"
 		string s_body = "if index >= 0 and index < " + list_ref + ".length()\n\t" + instance_var + " = " + list_ref + "[index]\n"
-		ui_helper_function(ctx, n + "_select", s_params, 0, s_body, 3)
-		ui_helper_function(ctx, n + "_mounted", "[]", 0, instance_var + ".onMount()\n", 3)
+		ui_helper_function(ctx, n + "_select", s_params, 0, s_body, 11)
+		ui_helper_function(ctx, n + "_mounted", "[]", 0, instance_var + ".onMount()\n", 11)
 		// string n_refresh(): the current instance rendered again, for the
 		// browser runtime to patch in after a frame.client response handler
 		// changed its state.
 		integer f_r = _type_string(ctx)
-		ui_helper_function(ctx, n + "_refresh", "[]", f_r, "return " + instance_var + ".render()\n", 3)
+		ui_helper_function(ctx, n + "_refresh", "[]", f_r, "return " + instance_var + ".render()\n", 11)
 		if has_unmount
-			ui_helper_function(ctx, n + "_unmount", "[]", 0, instance_var + ".onUnmount()\n", 3)
+			ui_helper_function(ctx, n + "_unmount", "[]", 0, instance_var + ".onUnmount()\n", 11)
 		if fallback_html != ""
 			integer fb_r = _type_string(ctx)
-			ui_helper_function(ctx, n + "_fallback", "[]", fb_r, "return \"" + clean_literal(fallback_html) + "\"\n", 3)
+			ui_helper_function(ctx, n + "_fallback", "[]", fb_r, "return \"" + clean_literal(fallback_html) + "\"\n", 11)
 		return 0
 
 	// `reset state` and `reset <field>` lines of a component's methods

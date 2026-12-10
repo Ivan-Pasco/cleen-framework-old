@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
+import { ReadableStream } from 'node:stream/web';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createWindow, Event, CustomEvent, MouseEvent, MutationObserver, DOMParser as ShimDOMParser } from './lib/dom_shim.mjs';

@@ -6,7 +6,7 @@
 
 libraries: ui
 
-component TagList: tag="tag-list"
+component TagList:
 	state:
 		pairs<string, string> tags
 	functions:

@@ -200,7 +200,7 @@ functions:
 	void test_handler_refs()
 		expectTrue(template_handler_refs("<a onclick=\"go\" oninput.prevent='typed' data-onclick=\"x\">") == "go\tEvent\tonclick\ntyped\tInputEvent\toninput.prevent\n")
 		expectTrue(template_handler_refs("<p onwheel=\"z\" ondrop=\"d\" onkeyup=\"k\" onpointermove=\"m\" onmouseup=\"u\" oncontextmenu=\"c\">") == "z\tWheelEvent\tonwheel\nd\tDropEvent\tondrop\nk\tKeyEvent\tonkeyup\nm\tPointerEvent\tonpointermove\nu\tPointerEvent\tonmouseup\nc\tPointerEvent\toncontextmenu\n")
-		string code = "\t\t\tinteger a = ui.onEvent(\".s\", \"input\", \"search\")\n\t\t\tinteger b = ui.shortcut(\"mod+s\", \"save\", \"global\")\n\t\t\tinteger c = ui.setTimeout(\"tick\", 10)\n"
+		string code = "\t\t\tui.onEvent(\".s\", \"input\", \"search\")\n\t\t\tinteger b = ui.shortcut(\"mod+s\", \"save\", \"global\")\n\t\t\tinteger c = ui.setTimeout(\"tick\", 10)\n"
 		expectTrue(code_handler_refs(code) == "search\tInputEvent\tui.onEvent(...)\nsave\tShortcutEvent\tui.shortcut(...)\ntick\t\tui.setTimeout(...)\n")
 		string text = "\tfunctions:\n\t\tvoid a()\n\t\t\tx = 1\n\t\tvoid b(InputEvent e)\n\t\t\tx = 2\n"
 		expectTrue(component_function_params(text, "a") == "")

@@ -1,0 +1,13 @@
+// Test: frame.ui — a browser function called from server code is a compile
+// error (convergence decision lib-ui UI-12): the endpoint below runs on the
+// server, where ui.addClass does not exist. A component handler may call it:
+// only the browser build runs handlers.
+// test-expect-compile-error: BRIDGE-HOST-MISMATCH
+// test-expect-compile-error: _ui_add_class
+
+libraries: ui, server
+
+endpoints:
+	GET "/":
+		ui.addClass(".box", "on")
+		return server.html("<p>x</p>")

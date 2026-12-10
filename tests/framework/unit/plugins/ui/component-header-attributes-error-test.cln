@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — one component header form, `component Name:` (convergence
 // decisions lib-ui UI-07, UI-20). Settings after the colon
 // (`component Name: tag="..." client="..."`) are a compile error that says

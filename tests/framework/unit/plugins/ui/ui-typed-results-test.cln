@@ -2,9 +2,13 @@
 // decisions lib-ui UI-48, UI-57, UI-58, UI-60, UI-63): ui.getBounds gives a
 // BoundsResult, ui.getScroll a ScrollResult, ui.queryAll a list<string>,
 // ui.checked a boolean, timers an integer id, storage get a string? and
-// remove a boolean. Outside a browser the host's stubs answer nothing, so
-// the results are the empty values.
+// remove a boolean.
 
+// Updated: convergence decision lib-ui UI-12 — clean-server has no browser
+// functions, so this browser program only compiles here (the types are
+// checked); scripts/test_loader_runtime.mjs runs the functions.
+// test-target: browser
+// test-run: compile-only
 libraries: ui
 
 start:

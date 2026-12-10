@@ -24,7 +24,7 @@ component CounterPanel:
 			show()
 
 		void show()
-			integer s = ui.updateElement("#counter-display", label + ": " + count.toString())
+			ui.updateElement("#counter-display", label + ": " + count.toString())
 
 	html:
 		<div class="counter-container">

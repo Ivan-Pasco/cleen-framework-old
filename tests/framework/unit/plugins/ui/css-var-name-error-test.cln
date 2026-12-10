@@ -1,0 +1,10 @@
+// Test: frame.ui — a CSS custom property name written as text starts with
+// `--` (convergence decision lib-ui UI-54): `ui.setCssVar("color-x", ...)`
+// is a compile error.
+// test-expect-compile-error: "color-x" is not a CSS custom property name
+
+libraries: ui
+
+start:
+	ui.setCssVar("--brand", "#123456")
+	ui.setCssVar("color-x", "red")
