@@ -1,0 +1,6 @@
+// The keys of the pairs literals load() returns are the page's data.
+
+functions:
+	any load(Request request)
+		list<any> posts = [{ name: "a" }, { name: "b" }]
+		return { title: "Home", posts: posts, many: true }

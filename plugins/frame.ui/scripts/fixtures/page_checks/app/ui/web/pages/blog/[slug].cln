@@ -1,0 +1,4 @@
+functions:
+	any load(Request request)
+		string slug = request.params.slug.asString() onError ""
+		return { slug: slug }

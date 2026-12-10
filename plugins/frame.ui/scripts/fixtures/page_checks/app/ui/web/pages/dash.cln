@@ -1,0 +1,6 @@
+// load() data and the state companion's values (app/state/dash.cln) are
+// both template variables of dash.html.
+
+functions:
+	any load(Request request)
+		return { greeting: "Hello" }

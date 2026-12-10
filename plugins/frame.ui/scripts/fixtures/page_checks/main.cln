@@ -1,0 +1,11 @@
+// Fixture project for test_page_checks.mjs — page templates checked at
+// build time (convergence decisions lib-ui UI-17, UI-32, UI-33, UI-34).
+// The test builds it as written (every page is valid and renders its data)
+// and then with one file replaced per error case.
+
+package: PageChecks
+	version: "1.0.0"
+
+	target: server
+		plugins: [frame.ui, frame.server]
+		entry: app/ui/web/pages/index.html

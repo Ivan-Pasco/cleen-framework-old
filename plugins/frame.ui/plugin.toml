@@ -554,7 +554,9 @@ completions = [
 # Render targets nest under app/ui/ so the "folder name = plugin name after the dot"
 # rule holds: frame.ui → app/ui/, with web/, mobile/, desktop/ as target subfolders
 # and shared/ for cross-platform code.
-owns = ["app/ui", "app/ui/shared", "app/ui/web", "app/ui/web/pages", "app/ui/web/components", "app/ui/web/layouts", "config"]
+# app/state holds page state companions: app/state/<page>.cln pairs with
+# app/ui/web/pages/<page>.html (decision lib-ui UI-34).
+owns = ["app/ui", "app/ui/shared", "app/ui/web", "app/ui/web/pages", "app/ui/web/components", "app/ui/web/layouts", "app/state"]
 
 # Automatically create folders when plugin is imported
 auto_create = true

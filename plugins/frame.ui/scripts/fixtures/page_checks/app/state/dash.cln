@@ -1,0 +1,11 @@
+// State companion of app/ui/web/pages/dash.html (decision lib-ui UI-34).
+
+state:
+	string userName = ""
+	boolean loading = true
+
+	computed:
+		string displayName
+			if userName == ""
+				return "Guest"
+			return userName
