@@ -4,31 +4,40 @@
 
 libraries: canvas
 
-canvasScene: id="particles" width=800 height=400 fps=60 background="#0d1117"
+canvasScene: id="particles" width=800 height=400 fps=60
 
-	state:
-		number frameCount = 0.0
+	class Background can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.clear color="#0d1117"
 
-	draw:
-		canvas.clear color="#0d1117"
+	// A glowing core with 50 particles orbiting it.
+	class Orbit can CanvasDraw
+		public:
+			integer count = 50
+			string color = "#4ecdc4"
+		number turn = 0.0
 
-		// Center glow
-		canvas.circle x=400 y=200 radius=20 color="#ffffff30"
-		canvas.circle x=400 y=200 radius=10 color="#ffffff"
+		functions:
+			public:
+				void onFrame(number dt)
+					turn = turn + 1.2 * dt
 
-		// Orbital particles
-		integer i = 0
-		while i < 50
-			number angle = i.toNumber() * 0.12 + frameCount * 0.02
-			number radius = 100.0 + i.toNumber() * 2.0
-			number x = 400.0 + math.cos(angle) * radius
-			number y = 200.0 + math.sin(angle) * radius
-			number size = 3.0 + math.sin(angle * 2.0) * 2.0
+				void draw()
+					canvas.circle radius=20 color="#ffffff30"
+					canvas.circle radius=10 color="#ffffff"
+					integer i = 0
+					while i < count
+						number angle = i.toNumber() * 0.12 + turn
+						number radius = 100.0 + i.toNumber() * 2.0
+						number x = math.cos(angle) * radius
+						number y = math.sin(angle) * radius
+						number size = 3.0 + math.sin(angle * 2.0) * 2.0
+						canvas.circle x=x y=y radius=size color=color
+						canvas.circle x=x y=y radius=size * 2.0 color=color + "50"
+						i = i + 1
 
-			canvas.circle x=x y=y radius=size color="#4ecdc4"
-			canvas.circle x=x y=y radius=size * 2.0 color="#4ecdc450"
-
-			i = i + 1
-
-	onFrame: param="dt"
-		frameCount = frameCount + dt * 60.0
+	scene:
+		Background
+		Orbit at x=400 y=200

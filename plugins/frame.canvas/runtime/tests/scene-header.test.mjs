@@ -5,8 +5,9 @@
  *   - id= is a string literal whose escapes are decoded (core grammar §1.6):
  *     id="de\"cl" binds the page canvas whose id is de"cl (CVS-I001)
  *   - quoted and unquoted values mix in any order; width= / height= / fps=
- *     take an integer literal or an identifier, background= a string literal
- *     or an identifier
+ *     take an integer literal or an identifier
+ *   - background= was removed (a Background actor clears the canvas;
+ *     convergence decision 4.4)
  *   - attributes are separated by blanks only: a comma, an unknown or
  *     repeated attribute, a value of the wrong kind, an unknown escape and
  *     interpolation in id= are compile errors (FRAME-CANVAS-E412)
@@ -32,7 +33,9 @@ const { CleanCanvasLoader } = loadRuntime();
 const result = checker();
 const { check } = result;
 
-const DRAW = '\tdraw:\n\t\tcanvas.clear';
+// One actor that clears the canvas (Updated: convergence decision 4.4 — a
+// scene draws through actor classes placed by scene:).
+const DRAW = '\tclass Back can CanvasDraw\n\t\tfunctions:\n\t\t\tpublic:\n\t\t\t\tvoid draw()\n\t\t\t\t\tcanvas.clear color="#112233"\n\n\tscene:\n\t\tBack';
 let label = 0;
 
 function source(header, prelude = '') {
@@ -77,9 +80,8 @@ function rejects(what, header, pattern) {
 
 {
   const el = page.canvases.get('de"cl');
-  await startScene('id="de\\"cl" width=321 height=123 background="#112233"');
+  await startScene('id="de\\"cl" width=321 height=123');
   check(el.width === 321 && el.height === 123, `id="de\\"cl" binds the canvas de"cl and sizes it (got ${el.width}x${el.height})`);
-  check(fills(el.ctx)[0] === '#112233', `background= of the escaped-id scene paints its canvas (fills: ${JSON.stringify(fills(el.ctx))})`);
 }
 
 {
@@ -90,27 +92,24 @@ function rejects(what, header, pattern) {
 
 {
   const el = page.canvases.get('mixed');
-  const loader = await startScene('width=200 id="mixed"  fps=30 height=0x96 background="#0a0b0c"   // the HUD scene');
+  const loader = await startScene('width=200 id="mixed"  fps=30 height=0x96   // the HUD scene');
   check(el.width === 200 && el.height === 150, `mixed quoted / unquoted attributes in any order, hex height, trailing comment (got ${el.width}x${el.height})`);
   check(loader.bridge.targetFps === 30, `fps=30 among mixed attributes (got ${loader.bridge.targetFps})`);
-  check(fills(el.ctx)[0] === '#0a0b0c', `background= among mixed attributes (fills: ${JSON.stringify(fills(el.ctx))})`);
 }
 
 {
   // Only quoted values: the form a compiler could take for its own
   // key="value" attributes; the plugin's reading is the same either way.
   const el = page.canvases.get('quoted');
-  await startScene('id="quoted" background="#abcdef"');
+  await startScene('id="quoted"');
   check(el.width === 800 && el.height === 600, `width= / height= default to 800 x 600 (got ${el.width}x${el.height})`);
-  check(fills(el.ctx)[0] === '#abcdef', `background= of a quoted-only header (fills: ${JSON.stringify(fills(el.ctx))})`);
 }
 
 {
   const el = page.canvases.get('ident');
-  const prelude = 'state:\n\tinteger sceneWidth = 240\n\tstring sceneBackground = "#445566"\n\n';
-  await startScene('id="ident" width=sceneWidth height=120 background=sceneBackground', prelude);
+  const prelude = 'state:\n\tinteger sceneWidth = 240\n\n';
+  await startScene('id="ident" width=sceneWidth height=120', prelude);
   check(el.width === 240 && el.height === 120, `width= takes an identifier (got ${el.width}x${el.height})`);
-  check(fills(el.ctx)[0] === '#445566', `background= takes an identifier (fills: ${JSON.stringify(fills(el.ctx))})`);
 }
 
 {
@@ -131,7 +130,7 @@ rejects('repeated attribute', 'width=100 width=200', /width= is given twice/);
 rejects('unquoted id', 'width=100 id=game', /id= takes a string literal/);
 rejects('string width', 'height=100 width="800"', /width= takes an integer literal or a variable name/);
 rejects('number fps', 'width=100 fps=29.97', /fps= takes an integer literal or a variable name/);
-rejects('background expression', 'width=100 background=1+2', /background= takes a string literal or a variable name/);
+rejects('background= (removed)', 'width=100 background="#000000"', /background= was removed — draw the background in an actor/);
 rejects('unknown escape', 'width=100 id="a\\qb"', /unknown escape '\\q'/);
 rejects('interpolation in id', 'width=100 id="a{b}"', /cannot interpolate/);
 rejects('missing value', 'width=100 height=', /'height' needs a value/);
@@ -148,13 +147,14 @@ rejects('no space between attributes', 'width=100 id="a"height=5', /put a space 
   // (as above); a compiler that still reads key="value" header lines itself
   // hands the plugin the attributes without the line, and the scene must
   // then run on the canvas "decl" — never one named `"decl",`.
-  const header = 'id="decl", background="#112233"';
+  const header = 'id="decl", fps=30';
   const out = compileError(header);
   if (out !== null) {
     check(/FRAME-CANVAS-E412/.test(out) && /not commas/.test(out), `quoted-only header with a comma is FRAME-CANVAS-E412 (got: ${out.split('\n').filter((l) => /error/i.test(l)).slice(0, 2).join(' | ')})`);
   } else {
     const el = page.canvases.get('decl');
     await startScene(header);
+    page.frame(5000);
     check(el.width === 800 && fills(el.ctx)[0] === '#112233', `quoted-only header read by the compiler binds the canvas "decl" (fills: ${JSON.stringify(fills(el.ctx))})`);
   }
 }

@@ -40,19 +40,18 @@ A canvas app is a stack of scenes. Each scene file compiles to its own
 module, and scene `"Name"` is the module `Name.wasm` next to the first
 scene's module (`scene.change "levels/Two"` loads `levels/Two.wasm`).
 
-- `scene.change` / `scene.changeTo` end every scene of the stack (`onExit:`)
+- `scene.change` / `scene.changeTo` end every scene of the stack (`onExit`)
   and start the named scene from its declared state (CVS-S001, CVS-S008).
-  `changeTo` draws its `transition=` over `duration=` seconds: `fadeOut`
-  (also `fade`), `crossfade`, `slideLeft`, `slideRight`, `slideUp`,
-  `slideDown`, `instant` (the default).
+  `changeTo` draws its `transition=` over `duration=` seconds: `none` (the
+  default), `fadeOut`, `slideLeft`, `slideRight`, `slideUp`, `slideDown`.
 - `scene.push` starts the named scene on top; the covered scene gets
-  `onPause:` and keeps running underneath without input (CVS-S007).
-  `scene.pop` ends the top scene; the one below gets `onResume:`. The last
+  `onPause` and keeps running underneath without input (CVS-S007).
+  `scene.pop` ends the top scene; the one below gets `onResume`. The last
   scene cannot be popped (CVS-X009).
 - `scene.set` values are read by the next scene's `init:` with `scene.get`
   (the receiving variable's type converts the value, CVS-S004) and dropped
   after it (CVS-S003).
-- A hidden tab pauses the top scene (`onPause:`) and stops the frame loop;
+- A hidden tab pauses the top scene (`onPause`) and stops the frame loop;
   showing it resumes them (CVS-S009).
 
 Scene requests made in a frame or a handler run after it returns.
@@ -66,8 +65,7 @@ placed by `scene:`) the callback reads the animated values back from the
 store, runs every instance's `onFrame(dt)`, the animState transitions and
 the camera, writes the values back, and draws every actor layer by layer
 (ascending `z`, declaration order within a layer), each inside its own
-save / translate / restore, then `_canvas_present`. A scene written the old
-way (scene-wide `onFrame:` / `draw:`) runs those blocks instead.
+save / translate / restore, then `_canvas_present`.
 
 - A timeline step `{"at": t, "call": "_timeline_done_<n>"}` calls that
   module export when the timeline reaches `t` (an actor scene's
@@ -76,25 +74,26 @@ way (scene-wide `onFrame:` / `draw:`) runs those blocks instead.
   `_canvas_*_stroke` with their own line width; `canvas.blend mode="normal"`
   is `source-over`; a press or release reports its own position.
 - `ease.*` names: the family-first names (`cubicOut`, `quartIn`, `circInOut`,
-  ...) next to the older ones; `_ease_custom(name, t)` evaluates a
+  ...); the older names are still read; `_ease_custom(name, t)` evaluates a
   built-in name or a `customEase`.
 - `_audio_play_sound` / `_audio_music_play` return -2 before the first user
   gesture (`navigator.userActivation`); the scene raises
   `blocked-by-autoplay-policy`.
 
 - `fps=` limits the frame rate; `dt` is the real time between frames
-  (CVS-L006). `background=` is the starting colour and `canvas.clear`'s
-  default (black without it).
+  (CVS-L006). `canvas.clear` without a colour is black.
 - A scene with `layers:`, and every scene the scene manager runs, records
   its frame and composites it when the frame ends: the `canvas.clear` fill,
   then the layers that were drawn in ascending `z` (default layer first at
   `z=0`, equal `z` in declaration order), then the particles
-  (CVS-D001..D004). `canvas.clear` drops what the frame's layers recorded so
-  far (CVS-L004).
-- A scene with a `camera:` block (or `camera.*` calls) draws through the
-  camera. `cameraX` / `cameraY` are the world point at the canvas top-left;
-  `followX` / `followY` centre the target, moving only by how far it leaves
-  the deadzone, `smoothing` (0 snaps, near 1 is slow) per 1/60 s, and the
+  (CVS-D001). `canvas.clear` sets the fill under every layer and keeps what
+  the frame recorded so far (CVS-L004).
+- A scene with a `camera:` block (or `camera.shake`) draws through the
+  camera. `cameraX` / `cameraY` are the world point at the canvas top-left
+  (a static camera's `x`, `y` is the centre: the plugin passes the
+  top-left); `followX` / `followY` centre the target, moving only by how far
+  it leaves the deadzone, the bridge's smoothing is the share kept per
+  1/60 s (0 snaps; the plugin passes 1 - the scene's `smoothing`), and the
   bounds keep the whole `width / zoom` x `height / zoom` view inside them.
   `camera.shake` decays by its `falloff=` easing. The camera applies to the
   layers and particles, not to the `canvas.clear` fill.

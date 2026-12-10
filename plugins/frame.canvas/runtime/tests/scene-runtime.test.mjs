@@ -125,13 +125,13 @@ check(canvas && canvas.element === pageCanvas && canvas.width === 640 && canvas.
 check(bridge.namedSprites.has('hero') && bridge.namedSprites.get('hero').frameWidth === 48, 'spritesheet registered with integer frame size');
 check(bridge.namedImages.has('sky'), 'image asset preloaded');
 check(JSON.stringify([...bridge.namedLayers].map(([k, v]) => [k, v.z])) === '[["background",0],["world",10],["hud",100]]', 'layers declared with z');
-check(vars.get('heroX') === 40 && vars.get('lives') === 3 && vars.get('attacking') === 0, 'state initialised in the store (booleans as 0 / 1)');
+check(vars.get('heroX') === 40 && !vars.has('lives'), 'an animated state number is written to the store; other state is module state');
 
 const slideIn = bridge.namedTweens.get('slideIn');
 check(slideIn && slideIn.vars.length === 2, 'tween registers one entry per variable line');
 check(slideIn && slideIn.vars[0].from === -50 && slideIn.vars[0].to === 140, 'tween from= / to= are expressions (to=heroX + 100.0)');
 check(slideIn && Number.isNaN(slideIn.vars[1].from), 'omitted from= is NaN: start from the current value');
-check(slideIn && slideIn.vars[0].ease === 'easeOutBack' && slideIn.vars[0].delay === 0.1, 'tween config lines');
+check(slideIn && slideIn.vars[0].ease === 'backOut' && slideIn.vars[0].delay === 0.1, 'tween config lines (family-first ease names)');
 const bob = bridge.namedTweens.get('bob');
 check(bob && bob.vars[0].repeat === -1 && bob.vars[0].yoyo === true && bob.vars[0].ease === 'snap', 'repeat / yoyo / custom ease');
 check(bridge.namedTweens.get('follow').vars[0].pathName === 'loop', 'along= names the path');
@@ -147,10 +147,10 @@ check(intro && intro.state === 'playing', 'init: `play timeline` ran');
 const outro = bridge.namedTimelines.get('outro');
 const outroSteps = outro ? outro.config.steps : [];
 check(outroSteps.length === 3 && outroSteps[0].at === 0.5 && JSON.stringify(outroSteps[0].animate)
-  === '{"varName":"heroY","from":0,"to":10,"duration":1,"delay":0.5,"ease":"easeInQuad"}', 'timeline `animate` action');
+  === '{"varName":"heroY","from":0,"to":10,"duration":1,"delay":0.5,"ease":"quadIn"}', 'timeline `animate` action');
 check(outroSteps.length === 3 && outroSteps[1].at === 2.25 && outroSteps[1].play === 'slideIn', 'after gap= follows the animate (delay + duration)');
-check(outroSteps.length === 3 && Math.abs(outroSteps[2].at - 2.85) < 1e-9 && outroSteps[2].var === 'attacking' && outroSteps[2].set === 1,
-  'onComplete: sets the variable when the timeline ends');
+check(outroSteps.length === 3 && Math.abs(outroSteps[2].at - 2.85) < 1e-9 && /^_timeline_done_\d+$/.test(outroSteps[2].call || '')
+  && typeof instance.exports[outroSteps[2].call] === 'function', 'onComplete: is a module function the timeline calls when it ends');
 
 const fsm = bridge.namedAnimStates.get('heroFSM');
 check(fsm && fsm.config.clips.attack === 'heroAttack' && fsm.config.onComplete.attack === 'idle', 'animState clips and transitions onComplete');
@@ -202,24 +202,37 @@ check(bridge.cameraFollowX === 40 && bridge.cameraFollowY === 160 && bridge.came
 // ---------------------------------------------------------------------------
 
 const exports = instance.exports;
+// The scene's state, as the Hud actor draws it ("state heroX heroVX lives
+// attacking") in the frame `exports._frame_callback(1)` draws.
+function frame() {
+  drawCalls.length = 0;
+  exports._frame_callback(1);
+  const t = drawCalls.filter(([k, a]) => k === 'fillText' && String(a[0]).startsWith('state ')).pop();
+  const [, x, vx, lives, attacking] = t ? String(t[1][0]).split(' ') : [];
+  return { heroX: Number(x), heroVX: Number(vx), lives: Number(lives), attacking };
+}
+const key = (k) => { bridge.eventKey = k; exports._on_key_down(1); };
+
+bridge.deltaTime = 0;
+let st = frame();
+check(st.heroX === 40 && st.heroVX === 0 && st.lives === 3 && st.attacking === 'false', `state initialised before init: (got ${JSON.stringify(st)})`);
+
 bridge.deltaTime = 0.5;
 exports._on_pointer_down(1, 30, 40);
-check(vars.get('heroVX') === 200 && vars.get('attacking') === 1, 'onPointerDown stores state back');
 check(bridge.namedParticles.get('dust').emitters.length === 1, 'emit particles at the pointer');
 
 // The hero sheet's image never loads under Node: mark it loaded (4 frames
 // per row) so the sprite draws reach the 2D context.
 Object.assign(bridge.namedSprites.get('hero'), { loaded: true, framesPerRow: 4, totalFrames: 8 });
-drawCalls.length = 0;
-bridge.lastKey = 'q';
-exports._frame_callback(1);
-check(vars.get('heroX') === 140, `onFrame: heroX += heroVX * dt (got ${vars.get('heroX')})`);
+st = frame();
+check(st.heroVX === 200 && st.attacking === 'true', `onPointerDown changed the state (got ${JSON.stringify(st)})`);
+check(st.heroX === 140, `onFrame: heroX += heroVX * dt (got ${st.heroX})`);
+check(vars.get('heroX') === 140, 'an animated value is written back to the store after the frame');
 check(bridge.namedAnimStates.get('heroFSM').current === 'attack', 'animState `when` transition evaluated each frame');
 check(bridge.cameraFollowX === 140, 'camera target re-evaluated each frame');
-check(drawCalls.some(([k, a]) => k === 'fillText' && a[0] === 'Key: q'), 'input.lastKey is the last key pressed (a string)');
 check(drawCalls.some(([k, a]) => k === 'fillText' && a[0] === 'x=3 y=3' && a[1] === 10 && a[2] === 60),
   'an `x=` / ` y=` inside a string literal is text, not an attribute');
-check(drawCalls.some(([k]) => k === 'fillRect') && drawCalls.some(([k, a]) => k === 'fillText' && a[0] === 'Lives: 3'), 'draw: ran with state values (text value= is an expression)');
+check(drawCalls.some(([k]) => k === 'fillRect') && drawCalls.some(([k, a]) => k === 'fillText' && a[0] === 'Lives: 3'), 'the actors drew with state values (text value= is an expression)');
 // canvas.sprite anchorX / anchorY (CVS-C006): x, y name the point at
 // (anchorX, anchorY) of the 48x64 frame; with a transform it is the pivot.
 const images = drawCalls.filter(([k]) => k === 'drawImage').map(([, a]) => a.slice(1).map((v) => Math.round(v * 1000) / 1000));
@@ -234,23 +247,30 @@ check(transformCalls.some((c, i) => JSON.stringify(c) === '["translate",100,100]
 check(transformCalls.some((c) => JSON.stringify(c) === '["translate",62,92]'), 'flipped sprite: anchorX shifts the frame before the flip');
 check(bridge.animationFrames.size === 1, 'the frame callback does not request another animation loop');
 
-// `return` inside open scopes (on layer, canvas.clip, canvas.save) closes
-// them first: the 2D state stack is balanced at the end of the frame.
-vars.set('skipRest', 1);
-drawCalls.length = 0;
-exports._frame_callback(1);
-vars.set('skipRest', 0);
+// `return` inside open scopes (canvas.clip, canvas.save) closes them first:
+// the 2D state stack is balanced at the end of the frame.
+bridge.deltaTime = 0;
+key('skip');
+frame();
+key('noskip');
 const saves = drawCalls.filter(([k]) => k === 'save').length;
 const restores = drawCalls.filter(([k]) => k === 'restore').length;
 check(saves > 0 && saves === restores, `return inside scoped blocks restores every save (save ${saves}, restore ${restores})`);
-check(bridge.currentLayer === null, 'return inside on layer ends the layer');
+check(bridge.currentLayer === null, 'every layer ended');
 
-bridge.eventKey = 'ArrowLeft';
-exports._on_key_down(1);
-check(vars.get('heroVX') === -50 && vars.get('lives') === 3, 'onKeyDown reads the key; return stores state first');
-bridge.eventKey = 'x';
-exports._on_key_down(1);
-check(vars.get('lives') === 2, 'onKeyDown without return');
+key('ArrowLeft');
+st = frame();
+check(st.heroVX === -50 && st.lives === 3, `onKeyDown(string key) reads the key; return ends the method (got ${JSON.stringify(st)})`);
+check(drawCalls.some(([k, a]) => k === 'fillText' && a[0] === 'Key: ArrowLeft'), 'the key reached the actor as text');
+key('x');
+st = frame();
+check(st.lives === 2, `onKeyDown without return (lives ${st.lives})`);
+
+// The outro timeline's onComplete: body runs when its call step fires.
+key('ArrowLeft');
+exports[outroSteps[2].call]();
+st = frame();
+check(st.attacking === 'true', 'the timeline onComplete: body set the state');
 
 if (failures > 0) {
   console.log('FAIL: frame.canvas scene runtime');

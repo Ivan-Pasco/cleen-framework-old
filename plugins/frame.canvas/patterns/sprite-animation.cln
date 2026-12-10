@@ -9,17 +9,60 @@ libraries: canvas
 
 canvasScene: width=800 height=400 fps=60
 
+	class Ground can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.clear color="#87CEEB"
+					canvas.rect x=0 y=340 width=800 height=60 color="#2d5a27"
+
+	class Hero can CanvasDraw
+		public:
+			number x = 100.0
+			number y = 300.0
+			number velX = 0.0
+			boolean onGround = true
+		number speed = 180.0
+		boolean left = false
+		boolean right = false
+		boolean running = false
+
+		functions:
+			public:
+				void onKeyDown(string key)
+					if key == "ArrowLeft"
+						left = true
+					if key == "ArrowRight"
+						right = true
+					if key == "Shift"
+						running = true
+
+				void onKeyUp(string key)
+					if key == "ArrowLeft"
+						left = false
+					if key == "ArrowRight"
+						right = false
+					if key == "Shift"
+						running = false
+
+				void onFrame(number dt)
+					velX = 0.0
+					if left
+						velX = -speed
+					if right
+						velX = speed
+					if running
+						velX = velX * 1.6
+					x = x + velX * dt
+
+				void draw()
+					// state= draws the current frame of the clip the FSM is playing
+					canvas.sprite "hero" x=x y=y state="heroFSM"
+
 	assets:
 		// Spritesheet: 8 columns, 4 rows of 48x64 frames
 		// Row 0: idle (4 frames), Row 1: walk (8 frames), Row 2: run (8 frames), Row 3: jump (4 frames)
-		spritesheet "hero" src="sprites/hero.png" frameWidth=48 frameHeight=64 cols=8 rows=4
-
-	state:
-		number heroX = 100.0
-		number heroY = 300.0
-		number velX = 0.0
-		number speed = 180.0
-		boolean on_ground = true
+		spritesheet "hero" src="sprites/hero.png" frameWidth=48 frameHeight=64
 
 	// Define named animation clips from the spritesheet
 	animSprite "hero-idle":
@@ -56,36 +99,22 @@ canvasScene: width=800 height=400 fps=60
 			play animSprite "hero-run"
 		state "jump":
 			play animSprite "hero-jump"
+		// Conditions read the named instance's public fields (hero.velX).
 		transitions:
-			"idle" -> "walk" when velX != 0.0 and on_ground
-			"walk" -> "run" when math.abs(velX) > 150.0
-			"walk" -> "idle" when velX == 0.0
-			"run" -> "walk" when math.abs(velX) <= 150.0
-			"run" -> "idle" when velX == 0.0
-			"idle" -> "jump" when on_ground == false
-			"walk" -> "jump" when on_ground == false
-			"run" -> "jump" when on_ground == false
-			"jump" -> "idle" when on_ground
+			"idle" to "walk" when hero.velX != 0.0 and hero.onGround
+			"walk" to "run" when math.abs(hero.velX) > 150.0
+			"walk" to "idle" when hero.velX == 0.0
+			"run" to "walk" when math.abs(hero.velX) <= 150.0
+			"run" to "idle" when hero.velX == 0.0
+			"idle" to "jump" when hero.onGround == false
+			"walk" to "jump" when hero.onGround == false
+			"run" to "jump" when hero.onGround == false
+			"jump" to "idle" when hero.onGround
 		initial = "idle"
 
 	init:
 		start animState "heroFSM"
 
-	draw:
-		canvas.clear color="#87CEEB"
-		canvas.rect x=0 y=340 width=800 height=60 color="#2d5a27"
-
-		// state= draws the current frame of the clip the FSM is playing
-		canvas.sprite "hero" x=heroX y=heroY state="heroFSM"
-
-	onFrame: param="dt"
-		velX = 0.0
-		if input.keyDown("ArrowLeft") == 1
-			velX = -speed
-		if input.keyDown("ArrowRight") == 1
-			velX = speed
-		if input.keyDown("ShiftLeft") == 1
-			if velX != 0.0
-				velX = velX * 1.6  // run
-
-		heroX = heroX + velX * dt
+	scene:
+		Ground
+		Hero as "hero"

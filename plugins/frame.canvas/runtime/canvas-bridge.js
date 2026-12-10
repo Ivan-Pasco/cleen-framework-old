@@ -818,11 +818,12 @@ class CanvasBridge {
   // frame is dropped (CVS-L004). Direct: a fill in screen space, whatever
   // transform (camera, translate) is active.
   _clearCanvas(entry, color) {
+    // A recorded frame paints its clear colour first, under every layer.
+    // Actors draw layer by layer in z order, so a clear on the lowest layer
+    // keeps what the actors drew before it in the frame (their save /
+    // translate included).
     if (this._recording() && entry.frame) {
-      entry.frame.layers = new Map();
-      entry.frame.overlay = null;
       entry.frame.base = color;
-      entry.ctx = this._layerTarget(entry, this.currentLayer || '');
       return;
     }
     const ctx = entry.ctx;
@@ -3297,14 +3298,14 @@ class CanvasBridge {
         },
 
         _scene_change(namePtr, nameLen) {
-          return self._sceneRequest({ op: 'change', name: self.readString(namePtr, nameLen), transition: 'instant', duration: 0 });
+          return self._sceneRequest({ op: 'change', name: self.readString(namePtr, nameLen), transition: 'none', duration: 0 });
         },
 
         _scene_change_animated(namePtr, nameLen, transitionPtr, transitionLen, duration) {
           return self._sceneRequest({
             op: 'change',
             name: self.readString(namePtr, nameLen),
-            transition: self.readString(transitionPtr, transitionLen) || 'instant',
+            transition: self.readString(transitionPtr, transitionLen) || 'none',
             duration,
           });
         },

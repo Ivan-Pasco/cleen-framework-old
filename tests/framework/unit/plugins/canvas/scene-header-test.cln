@@ -27,10 +27,17 @@ state:
 	string sceneBackground = "#0a0b0c"
 	string trace = ""
 
-canvasScene: background=sceneBackground  id = "de\"cl\{0\}"   width=sceneWidth height=0xC8 fps=30   // HUD
+canvasScene: id = "de\"cl\{0\}" width=sceneWidth height=0xC8 fps=30   // HUD
 
 	state:
 		integer level = 2
+
+	class Stage can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.clear color=sceneBackground
+					trace = trace + "D"
 
 	init:
 		expectEqualInt(level, 2, "state is initialised before init:")
@@ -42,9 +49,8 @@ canvasScene: background=sceneBackground  id = "de\"cl\{0\}"   width=sceneWidth h
 		else
 			print("FAIL: canvas-scene-header (" + failures.toString() + " assertion(s) failed)")
 
-	draw:
-		canvas.clear
-		trace = trace + "D"
+	scene:
+		Stage
 
 functions:
 	// Assertion helpers — same contract as tests/framework/utils/assertions.cln

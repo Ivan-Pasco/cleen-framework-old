@@ -10,8 +10,9 @@
  *   - scene.push keeps the covered scene running underneath, without input,
  *     after onPause; scene.pop ends the top scene and resumes the one below
  *     — CVS-S002, CVS-S007, CVS-X009
- *   - scene.changeTo draws its transition; a hidden tab pauses the top
- *     scene — CVS-S009
+ *   - scene.changeTo draws its transition (fadeOut, slides); a hidden tab
+ *     pauses the top scene — CVS-S009
+ *   - each scene is an actor class placed by scene: (decision 4.4)
  *
  *   node plugins/frame.canvas/runtime/tests/scene-stack.test.mjs
  *
@@ -37,33 +38,42 @@ const pageValue = (key) => (pageState.has(key) ? JSON.parse(pageState.get(key)) 
 
 const scene = (body) => `libraries: canvas\n\ncanvasScene: id="screen" width=200 height=100\n\n${body}\n`;
 
+// Each scene is one actor (Updated: convergence decision 4.4 — a scene's
+// drawing, frame and input code are methods of a class that can CanvasDraw,
+// placed by scene:).
 const sources = {
   Menu: scene(`\tstate:
 \t\tinteger visits = 0
 \t\tinteger menuFrames = 0
 
+\tclass MenuScreen can CanvasDraw
+\t\tfunctions:
+\t\t\tpublic:
+\t\t\t\tvoid draw()
+\t\t\t\t\tcanvas.clear color="#menu"
+
+\t\t\t\tvoid onFrame(number dt)
+\t\t\t\t\tmenuFrames = menuFrames + 1
+
+\t\t\t\tvoid onPointerDown(number x, number y)
+\t\t\t\t\tscene.set "level" value=3
+\t\t\t\t\tscene.set "speed" value=2.5
+\t\t\t\t\tscene.set "hard" value=true
+\t\t\t\t\tscene.set "who" value="Ann"
+\t\t\t\t\tscene.change "Game"
+
+\t\t\t\tvoid onKeyDown(string key)
+\t\t\t\t\tscene.changeTo "Game" transition=key duration=1.0
+
+\t\t\t\tvoid onExit()
+\t\t\t\t\tpage.set "menuExits" value=menuFrames
+
 \tinit:
 \t\tvisits = visits + 1
 \t\tpage.set "menuVisits" value=visits
 
-\tdraw:
-\t\tcanvas.clear color="#menu"
-
-\tonFrame: param="dt"
-\t\tmenuFrames = menuFrames + 1
-
-\tonPointerDown:
-\t\tscene.set "level" value=3
-\t\tscene.set "speed" value=2.5
-\t\tscene.set "hard" value=true
-\t\tscene.set "who" value="Ann"
-\t\tscene.change "Game"
-
-\tonKeyDown: param="key"
-\t\tscene.changeTo "Game" transition=key duration=1.0
-
-\tonExit:
-\t\tpage.set "menuExits" value=menuFrames`),
+\tscene:
+\t\tMenuScreen`),
   Game: scene(`\tstate:
 \t\tinteger level = 0
 \t\tnumber speed = 0.0
@@ -72,6 +82,32 @@ const sources = {
 \t\tinteger pauses = 0
 \t\tinteger resumes = 0
 \t\tinteger clicks = 0
+
+\tclass GameScreen can CanvasDraw
+\t\tfunctions:
+\t\t\tpublic:
+\t\t\t\tvoid draw()
+\t\t\t\t\tcanvas.clear color="#game"
+
+\t\t\t\tvoid onFrame(number dt)
+\t\t\t\t\tframes = frames + 1
+\t\t\t\t\tpage.set "gameFrames" value=frames
+
+\t\t\t\tvoid onPointerDown(number x, number y)
+\t\t\t\t\tclicks = clicks + 1
+\t\t\t\t\tpage.set "gameClicks" value=clicks
+\t\t\t\t\tscene.push "Pause"
+
+\t\t\t\tvoid onKeyDown(string key)
+\t\t\t\t\tscene.change "Menu"
+
+\t\t\t\tvoid onPause()
+\t\t\t\t\tpauses = pauses + 1
+\t\t\t\t\tpage.set "gamePauses" value=pauses
+
+\t\t\t\tvoid onResume()
+\t\t\t\t\tresumes = resumes + 1
+\t\t\t\t\tpage.set "gameResumes" value=resumes
 
 \tinit:
 \t\tlevel = scene.get "level"
@@ -84,43 +120,29 @@ const sources = {
 \t\tpage.set "gameHard" value=hard
 \t\tpage.set "gameWho" value=who
 
-\tdraw:
-\t\tcanvas.clear color="#game"
-
-\tonFrame: param="dt"
-\t\tframes = frames + 1
-\t\tpage.set "gameFrames" value=frames
-
-\tonPointerDown:
-\t\tclicks = clicks + 1
-\t\tpage.set "gameClicks" value=clicks
-\t\tscene.push "Pause"
-
-\tonKeyDown: param="key"
-\t\tscene.change "Menu"
-
-\tonPause:
-\t\tpauses = pauses + 1
-\t\tpage.set "gamePauses" value=pauses
-
-\tonResume:
-\t\tresumes = resumes + 1
-\t\tpage.set "gameResumes" value=resumes`),
+\tscene:
+\t\tGameScreen`),
   Pause: scene(`\tstate:
 \t\tinteger level = 0
+
+\tclass PauseScreen can CanvasDraw
+\t\tfunctions:
+\t\t\tpublic:
+\t\t\t\tvoid draw()
+\t\t\t\t\tcanvas.rect x=0 y=0 width=10 height=10 color="#pause"
+
+\t\t\t\tvoid onPointerDown(number x, number y)
+\t\t\t\t\tscene.pop
+
+\t\t\t\tvoid onExit()
+\t\t\t\t\tpage.set "pauseExits" value=1
 
 \tinit:
 \t\tlevel = scene.get "level"
 \t\tpage.set "pauseLevel" value=level
 
-\tdraw:
-\t\tcanvas.rect x=0 y=0 width=10 height=10 color="#pause"
-
-\tonPointerDown:
-\t\tscene.pop
-
-\tonExit:
-\t\tpage.set "pauseExits" value=1`),
+\tscene:
+\t\tPauseScreen`),
 };
 
 const modules = new Map(Object.entries(sources).map(([name, src]) => [`https://game.test/scenes/${name}.wasm`, compileScene(src, name)]));
@@ -198,26 +220,27 @@ check(topName() === 'Menu' && pageValue('menuVisits') === 1, `scene.change back 
 
 // --- scene.changeTo transitions --------------------------------------------
 
-screen.fire('keydown', { key: 'crossfade' });
+// Updated: convergence decision Group 1, CNV-11 — the transitions are none,
+// fadeOut and the slides (crossfade, fade and instant were removed).
+screen.fire('keydown', { key: 'fadeOut' });
 await scenes.settled();
 screen.ctx.log.length = 0;
 frames(1); // first frame of the transition (t = 0)
-now += 500;
+now += 250;
 screen.ctx.log.length = 0;
-page.frame(now); // half way
-const log = screen.ctx.log;
-const alphaAtGame = (() => {
+page.frame(now); // a quarter of the way: Menu under a half-dark veil
+const veil = (() => {
   let alpha = 1;
   let seenMenu = false;
-  for (const e of log) {
+  for (const e of screen.ctx.log) {
     if (e[0] === 'set' && e[1] === 'globalAlpha') alpha = e[2];
     if (e[0] === 'set' && e[1] === 'fillStyle' && e[2] === '#menu') seenMenu = true;
-    if (e[0] === 'set' && e[1] === 'fillStyle' && e[2] === '#game' && seenMenu) return alpha;
+    if (e[0] === 'set' && e[1] === 'fillStyle' && e[2] === 'black' && seenMenu) return alpha;
   }
   return null;
 })();
-check(alphaAtGame !== null && near(alphaAtGame, 0.5, 0.05), `crossfade: Menu then Game at half opacity half way (alpha ${alphaAtGame})`);
-now += 600;
+check(veil !== null && near(veil, 0.5, 0.05), `fadeOut: the old scene darkens first (veil alpha ${veil} a quarter of the way)`);
+now += 850;
 screen.ctx.log.length = 0;
 page.frame(now);
 check(scenes.transition === null && JSON.stringify(fills(screen.ctx)) === '["#game"]', 'after its duration the transition ends');

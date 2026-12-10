@@ -1877,8 +1877,8 @@
   // transition while one runs. Scene requests made by a frame or a handler
   // run after it returns.
 
-  // `none` is the actor scenes' name for an instant change (scenes.md §23).
-  const TRANSITIONS = new Set(['none', 'instant', 'fadeOut', 'fade', 'crossfade', 'slideLeft', 'slideRight', 'slideUp', 'slideDown']);
+  // The scene transitions (scenes.md §23); `none` changes at once.
+  const TRANSITIONS = new Set(['none', 'fadeOut', 'slideLeft', 'slideRight', 'slideUp', 'slideDown']);
 
   function sceneNameOf(url) {
     const path = new URL(url).pathname;
@@ -2025,13 +2025,13 @@
         throw err;
       }
       this._push(loader);
-      const kind = TRANSITIONS.has(req.transition) ? req.transition : 'instant';
+      const kind = TRANSITIONS.has(req.transition) ? req.transition : 'none';
       if (!TRANSITIONS.has(req.transition)) {
         console.error(`[CleanCanvas] scene.changeTo: unknown transition "${req.transition}" — expected ${[...TRANSITIONS].join(', ')}`);
       }
-      this.transition = kind === 'instant' || kind === 'none' || !(req.duration > 0)
+      this.transition = kind === 'none' || !(req.duration > 0)
         ? null
-        : { from, kind: kind === 'fade' ? 'fadeOut' : kind, duration: req.duration, start: null };
+        : { from, kind, duration: req.duration, start: null };
       this._start(loader);
     }
 
@@ -2195,10 +2195,6 @@
             ctx.restore();
             break;
           }
-          case 'crossfade':
-            draw(from, ctx, I, 1);
-            draw(to, ctx, I, t);
-            break;
           case 'slideLeft':
             draw(from, ctx, shift(-w * t, 0), 1);
             draw(to, ctx, shift(w * (1 - t), 0), 1);

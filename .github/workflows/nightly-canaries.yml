@@ -54,11 +54,14 @@ jobs:
         run: echo "$HOME/.cleen/bin" >> "$GITHUB_PATH"
 
       - name: Install latest Clean Language compiler
+        env:
+          # Authenticated, so the shared runner IP rate limit does not apply.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # The old compiler lives at Ivan-Pasco/clean-language-compiler-old (the
           # original name now belongs to the new Clean Language project).
-          tag="$(curl -fsSL https://api.github.com/repos/Ivan-Pasco/clean-language-compiler-old/releases/latest | jq -r '.tag_name')"
+          tag="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" https://api.github.com/repos/Ivan-Pasco/clean-language-compiler-old/releases/latest | jq -r '.tag_name')"
           if [ -z "$tag" ] || [ "$tag" = "null" ]; then
             echo "Failed to resolve latest compiler tag from GitHub API"
             exit 1

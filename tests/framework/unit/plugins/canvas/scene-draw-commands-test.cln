@@ -15,33 +15,49 @@ start:
 	_frame_callback(0)
 	print("PASS: canvas-scene-draw-commands")
 
-canvasScene: id="demo" width=200 height=100 fps=30 background="#000000"
+canvasScene: id="demo" width=200 height=100 fps=30
+
+	state:
+		number frameCount = 0.0
+
+	// Updated: convergence decision 4.4 — drawing is an actor's draw(); the
+	// scene's background= became the Background actor's canvas.clear.
+	class Background can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.clear color="#000000"
+
+	class Shapes can CanvasDraw
+		functions:
+			public:
+				void onFrame(number dt)
+					frameCount = frameCount + dt * 60.0
+
+				void draw()
+					// Center dot
+					canvas.circle x=100 y=50 radius=10 color="#ffffff"
+					canvas.rect x=0 y=0 width=20 height=20 color="#ff0000" stroke=1 strokeColor="#ffffff"
+					canvas.drawPath "wave" stroke=2 color="#ffffff"
+
+					// Orbit
+					integer i = 0
+					while i < 3
+						number size = 2.0 + i.toNumber()
+						canvas.circle x=100.0 + size y=50.0 radius=size * 2.0 color="#4ecdc4"
+						i = i + 1
 
 	// Fixed: `on layer "shapes"` drew to an undeclared layer; draw calls go
 	// only to layers declared in layers: (CVS-D005).
 	layers:
 		layer "shapes" z=10
 
-	state:
-		number frameCount = 0.0
-
 	// A named path drawn with canvas.drawPath (frame-canvas.ebnf §11, §17).
 	path "wave":
 		moveTo x=0 y=50
 		quadTo cpX=50 cpY=0 x=100 y=50
 
-	onFrame: param="dt"
-		frameCount = frameCount + dt * 60.0
-
+	scene:
+		Background
 		on layer "shapes":
-			// Center dot
-			canvas.circle x=100 y=50 radius=10 color="#ffffff"
-			canvas.rect x=0 y=0 width=20 height=20 color="#ff0000"
-			canvas.drawPath "wave" stroke=2 color="#ffffff"
-
-			// Orbit
-			integer i = 0
-			while i < 3
-				number size = 2.0 + i.toNumber()
-				canvas.circle x=100.0 + size y=50.0 radius=size * 2.0 color="#4ecdc4"
-				i = i + 1
+			Shapes

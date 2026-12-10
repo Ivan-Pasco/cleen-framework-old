@@ -7,19 +7,7 @@ libraries: canvas
 start:
 	print("boot")
 
-canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
-
-	assets:
-		image "sky" src="images/sky.png"
-		spritesheet "hero" src="sprites/hero.png" frameWidth=48 frameHeight=64
-		sound "jump" src="audio/jump.wav"
-		music "theme" src="audio/theme.ogg"
-		font "pixel" src="fonts/pixel.woff2"
-
-	layers:
-		layer "background" z=0
-		layer "world" z=10
-		layer "hud" z=100
+canvasScene: id="decl" width=640 height=360 fps=60
 
 	state:
 		number heroX = 40.0
@@ -32,6 +20,78 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		boolean attacking = false
 		number pivot = 0.5
 		boolean skipRest = false
+		string lastKey = ""
+
+	// Updated: convergence decision 4.4 — the scene-wide draw:, onFrame: and
+	// handlers are actor methods; background= became the Sky's clear.
+	class Sky can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.clear color="#000000"
+					canvas.rect x=0 y=0 width=640 height=360 gradient="skyFade"
+					canvas.circle x=500 y=80 radius=60 gradient="sun"
+
+					// A blank line and a comment inside a body keep the lines after them.
+
+				void onFrame(number dt)
+					heroX = heroX + heroVX * dt
+
+				void onPointerDown(number px, number py)
+					heroVX = 200.0
+					attacking = true
+					emit particles "dust" x=px y=py
+
+				void onKeyDown(string key)
+					lastKey = key
+					if key == "skip"
+						skipRest = true
+						return
+					if key == "noskip"
+						skipRest = false
+						return
+					if key == "ArrowLeft"
+						heroVX = -50.0
+						return
+					lives = lives - 1
+
+	class Hero can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.sprite "hero" x=heroX y=heroY state="heroFSM"
+					canvas.sprite "hero" x=300 y=200 clip=1 anchorX=0.5 anchorY=1
+					canvas.sprite "hero" x=10.0 y=20.0 state="heroFSM" anchorX=1.0 anchorY=pivot
+					canvas.sprite "hero" x=100 y=100 clip=0 rotation=90 anchorX=pivot anchorY=pivot
+					canvas.sprite "hero" x=50 y=60 clip=0 flipX=true anchorX=0.25
+
+	class Hud can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.text value="Lives: " + lives.toString() x=10 y=20 size=14 color="#ffffff" font="pixel"
+					canvas.text value="Key: " + lastKey x=10 y=40 size=14 color="#ffffff"
+					canvas.text value="x=" + lives.toString() + " y=" + lives.toString() x=10 y=60 size=14 color="#ffffff"
+					// The scene's state as text, for the runtime test.
+					canvas.text value="state {heroX} {heroVX} {lives} {attacking}" x=10 y=80
+					canvas.clip rect x=0 y=0 width=640 height=360:
+						canvas.save
+						if skipRest
+							return
+						canvas.circle x=1 y=1 radius=1 color="#ffffff"
+						canvas.restore
+
+	assets:
+		image "sky" src="images/sky.png"
+		spritesheet "hero" src="sprites/hero.png" frameWidth=48 frameHeight=64
+		sound "jump" src="audio/jump.wav"
+		music "theme" src="audio/theme.ogg"
+		font "pixel" src="fonts/pixel.woff2"
+
+	layers:
+		layer "background" z=0
+		layer "world" z=10
+		layer "hud" z=100
 
 	animSprite "heroIdle":
 		sheet = "hero"
@@ -58,10 +118,10 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 			shape = "circle"
 			radius = 12
 		overLifetime:
-			size = 1.0 -> 0.2
-			alpha = 1.0..0.0
-			speed = 1.0 -> 0.5
-			color = "#ffffff" -> "#000000"
+			size = 1.0 to 0.2
+			alpha = 1.0 to 0.0
+			speed = 1.0 to 0.5
+			color = "#ffffff" to "#000000"
 		forces:
 			gravity = 120
 			drag = 0.95
@@ -71,7 +131,7 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		heroX from=-50.0 to=heroX + 100.0
 		heroY to=180.0
 		duration = 0.6
-		ease = "easeOutBack"
+		ease = "backOut"
 		delay = 0.1
 
 	tween "bob":
@@ -88,22 +148,22 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		followY to=0
 		duration = 3.0
 		along = "loop"
-		orient = true
+		orient = followAngle
 
 	timeline "intro":
 		at 0.0:
-			tween "slideIn"
+			play tween "slideIn"
 		after gap=0.2:
-			tween "bob"
+			play tween "bob"
 		together stagger=0.1:
-			tween "follow"
-			tween "bob"
+			play tween "follow"
+			play tween "bob"
 
 	timeline "outro":
 		at 0.5:
-			animate heroY from=0.0 to=10.0 duration=1.0 ease="easeInQuad" delay=0.5
+			animate heroY from=0.0 to=10.0 duration=1.0 ease="quadIn" delay=0.5
 		after gap=0.25:
-			tween "slideIn"
+			play tween "slideIn"
 		onComplete:
 			attacking = true
 
@@ -117,18 +177,18 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 			play animSprite "heroAttack"
 			onComplete "idle"
 		transitions:
-			"idle" -> "attack" when attacking
-			"idle" -> "idle" when heroVX > 100.0
+			"idle" to "attack" when attacking
+			"idle" to "idle" when heroVX > 100.0
 			"attack" onComplete "idle"
 
 	path "loop":
 		moveTo x=0 y=0
 		lineTo x=200 y=0
-		curveTo x=200 y=100 cx=260 cy=50
+		quadTo x=200 y=100 cpX=260 cpY=50
 		curveTo x=0 y=100 cp1x=150 cp1y=140 cp2x=50 cp2y=140
-		// Fixed: angles were degrees; arc angles are radians (the runtime hands
-		// them to CanvasRenderingContext2D.arc; the spec does not name the unit).
-		arcTo x=0 y=50 radius=50 startAngle=1.5707963267948966 endAngle=4.71238898038469
+		// Updated: convergence decision Group 1, CNV-26 — arcTo angles are
+		// degrees, like every other angle (were radians).
+		arcTo x=0 y=50 radius=50 startAngle=90 endAngle=270
 		closed = true
 
 	path "wave":
@@ -148,7 +208,7 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 	camera:
 		followX = heroX
 		followY = heroY - 40.0
-		smoothing = 0.1
+		smoothing = 0.9
 		deadzoneWidth = 60
 		deadzoneHeight = 40
 		boundsX = 0
@@ -161,40 +221,10 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		play timeline "intro"
 		start animState "heroFSM"
 
-	draw:
-		canvas.rect x=0 y=0 width=640 height=360 gradient="skyFade"
-		canvas.circle x=500 y=80 radius=60 gradient="sun"
-
-		// A blank line and a comment inside a body keep the lines after them.
+	scene:
+		on layer "background":
+			Sky
 		on layer "world":
-			canvas.sprite "hero" x=heroX y=heroY state="heroFSM"
-			canvas.sprite "hero" x=300 y=200 clip=1 anchorX=0.5 anchorY=1
-			canvas.sprite "hero" x=10.0 y=20.0 state="heroFSM" anchorX=1.0 anchorY=pivot
-			canvas.sprite "hero" x=100 y=100 clip=0 rotation=90 anchorX=pivot anchorY=pivot
-			canvas.sprite "hero" x=50 y=60 clip=0 flipX=true anchorX=0.25
+			Hero
 		on layer "hud":
-			canvas.text value="Lives: " + lives.toString() x=10 y=20 size=14 color="#ffffff" font="pixel"
-			canvas.text value="Key: " + input.lastKey x=10 y=40 size=14 color="#ffffff"
-			canvas.text value="x=" + lives.toString() + " y=" + lives.toString() x=10 y=60 size=14 color="#ffffff"
-			canvas.clip x=0 y=0 width=640 height=360:
-				canvas.save
-				if skipRest
-					return
-				canvas.circle x=1 y=1 radius=1 color="#ffffff"
-				canvas.restore
-
-	onFrame: param="dt"
-
-		heroX = heroX + heroVX * dt
-
-
-	onPointerDown: param="px,py"
-		heroVX = 200.0
-		attacking = true
-		emit particles "dust" x=px y=py
-
-	onKeyDown: param="key"
-		if key == "ArrowLeft"
-			heroVX = -50.0
-			return
-		lives = lives - 1
+			Hud

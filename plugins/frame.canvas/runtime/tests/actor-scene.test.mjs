@@ -23,7 +23,7 @@
  * Exit 0 when every check passes, 1 otherwise.
  */
 
-import { checker, cleanup, compileScene, fills, installPage, loadRuntime, makeCanvas, near, quietRuntimeLogs, requireCompiler } from './lib/harness.mjs';
+import { checker, cleanup, compileScene, compiler, fills, installPage, loadRuntime, makeCanvas, near, quietRuntimeLogs, requireCompiler } from './lib/harness.mjs';
 
 const SUITE = 'frame.canvas actor scenes';
 requireCompiler(SUITE);
@@ -528,6 +528,58 @@ const actor = (draw, extra = '') => `\tclass A can CanvasDraw\n\t\tfunctions:\n\
   runFrames(1);
   check(near(b.masterVolume, 0.5), `audio.setMasterVolume volume= sets the master volume (got ${b.masterVolume})`);
   check(texts(el.ctx).includes('true'), `audio.mute / audio.isMuted() (texts: ${JSON.stringify(texts(el.ctx))})`);
+}
+
+// ---------------------------------------------------------------------------
+// cln migrate --rule canvas-scene: a scene written the old way, rewritten
+// into an actor scene, draws what the old scene drew (the old defaults are
+// written out)
+// ---------------------------------------------------------------------------
+
+{
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'canvas-migrate-'));
+  const file = join(dir, 'old.cln');
+  writeFileSync(file, `libraries: canvas
+
+canvasScene: id="migrated" width=100 height=100 background="#101010"
+
+	state:
+		number spin = 0.0
+
+	draw:
+		canvas.clear
+		canvas.rect x=1 y=2
+		canvas.circle x=5 y=5 r=7 color="#ff0000" filled=false
+		canvas.text value="hi" x=0 y=0
+
+	onFrame: param="t"
+		spin = spin + t
+`);
+  let migrated = '';
+  try {
+    execFileSync(compiler, ['migrate', '--write', '--rule', 'canvas-scene', file], { stdio: 'pipe' });
+    migrated = readFileSync(file, 'utf8');
+  } catch (err) {
+    migrated = String(err.stdout || '') + String(err.stderr || '');
+  }
+  rmSync(dir, { recursive: true, force: true });
+  check(/class Stage can CanvasDraw/.test(migrated) && /void onFrame\(number t\)/.test(migrated) && /\tscene:\n\t\tStage/.test(migrated),
+    `cln migrate turns the scene-wide blocks into an actor class placed by scene: (got: ${migrated.slice(0, 300)})`);
+  const el = makeCanvas('migrated', 100, 100);
+  page.canvases.set('migrated', el);
+  const body = migrated.slice(migrated.indexOf('\n\n', migrated.indexOf('canvasScene:')) + 2);
+  await startScene('migrated', 'width=100 height=100', body.trimEnd());
+  el.ctx.log.length = 0;
+  runFrames(1);
+  const f = fills(el.ctx);
+  check(f[0] === '#101010', `background= became the colour of canvas.clear (fills ${JSON.stringify(f)})`);
+  check(calls(el.ctx, 'fillRect').some((a) => a.join(',') === '1,2,100,100'), 'the old rect default size 100 x 100 is written out');
+  check(calls(el.ctx, 'arc').some((a) => a[2] === 7) && sets(el.ctx, 'strokeStyle').includes('#ff0000'), 'r= and filled=false became radius= and an outline');
+  check(sets(el.ctx, 'textBaseline').includes('alphabetic'), 'the old text baseline is written out');
 }
 
 result.failures === 0 ? console.log(`PASS: ${SUITE}`) : null;

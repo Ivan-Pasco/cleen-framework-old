@@ -61,20 +61,26 @@ canvasScene: id="game" width=100 height=50
 \t\tinteger score = 0
 \t\tinteger hardSeen = 0
 
-\tdraw:
-\t\tcanvas.clear color="#000000"
+\tclass Board can CanvasDraw
+\t\tfunctions:
+\t\t\tpublic:
+\t\t\t\tvoid draw()
+\t\t\t\t\tcanvas.clear color="#000000"
 
-\tonFrame: param="dt"
-\t\tinteger previous = page.get "score"
-\t\tinteger missing = page.get "nothing"
-\t\tpage.set "previous" value=previous
-\t\tpage.set "missing" value=missing
-\t\tscore = score + 7
-\t\tpage.set "score" value=score
-\t\tstring level = page.get "difficulty"
-\t\tif level == "hard"
-\t\t\thardSeen = hardSeen + 1
-\t\tpage.set "hardSeen" value=hardSeen
+\t\t\t\tvoid onFrame(number dt)
+\t\t\t\t\tinteger previous = page.get "score"
+\t\t\t\t\tinteger missing = page.get "nothing"
+\t\t\t\t\tpage.set "previous" value=previous
+\t\t\t\t\tpage.set "missing" value=missing
+\t\t\t\t\tscore = score + 7
+\t\t\t\t\tpage.set "score" value=score
+\t\t\t\t\tstring level = page.get "difficulty"
+\t\t\t\t\tif level == "hard"
+\t\t\t\t\t\thardSeen = hardSeen + 1
+\t\t\t\t\tpage.set "hardSeen" value=hardSeen
+
+\tscene:
+\t\tBoard
 `, [`frame.canvas=${pluginDir}`]);
 
 const win = createWindow('<canvas id="game" width="100" height="50" data-scene="/scenes/Game.wasm"></canvas><span id="score"></span>');

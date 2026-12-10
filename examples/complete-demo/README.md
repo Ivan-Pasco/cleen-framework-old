@@ -108,19 +108,25 @@ Database.save(user) onError:
 
 ```clean
 // app/canvas/particles.cln (excerpt)
-canvasScene: id="particles" width=800 height=400 fps=60 background="#0d1117"
+canvasScene: id="particles" width=800 height=400 fps=60
 
-	layers:
-		layer "particles" z=0
+	class Orbit can CanvasDraw
+		public:
+			integer count = 50
+		number turn = 0.0
 
-	state:
-		number frameCount = 0.0
+		functions:
+			public:
+				void onFrame(number dt)
+					turn = turn + 1.2 * dt
 
-	onFrame: param="dt"
-		frameCount = frameCount + dt * 60.0
+				void draw()
+					canvas.circle radius=20 color="#ffffff30"
 
-		on layer "particles":
-			canvas.circle x=400 y=200 radius=20 color="#ffffff30"
+	scene:
+		Background
+		Orbit at x=400 y=200
 ```
 
+Every visible thing is an actor class that `can CanvasDraw`; `scene:` places the instances.
 The scene draws into the page's `<canvas id="particles">` element (its `id=`), which names the module with `data-scene=`.

@@ -1,20 +1,25 @@
-// Main canvas scene: state, per-frame update, and drawing.
+// Main canvas scene: one actor that moves a greeting across the canvas.
+// Every visible thing is a class that can CanvasDraw, placed by scene:.
 
-canvasScene: id="main" width=800 height=600 fps=60 background="#1a1a2e"
+canvasScene: id="main" width=800 height=600 fps=60
 
-	state:
+	class Greeting can CanvasDraw
+		public:
+			string message = "Hello Canvas!"
 		number x = 400.0
 		number speed = 120.0
 
-	init:
-		// One-time setup: runs after state: is initialised.
+		functions:
+			public:
+				void onFrame(number dt)
+					// dt is the time since the last frame, in seconds.
+					x = x + speed * dt
+					if x > 700.0 or x < 100.0
+						speed = 0.0 - speed
 
-	draw:
-		canvas.clear color="#1a1a2e"
-		canvas.text value="Hello Canvas!" x=x y=300 size=32 color="#ffffff" align="center"
+				void draw()
+					canvas.clear color="#1a1a2e"
+					canvas.text value=message x=x y=300 size=32 color="#ffffff" align="center" baseline="middle"
 
-	onFrame: param="dt"
-		// dt is the time since the last frame, in seconds.
-		x = x + speed * dt
-		if x > 700.0 or x < 100.0
-			speed = 0.0 - speed
+	scene:
+		Greeting

@@ -1,14 +1,14 @@
 [plugin]
 name = "frame.canvas"
-version = "3.1.0"
-description = "Canvas animation and rendering plugin for Clean Language — every visible thing is a class that can CanvasDraw, placed by a scene: block (decision 4.4). v3.1.0 (canvas slice 5.9): actor classes in the scene file (fields, constructor(), methods; draw(), onFrame(number dt), pointer, key and lifecycle hooks delivered to every actor and its children with local positions), scene: instances with field attributes, at x= y= placement, as \"name\" and on layer; any-type scene state as module state; tweens, timelines and animate on state, named instance fields and an actor's own fields; fill and outline in one command (stroke=, strokeColor=), canvas.image \"name\" alpha=, canvas.scale scaleX= scaleY=, canvas.blend, canvas.clip rect|circle|path, canvas.render; family-first easings (quart, quint, circ) and ease.*() ; path arcTo in degrees; timeline onComplete: runs any statement, play tween steps, resume timeline, together stagger= anywhere; animState \"a\" to \"b\"; particle spin, colour lists, `to` ramps; audio.setMasterVolume volume=, music setVolume, mute / unmute / isMuted, volume and pitch range checks, autoplay errors; static camera x / y (centre), smoothing as the share covered, CANVAS002; touching rectangles collide, rayCircle in scene units; CANVAS001..005 and FRAME-CANVAS-E7xx/E8xx checks. The scene-wide draw: / onFrame: form still compiles (removed in 4.0). Needs compiler 0.33.228 and clean-server 1.9.148."
+version = "4.0.0"
+description = "Canvas animation and rendering plugin for Clean Language — every visible thing is a class that can CanvasDraw, placed by a scene: block (decision 4.4). v4.0.0 (canvas slice 5.9, part 2): the scene-wide draw: / onFrame: / handler form and background= are removed (FRAME-CANVAS-E413, E412 name the actor form; `cln migrate --rule canvas-scene` rewrites a scene), as are the immediate path API, one-line effect setters, canvas.blendMode, input.* polling, deltaTime() / time() / fps(), camera.setPosition / setZoom, audio.masterVolume, the old easing names, -> transitions and ramps, quadratic curveTo, closePath, orient = true and the placeholder types (Sprite, Path, ...); transitions are none / fadeOut / slides; canvas.clear on a recorded frame keeps the layers drawn before it; canvas.image / canvas.sprite take an asset-name expression first. Needs compiler 0.33.228 and clean-server 1.9.148. — v3.1.0 (canvas slice 5.9): actor classes in the scene file (fields, constructor(), methods; draw(), onFrame(number dt), pointer, key and lifecycle hooks delivered to every actor and its children with local positions), scene: instances with field attributes, at x= y= placement, as \"name\" and on layer; any-type scene state as module state; tweens, timelines and animate on state, named instance fields and an actor's own fields; fill and outline in one command (stroke=, strokeColor=), canvas.image \"name\" alpha=, canvas.scale scaleX= scaleY=, canvas.blend, canvas.clip rect|circle|path, canvas.render; family-first easings (quart, quint, circ) and ease.*() ; path arcTo in degrees; timeline onComplete: runs any statement, play tween steps, resume timeline, together stagger= anywhere; animState \"a\" to \"b\"; particle spin, colour lists, `to` ramps; audio.setMasterVolume volume=, music setVolume, mute / unmute / isMuted, volume and pitch range checks, autoplay errors; static camera x / y (centre), smoothing as the share covered, CANVAS002; touching rectangles collide, rayCircle in scene units; CANVAS001..005 and FRAME-CANVAS-E7xx/E8xx checks. The scene-wide draw: / onFrame: form still compiles (removed in 4.0). Needs compiler 0.33.228 and clean-server 1.9.148."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
 # Actor classes need the class spec constructor entry and per-method
 # visibility (typed-emission §3.13, compiler 0.33.228).
-min_compiler_version = "0.33.228"
+min_compiler_version = "0.33.229"
 # Plugin Contracts v2 — runtime-abi.md §4. ABI version stamped into WASM at
 # compile time when built with --target=plugin; loader verifies it when present.
 abi_version = "1.0.0"
@@ -88,7 +88,9 @@ expand = "expand_block_typed"
 version = 3
 
 [language]
-# Block-level keywords that start a declaration
+# Block-level keywords that start a declaration of a canvasScene: body
+# (actor scenes, decision 4.4: drawing and per-frame code live in actor
+# classes; scene: places them).
 blocks = [
   "canvasScene",
   "assets",
@@ -105,345 +107,164 @@ blocks = [
   "camera",
   "init",
   "scene",
-  "draw",
-  "onFrame",
-  "onPointerDown",
-  "onPointerMove",
-  "onPointerUp",
-  "onKeyDown",
-  "onKeyUp",
-  "onExit",
-  "onPause",
-  "onResume",
 ]
 
 # Keywords used within plugin context
 keywords = [
-  # canvasScene attributes
   { name = "width", description = "Canvas width in pixels", context = "config" },
   { name = "height", description = "Canvas height in pixels", context = "config" },
   { name = "fps", description = "Target frames per second", context = "config" },
-  { name = "background", description = "Background color", context = "config" },
-  { name = "param", description = "Parameter name for event handler variable", context = "config" },
-
-  # assets sub-block keywords
+  { name = "id", description = "Id of the page's <canvas> element (default \"canvas\")", context = "config" },
+  { name = "CanvasDraw", description = "Capability an actor class claims: class Ship can CanvasDraw (draw() required; onFrame, pointer, key and lifecycle hooks optional)", context = "type" },
+  { name = "draw", description = "Actor hook: void draw() — the actor's drawing, in its local coordinates", context = "method" },
+  { name = "onFrame", description = "Actor hook: void onFrame(number dt) — per-frame update; dt is seconds since the last frame", context = "method" },
+  { name = "onPointerDown", description = "Actor hook: void onPointerDown(number x, number y) — position relative to the actor", context = "method" },
+  { name = "onPointerMove", description = "Actor hook: void onPointerMove(number x, number y)", context = "method" },
+  { name = "onPointerUp", description = "Actor hook: void onPointerUp(number x, number y)", context = "method" },
+  { name = "onKeyDown", description = "Actor hook: void onKeyDown(string key)", context = "method" },
+  { name = "onKeyUp", description = "Actor hook: void onKeyUp(string key)", context = "method" },
+  { name = "onExit", description = "Actor hook: void onExit() — the scene ends", context = "method" },
+  { name = "onPause", description = "Actor hook: void onPause() — another scene covers this one, or the tab is hidden", context = "method" },
+  { name = "onResume", description = "Actor hook: void onResume()", context = "method" },
+  { name = "scene", description = "scene: — the instances of the scene, last in the body: ClassName [as \"name\"] [field=value ...] [at x= y=]", context = "block" },
+  { name = "as", description = "Names a scene: instance: Player as \"hero\" (then hero.x in tweens, animState conditions, camera)", context = "config" },
+  { name = "at", description = "Placement of a scene: instance: at x= y=", context = "config" },
   { name = "image", description = "Load a static image asset", context = "block" },
   { name = "spritesheet", description = "Load a tiled spritesheet asset", context = "block" },
   { name = "sound", description = "Load a sound effect asset", context = "block" },
   { name = "music", description = "Load a music track asset", context = "block" },
-  { name = "font", description = "Load a font asset for use with canvas.text font= attribute", context = "block" },
+  { name = "font", description = "Load a font asset for canvas.text font=", context = "block" },
   { name = "frameWidth", description = "Width of a single spritesheet frame in pixels", context = "config" },
   { name = "frameHeight", description = "Height of a single spritesheet frame in pixels", context = "config" },
-  { name = "cols", description = "Number of columns in a spritesheet grid", context = "config" },
-  { name = "rows", description = "Number of rows in a spritesheet grid", context = "config" },
   { name = "src", description = "Asset source path relative to public/", context = "config" },
-
-  # layers keywords
-  { name = "layer", description = "Named render layer declaration inside layers: block", context = "block" },
+  { name = "layer", description = "Named render layer declaration inside layers:", context = "block" },
   { name = "z", description = "Draw order for a named layer (lower = drawn first)", context = "config" },
-
-  # state keywords
-  { name = "state", description = "Persistent mutable variables block (inside canvasScene) or FSM state name", context = "both" },
-
-  # animSprite keywords
-  { name = "sheet", description = "Spritesheet reference for an animSprite clip", context = "config" },
-  { name = "frames", description = "Frame range for animSprite (e.g. 0..7)", context = "config" },
-  { name = "loop", description = "Whether the animation loops (true/false)", context = "config" },
-
-  # tween keywords
-  { name = "to", description = "Destination value for a tween variable (e.g. logoX from=-300 to=400)", context = "config" },
-  { name = "from", description = "Starting value for a tween variable (omit to start from current value)", context = "config" },
-  { name = "duration", description = "Tween or animation duration in seconds", context = "config" },
-  { name = "ease", description = "Easing function name string (e.g. \"easeOutElastic\", \"snap\")", context = "config" },
-  { name = "repeat", description = "Repeat count for a tween (-1 = infinite)", context = "config" },
-  { name = "yoyo", description = "Reverse direction on each repeat (true/false)", context = "config" },
-  { name = "delay", description = "Start delay in seconds before a tween begins", context = "config" },
-  { name = "along", description = "Named path reference for path-following tween", context = "config" },
-  { name = "orient", description = "Orient object to follow path direction (true/false)", context = "config" },
-  { name = "onComplete", description = "Tween or timeline completion callback (state name or expression)", context = "config" },
-
-  # timeline keywords
-  { name = "at", description = "Absolute time position in a timeline (seconds from start)", context = "block" },
-  { name = "after", description = "Relative time after previous block ends; overlap= or gap= for offset", context = "block" },
-  { name = "together", description = "All animations start simultaneously; stagger= adds cascading delay", context = "block" },
-  { name = "overlap", description = "Overlap seconds on after: block (starts that many seconds before previous ends)", context = "config" },
-  { name = "gap", description = "Gap seconds on after: block (starts that many seconds after previous ends)", context = "config" },
-  { name = "stagger", description = "Per-child delay in seconds on together: block (GSAP-style stagger)", context = "config" },
-  { name = "animate", description = "Inline animate expression: animate varName from=-300 to=400 duration=0.5 ease=\"easeOut\"", context = "expression" },
-
-  # animState keywords
-  { name = "transitions", description = "Transition rules block inside animState", context = "block" },
-  { name = "when", description = "Condition clause on animState transition: \"idle\" -> \"walk\" when speed > 10", context = "config" },
-  { name = "initial", description = "Initial state name for an animState machine", context = "config" },
-
-  # particles keywords
-  { name = "emitter", description = "Particle emitter rate/shape configuration sub-block", context = "block" },
-  { name = "lifetime", description = "Particle lifetime range (e.g. 1.0..3.0)", context = "config" },
-  { name = "overLifetime", description = "Properties animated over particle lifetime (size, alpha, color, speed)", context = "block" },
-  { name = "forces", description = "Forces applied to particles sub-block (gravity, drag, wind, turbulence, attractor)", context = "block" },
-  { name = "gravity", description = "Gravity force on particles (pixels/s²)", context = "config" },
-  { name = "drag", description = "Velocity drag multiplier applied each frame (0–1)", context = "config" },
-  { name = "wind", description = "Constant wind force: wind x= y=", context = "expression" },
-  { name = "turbulence", description = "Random turbulence force: turbulence strength= scale=", context = "expression" },
-  { name = "attractor", description = "Attractor point force: attractor x= y= strength=", context = "expression" },
-  { name = "rate", description = "Particles emitted per second", context = "config" },
-  { name = "shape", description = "Particle render shape (\"circle\" / \"square\" / \"star\")", context = "config" },
-  { name = "image", description = "Particle render image asset name (replaces shape)", context = "config" },
-  { name = "radius", description = "Particle circle radius or emitter circle radius", context = "config" },
-  { name = "size", description = "Particle image size in pixels", context = "config" },
-
-  # path keywords
-  { name = "moveTo", description = "Move path pen to position (no colon): moveTo x= y=", context = "expression" },
-  { name = "lineTo", description = "Straight line segment: lineTo x= y=", context = "expression" },
-  { name = "curveTo", description = "Bézier segment: curveTo x= y= cx= cy= (one control point, quadratic) or cp1x= cp1y= cp2x= cp2y= (cubic)", context = "expression" },
-  { name = "quadTo", description = "Quadratic Bézier segment: quadTo cpX= cpY= x= y=", context = "expression" },
-  { name = "arcTo", description = "Arc segment: arcTo x= y= radius= startAngle= endAngle=", context = "expression" },
-  { name = "closePath", description = "Close the current path back to start", context = "expression" },
-  { name = "closed", description = "Whether a path is automatically closed (true/false)", context = "config" },
-
-  # gradient keywords
-  { name = "linear", description = "Linear gradient type attribute: gradient \"name\" linear x1= y1= x2= y2=:", context = "config" },
-  { name = "radial", description = "Radial gradient type attribute: gradient \"name\" radial cx= cy= r=:", context = "config" },
-  { name = "stop", description = "Color stop in a gradient: stop 0.0 color=\"#color\"", context = "block" },
-  { name = "gradient", description = "Apply a named gradient as fill: gradient=\"gradientName\" on shape calls", context = "config" },
-
-  # customEase keyword
-  { name = "customEase", description = "Declare a named custom cubic-bezier easing: customEase \"name\" x1= y1= x2= y2=", context = "block" },
-
-  # camera keywords (flat camelCase, max 2 levels deep)
-  { name = "followX", description = "Camera follow target X (expression or state variable)", context = "config" },
-  { name = "followY", description = "Camera follow target Y (expression or state variable)", context = "config" },
-  { name = "smoothing", description = "Camera follow smoothing factor (0=instant, 1=no movement)", context = "config" },
-  { name = "deadzoneWidth", description = "Camera follow deadzone width in pixels", context = "config" },
-  { name = "deadzoneHeight", description = "Camera follow deadzone height in pixels", context = "config" },
-  { name = "boundsX", description = "World boundary left edge for camera", context = "config" },
-  { name = "boundsY", description = "World boundary top edge for camera", context = "config" },
-  { name = "boundsWidth", description = "World boundary total width for camera", context = "config" },
-  { name = "boundsHeight", description = "World boundary total height for camera", context = "config" },
-  { name = "zoom", description = "Camera zoom factor", context = "config" },
-
-  # Sprite rendering attributes
-  { name = "clip", description = "Spritesheet frame index for canvas.sprite", context = "config" },
-  { name = "tint", description = "Tint color applied to a sprite (hex or rgba string)", context = "config" },
-  { name = "tintStrength", description = "Tint blend strength (0.0 = no tint, 1.0 = full tint)", context = "config" },
-  { name = "anchorX", description = "Horizontal anchor for sprite rotation/scaling (0.0–1.0; x/y are the top-left corner by default, CVS-C006)", context = "config" },
-  { name = "anchorY", description = "Vertical anchor for sprite rotation/scaling (0.0–1.0; x/y are the top-left corner by default, CVS-C006)", context = "config" },
-  { name = "scaleX", description = "Horizontal scale factor for sprite or group", context = "config" },
-  { name = "scaleY", description = "Vertical scale factor for sprite or group", context = "config" },
-  { name = "rotation", description = "Rotation angle in degrees for sprite or group", context = "config" },
-  { name = "alpha", description = "Opacity value (0.0–1.0) for sprite or group", context = "config" },
-  { name = "flipX", description = "Mirror sprite horizontally (true/false)", context = "config" },
-  { name = "flipY", description = "Mirror sprite vertically (true/false)", context = "config" },
-
-  # Event handler blocks
-  { name = "onFrame", description = "Per-frame update logic handler", context = "block" },
-  { name = "onPointerDown", description = "Handle pointer down (click/touch) events", context = "block" },
-  { name = "onPointerMove", description = "Handle pointer move (mouse/touch movement) events", context = "block" },
-  { name = "onPointerUp", description = "Handle pointer up (release) events", context = "block" },
-  { name = "onKeyDown", description = "Handle key press events", context = "block" },
-  { name = "onKeyUp", description = "Handle key release events", context = "block" },
-  { name = "onExit", description = "Called when the scene is exited (cleanup, save state)", context = "block" },
-  { name = "onPause", description = "Called when the scene loses focus (tab hidden, overlay opens)", context = "block" },
-  { name = "onResume", description = "Called when the scene regains focus after pause", context = "block" },
-
-  # Scene management
-  { name = "scene", description = "Scene management namespace (change, push, pop, set, get)", context = "expression" },
-  { name = "page", description = "Canvas/UI bridge namespace (set, get — shares values with frame.ui HTML layer)", context = "expression" },
-
-  # Control keywords for animation
-  { name = "play", description = "Play a named tween, timeline, or animSprite", context = "expression" },
-  { name = "pause", description = "Pause a named tween or timeline", context = "expression" },
-  { name = "stop", description = "Stop a named tween or timeline", context = "expression" },
-  { name = "seek", description = "Seek a timeline to a time position in seconds", context = "expression" },
-  { name = "resume", description = "Resume a paused tween", context = "expression" },
-  { name = "emit", description = "One-shot particle burst: emit particles \"name\" x= y=", context = "expression" },
-  { name = "start", description = "Start an animation state machine", context = "expression" },
-  { name = "on", description = "Route draw calls to a named layer: on layer \"name\":", context = "expression" },
+  { name = "on", description = "on layer \"name\": in scene: puts the instances under it on that layer", context = "config" },
+  { name = "sheet", description = "Spritesheet asset name inside animSprite", context = "config" },
+  { name = "frames", description = "Frame range A..B inside animSprite", context = "config" },
+  { name = "loop", description = "animSprite: true loops, false holds the last frame", context = "config" },
+  { name = "duration", description = "Seconds an animation, transition or fade lasts", context = "config" },
+  { name = "ease", description = "Easing name: linear, easeIn, cubicOut, elasticOut, ... or a customEase", context = "config" },
+  { name = "delay", description = "Seconds before a tween starts", context = "config" },
+  { name = "repeat", description = "Extra repeats; -1 loops forever", context = "config" },
+  { name = "yoyo", description = "Reverse on alternate repeats", context = "config" },
+  { name = "along", description = "Path a tween follows: along = \"pathName\"", context = "config" },
+  { name = "orient", description = "Angle value a path tween turns to its direction: orient = shipAngle", context = "config" },
+  { name = "from", description = "Start value of a tween line", context = "config" },
+  { name = "to", description = "Target value (tween line, animState transition \"a\" to \"b\", particle ramp a to b, seek to=)", context = "config" },
+  { name = "after", description = "Timeline step after the previous one: after:, after gap=, after overlap=", context = "config" },
+  { name = "together", description = "Start play tween lines together (stagger= seconds apart)", context = "block" },
+  { name = "stagger", description = "Seconds between the tweens of together:", context = "config" },
+  { name = "onComplete", description = "Timeline: onComplete: body runs at the end; animState: onComplete \"state\"", context = "config" },
+  { name = "initial", description = "Starting state of an animState", context = "config" },
+  { name = "transitions", description = "Transitions of an animState: \"a\" to \"b\" when <boolean>", context = "block" },
+  { name = "when", description = "Condition of an animState transition (any boolean expression)", context = "config" },
+  { name = "emitter", description = "Particle spawn settings (rate, burst, shape)", context = "block" },
+  { name = "initial", description = "Particle starting values (speed, angle, spin, size, color)", context = "block" },
+  { name = "overLifetime", description = "Particle ramps: size = 1.0 to 0.2", context = "block" },
+  { name = "forces", description = "Particle forces: gravity, drag, wind, turbulence, attractor", context = "block" },
+  { name = "followX", description = "Camera follows this x", context = "config" },
+  { name = "followY", description = "Camera follows this y", context = "config" },
+  { name = "smoothing", description = "Share of the distance the follow camera covers each 1/60 s (1 snaps)", context = "config" },
+  { name = "zoom", description = "Camera zoom", context = "config" },
+  { name = "strokeColor", description = "Outline colour of a shape", context = "config" },
+  { name = "stroke", description = "Outline width of a shape (line width of canvas.line)", context = "config" },
+  { name = "cornerRadius", description = "Rounded rectangle corners", context = "config" },
+  { name = "rx", description = "Ellipse horizontal radius", context = "config" },
+  { name = "ry", description = "Ellipse vertical radius", context = "config" },
+  { name = "alpha", description = "Opacity 0..1 (image, sprite, group)", context = "config" },
+  { name = "scaleX", description = "Horizontal scale (canvas.scale, group, sprite)", context = "config" },
+  { name = "scaleY", description = "Vertical scale", context = "config" },
+  { name = "axis", description = "canvas.rotate axis: only \"z\" in 2D", context = "config" },
+  { name = "mode", description = "canvas.blend mode", context = "config" },
+  { name = "tint", description = "Sprite tint colour", context = "config" },
+  { name = "tintStrength", description = "Sprite tint amount (default 1.0)", context = "config" },
+  { name = "anchorX", description = "Sprite anchor, fraction of the frame width", context = "config" },
+  { name = "anchorY", description = "Sprite anchor, fraction of the frame height", context = "config" },
+  { name = "transition", description = "scene.changeTo transition: none, fadeOut, slideLeft, slideRight, slideUp, slideDown", context = "config" },
+  { name = "volume", description = "Audio volume 0..1", context = "config" },
+  { name = "pitch", description = "Audio playback rate 0.25..4", context = "config" },
 ]
 
-# Custom types provided by the plugin
-types = [
-  { name = "Canvas", description = "Canvas rendering context" },
-  { name = "Sprite", description = "Sprite sheet reference" },
-  { name = "Sound", description = "Sound effect reference" },
-  { name = "Music", description = "Music track reference" },
-  { name = "Image", description = "Image asset reference" },
-  { name = "Font", description = "Font asset reference" },
-  { name = "Tween", description = "Named tween animation" },
-  { name = "Timeline", description = "Named sequence of tweens" },
-  { name = "AnimState", description = "Animation state machine" },
-  { name = "Particles", description = "Particle emitter definition" },
-  { name = "Gradient", description = "Named gradient fill" },
-  { name = "Path", description = "Named vector path" },
-]
-
-# Built-in functions/expressions (see §27 of 12_frame_canvas.md for bridge contract)
+# Built-in functions and commands
 functions = [
-  # Drawing — basic shapes
-  { name = "canvas.clear", signature = "canvas.clear\ncanvas.clear color=\"#1a1a2e\"", description = "Clear canvas. Optional color overrides background." },
-  { name = "canvas.circle", signature = "canvas.circle x=${x} y=${y} radius=${r} color=\"${color}\" filled=${true}", description = "Draw circle; filled=true (default) for filled, filled=false for outline" },
-  { name = "canvas.rect", signature = "canvas.rect x=${x} y=${y} width=${w} height=${h} color=\"${color}\" filled=${true} cornerRadius=${0}", description = "Draw rectangle; optional cornerRadius for rounded corners" },
-  { name = "canvas.line", signature = "canvas.line fromX=${x1} fromY=${y1} toX=${x2} toY=${y2} stroke=${1} color=\"${color}\"", description = "Draw line segment" },
-  { name = "canvas.triangle", signature = "canvas.triangle x1=${x1} y1=${y1} x2=${x2} y2=${y2} x3=${x3} y3=${y3} color=\"${color}\" filled=${true}", description = "Draw triangle" },
-  { name = "canvas.ellipse", signature = "canvas.ellipse x=${x} y=${y} radiusX=${rx} radiusY=${ry} color=\"${color}\" filled=${true}", description = "Draw ellipse" },
-  { name = "canvas.text", signature = "canvas.text value=\"${text}\" x=${x} y=${y} size=${16} color=\"${color}\" font=\"${fontName}\" align=\"${left}\" baseline=\"${top}\"", description = "Draw text; font= references a named font asset from assets: block" },
-  { name = "canvas.image", signature = "canvas.image src=\"${name}\" x=${x} y=${y} width=${w} height=${h}", description = "Draw image asset by name" },
-  { name = "canvas.sprite", signature = "canvas.sprite \"${name}\" x=${x} y=${y}\ncanvas.sprite \"${name}\" x=${x} y=${y} clip=${0}\ncanvas.sprite \"${name}\" x=${x} y=${y} state=\"${fsm}\"\ncanvas.sprite \"${name}\" x=${x} y=${y} sheet=\"${run}\" clip=${2}", description = "Draw sprite — static, by clip index, by FSM state, or by sheet+clip. Supports tint=, tintStrength=, alpha=, scaleX=, scaleY=, rotation=, anchorX=, anchorY=, flipX=, flipY=", maps_to = "_sprite_draw" },
-
-  # Drawing — transforms
-  { name = "canvas.save", signature = "canvas.save", description = "Push transform stack (pair with canvas.restore)" },
-  { name = "canvas.restore", signature = "canvas.restore", description = "Pop transform stack" },
-  { name = "canvas.translate", signature = "canvas.translate x=${x} y=${y}", description = "Translate canvas origin" },
-  { name = "canvas.rotate", signature = "canvas.rotate angle=${degrees}", description = "Rotate canvas (degrees, clockwise)" },
-  { name = "canvas.scale", signature = "canvas.scale x=${sx} y=${sy}", description = "Scale canvas" },
-
-  # Drawing — effect scopes
-  { name = "canvas.alpha", signature = "canvas.alpha value=${0.5}:\n\t// drawing commands", description = "Apply global alpha to all drawing inside the block" },
-  { name = "canvas.shadow", signature = "canvas.shadow blur=${10} offsetX=${2} offsetY=${2} color=\"${rgba(0,0,0,0.5)}\":\n\t// drawing commands", description = "Apply drop shadow to all drawing inside the block" },
-  { name = "canvas.blur", signature = "canvas.blur radius=${4}:\n\t// drawing commands", description = "Apply blur filter to all drawing inside the block" },
-  { name = "canvas.glow", signature = "canvas.glow color=\"${color}\" blur=${12}:\n\t// drawing commands", description = "Apply glow (bloom) to all drawing inside the block" },
-  { name = "canvas.blendMode", signature = "canvas.blendMode mode=\"${multiply}\":\n\t// drawing commands", description = "Apply blend mode to all drawing inside the block (multiply, screen, overlay, …)" },
-
-  # Drawing — layers
-  { name = "on layer", signature = "on layer \"${name}\":\n\t// drawing commands", description = "Route draw calls to a layer declared in layers: (an undeclared name is a compile error, CVS-D005)" },
-
-  # Drawing — named paths
-  { name = "canvas.drawPath", signature = "canvas.drawPath \"${name}\" stroke=${1} color=\"${color}\"", description = "Stroke a path declared with path \"name\": as a visible line" },
-
-  # Drawing — immediate-mode path primitives (spec §17)
-  { name = "canvas.beginPath", signature = "canvas.beginPath", description = "Start a new immediate-mode path. Pair with canvas.fill or canvas.stroke." },
-  { name = "canvas.moveTo", signature = "canvas.moveTo x=${x} y=${y}", description = "Move pen to (x, y) without drawing" },
-  { name = "canvas.lineTo", signature = "canvas.lineTo x=${x} y=${y}", description = "Add a line segment from the current point to (x, y)" },
-  { name = "canvas.curveTo", signature = "canvas.curveTo cpX=${cpX} cpY=${cpY} x=${x} y=${y}", description = "Add a quadratic bezier curve to (x, y) using control point (cpX, cpY)" },
-  { name = "canvas.cubicTo", signature = "canvas.cubicTo cp1x=${cp1x} cp1y=${cp1y} cp2x=${cp2x} cp2y=${cp2y} x=${x} y=${y}", description = "Add a cubic bezier curve to (x, y) using two control points" },
-  { name = "canvas.arc", signature = "canvas.arc x=${x} y=${y} radius=${r} startAngle=${0} endAngle=${6.283}", description = "Add an arc; angles in radians" },
-  { name = "canvas.closePath", signature = "canvas.closePath", description = "Close the current path back to its starting point" },
-  { name = "canvas.fill", signature = "canvas.fill color=\"${color}\"", description = "Fill the current immediate-mode path with the given color" },
-  { name = "canvas.stroke", signature = "canvas.stroke color=\"${color}\" width=${1}", description = "Stroke the current immediate-mode path" },
-
-  # Drawing — groups and clip regions
-  { name = "canvas.group", signature = "canvas.group x=${x} y=${y} rotation=${0} scaleX=${1.0} scaleY=${1.0} alpha=${1.0}:\n\t// child drawing commands", description = "Apply shared transform to a group of draw calls; group attributes (x, y, rotation, scaleX, scaleY, alpha) can be animated with tweens" },
-  { name = "canvas.clip", signature = "canvas.clip x=${x} y=${y} width=${w} height=${h}:\n\t// masked drawing commands", description = "Restrict drawing to a region; supports rect (x, y, width, height), circle (x, y, radius), or path (path=name)" },
-
-  # Audio — sound effects
-  { name = "audio.play", signature = "audio.play \"${name}\"\naudio.play \"${name}\" volume=${0.8} pitch=${1.0}", description = "Play a named sound effect (loaded in assets: as sound)", maps_to = "_audio_play_sound" },
-
-  # Audio — music tracks
-  { name = "audio.music.play", signature = "audio.music.play \"${name}\" loop=${true} volume=${0.8}", description = "Play a named music track (loaded in assets: as music)", maps_to = "_audio_music_play" },
-  { name = "audio.music.stop", signature = "audio.music.stop", description = "Stop current music track immediately", maps_to = "_audio_music_stop" },
-  { name = "audio.music.pause", signature = "audio.music.pause", description = "Pause current music track", maps_to = "_audio_music_pause" },
-  { name = "audio.music.resume", signature = "audio.music.resume", description = "Resume paused music track", maps_to = "_audio_music_resume" },
-  { name = "audio.music.fadeOut", signature = "audio.music.fadeOut duration=${1.0}", description = "Fade out current music track over duration seconds", maps_to = "_audio_music_fade_out" },
-  { name = "audio.music.crossfade", signature = "audio.music.crossfade \"${newTrack}\" duration=${1.5}\naudio.music.crossfade \"${fromTrack}\" to=\"${toTrack}\" duration=${1.5}", description = "Crossfade to a new track (from the current one, or from a named track with to=)", maps_to = "_audio_music_crossfade" },
-  { name = "audio.masterVolume", signature = "audio.masterVolume value=${0.8}", description = "Set master volume (0–1)", maps_to = "_audio_set_master_volume" },
-
-  # Input polling
-  { name = "input.mouseX", signature = "input.mouseX", description = "Get mouse X position", maps_to = "_input_mouse_x" },
-  { name = "input.mouseY", signature = "input.mouseY", description = "Get mouse Y position", maps_to = "_input_mouse_y" },
-  { name = "input.keyDown", signature = "input.keyDown(\"${key}\")", description = "Check if key is currently held (returns 1/0)", maps_to = "_input_key_down" },
-  { name = "input.keyJustPressed", signature = "input.keyJustPressed(\"${key}\")", description = "Check if key was pressed this frame (returns 1/0)", maps_to = "_input_key_just_pressed" },
-  { name = "input.keyJustReleased", signature = "input.keyJustReleased(\"${key}\")", description = "Check if key was released this frame (returns 1/0)", maps_to = "_input_key_just_released" },
-
-  # Tween control
-  { name = "play tween", signature = "play tween \"${name}\"", description = "Play a named tween from the beginning", maps_to = "_tween_play" },
-  { name = "pause tween", signature = "pause tween \"${name}\"", description = "Pause a running tween", maps_to = "_tween_pause" },
-  { name = "stop tween", signature = "stop tween \"${name}\"", description = "Stop and reset a tween", maps_to = "_tween_stop" },
-  { name = "resume tween", signature = "resume tween \"${name}\"", description = "Resume a paused tween", maps_to = "_tween_resume" },
-  { name = "animate", signature = "animate ${varName} to=${value} duration=${0.5} ease=\"${easeOutQuad}\"", description = "Inline animate: animates a state variable to a target value", maps_to = "_tween_animate" },
-
-  # Timeline control
-  { name = "play timeline", signature = "play timeline \"${name}\"", description = "Play a named timeline from the beginning", maps_to = "_timeline_play" },
-  { name = "pause timeline", signature = "pause timeline \"${name}\"", description = "Pause a running timeline", maps_to = "_timeline_pause" },
-  { name = "stop timeline", signature = "stop timeline \"${name}\"", description = "Stop a timeline", maps_to = "_timeline_stop" },
-  { name = "seek timeline", signature = "seek timeline \"${name}\" to=${seconds}", description = "Seek a timeline to a time position in seconds", maps_to = "_timeline_seek" },
-
-  # AnimState control
-  { name = "start animState", signature = "start animState \"${name}\"", description = "Start an animation state machine", maps_to = "_anim_state_start" },
-  { name = "animState.force", signature = "animState.force \"${name}\" to=\"${stateName}\"", description = "Force an FSM into a named state for one frame (use to= not state=)", maps_to = "_anim_state_force" },
-  { name = "animState.current", signature = "animState.current \"${name}\"", description = "Get the current state name of an FSM", maps_to = "_anim_state_current" },
-
-  # Particles control
-  { name = "emit particles", signature = "emit particles \"${name}\" x=${x} y=${y}", description = "One-shot particle burst at position", maps_to = "_particles_emit" },
-  { name = "start particles", signature = "start particles \"${name}\" x=${x} y=${y}", description = "Start continuous particle emitter at position", maps_to = "_particles_start" },
-  { name = "stop particles", signature = "stop particles \"${name}\"", description = "Stop a continuous particle emitter", maps_to = "_particles_stop" },
-
-  # Collision
-  { name = "collision.circles", signature = "collision.circles x1=${cx1} y1=${cy1} r1=${r1} x2=${cx2} y2=${cy2} r2=${r2}", description = "Circle vs circle collision test (returns 1/0)", maps_to = "_collision_circles" },
-  { name = "collision.rects", signature = "collision.rects x1=${x1} y1=${y1} w1=${w1} h1=${h1} x2=${x2} y2=${y2} w2=${w2} h2=${h2}", description = "AABB vs AABB collision test (returns 1/0)", maps_to = "_collision_rects" },
-  { name = "collision.pointRect", signature = "collision.pointRect px=${px} py=${py} rx=${rx} ry=${ry} rw=${rw} rh=${rh}", description = "Point in rectangle test (returns 1/0)", maps_to = "_collision_point_rect" },
-  { name = "collision.circleRect", signature = "collision.circleRect cx=${cx} cy=${cy} r=${r} rx=${rx} ry=${ry} rw=${rw} rh=${rh}", description = "Circle vs rectangle collision test (returns 1/0)", maps_to = "_collision_circle_rect" },
-  { name = "collision.pointCircle", signature = "collision.pointCircle px=${px} py=${py} cx=${cx} cy=${cy} r=${r}", description = "Point in circle test (returns 1/0)", maps_to = "_collision_point_circle" },
-  { name = "collision.rayCircle", signature = "collision.rayCircle ox=${ox} oy=${oy} dx=${dx} dy=${dy} cx=${cx} cy=${cy} r=${r}", description = "Ray vs circle — returns hit distance or -1", maps_to = "_collision_ray_circle" },
-
-  # Camera
-  { name = "camera.setPosition", signature = "camera.setPosition x=${x} y=${y}", description = "Set camera world position", maps_to = "_camera_set_position" },
-  { name = "camera.setZoom", signature = "camera.setZoom zoom=${1.0}", description = "Set camera zoom factor", maps_to = "_camera_set_zoom" },
-  { name = "camera.shake", signature = "camera.shake intensity=${10} duration=${0.3}", description = "Trigger camera shake", maps_to = "_camera_shake" },
-
-  # Scene management and parameter passing
-  { name = "scene.change", signature = "scene.change \"${name}\"", description = "Replace current scene", maps_to = "_scene_change" },
-  { name = "scene.push", signature = "scene.push \"${name}\"", description = "Push scene onto stack", maps_to = "_scene_push" },
-  { name = "scene.pop", signature = "scene.pop()", description = "Pop top scene from stack", maps_to = "_scene_pop" },
-  { name = "scene.changeTo", signature = "scene.changeTo \"${name}\" transition=\"${fade}\" duration=${0.5}", description = "Animated scene change with transition", maps_to = "_scene_change_animated" },
-  { name = "scene.set", signature = "scene.set \"${key}\" value=${value}", description = "Store a value to pass to the next scene", maps_to = "_scene_set" },
-  { name = "scene.get", signature = "scene.get \"${key}\"", description = "Read a value passed from the previous scene", maps_to = "_scene_get" },
-
-  # Canvas/UI bridge
-  { name = "page.set", signature = "page.set \"${key}\" value=${value}", description = "Expose a canvas value to the surrounding HTML/UI layer (frame.ui {{ key }})", maps_to = "_page_set" },
-  { name = "page.get", signature = "page.get \"${key}\"", description = "Read a value set by the surrounding HTML/UI layer", maps_to = "_page_get" },
-
-  # Timing
-  { name = "deltaTime", signature = "deltaTime()", description = "Time since last frame in seconds", maps_to = "_canvas_get_delta_time" },
-  { name = "time", signature = "time()", description = "Total elapsed time since scene start in seconds", maps_to = "_canvas_get_time" },
+  { name = "canvas.clear", signature = "canvas.clear color=\"#1a1a2e\"", description = "Fill the canvas (black without color=); once per frame, from a Background actor" },
+  { name = "canvas.rect", signature = "canvas.rect x=${x} y=${y} width=${w} height=${h} color=\"${color}\"", description = "Rectangle from its top-left; cornerRadius=, gradient=, stroke=, strokeColor=" },
+  { name = "canvas.circle", signature = "canvas.circle x=${x} y=${y} radius=${r} color=\"${color}\"", description = "Circle around a centre; gradient=, stroke=, strokeColor=" },
+  { name = "canvas.ellipse", signature = "canvas.ellipse x=${x} y=${y} rx=${rx} ry=${ry} color=\"${color}\"", description = "Ellipse; stroke=, strokeColor=" },
+  { name = "canvas.triangle", signature = "canvas.triangle x1=${x1} y1=${y1} x2=${x2} y2=${y2} x3=${x3} y3=${y3} color=\"${color}\"", description = "Triangle; stroke=, strokeColor=" },
+  { name = "canvas.line", signature = "canvas.line fromX=${x1} fromY=${y1} toX=${x2} toY=${y2} stroke=${1} color=\"${color}\"", description = "Line segment" },
+  { name = "canvas.text", signature = "canvas.text value=\"${text}\" x=${x} y=${y} size=${16} color=\"${color}\"", description = "Text; align= left/center/right, baseline= top/middle/alphabetic, font= a font asset" },
+  { name = "canvas.image", signature = "canvas.image \"${name}\" x=${x} y=${y}", description = "Draw an image asset; width=, height=, alpha=" },
+  { name = "canvas.sprite", signature = "canvas.sprite \"${sheet}\" x=${x} y=${y} state=\"${fsm}\"", description = "Draw a spritesheet frame: state= (an animState) or clip=; flipX, flipY, scaleX, scaleY, rotation, alpha, tint, tintStrength, anchorX, anchorY" },
+  { name = "canvas.drawPath", signature = "canvas.drawPath \"${path}\" stroke=${2} color=\"${color}\"", description = "Stroke a scene-level path" },
+  { name = "canvas.render", signature = "canvas.render ${child} at x=${x} y=${y}", description = "Draw a child actor at an offset" },
+  { name = "canvas.save", signature = "canvas.save", description = "Save the transform" },
+  { name = "canvas.restore", signature = "canvas.restore", description = "Restore the transform" },
+  { name = "canvas.translate", signature = "canvas.translate x=${x} y=${y}", description = "Move the origin" },
+  { name = "canvas.rotate", signature = "canvas.rotate angle=${degrees}", description = "Rotate (degrees, clockwise)" },
+  { name = "canvas.scale", signature = "canvas.scale scaleX=${2.0} scaleY=${2.0}", description = "Scale each axis" },
+  { name = "canvas.group", signature = "canvas.group x=${x} y=${y} rotation=${0} scaleX=${1} scaleY=${1} alpha=${1}:\n\t// drawing", description = "Transform block" },
+  { name = "canvas.alpha", signature = "canvas.alpha value=${0.5}:\n\t// drawing", description = "Opacity block" },
+  { name = "canvas.glow", signature = "canvas.glow color=\"${#3b82f6}\" blur=${16}:\n\t// drawing", description = "Glow block" },
+  { name = "canvas.shadow", signature = "canvas.shadow blur=${8} offsetX=${2} offsetY=${4} color=\"${rgba(0,0,0,0.5)}\":\n\t// drawing", description = "Shadow block" },
+  { name = "canvas.blur", signature = "canvas.blur radius=${4}:\n\t// drawing", description = "Blur block" },
+  { name = "canvas.blend", signature = "canvas.blend mode=\"${screen}\":\n\t// drawing", description = "Blend block: normal, screen, multiply, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion" },
+  { name = "canvas.clip", signature = "canvas.clip rect x=${x} y=${y} width=${w} height=${h}:\n\t// drawing", description = "Clip block: rect, circle x= y= radius=, or path \"name\"" },
+  { name = "audio.play", signature = "audio.play \"${sound}\" volume=${1.0}", description = "Play a sound asset", maps_to = "_audio_play_sound" },
+  { name = "audio.music.play", signature = "audio.music.play \"${track}\" loop=${true} volume=${0.8}", description = "Play a music asset", maps_to = "_audio_music_play" },
+  { name = "audio.music.setVolume", signature = "audio.music.setVolume \"${track}\" volume=${0.5}", description = "Set a track's volume", maps_to = "_audio_music_set_volume" },
+  { name = "audio.setMasterVolume", signature = "audio.setMasterVolume volume=${0.8}", description = "Set the master volume", maps_to = "_audio_set_master_volume" },
+  { name = "audio.mute", signature = "audio.mute", description = "Mute all audio", maps_to = "_audio_mute" },
+  { name = "audio.unmute", signature = "audio.unmute", description = "Unmute", maps_to = "_audio_unmute" },
+  { name = "audio.isMuted", signature = "audio.isMuted()", description = "True when muted", maps_to = "_audio_is_muted" },
+  { name = "animate", signature = "animate ${value} to=${target} duration=${0.5} ease=\"${cubicOut}\"", description = "One-off tween of a state number, a named instance field or the actor's own field", maps_to = "_tween_animate" },
+  { name = "camera.shake", signature = "camera.shake intensity=${8} duration=${0.4} falloff=\"${linear}\"", description = "Shake the camera", maps_to = "_camera_shake" },
+  { name = "collision.circles", signature = "collision.circles x1=${x1} y1=${y1} r1=${r1} x2=${x2} y2=${y2} r2=${r2}", description = "1 when two circles touch or overlap", maps_to = "_collision_circles" },
+  { name = "collision.rects", signature = "collision.rects x1= y1= w1= h1= x2= y2= w2= h2=", description = "1 when two rectangles touch or overlap", maps_to = "_collision_rects" },
+  { name = "collision.rayCircle", signature = "collision.rayCircle ox= oy= dx= dy= cx= cy= r=", description = "Distance to the hit in scene units, or -1", maps_to = "_collision_ray_circle" },
+  { name = "ease.cubicInOut", signature = "ease.cubicInOut(${t})", description = "An easing curve at t in 0..1 (every family: ease.quadIn, ease.elasticOut, ...)", maps_to = "_ease_custom" },
+  { name = "scene.change", signature = "scene.change \"${name}\"", description = "Replace the scene", maps_to = "_scene_change" },
+  { name = "scene.changeTo", signature = "scene.changeTo \"${name}\" transition=\"${fadeOut}\" duration=${0.3}", description = "Change with a transition", maps_to = "_scene_change_animated" },
+  { name = "scene.push", signature = "scene.push \"${name}\"", description = "Push a scene", maps_to = "_scene_push" },
+  { name = "scene.pop", signature = "scene.pop", description = "Pop the top scene", maps_to = "_scene_pop" },
+  { name = "scene.set", signature = "scene.set \"${key}\" value=${value}", description = "Pass a value to the next scene", maps_to = "_scene_set" },
+  { name = "scene.get", signature = "scene.get \"${key}\"", description = "Read a value from the previous scene (typed by the receiver)", maps_to = "_scene_get" },
+  { name = "page.set", signature = "page.set \"${key}\" value=${value}", description = "Share a value with the page", maps_to = "_page_set" },
+  { name = "page.get", signature = "page.get \"${key}\"", description = "Read a value the page shared", maps_to = "_page_get" },
 ]
 
 # Auto-completion suggestions
 completions = [
-  # Top-level scene block
-  { trigger = "canvasScene:", insert = "canvasScene: width=${1:800} height=${2:600} fps=${3:60}\n\n\tstate:\n\t\t${4:// persistent variables}\n\n\tdraw:\n\t\tcanvas.clear color=\"${5:#1a1a2e}\"\n\t\t${6:// drawing commands}\n\n\tonFrame: param=\"dt\"\n\t\t${7:// update logic}" },
-
-  # Sub-blocks
+  { trigger = "canvasScene:", insert = "canvasScene: width=${1:800} height=${2:600} fps=${3:60}\n\n\tclass ${4:Ball} can CanvasDraw\n\t\tnumber ${5:x} = ${6:0.0}\n\n\t\tfunctions:\n\t\t\tpublic:\n\t\t\t\tvoid onFrame(number dt)\n\t\t\t\t\t${7:// update}\n\n\t\t\t\tvoid draw()\n\t\t\t\t\t${8:canvas.circle radius=20 color=\"#e94560\"}\n\n\tscene:\n\t\t${4:Ball} at x=${9:400} y=${10:300}" },
+  { trigger = "class", insert = "class ${1:Name} can CanvasDraw\n\tfunctions:\n\t\tpublic:\n\t\t\tvoid draw()\n\t\t\t\t${2:// drawing}" },
+  { trigger = "scene:", insert = "scene:\n\t${1:ClassName} at x=${2:0} y=${3:0}" },
   { trigger = "assets:", insert = "assets:\n\tspritesheet \"${1:hero}\" src=\"${2:sprites/hero.png}\" frameWidth=${3:48} frameHeight=${4:64}\n\tsound \"${5:jump}\" src=\"${6:sounds/jump.wav}\"" },
-  { trigger = "layers:", insert = "layers:\n\tlayer \"background\" z=0\n\tlayer \"world\" z=10\n\tlayer \"characters\" z=20\n\tlayer \"hud\" z=100" },
-  { trigger = "state:", insert = "state:\n\tnumber ${1:x} = ${2:0.0}\n\tnumber ${3:y} = ${4:0.0}" },
+  { trigger = "layers:", insert = "layers:\n\tlayer \"background\" z=0\n\tlayer \"world\" z=10\n\tlayer \"hud\" z=100" },
+  { trigger = "state:", insert = "state:\n\tinteger ${1:score} = ${2:0}" },
   { trigger = "init:", insert = "init:\n\t${1:// one-time setup}" },
-  { trigger = "draw:", insert = "draw:\n\tcanvas.clear color=\"${1:#1a1a2e}\"\n\t${2:// drawing commands}" },
-
-  # Animation
-  { trigger = "tween \"", insert = "tween \"${1:name}\":\n\t${2:variable} from=${3:0} to=${4:100}\n\tduration = ${5:0.5}\n\tease = \"${6:easeOut}\"" },
-  { trigger = "timeline \"", insert = "timeline \"${1:name}\":\n\tat 0.0:\n\t\tanimate ${2:variable} from=${3:0} to=${4:100} duration=${5:0.5} ease=\"${6:easeOut}\"\n\tafter:\n\t\tanimate ${7:variable2} to=${8:value2} duration=${9:0.4}" },
-  { trigger = "animState \"", insert = "animState \"${1:name}\":\n\tstate \"${2:idle}\":\n\t\tcanvas.sprite \"${3:hero}\" x=heroX y=heroY\n\tstate \"${4:walk}\":\n\t\tcanvas.sprite \"${3:hero}\" x=heroX y=heroY state=\"${4:walk}\"\n\ttransitions:\n\t\t\"${2:idle}\" -> \"${4:walk}\" when ${5:speed > 10}\n\tinitial = \"${2:idle}\"" },
+  { trigger = "tween \"", insert = "tween \"${1:name}\":\n\t${2:value} from=${3:0} to=${4:100}\n\tduration = ${5:0.5}\n\tease = \"${6:cubicOut}\"" },
+  { trigger = "timeline \"", insert = "timeline \"${1:name}\":\n\tat 0.0:\n\t\tanimate ${2:value} to=${3:100} duration=${4:0.5} ease=\"${5:cubicOut}\"\n\tafter:\n\t\tplay tween \"${6:name}\"\n\tonComplete:\n\t\t${7:// any statement}" },
+  { trigger = "animState \"", insert = "animState \"${1:name}\":\n\tstate \"${2:idle}\":\n\t\tplay animSprite \"${3:clip}\"\n\tstate \"${4:walk}\":\n\t\tplay animSprite \"${5:clip2}\"\n\ttransitions:\n\t\t\"${2:idle}\" to \"${4:walk}\" when ${6:hero.speed > 10}\n\tinitial = \"${2:idle}\"" },
   { trigger = "animSprite \"", insert = "animSprite \"${1:name}\":\n\tsheet = \"${2:spritesheetName}\"\n\tframes = ${3:0}..${4:7}\n\tfps = ${5:12}\n\tloop = ${6:true}" },
-  { trigger = "particles \"", insert = "particles \"${1:name}\":\n\temitter:\n\t\trate = ${2:60}\n\t\tshape = \"${3:point}\"\n\tlifetime = ${4:0.5}..${5:1.5}\n\tspeed = ${6:100}..${7:300}\n\tangle = ${8:-180}..${9:180}\n\tcolor = \"${10:#ffffff}\"\n\toverLifetime:\n\t\tsize = 1.0..0.0\n\t\talpha = 1.0..0.0" },
-  { trigger = "path \"", insert = "path \"${1:name}\":\n\tmoveTo x=${2:0} y=${3:0}\n\tcurveTo x=${4:300} y=${5:200} cx=${6:100} cy=${7:-50}" },
+  { trigger = "particles \"", insert = "particles \"${1:name}\":\n\temitter:\n\t\trate = ${2:60}\n\t\tshape = \"${3:point}\"\n\tlifetime = ${4:0.5}..${5:1.5}\n\tinitial:\n\t\tspeed = ${6:100}..${7:300}\n\t\tangle = ${8:-180}..${9:180}\n\t\tcolor = [\"${10:#ffffff}\"]\n\toverLifetime:\n\t\tsize = 1.0 to 0.0\n\t\talpha = 1.0 to 0.0" },
+  { trigger = "path \"", insert = "path \"${1:name}\":\n\tmoveTo x=${2:0} y=${3:0}\n\tquadTo x=${4:300} y=${5:200} cpX=${6:100} cpY=${7:-50}" },
   { trigger = "gradient \"", insert = "gradient \"${1:name}\" linear x1=${2:0} y1=${3:0} x2=${4:800} y2=${5:0}:\n\tstop 0.0 color=\"${6:#3b82f6}\"\n\tstop 1.0 color=\"${7:#8b5cf6}\"" },
   { trigger = "customEase \"", insert = "customEase \"${1:snap}\" x1=${2:0.68} y1=${3:-0.55} x2=${4:0.265} y2=${5:1.55}" },
-  { trigger = "camera:", insert = "camera:\n\tfollowX = ${1:playerX}\n\tfollowY = ${2:playerY}\n\tsmoothing = ${3:0.08}\n\tdeadzoneWidth = ${4:200}\n\tdeadzoneHeight = ${5:100}" },
-
-  # Event handlers
-  { trigger = "onFrame:", insert = "onFrame: param=\"dt\"\n\t${1:// per-frame update logic — dt is seconds since last frame}" },
-  { trigger = "onPointerDown:", insert = "onPointerDown: param=\"x,y\"\n\t${1:// handle click/touch at x, y}" },
-  { trigger = "onPointerMove:", insert = "onPointerMove: param=\"mx,my\"\n\t${1:// handle pointer movement}" },
-  { trigger = "onPointerUp:", insert = "onPointerUp: param=\"x,y\"\n\t${1:// handle pointer release}" },
-  { trigger = "onKeyDown:", insert = "onKeyDown: param=\"key\"\n\tif key == \"${1:ArrowLeft}\"\n\t\t${2:// handle key press}" },
-  { trigger = "onKeyUp:", insert = "onKeyUp: param=\"key\"\n\tif key == \"${1:ArrowLeft}\"\n\t\t${2:// handle key release}" },
-  { trigger = "onExit:", insert = "onExit:\n\t${1:// cleanup before scene leaves}" },
-  { trigger = "onPause:", insert = "onPause:\n\t${1:// called when scene loses focus}" },
-  { trigger = "onResume:", insert = "onResume:\n\t${1:// called when scene regains focus}" },
-
-  # Drawing helpers
+  { trigger = "camera:", insert = "camera:\n\tfollowX = ${1:hero.x}\n\tfollowY = ${2:hero.y}\n\tsmoothing = ${3:0.1}" },
+  { trigger = "void onFrame", insert = "void onFrame(number dt)\n\t${1:// per-frame update — dt is seconds since the last frame}" },
+  { trigger = "void onPointerDown", insert = "void onPointerDown(number x, number y)\n\t${1:// x, y relative to the actor}" },
+  { trigger = "void onKeyDown", insert = "void onKeyDown(string key)\n\tif key == \"${1:ArrowLeft}\"\n\t\t${2:// handle key press}" },
   { trigger = "canvas.circle", insert = "canvas.circle x=${1:0} y=${2:0} radius=${3:10} color=\"${4:blue}\"" },
   { trigger = "canvas.rect", insert = "canvas.rect x=${1:0} y=${2:0} width=${3:100} height=${4:100} color=\"${5:green}\"" },
-  { trigger = "canvas.sprite", insert = "canvas.sprite \"${1:name}\" x=${2:0} y=${3:0}" },
+  { trigger = "canvas.sprite", insert = "canvas.sprite \"${1:name}\" x=${2:0} y=${3:0} clip=${4:0}" },
   { trigger = "canvas.group", insert = "canvas.group x=${1:0} y=${2:0} rotation=${3:0} scaleX=${4:1.0} scaleY=${5:1.0}:\n\t${6:// child drawing commands}" },
-  { trigger = "canvas.clip", insert = "canvas.clip x=${1:0} y=${2:0} width=${3:200} height=${4:200}:\n\t${5:// masked drawing commands}" },
-  { trigger = "on layer", insert = "on layer \"${1:hud}\":\n\t${2:// layer drawing}" },
-  { trigger = "canvas.alpha", insert = "canvas.alpha value=${1:0.5}:\n\t${2:// drawing commands}" },
-  { trigger = "canvas.shadow", insert = "canvas.shadow blur=${1:10} offsetX=${2:2} offsetY=${3:2} color=\"${4:rgba(0,0,0,0.5)}\":\n\t${5:// drawing commands}" },
-  { trigger = "canvas.glow", insert = "canvas.glow color=\"${1:#feca57}\" blur=${2:12}:\n\t${3:// drawing commands}" },
+  { trigger = "canvas.clip", insert = "canvas.clip rect x=${1:0} y=${2:0} width=${3:200} height=${4:200}:\n\t${5:// masked drawing commands}" },
+  { trigger = "canvas.render", insert = "canvas.render ${1:child} at x=${2:0} y=${3:0}" },
+  { trigger = "on layer", insert = "on layer \"${1:hud}\":\n\t${2:ClassName}" },
   { trigger = "audio.play", insert = "audio.play \"${1:sfxName}\" volume=${2:1.0}" },
   { trigger = "audio.music.play", insert = "audio.music.play \"${1:track}\" loop=${2:true} volume=${3:0.8}" },
-  { trigger = "emit particles", insert = "emit particles \"${1:name}\" x=${2:playerX} y=${3:playerY}" },
+  { trigger = "emit particles", insert = "emit particles \"${1:name}\" x=${2:x} y=${3:y}" },
 ]
 
 [paths]
@@ -827,39 +648,40 @@ block_folder_rules = [
 ]
 
 [ai]
-description = "Canvas animation plugin. All game/animation logic lives inside canvasScene: blocks. Use onFrame: param=\"dt\" for per-frame updates with the delta time. Use tween/timeline for animations — never animate manually in onFrame. Use layers: for draw order."
+description = "Canvas animation plugin. Every visible thing is a class that can CanvasDraw (draw() required; onFrame(number dt), onPointerDown(number x, number y), onKeyDown(string key), onExit() ... optional), declared in the canvasScene: block and placed by its scene: block (last). Use tween/timeline for animations, layers: and on layer in scene: for draw order."
 constraints = [
-  "All scene logic belongs inside canvasScene: — never put game logic in endpoints: or functions: at file level",
-  "Multiply movement by the onFrame: param= delta time (onFrame: param=\"dt\" ... x = x + speed * dt) for frame-rate-independent movement (CVS-L001, CVS-L005)",
-  "state: holds integer, number and boolean variables, each with an initial value (CVS-X008)",
-  "Use tween: or timeline: for animations — never manually increment values in onFrame to animate",
-  "Declare all assets in the assets: block — never hardcode src paths in draw calls",
-  "Use layers: to control draw order — never rely on call order for z-depth",
+  "A scene is actor classes placed by scene: — there is no scene-wide draw:, onFrame: or handler block",
+  "canvas.* drawing commands are written only in the draw() method of a class that can CanvasDraw (CANVAS001)",
+  "Multiply movement by the dt of onFrame(number dt) for frame-rate-independent motion (CVS-L001)",
+  "Input comes through the hooks (onPointerDown(number x, number y), onKeyDown(string key)); there is no input.* polling",
+  "Use tween:, timeline: or animate for animations; they drive state numbers, named instance fields (hero.x) or the actor's own fields",
+  "Declare all assets in the assets: block and name them in canvas.image / canvas.sprite",
+  "Times are numbers of seconds (0.5, not 500ms)",
 ]
 
 [[ai.patterns]]
 name = "game-loop"
 use_when = "any scene that moves, animates, or responds to input over time"
-anti_pattern = "updating positions by a fixed pixel amount per frame — if the frame rate drops, movement slows; always multiply movement by the onFrame: delta time (param=\"dt\") to get frame-rate-independent physics"
+anti_pattern = "updating positions by a fixed pixel amount per frame — if the frame rate drops, movement slows; always multiply movement by the dt of onFrame(number dt) to get frame-rate-independent physics"
 example = "patterns/game-loop.cln"
 
 [[ai.patterns]]
 name = "sprite-animation"
 use_when = "a character or object that has multiple animation states (idle, walk, run, attack)"
-anti_pattern = "manually tracking frame index and frame timer in state: variables — use animSprite: clips and animState: FSM; the engine handles frame timing, looping, and transitions automatically"
+anti_pattern = "manually tracking frame index and frame timer in fields — use animSprite clips and an animState; the engine handles frame timing, looping, and transitions automatically"
 example = "patterns/sprite-animation.cln"
 
 [[ai.patterns]]
 name = "scene-transition"
 use_when = "navigating between game screens (menu → game, game → game-over, level → level)"
-anti_pattern = "abruptly swapping scenes with scene.change — use scene.changeTo with a transition (fade, slide) so the visual change is smooth; pass data between scenes with scene.set / scene.get"
+anti_pattern = "abruptly swapping scenes with scene.change — use scene.changeTo with a transition (fadeOut, slideLeft, ...) so the visual change is smooth; pass data between scenes with scene.set / scene.get"
 example = "patterns/scene-transition.cln"
 
 [[ai.patterns]]
 name = "parallax-layers"
 use_when = "a scrolling background with depth (side-scrollers, endless runners, space shooters)"
-anti_pattern = "drawing all background layers at the same scroll speed — layers at different depths must scroll at different speeds (far = slow, near = fast) to create the illusion of depth; use layers: with different scroll multipliers"
+anti_pattern = "drawing all background layers at the same scroll speed — layers at different depths must scroll at different speeds (far = slow, near = fast); one ParallaxLayer class with a factor field, one instance per layer"
 example = "patterns/parallax-layers.cln"
 
 [build]
-built_with_compiler = "0.33.228"
+built_with_compiler = "0.33.229"

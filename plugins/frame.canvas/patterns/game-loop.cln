@@ -2,13 +2,89 @@
 // Use when: any scene that moves, animates, or responds to input
 // Anti-pattern: DON'T move objects by a fixed pixel amount per frame.
 //   If the frame rate drops from 60fps to 30fps, movement halves.
-//   Multiply ALL movement, velocity, and physics by the onFrame delta time
-//   (onFrame: param="dt") so behavior
-//   is identical regardless of frame rate.
+//   Multiply ALL movement, velocity, and physics by the delta time
+//   onFrame(number dt) receives, so behavior is identical at any frame rate.
+//   Input comes through the actor's hooks (onKeyDown / onKeyUp): keep the
+//   held keys in fields and read them in onFrame.
 
 libraries: canvas
 
 canvasScene: width=800 height=600 fps=60
+
+	class Background can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.clear color="#1a1a2e"
+					canvas.rect x=0 y=520 width=800 height=80 color="#2d5a27"
+
+	class Player can CanvasDraw
+		public:
+			// Position in world units
+			number x = 100.0
+			number y = 300.0
+
+		// Velocity in pixels per second — NOT pixels per frame
+		number velX = 0.0
+		number velY = 0.0
+		number speed = 200.0       // pixels/second
+		number gravity = 600.0     // pixels/second²
+		number jumpForce = -400.0
+		boolean onGround = true
+		boolean left = false
+		boolean right = false
+
+		functions:
+			public:
+				void onKeyDown(string key)
+					if key == "ArrowLeft"
+						left = true
+					if key == "ArrowRight"
+						right = true
+					if key == " " and onGround
+						velY = jumpForce
+						onGround = false
+
+				void onKeyUp(string key)
+					if key == "ArrowLeft"
+						left = false
+					if key == "ArrowRight"
+						right = false
+
+				void onFrame(number dt)
+					// dt is the time since the last frame in seconds (0.016 at
+					// 60fps, 0.033 at 30fps): multiplying by it makes movement
+					// frame-rate independent.
+					velX = 0.0
+					if left
+						velX = -speed
+					if right
+						velX = speed
+
+					// Gravity accumulates over time, scaled by dt
+					if onGround == false
+						velY = velY + gravity * dt
+
+					// Integrate velocity into position — always scaled by dt
+					x = x + velX * dt
+					y = y + velY * dt
+
+					// Ground collision (simple floor at y=500)
+					if y >= 500.0
+						y = 500.0
+						velY = 0.0
+						onGround = true
+
+				void draw()
+					canvas.image "player" x=x y=y width=48 height=64
+
+	class Hud can CanvasDraw
+		functions:
+			public:
+				void draw()
+					integer px = hero.x.toInteger()
+					integer py = hero.y.toInteger()
+					canvas.text value="x={px} y={py}" x=10 y=10 size=14 color="white"
 
 	assets:
 		image "player" src="sprites/player.png"
@@ -18,58 +94,10 @@ canvasScene: width=800 height=600 fps=60
 		layer "entities" z=10
 		layer "hud" z=100
 
-	state:
-		// Position in world units
-		number playerX = 100.0
-		number playerY = 300.0
-
-		// Velocity in pixels per second — NOT pixels per frame
-		number velX = 0.0
-		number velY = 0.0
-
-		// Physics constants
-		number speed = 200.0       // pixels/second
-		number gravity = 600.0     // pixels/second²
-		number jump_force = -400.0
-		boolean on_ground = true
-
-	draw:
+	scene:
 		on layer "background":
-			canvas.rect x=0 y=0 width=800 height=600 color="#1a1a2e"
-			canvas.rect x=0 y=520 width=800 height=80 color="#2d5a27"
-
+			Background
 		on layer "entities":
-			canvas.image src="player" x=playerX y=playerY width=48 height=64
-
+			Player as "hero"
 		on layer "hud":
-			canvas.text value="x=" + playerX.toInteger().toString() + " y=" + playerY.toInteger().toString() x=10 y=20 size=14 color="white"
-
-	onFrame: param="dt"
-		// dt is the onFrame param= delta time in seconds (e.g. 0.016 at 60fps, 0.033 at 30fps)
-		// Multiplying by dt makes movement frame-rate-independent
-
-		// Horizontal input
-		velX = 0.0
-		if input.keyDown("ArrowLeft") == 1
-			velX = -speed
-		if input.keyDown("ArrowRight") == 1
-			velX = speed
-
-		// Jump
-		if input.keyJustPressed("Space") == 1 and on_ground
-			velY = jump_force
-			on_ground = false
-
-		// Apply gravity — accumulate over time, scaled by dt
-		if on_ground == false
-			velY = velY + gravity * dt
-
-		// Integrate velocity into position — always scaled by dt
-		playerX = playerX + velX * dt
-		playerY = playerY + velY * dt
-
-		// Ground collision (simple floor at y=500)
-		if playerY >= 500.0
-			playerY = 500.0
-			velY = 0.0
-			on_ground = true
+			Hud

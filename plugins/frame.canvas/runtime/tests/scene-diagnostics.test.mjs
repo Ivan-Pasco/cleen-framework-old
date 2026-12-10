@@ -62,88 +62,75 @@ function accepts(what, scene) {
   }
 }
 
-const STATE = `\tstate:\n\t\tnumber shipX = 0.0\n\t\tnumber shipY = 0.0\n\t\tnumber shipAngle = 0.0\n`;
+// Updated: convergence decision 4.4 — scenes are actor classes placed by
+// scene:; the rules are those of frame-canvas-semantics.md 3.1 (actor
+// scenes). Each case below is one scene body.
+const STATE = `\tstate:\n\t\tnumber shipX = 0.0\n\t\tnumber shipY = 0.0\n\t\tnumber shipAngle = 0.0\n\t\tstring label = "x"\n`;
 const PATH = `\tpath "orbit":\n\t\tmoveTo x=0 y=0\n\t\tlineTo x=10 y=0\n`;
-const DRAW = `\tdraw:\n\t\tcanvas.clear\n`;
+// An actor whose draw() holds `draw` lines and whose onPointerDown holds
+// `hook` lines.
+const actor = (draw = ['canvas.clear'], hook = []) => `\tclass A can CanvasDraw\n\t\tfunctions:\n\t\t\tpublic:\n\t\t\t\tvoid draw()\n${draw.map((l) => `\t\t\t\t\t${l}`).join('\n')}\n${hook.length ? `\n\t\t\t\tvoid onPointerDown(number x, number y)\n${hook.map((l) => `\t\t\t\t\t${l}`).join('\n')}\n` : ''}`;
+const SCENE = `\tscene:\n\t\tA\n`;
+const ASSETS = `\tassets:\n\t\tspritesheet "hero" src="sprites/hero.png" frameWidth=32 frameHeight=32\n\t\timage "logo" src="images/logo.png"\n`;
+const LAYERS = `\tlayers:\n\t\tlayer "hud" z=10\n`;
 
-// --- tweens (CVS-A008, CVS-A011, CVS-A012, CVS-X006) ----------------------
+// --- tweens (CVS-A008, CVS-A011, CVS-A012) ---------------------------------
 
 accepts('path tween with orient and its angle variable',
-  `${STATE}\n\ttween "fly":\n\t\talong = "orbit"\n\t\tshipX to=0\n\t\tshipY to=0\n\t\torient = true\n\n${PATH}\n${DRAW}`);
-rejects('tween of a variable that is not in state:',
-  `${STATE}\n\ttween "t":\n\t\tspeed to=1.0\n\n${DRAW}`, /speed.*not declared in state: \(CVS-A008\)/);
+  `${STATE}\n${actor()}\n\ttween "fly":\n\t\talong = "orbit"\n\t\tshipX to=0\n\t\tshipY to=0\n\t\torient = shipAngle\n\n${PATH}\n${SCENE}`);
+rejects('tween of a value that is not a number state variable',
+  `${STATE}\n${actor()}\n\ttween "t":\n\t\tspeed to=1.0\n\n${SCENE}`, /FRAME-CANVAS-E810.*'speed' is animated/);
+rejects('tween of a text state variable',
+  `${STATE}\n${actor()}\n\ttween "t":\n\t\tlabel to=1.0\n\n${SCENE}`, /FRAME-CANVAS-E810.*'label' is animated/);
 rejects('along= naming an undeclared path',
-  `${STATE}\n\ttween "fly":\n\t\talong = "nope"\n\t\tshipX to=0\n\t\tshipY to=0\n\n${PATH}\n${DRAW}`, /no path "nope" is declared.*CVS-X006/);
-rejects('path tween with one variable line',
-  `${STATE}\n\ttween "fly":\n\t\talong = "orbit"\n\t\tshipX to=0\n\n${PATH}\n${DRAW}`, /exactly two variable lines.*CVS-A011/);
-rejects('orient = true without the angle variable in state:',
-  `\tstate:\n\t\tnumber shipX = 0.0\n\t\tnumber shipY = 0.0\n\n\ttween "fly":\n\t\talong = "orbit"\n\t\tshipX to=0\n\t\tshipY to=0\n\t\torient = true\n\n${PATH}\n${DRAW}`, /shipAngle.*declare it in state: \(CVS-A012\)/);
-rejects('orient = true without along=',
-  `${STATE}\n\ttween "spin":\n\t\tshipAngle to=90\n\t\torient = true\n\n${DRAW}`, /orient = true without along.*CVS-A012/);
+  `${STATE}\n${actor()}\n\ttween "t":\n\t\talong = "nope"\n\t\tshipX to=0\n\t\tshipY to=0\n\n${SCENE}`, /FRAME-CANVAS-E821.*no path "nope" is declared/);
+rejects('path tween with one value line',
+  `${STATE}\n${actor()}\n\ttween "t":\n\t\talong = "orbit"\n\t\tshipX to=0\n\n${PATH}\n${SCENE}`, /FRAME-CANVAS-E821.*exactly two variable lines/);
+rejects('orient = true (the old form)',
+  `${STATE}\n${actor()}\n\ttween "t":\n\t\talong = "orbit"\n\t\tshipX to=0\n\t\tshipY to=0\n\t\torient = true\n\n${PATH}\n${SCENE}`, /FRAME-CANVAS-E821.*orient names the angle variable/);
+rejects('orient without along=',
+  `${STATE}\n${actor()}\n\ttween "t":\n\t\tshipX to=0\n\t\torient = shipAngle\n\n${SCENE}`, /FRAME-CANVAS-E821.*orient applies to a tween along a path/);
 
-// --- names of scene resources (CVS-D007, CVS-D009, CVS-D012, CVS-A005, CVS-P005)
+// --- names a scene declares (FRAME-CANVAS-E419) ----------------------------
 
-const ASSETS = `\tassets:\n\t\tspritesheet "hero" src="hero.png" frameWidth=8 frameHeight=8\n\t\timage "logo" src="logo.png"\n`;
-const DECLS = `\ttween "t":\n\t\tshipX to=1.0\n\n\ttimeline "tl":\n\t\tat 0.0:\n\t\t\ttween "t"\n\n\tpath "mask":\n\t\tmoveTo x=0 y=0\n\t\tlineTo x=10 y=0\n\n\tgradient "g" linear x1=0 y1=0 x2=10 y2=0:\n\t\tstop 0.0 color="#000000"\n\t\tstop 1.0 color="#ffffff"\n`;
-const scene = (init, draw) => `${ASSETS}\n${STATE}\n${DECLS}\n\tinit:\n${init.map((l) => `\t\t${l}\n`).join('')}\n\tdraw:\n\t\tcanvas.clear\n${draw.map((l) => `\t\t${l}\n`).join('')}`;
+rejects('canvas.clip path naming an undeclared path', `${actor(['canvas.clip path "ghost":', '\tcanvas.clear'])}\n${SCENE}`, /path "ghost" names no path declared/);
+rejects('gradient= naming an undeclared gradient', `${actor(['canvas.rect x=0 y=0 width=1 height=1 gradient="nope"'])}\n${SCENE}`, /gradient "nope" is not declared/);
+rejects('canvas.sprite naming a file instead of a spritesheet asset', `${actor(['canvas.sprite "hero.png" x=0 y=0 clip=0'])}\n${ASSETS}\n${SCENE}`, /canvas.sprite "hero.png" is not a `spritesheet` asset/);
+rejects('canvas.image naming a file instead of an image asset', `${actor(['canvas.image "images/logo.png" x=0 y=0'])}\n${ASSETS}\n${SCENE}`, /canvas.image "images\/logo.png" is not an `image` asset/);
+accepts('canvas.image and canvas.sprite naming their assets', `${actor(['canvas.image "logo" x=0 y=0', 'canvas.sprite "hero" x=0 y=0 clip=1'])}\n${ASSETS}\n${SCENE}`);
+rejects('canvas.sprite state= naming an undeclared animState', `${actor(['canvas.sprite "hero" x=0 y=0 state="fsm"'])}\n${ASSETS}\n${SCENE}`, /state="fsm" names no animState/);
+rejects('play tween naming an undeclared tween', `${actor(['canvas.clear'], ['play tween "nosuch"'])}\n${SCENE}`, /tween "nosuch" is not declared/);
+rejects('play timeline naming an undeclared timeline', `${actor(['canvas.clear'], ['play timeline "nosuch"'])}\n${SCENE}`, /timeline "nosuch" is not declared/);
+rejects('start animState naming an undeclared animState', `${actor(['canvas.clear'], ['start animState "nosuch"'])}\n${SCENE}`, /animState "nosuch" is not declared/);
+rejects('emit particles naming an undeclared emitter', `${actor(['canvas.clear'], ['emit particles "nosuch" x=0 y=0'])}\n${SCENE}`, /particles "nosuch" is not declared/);
+rejects('canvas.drawPath naming an undeclared path', `${actor(['canvas.drawPath "ghost" stroke=2'])}\n${PATH}\n${SCENE}`, /canvas.drawPath "ghost" names no path/);
 
-accepts('declared resources', scene(['play tween "t"', 'play timeline "tl"'], [
-  'canvas.clip path="mask":', '\tcanvas.rect x=0 y=0 width=1 height=1 gradient="g"',
-  'canvas.sprite "hero" x=0 y=0 clip=0', 'canvas.image src="logo" x=0 y=0']));
-rejects('canvas.clip path= naming an undeclared path', scene([], ['canvas.clip path="ghost":', '\tcanvas.clear']), /path="ghost" names no path declared.*CVS-X006/);
-rejects('gradient= naming an undeclared gradient', scene([], ['canvas.rect x=0 y=0 width=1 height=1 gradient="nope"']), /gradient "nope" is not declared.*CVS-D007/);
-rejects('canvas.sprite naming a file instead of a spritesheet asset', scene([], ['canvas.sprite "hero.png" x=0 y=0 clip=0']), /canvas.sprite "hero.png" is not a `spritesheet` asset.*CVS-D009/);
-rejects('canvas.image src= naming a file instead of an image asset', scene([], ['canvas.image src="images/logo.png" x=0 y=0']), /canvas.image src="images\/logo.png" is not an `image` asset.*CVS-D009/);
-rejects('canvas.sprite state= naming an undeclared animState', scene([], ['canvas.sprite "hero" x=0 y=0 state="fsm"']), /state="fsm" names no animState.*CVS-A005/);
-rejects('play tween naming an undeclared tween', scene(['play tween "nosuch"'], []), /tween "nosuch" is not declared/);
-rejects('play timeline naming an undeclared timeline', scene(['play timeline "nosuch"'], []), /timeline "nosuch" is not declared/);
-rejects('start animState naming an undeclared animState', scene(['start animState "nosuch"'], []), /animState "nosuch" is not declared.*CVS-A005/);
-rejects('emit particles naming an undeclared emitter', scene(['emit particles "nosuch" x=0 y=0'], []), /particles "nosuch" is not declared.*CVS-P005/);
+// --- declarations (FRAME-CANVAS-E720, E721, E730, E820) ---------------------
 
-// --- canvas.save / canvas.restore balance (CVS-X007) -----------------------
+rejects('particle attribute in the wrong sub-block', `${actor()}\n\tparticles "p":\n\t\temitter:\n\t\t\tgravity = 10\n\n${SCENE}`, /FRAME-CANVAS-E721|'gravity = 10' is not a valid emitter attribute/);
+rejects('unknown particles sub-block', `${actor()}\n\tparticles "p":\n\t\tspawn:\n\t\t\trate = 10\n\n${SCENE}`, /unknown sub-block 'spawn:'/);
+rejects('unknown path command', `${actor()}\n\tpath "p":\n\t\tmoveTo x=0 y=0\n\t\tsplineTo x=1 y=1\n\n${SCENE}`, /unknown command 'splineTo x=1 y=1'/);
+rejects('an animSprite without fps and loop', `${actor()}\n${ASSETS}\n\tanimSprite "c":\n\t\tsheet = "hero"\n\t\tframes = 0..1\n\n${SCENE}`, /FRAME-CANVAS-E820/);
 
-const drawOnly = (lines) => `\tdraw:\n${lines.map((l) => `\t\t${l}\n`).join('')}`;
-accepts('balanced save / restore, also inside a branch', drawOnly(['canvas.save', 'canvas.translate x=1 y=1', 'if 1 > 0',
-  '\tcanvas.save', '\tcanvas.restore', 'canvas.restore']));
-rejects('canvas.save without restore', drawOnly(['canvas.save']), /1 canvas.save without a matching canvas.restore.*CVS-X007/);
-rejects('canvas.restore before any save', drawOnly(['canvas.restore']), /canvas.restore has no canvas.save before it.*CVS-X007/);
-rejects('save inside a branch, restore after it', drawOnly(['if 1 > 0', '\tcanvas.save', 'canvas.restore']), /CVS-X007/);
+// --- layers (FRAME-CANVAS-E808, E715) --------------------------------------
 
-// --- particles sub-blocks (frame-canvas.ebnf §10) -------------------------
+rejects('on layer naming an undeclared layer', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "fx":\n\t\t\tA\n`, /FRAME-CANVAS-E808.*on layer "fx" names no layer/);
+rejects('layer names are case-sensitive', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "HUD":\n\t\t\tA\n`, /FRAME-CANVAS-E808/);
+accepts('on layer naming a declared layer', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "hud":\n\t\t\tA\n`);
+rejects('on layer inside a method', `${actor(['on layer "hud":', '\tcanvas.clear'])}\n${LAYERS}\n${SCENE}`, /FRAME-CANVAS-E715/);
 
-accepts('particles with every sub-block', `\tparticles "p":\n\t\tsize = 3\n\t\tshape = "rect"\n\t\temitter:\n\t\t\trate = 10\n\t\t\tshape = "circle"\n\t\t\tradius = 50\n\t\toverLifetime:\n\t\t\tspeed = 1.0 -> 0.0\n\t\t\tcolor = "#ff0000" -> "#0000ff"\n\t\t\talpha = 1.0..0.0\n\t\tforces:\n\t\t\tgravity = 10\n\n${DRAW}`);
-rejects('particle attribute in the wrong sub-block', `\tparticles "p":\n\t\temitter:\n\t\t\tgravity = 10\n\n${DRAW}`, /FRAME-CANVAS-E721|'gravity = 10' is not a valid emitter attribute/);
-rejects('unknown particles sub-block', `\tparticles "p":\n\t\tspawn:\n\t\t\trate = 10\n\n${DRAW}`, /unknown sub-block 'spawn:'/);
+// --- the old scene-wide form (FRAME-CANVAS-E413, E414) ---------------------
 
-// --- path commands (frame-canvas.ebnf §11) --------------------------------
-
-rejects('unknown path command', `\tpath "p":\n\t\tmoveTo x=0 y=0\n\t\tsplineTo x=1 y=1\n\n${DRAW}`, /unknown command 'splineTo x=1 y=1'/);
-
-accepts('quadTo path segment', `\tpath "q":\n\t\tmoveTo x=0 y=0\n\t\tquadTo cpX=5 cpY=5 x=10 y=0\n\n${DRAW}`);
-
-// --- canvas.drawPath (frame-canvas.ebnf §17, CVS-X006) --------------------
-
-accepts('canvas.drawPath naming a declared path', `${PATH}\n\tdraw:\n\t\tcanvas.drawPath "orbit" stroke=2 color="#ffffff"\n`);
-rejects('canvas.drawPath naming an undeclared path', `${PATH}\n\tdraw:\n\t\tcanvas.drawPath "ghost" stroke=2 color="#ffffff"\n`,
-  /canvas.drawPath "ghost" names no path declared.*CVS-X006/);
-
-// --- on layer names a declared layer (CVS-D005) ---------------------------
-
-const LAYERS = `\tlayers:\n\t\tlayer "hud" z=10\n`;
-accepts('on layer naming a declared layer', `${LAYERS}\n\tdraw:\n\t\ton layer "hud":\n\t\t\tcanvas.clear\n`);
-rejects('on layer naming an undeclared layer', `${LAYERS}\n\tdraw:\n\t\ton layer "fx":\n\t\t\tcanvas.clear\n`,
-  /on layer "fx" names no layer declared in layers:.*CVS-D005/);
-rejects('layer names are case-sensitive', `${LAYERS}\n\tdraw:\n\t\ton layer "HUD":\n\t\t\tcanvas.clear\n`,
-  /on layer "HUD" names no layer declared in layers:.*CVS-D005/);
-rejects('on layer in a scene without layers:', `\tonFrame: param="dt"\n\t\ton layer "hud":\n\t\t\tcanvas.clear\n`,
-  /on layer "hud" names no layer declared in layers:.*CVS-D005/);
+rejects('a scene written the old way (scene-wide draw:)', `\tdraw:\n\t\tcanvas.clear\n`, /FRAME-CANVAS-E413.*'draw:' is not part of a scene with actors/);
+rejects('onFrame: param= (the old handler block)', `\tonFrame: param="dt"\n\t\tprint("x")\n`, /FRAME-CANVAS-E413/);
+rejects('a scene without scene:', `${actor()}`, /FRAME-CANVAS-E414/);
 
 // --- one canvasScene: per file (CVS-S011) ---------------------------------
 
 {
   const file = join(work, `case${count++}.cln`);
-  const twoScenes = 'libraries: canvas\n\ncanvasScene: id="menu" width=100 height=100\n\n\tdraw:\n\t\tcanvas.clear\n\n'
-    + 'canvasScene: id="game" width=100 height=100\n\n\tdraw:\n\t\tcanvas.clear\n';
+  const body = '\tclass A can CanvasDraw\n\t\tfunctions:\n\t\t\tpublic:\n\t\t\t\tvoid draw()\n\t\t\t\t\tcanvas.clear\n\n\tscene:\n\t\tA\n';
+  const twoScenes = `libraries: canvas\n\ncanvasScene: id="menu" width=100 height=100\n\n${body}\ncanvasScene: id="game" width=100 height=100\n\n${body}`;
   writeFileSync(file, twoScenes);
   const run = (args) => {
     try {
@@ -160,9 +147,9 @@ rejects('on layer in a scene without layers:', `\tonFrame: param="dt"\n\t\ton la
     console.log(`FAIL: two canvasScene: blocks in one file fail with CVS-S011, not a class clash — ${built ? 'compiled' : `got: ${lines}`}`);
   }
   const [, lintOut] = run(['lint', file, '--plugin-override', `frame.canvas=${pluginDir}`]);
-  // Updated: convergence decision 2.2 — `libraries: canvas` is one line, so
-  // the second scene starts on line 8.
-  if (!/FRAME-CANVAS-E411\] \S+:8:1 .*CVS-S011/.test(lintOut)) {
+  // Updated: convergence decision 4.4 — each scene is an actor class and a
+  // scene: block, so the second scene starts on line 14.
+  if (!/FRAME-CANVAS-E411\] \S+:14:1 .*CVS-S011/.test(lintOut)) {
     failures++;
     console.log(`FAIL: cln lint reports the second canvasScene: at its line (CVS-S011) — got: ${lintOut.split('\n').filter((l) => /E411|error/.test(l)).slice(0, 2).join(' | ')}`);
   }

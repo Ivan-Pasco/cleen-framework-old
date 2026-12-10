@@ -25,13 +25,26 @@ state:
 
 canvasScene: id="anchors" width=320 height=240
 
-	assets:
-		spritesheet "hero" src="sprites/hero.png" frameWidth=48 frameHeight=64
-		spritesheet "run" src="sprites/run.png" frameWidth=32 frameHeight=32
-
 	state:
 		number pivot = 0.5
 		number heroX = 120.0
+
+	class Stage can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.sprite "hero" x=heroX y=100 anchorX=0.5 anchorY=1
+					canvas.sprite "hero" x=10 y=20 clip=2 anchorX=1 anchorY=0
+					canvas.sprite "hero" x=heroX y=50.0 state="heroFSM" anchorX=pivot anchorY=pivot
+					canvas.sprite "run" x=0 y=0 clip=1 anchorX=pivot * 2.0
+					canvas.sprite "hero" x=5 y=5 clip=0 tint="#ff0000" tintStrength=0.4 anchorY=0.25
+					canvas.sprite "hero" x=60 y=60 clip=0 flipX=true anchorX=0.5 anchorY=0.5
+					canvas.sprite "hero" x=heroX y=80 clip=1 rotation=45 scaleX=2.0 alpha=0.8 anchorX=pivot anchorY=1.0
+					drawn = drawn + 1
+
+	assets:
+		spritesheet "hero" src="sprites/hero.png" frameWidth=48 frameHeight=64
+		spritesheet "run" src="sprites/run.png" frameWidth=32 frameHeight=32
 
 	animSprite "heroIdle":
 		sheet = "hero"
@@ -48,21 +61,14 @@ canvasScene: id="anchors" width=320 height=240
 		start animState "heroFSM"
 		runFrames()
 
-	draw:
-		canvas.sprite "hero" x=heroX y=100 anchorX=0.5 anchorY=1
-		canvas.sprite "hero" x=10 y=20 clip=2 anchorX=1 anchorY=0
-		canvas.sprite "hero" x=heroX y=50.0 state="heroFSM" anchorX=pivot anchorY=pivot
-		canvas.sprite "hero" x=0 y=0 sheet="run" clip=1 anchorX=pivot * 2.0
-		canvas.sprite "hero" x=5 y=5 clip=0 tint="#ff0000" tintStrength=0.4 anchorY=0.25
-		canvas.sprite "hero" x=60 y=60 clip=0 flipX=true anchorX=0.5 anchorY=0.5
-		canvas.sprite "hero" x=heroX y=80 clip=1 rotation=45 scaleX=2.0 alpha=0.8 anchorX=pivot anchorY=1.0
-		drawn = drawn + 1
+	scene:
+		Stage
 
 functions:
 	void runFrames()
 		_frame_callback(0)
 		_frame_callback(0)
-		expectEqualInt(drawn, 2, "draw: with anchored sprites ran once per frame")
+		expectEqualInt(drawn, 2, "draw() with anchored sprites ran once per frame")
 		if failures == 0
 			print("PASS: canvas-sprite-anchor")
 		else

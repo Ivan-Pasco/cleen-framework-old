@@ -9,6 +9,56 @@ libraries: canvas
 
 canvasScene: width=800 height=500 fps=60
 
+	state:
+		// World scroll position (how far the player has moved right)
+		number scrollX = 0.0
+
+	// One class, one instance per depth: each tiles its image and scrolls it
+	// at its own share of the world's scroll.
+	class ParallaxLayer can CanvasDraw
+		public:
+			string image = ""
+			number factor = 1.0     // 0.05 far (barely moves) .. 1.0 at player speed
+			number y = 0.0
+			number height = 500.0
+
+		functions:
+			public:
+				void draw()
+					// Modulo tiles the image seamlessly; it is drawn twice to cover the seam
+					number offset = -(scrollX * factor) % 800.0
+					canvas.image image x=offset y=y width=800 height=height
+					canvas.image image x=offset + 800.0 y=y width=800 height=height
+
+	class Player can CanvasDraw
+		number speed = 200.0       // pixels/second
+		boolean moving = false
+
+		functions:
+			public:
+				void onKeyDown(string key)
+					if key == "ArrowRight"
+						moving = true
+
+				void onKeyUp(string key)
+					if key == "ArrowRight"
+						moving = false
+
+				void onFrame(number dt)
+					if moving
+						scrollX = scrollX + speed * dt
+
+				void draw()
+					// The player stays fixed horizontally — the world scrolls past
+					canvas.image "player" x=150 y=330 width=48 height=64
+
+	class Hud can CanvasDraw
+		functions:
+			public:
+				void draw()
+					integer distance = scrollX.toInteger()
+					canvas.text value="Distance: {distance}m" x=10 y=10 size=14 color="white"
+
 	assets:
 		image "bg-stars"   src="bg/stars.png"     // far — slow
 		image "bg-clouds"  src="bg/clouds.png"     // mid — medium
@@ -25,50 +75,16 @@ canvasScene: width=800 height=500 fps=60
 		layer "player"  z=10
 		layer "hud"     z=100
 
-	state:
-		// World scroll position (how far the player has moved right)
-		number scrollX = 0.0
-		number playerX = 150.0
-		number playerSpeed = 200.0  // pixels/second
-
-		// Parallax multipliers — far layers move less than near layers
-		number stars_mult  = 0.05   // barely moves
-		number clouds_mult = 0.20   // slow drift
-		number hills_mult  = 0.50   // moderate
-		number ground_mult = 1.00   // moves at full player speed
-
-	onFrame: param="dt"
-		if input.keyDown("ArrowRight") == 1
-			scrollX = scrollX + playerSpeed * dt
-
-		// Each layer scrolls at its own rate — use modulo to tile seamlessly
-		number stars_x  = -(scrollX * stars_mult)  % 800.0
-		number clouds_x = -(scrollX * clouds_mult) % 800.0
-		number hills_x  = -(scrollX * hills_mult)  % 800.0
-		number ground_x = -(scrollX * ground_mult) % 800.0
-		integer distance = scrollX.toInteger()
-
-		// Draw back to front using named layers
+	scene:
 		on layer "stars":
-			// Tile the image twice to cover the seam during scrolling
-			canvas.image src="bg-stars"  x=stars_x         y=0 width=800 height=500
-			canvas.image src="bg-stars"  x=stars_x + 800.0 y=0 width=800 height=500
-
+			ParallaxLayer image="bg-stars" factor=0.05
 		on layer "clouds":
-			canvas.image src="bg-clouds"  x=clouds_x         y=50 width=800 height=300
-			canvas.image src="bg-clouds"  x=clouds_x + 800.0 y=50 width=800 height=300
-
+			ParallaxLayer image="bg-clouds" factor=0.2 y=50 height=300
 		on layer "hills":
-			canvas.image src="bg-hills"  x=hills_x         y=200 width=800 height=300
-			canvas.image src="bg-hills"  x=hills_x + 800.0 y=200 width=800 height=300
-
+			ParallaxLayer image="bg-hills" factor=0.5 y=200 height=300
 		on layer "ground":
-			canvas.image src="bg-ground"  x=ground_x         y=380 width=800 height=120
-			canvas.image src="bg-ground"  x=ground_x + 800.0 y=380 width=800 height=120
-
+			ParallaxLayer image="bg-ground" factor=1.0 y=380 height=120
 		on layer "player":
-			// Player stays fixed horizontally — world scrolls past them
-			canvas.image src="player" x=playerX y=330 width=48 height=64
-
+			Player
 		on layer "hud":
-			canvas.text value="Distance: {distance}m" x=10 y=20 size=14 color="white"
+			Hud

@@ -29,7 +29,40 @@ state:
 	integer initRuns = 0
 	integer frames = 0
 
-canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
+canvasScene: id="decl" width=640 height=360 fps=60
+
+	state:
+		number heroX = 40.0
+		number heroY = 200.0
+		number heroVX = 0.0
+		number followX = 0.0
+		number followY = 0.0
+		number followAngle = 0.0
+		integer lives = 3
+		boolean attacking = false
+
+	class Stage can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.rect x=0 y=0 width=640 height=360 gradient="skyFade"
+					canvas.circle x=500 y=80 radius=60 gradient="sun"
+
+				void onFrame(number dt)
+					frames = frames + 1
+					heroX = heroX + heroVX * dt
+
+	class WorldLayer can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.sprite "hero" x=heroX y=heroY state="heroFSM"
+
+	class HudLayer can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.text value="Lives: {lives}" x=10 y=20 size=14 color="#ffffff" font="pixel" baseline="alphabetic"
 
 	assets:
 		image "sky" src="images/sky.png"
@@ -42,16 +75,6 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		layer "background" z=0
 		layer "world" z=10
 		layer "hud" z=100
-
-	state:
-		number heroX = 40.0
-		number heroY = 200.0
-		number heroVX = 0.0
-		number followX = 0.0
-		number followY = 0.0
-		number followAngle = 0.0
-		integer lives = 3
-		boolean attacking = false
 
 	animSprite "heroIdle":
 		sheet = "hero"
@@ -75,8 +98,8 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 			rate = 25
 			burst = 6
 		overLifetime:
-			size = 1.0 -> 0.2
-			alpha = 1.0 -> 0.0
+			size = 1.0 to 0.2
+			alpha = 1.0 to 0.0
 		forces:
 			gravity = 120
 			drag = 0.95
@@ -86,7 +109,7 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		heroX from=-50.0 to=heroX + 100.0
 		heroY to=180.0
 		duration = 0.6
-		ease = "easeOutBack"
+		ease = "backOut"
 		delay = 0.1
 
 	tween "bob":
@@ -103,16 +126,16 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		followY to=0
 		duration = 3.0
 		along = "loop"
-		orient = true
+		orient = followAngle
 
 	timeline "intro":
 		at 0.0:
-			tween "slideIn"
+			play tween "slideIn"
 		after gap=0.2:
-			tween "bob"
+			play tween "bob"
 		together stagger=0.1:
-			tween "follow"
-			tween "bob"
+			play tween "follow"
+			play tween "bob"
 
 	animState "heroFSM":
 		initial = "idle"
@@ -121,18 +144,18 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		state "attack":
 			play animSprite "heroAttack"
 		transitions:
-			"idle" -> "attack" when attacking
-			"idle" -> "idle" when heroVX > 100.0
+			"idle" to "attack" when attacking
+			"idle" to "idle" when heroVX > 100.0
 			"attack" onComplete "idle"
 
 	path "loop":
 		moveTo x=0 y=0
 		lineTo x=200 y=0
-		curveTo x=200 y=100 cx=260 cy=50
+		quadTo x=200 y=100 cpX=260 cpY=50
 		curveTo x=0 y=100 cp1x=150 cp1y=140 cp2x=50 cp2y=140
-		// Fixed: angles were degrees; arc angles are radians (the runtime hands
-		// them to CanvasRenderingContext2D.arc; the spec does not name the unit).
-		arcTo x=0 y=50 radius=50 startAngle=1.5707963267948966 endAngle=4.71238898038469
+		// Updated: convergence decision Group 1, CNV-26 — arcTo angles are
+		// degrees, like every other angle (were radians).
+		arcTo x=0 y=50 radius=50 startAngle=90 endAngle=270
 		closed = true
 
 	gradient "skyFade" linear x1=0 y1=0 x2=0 y2=360:
@@ -148,7 +171,7 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 	camera:
 		followX = heroX
 		followY = heroY - 40.0
-		smoothing = 0.1
+		smoothing = 0.9
 		deadzoneWidth = 60
 		deadzoneHeight = 40
 		boundsX = 0
@@ -164,17 +187,12 @@ canvasScene: id="decl" width=640 height=360 fps=60 background="#000000"
 		start animState "heroFSM"
 		runFrames()
 
-	draw:
-		canvas.rect x=0 y=0 width=640 height=360 gradient="skyFade"
-		canvas.circle x=500 y=80 radius=60 gradient="sun"
+	scene:
+		Stage
 		on layer "world":
-			canvas.sprite "hero" x=heroX y=heroY state="heroFSM"
+			WorldLayer
 		on layer "hud":
-			canvas.text value="Lives: {lives}" x=10 y=20 size=14 color="#ffffff" font="pixel"
-
-	onFrame: param="dt"
-		frames = frames + 1
-		heroX = heroX + heroVX * dt
+			HudLayer
 
 functions:
 	void runFrames()
@@ -182,8 +200,8 @@ functions:
 		_frame_callback(0)
 		expectTrue(initRuns == 1, "init: ran once")
 		expectTrue(frames == 2, "onFrame ran each frame")
-		_anim_states_update(0)
-		_camera_follow(0)
+		// Updated: convergence decision 4.4 — the animState transitions and the
+		// camera run inside _frame_callback (no separate entry points).
 		if failures == 0
 			print("PASS: canvas-scene-declarations")
 		else

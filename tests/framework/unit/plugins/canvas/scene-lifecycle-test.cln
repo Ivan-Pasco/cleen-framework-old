@@ -1,22 +1,21 @@
-// Test: frame.canvas — scene lifecycle: init:, onFrame:, draw:, event and
-// lifecycle handlers.
+// Test: frame.canvas — scene lifecycle: init:, an actor's onFrame(dt),
+// draw(), input hooks and lifecycle hooks.
 // Spec: foundation/spec/framework/frame-canvas-semantics.md CVS-S012 (state is
-//       initialised before init: runs), CVS-L005 (onFrame param= names the
-//       delta-time variable), CVS-L007 (return in onFrame: ends that frame's
-//       update), CVS-L002/L003 (update, then draw, every frame);
-//       foundation/spec/framework/grammar/frame-canvas.ebnf §15, §16, §19.
+//       initialised before init: runs), CVS-L002 (onFrame, then draw, every
+//       frame), CVS-L007 (return ends that method), CVS-S017 (hooks reach
+//       every actor); foundation/spec/framework/grammar/frame-canvas.ebnf §4.
 //
 // The plugin appends the scene's start-up (canvas creation, registrations,
-// state, init:) to start:, so init: is the last thing start: runs; it drives
-// the generated per-frame and handler entry points the browser runtime would
-// call and prints the verdict. Canvas bridges are browser-hosted, so on
-// clean-server they are no-op stubs: the test observes the generated control
-// flow through file-level state, not pixels.
+// state, instances, init:) to start:, so init: is the last thing start:
+// runs; it drives the generated per-frame and handler entry points the
+// browser runtime would call and prints the verdict. Canvas bridges are
+// browser-hosted, so on clean-server they are no-op stubs: the test observes
+// the generated control flow through file-level state, not pixels.
 //
-// Regressions covered: handlers received the delta time / pointer position
-// under fixed names instead of param=; key handlers declared a key parameter
-// the runtime never passes; a `return` in onFrame: skipped draw: and the
-// state store; _frame_callback re-requested the animation loop every frame.
+// Updated: convergence decision 4.4 — the scene-wide blocks are the hooks of
+// an actor class (`param=` names became the methods' parameter names).
+// Regressions covered: a `return` in onFrame skipped draw; _frame_callback
+// re-requested the animation loop every frame.
 
 libraries: canvas
 
@@ -40,12 +39,54 @@ state:
 	boolean skipRestOfFrame = false
 	integer lateUpdates = 0
 
-canvasScene: id="lifecycle" width=320 height=200 fps=30 background="#101010"
+canvasScene: id="lifecycle" width=320 height=200 fps=30
 
 	state:
 		integer level = 3
 		number speed = 2.5
 		boolean paused = false
+
+	class Stage can CanvasDraw
+		functions:
+			public:
+				void draw()
+					canvas.clear color="#101010"
+					drawRuns = drawRuns + 1
+					trace = trace + "D"
+
+				void onFrame(number elapsed)
+					frameUpdates = frameUpdates + 1
+					lastElapsed = elapsed
+					trace = trace + "F"
+					if skipRestOfFrame
+						return
+					lateUpdates = lateUpdates + 1
+
+				void onPointerDown(number mx, number my)
+					downX = mx
+					downY = my
+
+				void onPointerMove(number px, number py)
+					moveSum = moveSum + px + py
+
+				void onPointerUp(number ux, number uy)
+					upCalls = upCalls + 1
+
+				void onKeyDown(string k)
+					keyDownCalls = keyDownCalls + 1
+					lastKeyDown = k
+
+				void onKeyUp(string key)
+					keyUpCalls = keyUpCalls + 1
+
+				void onExit()
+					lifecycleCalls = lifecycleCalls + 1
+
+				void onPause()
+					lifecycleCalls = lifecycleCalls + 10
+
+				void onResume()
+					lifecycleCalls = lifecycleCalls + 100
 
 	init:
 		// CVS-S012: state holds its declared values when init: starts.
@@ -55,44 +96,8 @@ canvasScene: id="lifecycle" width=320 height=200 fps=30 background="#101010"
 		trace = trace + "I"
 		runScene()
 
-	draw:
-		canvas.clear color="#101010"
-		drawRuns = drawRuns + 1
-		trace = trace + "D"
-
-	onFrame: param="elapsed"
-		frameUpdates = frameUpdates + 1
-		lastElapsed = elapsed
-		trace = trace + "F"
-		if skipRestOfFrame
-			return
-		lateUpdates = lateUpdates + 1
-
-	onPointerDown: param="mx,my"
-		downX = mx
-		downY = my
-
-	onPointerMove:
-		moveSum = moveSum + px + py
-
-	onPointerUp: param="ux,uy"
-		upCalls = upCalls + 1
-
-	onKeyDown: param="k"
-		keyDownCalls = keyDownCalls + 1
-		lastKeyDown = k
-
-	onKeyUp:
-		keyUpCalls = keyUpCalls + 1
-
-	onExit:
-		lifecycleCalls = lifecycleCalls + 1
-
-	onPause:
-		lifecycleCalls = lifecycleCalls + 10
-
-	onResume:
-		lifecycleCalls = lifecycleCalls + 100
+	scene:
+		Stage
 
 functions:
 	void runScene()
@@ -102,7 +107,7 @@ functions:
 		expectEqualInt(frameUpdates, 2, "onFrame ran once per frame")
 		expectEqualInt(drawRuns, 2, "draw ran once per frame")
 		expectEqual(trace, "IFDFD", "init first, then update before draw every frame")
-		expectTrue(lastElapsed >= 0.0, "onFrame param=\"elapsed\" carries the delta time")
+		expectTrue(lastElapsed >= 0.0, "onFrame(number elapsed) carries the delta time")
 		expectEqualInt(lateUpdates, 2, "onFrame runs to the end without a return")
 
 		// CVS-L007: return ends the frame's update; draw still runs.
@@ -112,10 +117,10 @@ functions:
 		expectEqualInt(lateUpdates, 2, "statements after return were skipped")
 		expectEqualInt(drawRuns, 3, "draw ran after onFrame returned early")
 
-		// Pointer handlers receive the position under their param= names.
+		// Pointer hooks receive the position under their parameter names.
 		_on_pointer_down(0, 12.5, 40.0)
-		expectTrue(downX == 12.5, "onPointerDown param=\"mx,my\" receives x")
-		expectTrue(downY == 40.0, "onPointerDown param=\"mx,my\" receives y")
+		expectTrue(downX == 12.5, "onPointerDown(number mx, number my) receives x")
+		expectTrue(downY == 40.0, "onPointerDown(number mx, number my) receives y")
 		_on_pointer_move(0, 1.0, 2.0)
 		_on_pointer_move(0, 3.0, 4.0)
 		expectTrue(moveSum == 10.0, "onPointerMove default params px,py")
@@ -127,7 +132,7 @@ functions:
 		_on_key_up(0)
 		expectEqualInt(keyDownCalls, 1, "onKeyDown ran")
 		expectEqualInt(keyUpCalls, 1, "onKeyUp ran")
-		expectTrue(lastKeyDown != "unset", "onKeyDown param=\"k\" was assigned")
+		expectTrue(lastKeyDown != "unset", "onKeyDown(string k) was called with the key")
 
 		_on_pause(0)
 		_on_resume(0)
