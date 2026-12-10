@@ -118,7 +118,6 @@ Tests: `node scripts/test_event_dispatch.mjs` (compiles `scripts/fixtures/*.cln`
 | `_ui_addClass` | selector, class | integer | Add CSS class |
 | `_ui_removeClass` | selector, class | integer | Remove CSS class |
 | `_ui_setStyle` | selector, property, value | integer | Set inline style |
-| `_ui_updateElementSelf` | content | integer | Update event target's textContent |
 
 ### DOM Batch (querySelectorAll)
 
@@ -181,17 +180,17 @@ start:
     loadData()
 
 functions:
-    copyCode()
-        string code = ui.eventClosestAttr(".code-window", "data-code")
-        integer s = ui.clipboardWrite(code)
-        s = ui.updateElementSelf("Copied!")
-        s = ui.setTimeout("resetCopyBtn", 2000)
+    // A handler reads its event through one typed parameter (Event,
+    // InputEvent, KeyEvent, PointerEvent, WheelEvent, DropEvent,
+    // ShortcutEvent): targetId and dataset (data-* without the prefix) of
+    // the element the handler is attached to, plus the event's own fields.
+    void copyCode(Event e)
+        string code = e.dataset["code"] default ""
+        ui.clipboardWrite(code, "copied", "copyFailed")
+        integer s = ui.updateElement("#" + e.targetId, "Copied!")
 
-    resetCopyBtn()
-        integer s = ui.updateElementSelf("Copy")
-
-    searchCards()
-        string query = ui.eventValue()
+    void searchCards(InputEvent e)
+        string query = e.value default ""
         integer s = ui.filterByText(".card", "data-name", "data-desc", query)
 
     loadData()

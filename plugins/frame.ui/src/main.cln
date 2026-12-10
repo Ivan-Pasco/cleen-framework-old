@@ -112,7 +112,7 @@ functions:
 		string ag_params = "[{\"name\":\"attrs\",\"type_handle\":" + ag_p_attrs.toString() + "},{\"name\":\"name\",\"type_handle\":" + ag_p_name.toString() + "}]"
 		ui_helper_function(ctx, "_ui_attr_get", ag_params, ag_r, attr_get_body(), 1)
 		// _ui_attr_names(attrs): the attribute names of that JSON object, one
-		// per line (a registered tag's render export, UI-S008).
+		// per line.
 		integer an_p_attrs = _type_string(ctx)
 		integer an_r = _type_string(ctx)
 		string an_params = "[{\"name\":\"attrs\",\"type_handle\":" + an_p_attrs.toString() + "}]"
@@ -1544,7 +1544,7 @@ functions:
 		return n
 
 	// Return the lines nested under the `<section_name>:` header in a
-	// component body (events: or functions:), or "" when the section is
+	// component body (functions:, state:, ...), or "" when the section is
 	// absent. Lines keep their original indentation.
 	string component_section_lines(string text, string section_name)
 		string result = ""
@@ -1606,8 +1606,8 @@ functions:
 		return result + "]"
 
 	// Turn one collected method (header line + dedented body) into a
-	// class-spec method entry. Header forms: `name(params):` (events:) and
-	// `ret name(params)` (functions:). Returns "" for malformed headers.
+	// class-spec method entry. Header form: `ret name(params)`. Returns ""
+	// for malformed headers.
 	string component_method_entry(integer:32 ctx, string header, string body)
 		string h = header.trim()
 		if h.endsWith(":")
@@ -1630,7 +1630,7 @@ functions:
 		integer bh = _emit_stmt_from_source(ctx, body_src, 0)
 		return spec_method_inline_bh(m_name, component_params_json(params_src), ret, bh)
 
-	// Collect the methods declared in a component's events: or functions:
+	// Collect the methods declared in a component's functions:
 	// section as comma-separated class-spec method entries.
 	string component_section_methods(integer:32 ctx, string text, string section_name)
 		string lines = component_section_lines(text, section_name)
@@ -2157,7 +2157,7 @@ functions:
 		return out
 
 	// True when the component declares method `name` taking one text
-	// (`void name(string x)` in functions:, `name(string x):` in events:).
+	// (`void name(string x)` in functions:).
 	boolean client_has_text_handler(string body, string name)
 		list<string> lines = body.split("\n")
 		integer i = 0
@@ -2189,7 +2189,7 @@ functions:
 		return indent + handler + "(" + value + ")\n"
 
 	// Rewrite the load:, form: and send: sections of a component body into
-	// state:, functions: and events: sections, and calls in onMount().
+	// state: and functions: sections, and calls in onMount().
 	// Returns the new body, or client_error_marker() after reporting.
 	string client_sections(integer:32 ctx, string component, string body)
 		if body.indexOf("load:") == -1 and body.indexOf("form:") == -1 and body.indexOf("send:") == -1
@@ -2421,7 +2421,7 @@ functions:
 functions:
 	// component: block → a §3.13 class (fields from state: and inputs:,
 	// render() from the html: template, setSlot(), renderSSR(), setInput(),
-	// events: / functions: methods) emitted via _emit_class_full, plus the
+	// functions: methods) emitted via _emit_class_full, plus the
 	// request-time render export. A hydrated component (tag set, client !=
 	// off) also gets a module-scope state: instance.
 	integer expand_component_typed(integer:32 ctx, string attrs_json, string body)
@@ -2467,7 +2467,7 @@ functions:
 			else
 				_build_state_set("frame.ui:components", components_state + ";" + entry)
 			// frontend.wasm is built for every project with a component tag
-			// or a cl-client element (plugin.toml [[artifacts]]).
+			// (plugin.toml [[artifacts]]).
 			_build_state_set("frame.ui:hydrated", "1")
 			string render_export = component_render_export(tag)
 			string component_obj = "{\"tag\":\"" + tag + "\",\"class\":\"" + name + "\",\"hydration\":\"" + client + "\",\"render_export\":\"" + render_export + "\"}"
@@ -2488,7 +2488,7 @@ functions:
 		string parsed = parse_component_body(component_body)
 		// Decode each section: extract_json_field returns raw escaped text and
 		// stops at the first escaped quote, which truncated html at `class="`
-		// and hid the state: and events: sections.
+		// and hid the state: and functions: sections.
 		string before_html = decode_json_string(extract_json_field_escaped(parsed, "before"))
 		string html_content = decode_json_string(extract_json_field_escaped(parsed, "html"))
 		string after_html = decode_json_string(extract_json_field_escaped(parsed, "after"))
@@ -2501,7 +2501,7 @@ functions:
 				fallback_html = ""
 			else
 				fallback_html = strip_block_indent(fallback_html.substring(fb_nl + 1, fallback_html.length())).trim()
-		// Sections that become methods (events:, functions:).
+		// Sections that become methods (functions:).
 		string section_text = remove_state_dot(before_html + "\n" + after_html)
 		// The computed values of the state (state: → computed:, the
 		// language's computed state; decision lib-ui UI-23) become methods;
@@ -2668,8 +2668,6 @@ functions:
 		// clean-server renders a custom tag in a request-time `.html` page by
 		// calling `<tag without hyphens>_render(attrs_json)` with the tag's
 		// attributes (bridge-host-classes.md §4.1).
-		// A tag registered in tags: (UI-S008) gets its export from the
-		// registry, which wins over the component's own tag.
 		if tag != ""
 			integer rx_p_attrs = _type_string(ctx)
 			integer rx_r_str = _type_string(ctx)
@@ -3607,18 +3605,16 @@ functions:
 // HTML → CLEAN STATEMENTS
 // ============================================================================
 // One emitter serves every HTML source frame.ui compiles: `html:` blocks,
-// component templates, `page` blocks and HTML entry pages. It returns Clean
+// component templates and HTML entry pages. It returns Clean
 // statements that append the markup to the string variable `target`
 // (`target = target + "..."`).
 //
-// page_mode is true for `page` blocks and HTML entry pages. In page mode
-// event attributes become data-on-* markers, the client-side directives are
-// dropped from the markup, cl-slot / cl-validate / cl-preview / cl-stream
-// are rendered, `<screen>` places a screen, a non-GET form gets the CSRF
-// input (UI-B011) and `<head>` gets the theme link (UI-S009). has_data
-// (an HTML entry page with a companion load()) reads names from `data`.
-//
-// cl-if / cl-else / cl-iterate / cl-show (UI-B001..B004) work in both modes.
+// page_mode is true for HTML entry pages. In page mode event attributes
+// become data-on-* markers, the client-side directives are dropped from the
+// markup, a non-GET form gets the CSRF input (UI-B011) and `<head>` gets the
+// head links. has_data (an HTML entry page with a companion load()) reads
+// names from `data`. Removed forms (cl-client, cl-slot, cl-validate,
+// <screen>, ...) are template errors in every mode.
 
 functions:
 	// Escape text for a Clean string literal whose content is HTML text:
@@ -4242,7 +4238,7 @@ functions:
 	string html_attributes(string tag_content, boolean page_mode)
 		// cl-preview / cl-stream become data-cl-* markers in every mode.
 		string structural = ",cl-if,cl-else,cl-iterate,cl-show,cl-preview,cl-stream,"
-		string directives = ",cl-if,cl-else,cl-iterate,cl-bind,cl-client,cl-show,cl-validate,cl-slot,cl-preview,cl-stream,cl-transition,cl-boundary,error-message,"
+		string directives = ",cl-if,cl-else,cl-iterate,cl-bind,cl-show,cl-preview,cl-stream,cl-transition,cl-boundary,"
 		string dropped = structural
 		if page_mode
 			dropped = directives
@@ -4359,7 +4355,7 @@ functions:
 	// (UI-B008) and `class` (UI-C009) are not inputs; neither are the
 	// structural directives.
 	string component_props(string tag_content)
-		string not_props = ",client,class,cl-if,cl-else,cl-iterate,cl-bind,cl-client,cl-slot,cl-show,cl-validate,"
+		string not_props = ",client,class,cl-if,cl-else,cl-iterate,cl-bind,cl-show,"
 		string result = ""
 		string remaining = tag_content
 		integer space_pos = remaining.indexOf(" ")
@@ -4655,7 +4651,7 @@ functions:
 				html_line_indent = html_line_indent + 1
 				scan = scan - 1
 		integer html_end = body.length()
-		string sections = ",inputs:,state:,functions:,computed:,events:,fallback:,style:,"
+		string sections = ",inputs:,state:,functions:,fallback:,"
 		string search_remaining = body.substring(content_start, body.length())
 		integer line_start = 0
 		while line_start < search_remaining.length()
@@ -4710,7 +4706,7 @@ functions:
 						else
 							fallback_line_indent = fallback_line_indent + 1
 							fscan = fscan - 1
-					string fallback_sections = ",inputs:,state:,functions:,computed:,events:,html:,style:,"
+					string fallback_sections = ",inputs:,state:,functions:,html:,"
 					string fsearch = body.substring(fallback_content_start, body.length())
 					integer fline_start = 0
 					while fline_start < fsearch.length()

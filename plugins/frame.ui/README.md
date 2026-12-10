@@ -6,77 +6,50 @@ UI components plugin for Clean Language. Provides DSL blocks for building reacti
 
 ### component
 
-Defines a reusable UI component with props, state, and render method.
+Defines a reusable UI component with inputs, state, functions and an `html:` template.
 
-**Header:** `component Name:` or `component: tag="my-tag"` (or both).
-- The tag is `tag="..."`, or comes from a name of two or more words (`component ClockTicker:` → `<clock-ticker>`). A one-word name without `tag` is a compile error (FRAME-UI-E022): use two words or set a tag.
-- `css="..."` is a compile error (FRAME-UI-E023): link component CSS with `<link rel="stylesheet">` in the page or layout.
-- `client` (optional, default: "off") - Hydration mode (each element gets its own instance):
-  - `off` - No client-side JavaScript
-  - `on` - Hydrate immediately
-  - `visible` - Hydrate when visible
-  - `idle` - Hydrate when browser is idle
-  - `only` - Client-side only (no SSR)
-
-**Example:**
-```clean
-import:
-    frame.ui
-
-component ClickCounter: client="on"
-    inputs:
-        integer initialValue = 0
-
-    state:
-        integer count = 0
-
-    render()
-        return "<div class=\"counter\">
-            <span>" + count().toString() + "</span>
-            <button onclick=\"increment()\">+</button>
-        </div>"
-
-    increment()
-        setCount(count() + 1)
-```
-
-### layout
-
-Defines a layout wrapper with slot support.
-
-**Attributes:**
-- `name` (required) - Layout class name
+**Header:** `component Name:` — the only form. Settings after the colon are FRAME-UI-E035.
+- The tag comes from a name of two or more words (`component ClockTicker:` → `<clock-ticker>`). A one-word name without a `tag` setting is FRAME-UI-E022. Two components with one tag are FRAME-UI-E036.
+- **Settings** are the first lines of the body, `key = "value"`:
+  - `tag = "site-header"` overrides the derived tag.
+  - `client = "on"` (default `"off"`) — hydration mode, also the default of every tag of the component (a `client` attribute on the tag overrides it): `off`, `on`, `visible`, `idle`, `only`.
+  - `css = "..."` is FRAME-UI-E023: link component CSS with `<link rel="stylesheet">` in the page or layout.
+- **Body order:** settings, `inputs:`, `state:` (frame.client's `load:` / `form:` / `send:` next to it), `functions:`, `html:`, `fallback:` (out of order: FRAME-UI-E038). `events:`, a component-level `computed:` and `render:` are FRAME-UI-E037: handlers are functions, and computed values are written inside `state:` as `computed:` (`type name` with a body that returns the value).
+- **Handlers** are functions named in the template's event attributes (or in `ui.onEvent` / `ui.shortcut` / `ui.setTimeout` calls). A handler takes no parameter or one of its event's type (`Event`, `InputEvent`, `KeyEvent`, `PointerEvent`, `WheelEvent`, `DropEvent`, `ShortcutEvent`); an unknown name is FRAME-UI-E053, another type FRAME-UI-E054.
+- **Placeholders** `{name}` / `{!name}` hold a name or a field path (FRAME-UI-E039).
 
 **Example:**
 ```clean
-layout: name="MainLayout"
-    return "<!DOCTYPE html>
-    <html>
-    <head>
-        <title>My App</title>
-    </head>
-    <body>
-        <nav>...</nav>
-        <main>" + _slot() + "</main>
-        <footer>...</footer>
-    </body>
-    </html>"
+libraries: ui
+
+component ClickCounter:
+	client = "on"
+
+	inputs:
+		integer initialValue = 0
+
+	state:
+		integer count = 0
+
+	functions:
+		void increment()
+			count = count + 1
+
+	html:
+		<div class="counter">
+			<span>{count}</span>
+			<button onclick="increment">+</button>
+		</div>
 ```
 
 ### page
 
-Defines a page class (frame-ui.ebnf `page_block`). The class name follows
-`page`; the URL comes from the file path under `app/ui/web/pages/`, or from
-an `at "/path"` annotation when it must differ. The header takes no
-`key="value"` attributes (`page: name="..." path="..."` is error
-FRAME-UI-E017).
-
-**Example:**
-```clean
-page HomePage:
-	<h1>Welcome</h1>
-	<p>This is the home page.</p>
-```
+There is no `page` block (FRAME-UI-E048). A page is an `.html` file under
+`app/ui/web/pages/` (its URL comes from the file path) with an optional
+companion `.cln` next to it (`load()` / `guard()`) and an optional state
+companion `app/state/<page>.cln`. The names a page reads are checked when the
+program is built (FRAME-UI-E039, E040, E041). Layouts are `.html` files in
+`app/ui/web/layouts/` with a `<slot></slot>`.
 
 ## Hydration Modes
 
@@ -116,7 +89,7 @@ cleen plugin install ./
 Implements:
 
 - [`lifecycle`](../../../foundation/spec/plugins/contracts/lifecycle.md) —
-  - `module_helpers_are_roots = true` keeps preamble-emitted SSR helpers (`render`, `renderWith`) and their `_ui_render_page` bridge import reachable across the BFS.
+  - `module_helpers_are_roots = true` keeps the preamble-emitted helpers (the event types' `_ui_event_of_<Type>` builders, `_ui_text`, ...) reachable across the BFS.
   - `client_init = "emit_ui_client_init"` is invoked once per client-mode build; the slot emits instantiation + `onMount()` calls for every component with `client != "off"`. Closes HYDRATE_AUTO.
 - [`artifacts`](../../../foundation/spec/plugins/contracts/artifacts.md) — declares `frontend.wasm` as a side-channel build artifact emitted via `from_module = "client_only_build"`, predicated on `has_build_state.frame.ui:components`. Drives BUILD_FRONTEND.
 - [`bridge-host-classes`](../../../foundation/spec/plugins/contracts/bridge-host-classes.md) — every `_ui_*` bridge declares `hosts = [...]` (most are `["browser", "server"]` with `browser_impl = "real"` / `server_impl = "stub"`). One `callback=` entry routes `_ui_render_page` through the right host class. Closes SRV001 / SRV004.
