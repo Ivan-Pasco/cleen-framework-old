@@ -106,51 +106,30 @@ Tests: `node scripts/test_event_dispatch.mjs` (compiles `scripts/fixtures/*.cln`
 | `_ui_eventClosestAttr` | selector, attr_name | string | Find closest ancestor, get its attribute |
 | `_ui_eventType` | -- | string | Get event type (click, input, etc.) |
 
-### DOM Manipulation (single element)
+### Element functions (gaps UI-14, UI-49, UI-56 to UI-63)
 
-| Function | Params | Returns | Description |
-|----------|--------|---------|-------------|
-| `_ui_updateElement` | selector, content | integer | Set innerHTML |
-| `_ui_updateAttr` | selector, attr, value | integer | Set attribute |
-| `_ui_getText` | selector | string | Get textContent |
-| `_ui_getAttr` | selector, attr | string | Get attribute |
-| `_ui_toggleClass` | selector, class | integer | Toggle CSS class |
-| `_ui_addClass` | selector, class | integer | Add CSS class |
-| `_ui_removeClass` | selector, class | integer | Remove CSS class |
-| `_ui_setStyle` | selector, property, value | integer | Set inline style |
+The language names (`ui.addClass`, `storage.local.get`, ...) map to helpers the plugin emits (`emit_ui_api_helpers` in `src/main.cln`); the helpers call these bridges and turn their status into a Clean error the caller handles with `onError` (`"<function>: <case>: <detail>"`). Integer bridges answer 0 or more when done and a negative case otherwise; string bridges answer `"=" + value`, `"!" + case`, or `"-"` for none (storage get). Cases: -1 `invalid-selector`, -2 `no-match`, -3 `wrong-element`, -4 `forbidden-attribute`, -5 `unsafe-url`, -6 `invalid-argument`, -7 `unavailable`, -8 `quota-exceeded`. The server stubs answer 0 / `""`.
 
-### DOM Batch (querySelectorAll)
+| Bridge | Params | Answer | Used by |
+|--------|--------|--------|---------|
+| `_ui_update_element` | selector, html | status | `ui.updateElement` (markup made safe) |
+| `_ui_patch` | selector, html | status | `ui.patch` (markup made safe) |
+| `_ui_update_attr` | selector, name, value | status | `ui.setAttr`; name `"-" + name` removes (`ui.removeAttr`) |
+| `_ui_add_class`, `_ui_remove_class`, `_ui_toggle_class` | selector, class | status | `ui.addClass` / `removeClass` / `toggleClass` |
+| `_ui_set_style` | selector, property, value | status | `ui.setStyle` |
+| `_ui_get_text`, `_ui_get_attr`, `_ui_get_computed_style` | selector (, name) | text | `ui.getText` / `getAttr` / `getComputedStyle` |
+| `_ui_get_bounds`, `_ui_get_offset_bounds` | selector | `=x,y,width,height` | `ui.getBounds` / `getOffsetBounds` (BoundsResult) |
+| `_ui_get_scroll`, `_ui_set_scroll` | selector (, x, y) | `=scrollX,scrollY` / status | `ui.getScroll` (ScrollResult) / `ui.setScroll` |
+| `_ui_query_all` | selector | `=` then `"\n#id"` (or `"\n"`) per match | `ui.queryAll`; also the selector check of `ui.focus`, `ui.blur`, `ui.setCssVarOn` |
+| `_ui_filter_by_text` | selector, nameAttr, descAttr, query | status | `ui.filterByText` (the `hidden` attribute) |
+| `_ui_input_value`, `_ui_form_json`, `_ui_form_data` | selector | text | `ui.inputValue` / `formJson` / `formData` |
+| `_ui_checked`, `_ui_set_input` | selector (, value) | 1 / 0 / status | `ui.checked` (boolean) / `ui.setInput` |
+| `_ui_set_timeout` | handler, delay | timer id | `ui.setTimeout` (delay >= 0), `ui.setInterval` (delay < 0: every -delay ms), `ui.clearTimeout` / `clearInterval` (handler `""`, the id as delay) |
+| `_ui_iframe_send` | selector, message, origin | status | `ui.iframeSend` |
+| `_ui_iframe_on_message` | handler and origins, one per line | 0 | `ui.iframeOnMessage` |
+| `_storage_<area>_get/set/remove/clear` | key (, value) | text / none | `storage.local.*`, `storage.session.*` (keys stored under `clean:`) |
 
-| Function | Params | Returns | Description |
-|----------|--------|---------|-------------|
-| `_ui_querySetStyle` | selector, property, value | integer | Set style on ALL matching elements |
-| `_ui_querySetAttr` | selector, attr, value | integer | Set attribute on ALL matching |
-| `_ui_queryAddClass` | selector, class | integer | Add class to ALL matching |
-| `_ui_queryRemoveClass` | selector, class | integer | Remove class from ALL matching |
-| `_ui_filterByAttr` | selector, attr, value | integer | Show matching, hide others |
-| `_ui_filterByText` | selector, name_attr, desc_attr, query | integer | Filter by text search |
-
-### Form Helpers
-
-| Function | Params | Returns | Description |
-|----------|--------|---------|-------------|
-| `_ui_inputValue` | selector | string | Get input/textarea/select value |
-| `_ui_formJson` | selector | string | Collect form as JSON string |
-| `_ui_formData` | selector | string | Collect form as URL-encoded |
-| `_ui_checked` | selector | integer | Checkbox state (0/1) |
-| `_ui_setInput` | selector, value | integer | Set input value |
-
-### Browser APIs
-
-| Function | Params | Returns | Description |
-|----------|--------|---------|-------------|
-| `_ui_clipboardWrite` | text | integer | Copy text to clipboard |
-| `_ui_locationHref` | url | integer | Navigate to URL |
-| `_ui_locationQuery` | param | string | Get URL query parameter |
-| `_ui_locationPath` | -- | string | Get current pathname |
-| `_ui_observeVisible` | selector, class | integer | Add class when visible (one-shot) |
-| `_ui_setTimeout` | handler_name, delay_ms | integer | Call exported handler by name after delay |
-| `_ui_injectHeadCss` | css | integer | Inject CSS into page head |
+Inserted markup (`ui.updateElement`, `ui.patch`, component renders, navigation, `cl-stream`, fallbacks) is parsed in an inert document first: an `on*` attribute stays only when its value is a bare handler name, `javascript:` / `vbscript:` / non-image `data:` URLs are dropped and `<script>` is removed.
 
 ## Usage
 
@@ -175,8 +154,8 @@ Copy runtime files to your dist folder:
 libraries: ui, client
 
 start:
-    integer s = ui.onEvent(".copy-btn", "click", "copyCode")
-    s = ui.onEvent(".search-input", "input", "searchCards")
+    ui.onEvent(".copy-btn", "click", "copyCode")
+    ui.onEvent(".search-input", "input", "searchCards")
     loadData()
 
 functions:
@@ -186,17 +165,21 @@ functions:
     // the element the handler is attached to, plus the event's own fields.
     void copyCode(Event e)
         string code = e.dataset["code"] default ""
-        ui.clipboardWrite(code, "copied", "copyFailed")
-        integer s = ui.updateElement("#" + e.targetId, "Copied!")
+        ui.clipboardWrite(code, "", "")
+        ui.updateElement("#" + e.targetId, "Copied!")
+        integer timer = ui.setTimeout("resetCopyBtn", 2000)
+
+    void resetCopyBtn()
+        ui.updateElement(".copy-btn", "Copy")
 
     void searchCards(InputEvent e)
         string query = e.value default ""
-        integer s = ui.filterByText(".card", "data-name", "data-desc", query)
+        ui.filterByText(".card", "data-name", "data-desc", query)
 
     loadData()
         later ApiResponse res = start api.get("/api/data")
         if res.ok
-            integer s = ui.updateElement("#content", res.text)
+            ui.updateElement("#content", res.text)
 ```
 
 ## Fullstack Apps

@@ -1,0 +1,10 @@
+// Test: frame.ui — element actions return nothing (convergence decision
+// lib-ui UI-14): ui.updateElement, ui.addClass, ... are void, so using
+// their result is a compile error. Write the call as a statement.
+// test-expect-compile-error: `ui.updateElement` returns nothing (void)
+
+libraries: ui
+
+start:
+	integer s = ui.updateElement("#status", "Saved")
+	print("unreachable")

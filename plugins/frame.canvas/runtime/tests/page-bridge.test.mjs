@@ -1,9 +1,13 @@
 /**
  * page-bridge.test.mjs — page.set / page.get between a canvas scene and the
  * HTML layer (CVS-I003), on a page that runs both runtimes the way a
- * frame.ui page does: frame.ui's runtime/loader.js (with a frontend module
- * using ui.setState / ui.getState) and this plugin's runtime started from
- * the page's <canvas data-scene="..."> (no script of the app's own).
+ * frame.ui page does: frame.ui's runtime/loader.js (with a frontend module)
+ * and this plugin's runtime started from the page's <canvas data-scene="...">
+ * (no script of the app's own). The store is the page store frame.ui's
+ * runtime publishes (window.__cleanRuntime.pageState).
+ * Updated: convergence decision lib-ui UI-67 — ui.setState / ui.getState are
+ * removed, so the HTML side of the store is written and read here through
+ * the published page store instead of Clean code.
  *
  * DOM: frame.ui/scripts/lib/dom_shim.mjs. Compiler: $CLEEN_CLN, else
  * ~/.cleen/bin/cln.
@@ -45,11 +49,7 @@ function compile(name, source, overrides) {
 const frontend = compile('frontend', `libraries: ui
 
 start:
-\tinteger s = ui.setState("difficulty", "\\"hard\\"")
-
-functions:
-\tvoid showScore()
-\t\tinteger s = ui.updateElement("#score", ui.getState("score"))
+\tui.updateElement("#score", "0")
 `, [`frame.ui=${join(plugins, 'frame.ui')}`]);
 
 // The canvas scene: writes its score and reads the page's difficulty.
@@ -123,6 +123,8 @@ vm.runInContext(readFileSync(join(runtimeDir, 'loader.js'), 'utf8'), sandbox, { 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 for (let i = 0; i < 200 && !(win.__cleanRuntime && win.__cleanRuntime.getInstance); i++) await wait(5);
 for (let i = 0; i < 200 && raf.length === 0; i++) await wait(5);
+// The HTML layer's value the scene reads.
+win.__cleanRuntime.pageState.set('difficulty', '"hard"');
 
 let failures = 0;
 const check = (cond, message) => {
@@ -144,9 +146,8 @@ for (let i = 0; i < 3; i++) {
 const store = win.__cleanRuntime.pageState;
 check(store && typeof store.get === 'function' && store.get('score') === '21', `page.set "score" is in the page store, JSON-encoded (got ${store && store.get('score')})`);
 check(store.get('previous') === '14' && store.get('missing') === '0', `an integer receiver converts the page value; an unset key reads 0 (previous ${store.get('previous')}, missing ${store.get('missing')})`);
-check(store.get('hardSeen') === '3', `page.get "difficulty" reads what ui.setState wrote (hardSeen ${store.get('hardSeen')})`);
-win.__cleanRuntime.getInstance().exports.showScore();
-check(doc.querySelector('#score').textContent === '21', `ui.getState("score") reads what page.set wrote (#score "${doc.querySelector('#score').textContent}")`);
+check(store.get('hardSeen') === '3', `page.get "difficulty" reads what the HTML layer wrote (hardSeen ${store.get('hardSeen')})`);
+check(doc.querySelector('#score').textContent === '0', `the frontend module ran (#score "${doc.querySelector('#score').textContent}")`);
 check(ctxCalls.some(([k]) => k === 'fillRect'), 'the scene draws into the page canvas');
 check(errors.length === 0, `no runtime errors (${errors.join(' | ')})`);
 

@@ -12,7 +12,7 @@
 libraries: ui, client
 
 start:
-	integer s = ui.updateElement("#bell-host", renderBell())
+	ui.updateElement("#bell-host", renderBell())
 	connect()
 
 state:
@@ -31,23 +31,23 @@ functions:
 		live.client.onMessage("/ws/notifications", "onNotify")
 		live.client.onClose("/ws/notifications", "onLiveClose")
 		live.client.connect("/ws/notifications")
-		integer s = ui.updateElement("#bell-state", "live")
+		ui.updateElement("#bell-state", "live")
 
 	void onNotify(string message)
 		unread = unread + 1
-		integer s = ui.updateElement("#bell-count", unread.toString())
-		s = ui.updateAttr("#bell-count", "title", message)
+		ui.updateElement("#bell-count", unread.toString())
+		ui.setAttr("#bell-count", "title", message)
 
 	// 1000 is a normal close (Pause); anything else tries again in 2 s.
 	void onLiveClose(integer code, string reason)
-		integer s = ui.updateElement("#bell-state", "offline (" + code.toString() + ")")
+		ui.updateElement("#bell-state", "offline (" + code.toString() + ")")
 		if code != 1000
 			live.client.reconnect("/ws/notifications", 2000)
 
 	// Sending on the same connection: tell the server everything was read.
 	void clearAll()
 		unread = 0
-		integer s = ui.updateElement("#bell-count", "0")
+		ui.updateElement("#bell-count", "0")
 		if live.client.isConnected("/ws/notifications")
 			live.client.send("/ws/notifications", "\{\"type\":\"read-all\"}")
 

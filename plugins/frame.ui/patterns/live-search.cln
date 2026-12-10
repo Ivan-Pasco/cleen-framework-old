@@ -10,7 +10,7 @@
 libraries: ui, client
 
 start:
-	integer s = ui.updateElement("#search-host", renderSearch())
+	ui.updateElement("#search-host", renderSearch())
 
 state:
 	string query = ""
@@ -58,8 +58,8 @@ functions:
 			<li cl-if="results.length() == 0" class="no-results">No matches</li>
 
 	void showResults(string items, string status)
-		integer s = ui.updateElement("#search-results", items)
+		ui.updateElement("#search-results", items)
 		showStatus(status)
 
 	void showStatus(string text)
-		integer s = ui.updateElement("#search-status", text)
+		ui.updateElement("#search-status", text)

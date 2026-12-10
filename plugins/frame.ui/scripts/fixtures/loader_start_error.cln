@@ -4,5 +4,5 @@
 libraries: ui
 
 start:
-	integer s = ui.updateElement("#out", "before")
+	ui.updateElement("#out", "before")
 	error("boom-message")

@@ -1,0 +1,19 @@
+// Test: frame.ui — `reset state` needs a starting value for every state:
+// field (convergence decision lib-ui UI-31); a field of a type without a
+// zero value and without a written one is FRAME-UI-E061.
+// test-expect-compile-error: FRAME-UI-E061
+// test-expect-compile-error: cannot reset `tags`
+
+libraries: ui
+
+component TagList: tag="tag-list"
+	state:
+		pairs<string, string> tags
+	functions:
+		void retry()
+			reset state
+	html:
+		<p>tags</p>
+
+start:
+	print("unreachable")

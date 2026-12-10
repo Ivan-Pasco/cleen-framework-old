@@ -23,7 +23,7 @@ functions:
 	void askDelete(Event e)
 		targetId = e.dataset["id"] default ""
 		targetName = e.dataset["name"] default ""
-		integer s = ui.updateElement("#confirm-modal", renderModal(targetName))
+		ui.updateElement("#confirm-modal", renderModal(targetName))
 		ui.focus("#confirm-cancel")
 
 	// Cancel is focused first, so Enter never confirms by accident; Escape closes.
@@ -43,7 +43,7 @@ functions:
 
 	void closeModal()
 		targetId = ""
-		integer s = ui.updateElement("#confirm-modal", "")
+		ui.updateElement("#confirm-modal", "")
 
 	// Step 2: the destructive request, sent only from the modal's confirm
 	// button; deletePending guards against a double click.
@@ -57,10 +57,10 @@ functions:
 			return
 		deletePending = false
 		if res.ok
-			integer s = ui.updateElement("#user-" + targetId, "")
+			ui.updateElement("#user-" + targetId, "")
 			closeModal()
 		else
 			showError(res.error)
 
 	void showError(string text)
-		integer s = ui.updateElement("#confirm-error", text)
+		ui.updateElement("#confirm-error", text)

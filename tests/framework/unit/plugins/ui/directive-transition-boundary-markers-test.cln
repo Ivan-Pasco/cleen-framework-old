@@ -1,0 +1,28 @@
+// Test: frame.ui — cl-transition and cl-boundary reach the browser runtime
+// as data-cl-transition / data-cl-boundary markers in components and html:
+// blocks alike (convergence decisions lib-ui UI-66, UI-30). Before, page
+// mode dropped them and component mode kept the raw attribute, so the
+// runtime never saw a transition name or a boundary.
+
+libraries: ui
+
+component HeroCard: tag="hero-card"
+	html:
+		<section cl-boundary><img src="/hero.jpg" cl-transition="hero-image"></section>
+
+start:
+	HeroCard card = HeroCard()
+	string out = card.render()
+	string page = renderBlock()
+	boolean ok_component = out.contains("data-cl-transition='hero-image'") and out.contains("data-cl-boundary='true'")
+	boolean ok_block = page.contains("data-cl-transition='title'") and page.contains("data-cl-boundary='true'")
+	boolean ok_raw = out.contains(" cl-transition=") == false and out.contains(" cl-boundary") == false and page.contains(" cl-boundary") == false
+	if ok_component and ok_block and ok_raw
+		print("PASS: ui-transition-boundary-markers")
+	else
+		print("FAIL: ui-transition-boundary-markers " + out + " | " + page)
+
+functions:
+	string renderBlock()
+		html:
+			<div cl-boundary><h1 cl-transition="title">Hi</h1></div>

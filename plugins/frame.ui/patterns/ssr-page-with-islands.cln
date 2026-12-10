@@ -94,9 +94,9 @@ component StockFilter:
 		void toggle(InputEvent e)
 			boolean onlyInStock = e.checked default false
 			if onlyInStock
-				integer s = ui.queryAddClass(".product-card[data-stock='0']", "is-hidden")
+				ui.addClass(".product-grid", "only-in-stock")
 			else
-				integer s = ui.queryRemoveClass(".product-card[data-stock='0']", "is-hidden")
+				ui.removeClass(".product-grid", "only-in-stock")
 
 	html:
 		<label class="stock-filter"><input type="checkbox" onchange="toggle"> In stock only</label>

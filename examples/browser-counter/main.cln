@@ -4,12 +4,12 @@
 libraries: ui
 
 start:
-	integer s = ui.onEvent(".btn-increment", "click", "increment")
-	s = ui.onEvent(".btn-decrement", "click", "decrement")
-	s = ui.onEvent(".btn-reset", "click", "resetCount")
-	s = ui.onEvent(".btn-prog-up", "click", "progressUp")
-	s = ui.onEvent(".btn-prog-down", "click", "progressDown")
-	s = ui.onEvent(".btn-theme", "click", "toggleTheme")
+	ui.onEvent(".btn-increment", "click", "increment")
+	ui.onEvent(".btn-decrement", "click", "decrement")
+	ui.onEvent(".btn-reset", "click", "resetCount")
+	ui.onEvent(".btn-prog-up", "click", "progressUp")
+	ui.onEvent(".btn-prog-down", "click", "progressDown")
+	ui.onEvent(".btn-theme", "click", "toggleTheme")
 
 state:
 	integer count = 0
@@ -19,21 +19,21 @@ state:
 
 functions:
 	updateDisplay()
-		integer s = ui.updateElement("#count-value", count.toString())
-		s = ui.updateElement("#clicks-value", clicks.toString())
-		s = ui.updateElement("#progress-label", progress.toString() + "% complete")
-		s = ui.setStyle(".progress-bar", "width", progress.toString() + "%")
+		ui.updateElement("#count-value", count.toString())
+		ui.updateElement("#clicks-value", clicks.toString())
+		ui.updateElement("#progress-label", progress.toString() + "% complete")
+		ui.setStyle(".progress-bar", "width", progress.toString() + "%")
 
 	increment()
 		count = count + 1
 		clicks = clicks + 1
 		updateDisplay()
 		if count == 10
-			integer s = ui.updateElement("#status-msg", "Nice! You reached 10!")
+			ui.updateElement("#status-msg", "Nice! You reached 10!")
 		if count == 50
-			integer s = ui.updateElement("#status-msg", "On fire! 50!")
+			ui.updateElement("#status-msg", "On fire! 50!")
 		if count == 100
-			integer s = ui.updateElement("#status-msg", "LEGENDARY! 100!")
+			ui.updateElement("#status-msg", "LEGENDARY! 100!")
 
 	decrement()
 		count = count - 1
@@ -44,7 +44,7 @@ functions:
 		count = 0
 		clicks = clicks + 1
 		updateDisplay()
-		integer s = ui.updateElement("#status-msg", "Counter reset to zero")
+		ui.updateElement("#status-msg", "Counter reset to zero")
 
 	progressUp()
 		progress = progress + 10
@@ -53,7 +53,7 @@ functions:
 			progress = 100
 		updateDisplay()
 		if progress == 100
-			integer s = ui.updateElement("#status-msg", "Progress complete!")
+			ui.updateElement("#status-msg", "Progress complete!")
 
 	progressDown()
 		progress = progress - 10
@@ -65,6 +65,6 @@ functions:
 	toggleTheme()
 		darkMode = not darkMode
 		clicks = clicks + 1
-		integer s = ui.toggleClass(".dashboard", "dark")
-		s = ui.toggleClass(".dashboard", "light")
+		ui.toggleClass(".dashboard", "dark")
+		ui.toggleClass(".dashboard", "light")
 		updateDisplay()

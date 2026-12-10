@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGINS = path.resolve(HERE, '..', '..', '..');
-const { createWindow, Event, CustomEvent, MutationObserver, MouseEvent } = await import(path.join(PLUGINS, 'frame.ui', 'scripts', 'lib', 'dom_shim.mjs'));
+const { createWindow, Event, CustomEvent, MutationObserver, MouseEvent, DOMParser } = await import(path.join(PLUGINS, 'frame.ui', 'scripts', 'lib', 'dom_shim.mjs'));
 const LOADER = path.join(PLUGINS, 'frame.ui', 'runtime', 'loader.js');
 const BRIDGE = path.join(HERE, '..', 'bridge.js');
 const CLN = process.env.CLEEN_CLN || path.join(os.homedir(), '.cleen', 'bin', 'cln');
@@ -111,6 +111,7 @@ async function boot(bodyHtml, wasmBytes, responses, search) {
 		File: TestFile,
 		AbortController,
 		WebAssembly,
+		DOMParser,
 		TextEncoder,
 		TextDecoder,
 		setTimeout,

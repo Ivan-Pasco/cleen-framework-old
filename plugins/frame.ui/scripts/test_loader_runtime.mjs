@@ -21,7 +21,7 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createWindow, Event, CustomEvent, MouseEvent, MutationObserver } from './lib/dom_shim.mjs';
+import { createWindow, Event, CustomEvent, MouseEvent, MutationObserver, DOMParser as ShimDOMParser } from './lib/dom_shim.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LOADER = path.join(HERE, '..', 'runtime', 'loader.js');
@@ -52,14 +52,6 @@ function compileProject(name) {
 	return fs.readFileSync(path.join(dir, 'frontend.wasm'));
 }
 
-// A DOMParser over the shim: the parsed document's body holds the markup
-// between <body> and </body> (or all of it).
-class ShimDOMParser {
-	parseFromString(html) {
-		const m = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html);
-		return createWindow(m ? m[1] : html).document;
-	}
-}
 
 // Boot loader.js. opts.fetch serves non-WASM URLs; opts.loading starts the
 // document in readyState "loading" (the caller fires DOMContentLoaded).
@@ -110,11 +102,14 @@ async function boot(bodyHtml, wasmBytes, opts = {}) {
 		TextDecoder,
 		setTimeout,
 		clearTimeout,
+		setInterval,
+		clearInterval,
 		queueMicrotask,
 		MutationObserver,
 		Event,
 		CustomEvent,
 		URL,
+		AbortController,
 		...(opts.globals || {}),
 	};
 	if (opts.setup) opts.setup(win, doc);
@@ -170,8 +165,10 @@ async function main() {
 	const bindWasm = compileProject('loader_bind');
 	const asyncWasm = compile('loader_async');
 	const islandsWasm = compileProject('loader_islands');
+	const boundaryWasm = compileProject('loader_boundary');
 	const toastWasm = compile('loader_toast');
 	const localeWasm = compile('loader_locale');
+	const domWasm = compile('loader_dom_api');
 
 	console.log('loader runtime:');
 
@@ -313,6 +310,45 @@ async function main() {
 		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));
 	});
 
+	await test('error boundary: a cl-boundary element shows the failing component\'s fallback with cl-error; the component recovers when a handler makes its render succeed (UI-30, UI-31)', async () => {
+		const body = "<section id='b' data-cl-boundary='true'><p id='keep'>around</p><div data-island='widget-card' data-client='only'></div></section>";
+		const { doc, logs } = await boot(body, boundaryWasm);
+		const b = doc.querySelector('#b');
+		const island = doc.querySelector('[data-island]');
+		const press = (sel) => doc.querySelector(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+		eq(doc.querySelector('.w').textContent, 'ok 0', 'first render');
+		press('.w');
+		await settle();
+		eq(b.classList.contains('cl-error'), true, 'cl-error on the boundary');
+		eq(doc.querySelector('.oops') !== null && doc.querySelector('#keep') === null, true, 'the fallback replaced the boundary content');
+		eq(logs.error.length, 1, 'one log line');
+		if (!logs.error[0].startsWith('[ui] Error boundary caught in WidgetCard: ')) throw new Error('log: ' + logs.error[0]);
+		press('.again');
+		await settle();
+		eq(doc.querySelector('.oops') !== null && b.classList.contains('cl-error'), true, 'a render that fails again keeps the fallback');
+		press('.fix');
+		await settle();
+		eq(b.classList.contains('cl-error'), false, 'cl-error removed');
+		eq(doc.querySelector('.oops'), null, 'fallback removed');
+		eq(doc.querySelector('#keep') ? doc.querySelector('#keep').textContent : null, 'around', 'boundary content back');
+		eq(doc.querySelector('.w') ? doc.querySelector('.w').textContent : null, 'ok 1', 'the same component instance renders again');
+		eq(doc.querySelector('[data-island]'), island, 'the island element is kept');
+		eq(island.__clUnmounted, undefined, 'not unmounted');
+	});
+
+	await test('error boundary: without a cl-boundary ancestor the component\'s own element shows its fallback', async () => {
+		const { doc } = await boot("<div id='i' data-island='widget-card' data-client='only'></div>", boundaryWasm);
+		const press = (sel) => doc.querySelector(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+		press('.w');
+		await settle();
+		const island = doc.querySelector('#i');
+		eq(island.classList.contains('cl-error') && island.querySelector('.oops') !== null, true, 'fallback in the island');
+		press('.fix');
+		await settle();
+		eq(island.classList.contains('cl-error'), false, 'recovered');
+		eq(island.querySelector('.w') ? island.querySelector('.w').textContent : null, 'ok 1', 'render back');
+	});
+
 	await test('toast shortcuts: toast.success(text); unknown variant or position is an error', async () => {
 		const { doc, logs } = await boot('<button id="ok" onclick="saved">s</button><button id="bad" onclick="badVariant">v</button><button id="pos" onclick="badPosition">p</button>', toastWasm);
 		doc.querySelector('#ok').dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -326,6 +362,147 @@ async function main() {
 		eq(logs.error.length, 2, 'two errors: ' + logs.error.join(' | '));
 		if (!/unknown variant "loud"/.test(logs.error[0])) throw new Error('variant error: ' + logs.error[0]);
 		if (!/unknown position "middle"/.test(logs.error[1])) throw new Error('position error: ' + logs.error[1]);
+	});
+
+	// Element functions (gaps UI-14, UI-48, UI-49, UI-56 to UI-61, UI-63).
+	const domBody = '<a id="link" href="/old" title="t">l</a><div id="box">b</div><input id="name" value="x"><input id="agree" type="checkbox">' +
+		'<form id="f"></form><iframe id="frame"></iframe><p class="item" id="i1" data-name="Apple" data-desc="red"></p><p class="item" data-name="Pear" data-desc="green"></p>' +
+		'<p class="item" id="i3" data-name="Plum" data-desc="grape"></p><div id="log"></div>';
+	const domLog = (doc) => doc.querySelector('#log').textContent.split(';').filter(Boolean);
+	const domCall = (win, name) => win.__cleanRuntime.getInstance().exports[name]();
+
+	await test('element functions raise the error case: no-match, invalid-selector, forbidden-attribute, unsafe-url, wrong-element, invalid-origin, invalid-argument', async () => {
+		const { win, doc, logs } = await boot(domBody, domWasm);
+		domCall(win, 'errors');
+		const log = domLog(doc);
+		eq(log[0], 'ui.addClass: no-match: no element matches "#nope"', 'no match');
+		eq(log[1], 'ui.addClass: invalid-selector: "##bad" is not a valid CSS selector', 'invalid selector');
+		eq(log[2], 'ui.setAttr: forbidden-attribute: an event attribute (on...) cannot be set: attach the handler with ui.onEvent', 'on* attribute');
+		eq(log[3], 'ui.setAttr: unsafe-url: a javascript:, vbscript: or non-image data: URL cannot be set', 'javascript: URL');
+		eq(log[4], 'ui.checked: wrong-element: the element matching "#name" is not a checkbox or radio button', 'checked on a text input');
+		eq(log[5], 'ui.inputValue: wrong-element: the element matching "#box" is not an input, textarea or select', 'inputValue on a div');
+		eq(log[6], 'ui.formJson: wrong-element: the element matching "#name" is not a form', 'formJson on an input');
+		eq(log[7], 'ui.focus: no-match: no element matches "#nope"', 'focus');
+		if (!/^ui\.iframeSend: invalid-origin: /.test(log[8])) throw new Error('iframeSend "*": ' + log[8]);
+		eq(log[9], 'ui.setTimeout: invalid-argument: the delay is negative', 'negative delay');
+		eq(log.length, 10, 'every call raised once');
+		eq(doc.querySelector('#link').getAttribute('onclick'), null, 'onclick not set');
+		eq(doc.querySelector('#link').getAttribute('href'), '/old', 'href kept');
+		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));
+	});
+
+	await test('actions return nothing and act on the first match; setAttr / removeAttr; checked is a boolean', async () => {
+		const { win, doc, logs } = await boot(domBody, domWasm);
+		doc.querySelector('#agree').checked = true;
+		domCall(win, 'actions');
+		const link = doc.querySelector('#link');
+		eq(link.getAttribute('href'), '/next', 'href set');
+		eq(link.getAttribute('data-kind'), 'page', 'data-kind set');
+		eq(link.getAttribute('title'), null, 'title removed');
+		eq(doc.querySelector('#box').className, 'on open', 'classes');
+		eq(doc.querySelector('#box').style.color, 'red', 'style');
+		eq(domLog(doc).join(';'), 'checked=true value=Ana href=/next', 'reads');
+		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));
+	});
+
+	await test('inserted markup is made safe: bare handler names stay, other on* attributes, javascript: URLs and <script> go', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		domCall(win, 'insert');
+		const box = doc.querySelector('#box');
+		const button = box.querySelector('button');
+		eq(button ? button.getAttribute('data-on-click') : null, 'save', 'bare handler kept (as the delegation marker)');
+		eq(box.querySelector('a').getAttribute('href'), null, 'javascript: href dropped');
+		eq(box.querySelector('img').getAttribute('onerror'), null, 'onerror dropped');
+		eq(box.querySelector('img').getAttribute('src'), 'x', 'plain src kept');
+		eq(box.querySelector('script'), null, 'script removed');
+	});
+
+	await test('queryAll gives "#id" per match ("" without id); BoundsResult / ScrollResult are typed; getFocus is "#id" or ""', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		const box = doc.querySelector('#box');
+		box.getBoundingClientRect = () => ({ x: 10, y: 20.5, width: 100, height: 50, top: 20.5, left: 10, right: 110, bottom: 70.5 });
+		box.scrollLeft = 3;
+		box.scrollTop = 40;
+		doc.querySelector('#name').focus();
+		domCall(win, 'queries');
+		eq(domLog(doc).join(';'), 'n=3 #i1||#i3;empty=0;box=10,20.5,100,50 right=110 bottom=70.5;scroll=3,40;focus=#name', 'results');
+	});
+
+	await test('ui.filterByText shows the matches holding the query and hides the others', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		domCall(win, 'filter');
+		const items = doc.querySelectorAll('.item');
+		eq(items.map((el) => el.hasAttribute('hidden')).join(','), 'false,true,false', 'hidden flags (Plum matches by its description, grape)');
+	});
+
+	await test('timers: setTimeout / setInterval return ids; clearTimeout / clearInterval cancel them', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		domCall(win, 'timers');
+		await wait(30);
+		const log = domLog(doc);
+		eq(log[0], 'ids=1,2,3', 'ids');
+		eq(log.filter((l) => l === 'tick').length, 1, 'one tick: the cancelled timeout never ran');
+		const ticks = (doc.querySelector('#log').getAttribute('data-ticks') || '').length;
+		if (ticks < 3) throw new Error('interval ran ' + ticks + ' times');
+		domCall(win, 'stopTicks');
+		const after = (doc.querySelector('#log').getAttribute('data-ticks') || '').length;
+		await wait(20);
+		eq((doc.querySelector('#log').getAttribute('data-ticks') || '').length, after, 'interval stopped');
+	});
+
+	await test('ui.iframeOnMessage delivers messages from the listed exact origins only', async () => {
+		const { win, doc } = await boot(domBody, domWasm);
+		win.dispatchEvent(new Event('message', { origin: 'https://evil.example', data: 'steal' }));
+		win.dispatchEvent(new Event('message', { origin: 'https://preview.example', data: 'hi' }));
+		win.dispatchEvent(new Event('message', { origin: 'null', data: 'srcdoc' }));
+		win.dispatchEvent(new Event('message', { origin: 'http://localhost', data: 'own' }));
+		eq(domLog(doc).join(';'), 'msg:https://preview.example:hi;msg:null:srcdoc', '#log');
+	});
+
+	await test('clipboard: onError gets permission-denied, needs-user-gesture or not-supported (UI-65)', async () => {
+		const denied = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+		const run = async (navigator) => {
+			const { win, doc } = await boot(domBody, domWasm, { globals: { navigator } });
+			domCall(win, 'copy');
+			await wait(5);
+			return domLog(doc).join(';');
+		};
+		eq(await run({}), 'copy:not-supported', 'no clipboard API');
+		eq(await run({ clipboard: { writeText: denied }, userActivation: { isActive: false } }), 'copy:needs-user-gesture', 'no gesture');
+		eq(await run({ clipboard: { writeText: denied }, userActivation: { isActive: true } }), 'copy:permission-denied', 'denied');
+	});
+
+	// A localStorage stand-in; full=true makes setItem throw QuotaExceededError.
+	function fakeStorage(entries = {}, full = false) {
+		const m = new Map(Object.entries(entries));
+		return {
+			get length() { return m.size; },
+			key: (i) => Array.from(m.keys())[i] ?? null,
+			getItem: (k) => (m.has(k) ? m.get(k) : null),
+			setItem: (k, v) => { if (full) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } m.set(k, String(v)); },
+			removeItem: (k) => { m.delete(k); },
+			map: m,
+		};
+	}
+
+	await test('storage: keys under "clean:", get is none when unset, remove tells whether the key existed, clear keeps other keys', async () => {
+		const local = fakeStorage({ 'other-app': 'keep' });
+		const { win, doc } = await boot(domBody, domWasm, { setup: (w) => { w.localStorage = local; } });
+		domCall(win, 'store');
+		eq(domLog(doc).join(';'), 'theme=dark missing=none removed=true,false', 'results');
+		eq(Array.from(local.map.keys()).join(','), 'other-app', 'clear removed only the clean: keys');
+	});
+
+	await test('storage: a full quota raises quota-exceeded; disabled storage raises unavailable', async () => {
+		const { win, doc } = await boot(domBody, domWasm, {
+			setup: (w) => {
+				w.localStorage = fakeStorage({}, true);
+				Object.defineProperty(w, 'sessionStorage', { get() { const e = new Error('denied'); e.name = 'SecurityError'; throw e; } });
+			},
+		});
+		domCall(win, 'storeFull');
+		domCall(win, 'storeOff');
+		eq(domLog(doc).join(';'), 'storage.local.set: quota-exceeded: browser storage is full;storage.session.get: unavailable: browser storage is disabled (private mode or blocked site data)', 'errors');
 	});
 
 	await test('list.push_f64 never writes past the list capacity', async () => {
@@ -394,14 +571,18 @@ async function main() {
 		const env = imports().env;
 		const posted = [];
 		doc.querySelector('#f').contentWindow = { postMessage: (msg, origin) => posted.push(origin + '|' + msg) };
-		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '*')), 0, 'send to "*"');
-		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '')), 0, 'send without origin');
+		// Updated: convergence decision lib-ui UI-14 / UI-49 — the bridge
+		// answers 0 when posted and a negative case the ui.iframeSend helper
+		// raises (-6 invalid argument, -2 no match); no console message.
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '*')), -6, 'send to "*"');
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, '')), -6, 'send without origin');
 		eq(posted.length, 0, 'messages posted without an origin');
-		if (!logs.error.some((l) => l.includes('ui.iframeSend'))) throw new Error('no error for "*": ' + logs.error.join(' | '));
-		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), 1, 'send to an origin');
+		eq(env._ui_iframe_send(...arg(rt, '#f'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), 0, 'send to an origin');
 		eq(posted.join(','), 'https://preview.example|hi', 'posted');
-		eq(env._ui_iframe_send(...arg(rt, '#nope'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), 0, 'send to a missing iframe');
+		eq(env._ui_iframe_send(...arg(rt, '#nope'), ...arg(rt, 'hi'), ...arg(rt, 'https://preview.example')), -2, 'send to a missing iframe');
 		eq(typeof env._ui_iframe_inject, 'undefined', 'env._ui_iframe_inject');
+		eq(typeof env._ui_iframe_get_bounds, 'undefined', 'env._ui_iframe_get_bounds (gap UI-62)');
+		eq(logs.error.filter((l) => l.includes('iframe')).length, 0, 'console errors: ' + logs.error.join(' | '));
 	});
 
 	await test('an error in start: shows the fallback of the page error boundaries', async () => {
@@ -461,12 +642,103 @@ async function main() {
 		eq(win.location.href, 'http://localhost/', 'no full navigation');
 	});
 
+	await test('navigation: data-reload and other targets are left to the browser; target="_self" is intercepted (UI-66)', async () => {
+		const body = '<main id="m"><a id="reload" href="/next" data-reload>r</a><a id="blank" href="/next" target="_blank">b</a>' +
+			'<a id="self" href="/next" target="_self">s</a><a id="ext" href="/next" cl-external>e</a></main>';
+		const { doc, fetches } = await boot(body, startErrorWasm, { fetch: navFetch });
+		eq(click(doc.querySelector('#reload')).defaultPrevented, false, 'data-reload prevented');
+		eq(click(doc.querySelector('#blank')).defaultPrevented, false, '_blank prevented');
+		await settle();
+		eq(fetches.length, 0, 'fetches for opted-out links');
+		eq(click(doc.querySelector('#self')).defaultPrevented, true, '_self intercepted');
+		await wait(10);
+		eq(doc.querySelector('#m').textContent, 'NEXT', 'main content');
+	});
+
+	await test('navigation: cl-transition names the element view-transition; each navigation runs in document.startViewTransition', async () => {
+		const body = '<main id="m"><img id="hero" src="/a.jpg" data-cl-transition="hero-image"><a id="next" href="/hero">n</a></main>';
+		const heroFetch = async (url) => ({ ok: true, status: 200, redirected: false, url, headers: new Map([['content-type', 'text/html']]),
+			text: async () => '<html><body><main><img id="big" src="/b.jpg" data-cl-transition="hero-image"></main></body></html>' });
+		const transitions = [];
+		const { doc } = await boot(body, startErrorWasm, {
+			fetch: heroFetch,
+			setup: (w, d) => {
+				d.startViewTransition = (update) => {
+					transitions.push(d.querySelector('#hero') ? 'old-present' : 'old-gone');
+					const done = Promise.resolve().then(update);
+					return { updateCallbackDone: done, finished: done };
+				};
+			},
+		});
+		eq(doc.querySelector('#hero').style.viewTransitionName, 'hero-image', 'name on the current page');
+		click(doc.querySelector('#next'));
+		await wait(10);
+		eq(transitions.join(','), 'old-present', 'one view transition, started before the swap');
+		const big = doc.querySelector('#big');
+		eq(big ? big.style.viewTransitionName : null, 'hero-image', 'name on the new page');
+	});
+
 	await test('a non-HTML answer is opened by the browser (no second request from the runtime)', async () => {
 		const { win, doc, fetches } = await boot(navBody, startErrorWasm, { fetch: navFetch });
 		click(doc.querySelector('#api'));
 		await wait(10);
 		eq(fetches.join(','), '/api/data', 'runtime requests');
 		eq(win.location.href, '/api/data', 'location');
+	});
+
+	// A text/event-stream answer whose body the test writes to.
+	function sseResponse(url, init) {
+		let ctrl;
+		const body = new ReadableStream({ start(c) { ctrl = c; } });
+		const enc = new TextEncoder();
+		const conn = { url, init, aborted: false, closed: false };
+		if (init && init.signal) init.signal.addEventListener('abort', () => { conn.aborted = true; try { ctrl.error(new Error('aborted')); } catch (_) {} });
+		conn.send = (text) => ctrl.enqueue(enc.encode(text));
+		conn.end = () => { conn.closed = true; ctrl.close(); };
+		conn.response = { ok: true, status: 200, headers: new Map([['content-type', 'text/event-stream']]), body };
+		return conn;
+	}
+
+	await test('cl-stream: data replaces the content (made safe); named events are CustomEvents (cl-stream-<name> without a hyphen); reconnect after retry: with Last-Event-ID; cl-close ends it (UI-29)', async () => {
+		const conns = [];
+		const { doc } = await boot('<div id="feed" data-cl-stream="/api/feed">Loading</div>', startErrorWasm, {
+			fetch: async (url, init) => { const c = sseResponse(url, init); conns.push(c); return c.response; },
+		});
+		const feed = doc.querySelector('#feed');
+		const seen = [];
+		feed.addEventListener('cl-stream-progress', (e) => seen.push('progress=' + e.detail));
+		feed.addEventListener('job-done', (e) => seen.push('job-done=' + e.detail));
+		await wait(5);
+		eq(conns.length, 1, 'connected');
+		eq(conns[0].init.headers.Accept, 'text/event-stream', 'Accept header');
+		conns[0].send('retry: 5\n\nid: 7\ndata: <b onclick="alert(1)">one</b>\n\n');
+		conns[0].send('event: progress\ndata: 50\n\nevent: job-done\ndata: ok\n\n');
+		await wait(5);
+		eq(feed.innerHTML, '<b>one</b>', 'content (onclick dropped)');
+		eq(seen.join(','), 'progress=50,job-done=ok', 'named events');
+		conns[0].end();
+		await wait(30);
+		eq(conns.length, 2, 'reconnected after the retry: interval');
+		eq(conns[1].init.headers['Last-Event-ID'], '7', 'Last-Event-ID');
+		conns[1].send('data: two\n\nevent: cl-close\ndata: end\n\n');
+		await wait(30);
+		eq(feed.innerHTML, 'two', 'second connection content');
+		eq(conns[1].aborted, true, 'cl-close closed the connection');
+		eq(conns.length, 2, 'no reconnect after cl-close');
+	});
+
+	await test('cl-stream: removing the element closes its stream', async () => {
+		const conns = [];
+		const { doc } = await boot('<section id="s"><div id="feed" data-cl-stream="/api/feed">Loading</div></section>', startErrorWasm, {
+			fetch: async (url, init) => { const c = sseResponse(url, init); conns.push(c); return c.response; },
+		});
+		await wait(5);
+		eq(conns.length, 1, 'connected');
+		doc.querySelector('#s').removeChild(doc.querySelector('#feed'));
+		await wait(10);
+		eq(conns[0].aborted, true, 'stream closed on removal');
+		await wait(20);
+		eq(conns.length, 1, 'no reconnect');
 	});
 
 	await test('the WASM is instantiated only after the document is parsed (companion scripts first)', async () => {

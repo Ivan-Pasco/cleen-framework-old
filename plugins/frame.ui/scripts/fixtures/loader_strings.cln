@@ -10,4 +10,4 @@ start:
 	number v = n.toNumber()
 	// Changed in compiler 0.33.184: invalid text raises; onError gives the fallback
 	number w = t.toNumber() onError 0
-	integer s = ui.updateElement("#out", r + "|" + v.toString() + "|" + w.toString())
+	ui.updateElement("#out", r + "|" + v.toString() + "|" + w.toString())

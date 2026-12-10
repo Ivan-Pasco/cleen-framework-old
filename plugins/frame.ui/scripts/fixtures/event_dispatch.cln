@@ -12,8 +12,8 @@
 libraries: ui
 
 start:
-	integer s = ui.updateElement("#screen-host", Counter.render())
-	integer h = ui.onEvent(".search", "input", "search")
+	ui.updateElement("#screen-host", Counter.render())
+	ui.onEvent(".search", "input", "search")
 	integer k = ui.shortcut("mod+k", "palette", "global")
 
 state:
@@ -34,15 +34,15 @@ screen Counter:
 
 		void increment()
 			count = count + 1
-			integer s = ui.updateElement("#count", count.toString())
+			ui.updateElement("#count", count.toString())
 
 		void escKey()
-			integer s = ui.updateElement("#count", "esc")
+			ui.updateElement("#count", "esc")
 
 functions:
 	void record(string name)
 		log = log + name + ";"
-		integer s = ui.updateElement("#log", log)
+		ui.updateElement("#log", log)
 
 	void topClick(Event e)
 		record("topClick:" + (e.dataset["id"] default "") + ":" + e.kind + ":" + e.targetId)

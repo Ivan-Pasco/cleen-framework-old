@@ -1,0 +1,10 @@
+// Test: frame.ui — ui.updateAttr is removed (convergence decision lib-ui
+// UI-59): the error names ui.setAttr / ui.removeAttr.
+// test-expect-compile-error: `ui.updateAttr` was removed
+// test-expect-compile-error: ui.setAttr(selector, name, value)
+
+libraries: ui
+
+start:
+	ui.updateAttr("#link", "href", "/next")
+	print("unreachable")

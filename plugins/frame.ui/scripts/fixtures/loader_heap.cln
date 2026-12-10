@@ -14,4 +14,4 @@ start:
 	items.add("x")
 	string c = ui.getText("#src2")
 	string d = a.substring(0, 10) + a.toUpperCase()
-	integer s = ui.updateElement("#out", items[0] + "|" + b + "|" + c + "|" + d)
+	ui.updateElement("#out", items[0] + "|" + b + "|" + c + "|" + d)

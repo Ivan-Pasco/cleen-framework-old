@@ -18,7 +18,7 @@ functions:
 		string fallback = t("only.en")
 		string missing = t("no.such.key", {name: "x"})
 		string tag = locale.current()
-		integer s = ui.updateElement("#out", greeting + "|" + zero + "|" + one + "|" + many + "|" + fallback + "|" + missing + "|" + tag)
+		ui.updateElement("#out", greeting + "|" + zero + "|" + one + "|" + many + "|" + fallback + "|" + missing + "|" + tag)
 
 	void switchFr()
 		locale.set("fr-CA")
@@ -26,7 +26,7 @@ functions:
 
 	void switchUnknown()
 		locale.set("xx") onError:
-			integer s = ui.updateElement("#err", error)
+			ui.updateElement("#err", error)
 
 	void formats()
 		string plain = locale.formatNumber(1234.5)
@@ -36,4 +36,4 @@ functions:
 		string date = locale.formatDate(1780358400000, "long")
 		string empty = locale.formatNumber(1.0, {}, "") onError "empty tag fails"
 		string option = locale.formatNumber(1.0, {colour: "red"}) onError "bad option fails"
-		integer s = ui.updateElement("#fmt", plain + "|" + percent + "|" + digits + "|" + euros + "|" + date + "|" + empty + "|" + option)
+		ui.updateElement("#fmt", plain + "|" + percent + "|" + digits + "|" + euros + "|" + date + "|" + empty + "|" + option)

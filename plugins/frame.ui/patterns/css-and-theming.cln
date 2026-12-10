@@ -35,7 +35,7 @@
 libraries: ui
 
 start:
-	integer s = ui.updateElement("#app", renderDashboard())
+	ui.updateElement("#app", renderDashboard())
 	setProgress(40)
 
 state:
@@ -72,4 +72,4 @@ functions:
 	// The only acceptable inline style: a value that changes at runtime, set
 	// from Clean with ui.setStyle — never written into the markup.
 	void setProgress(integer percent)
-		integer s = ui.setStyle(".progress-fill", "width", percent.toString() + "%")
+		ui.setStyle(".progress-fill", "width", percent.toString() + "%")

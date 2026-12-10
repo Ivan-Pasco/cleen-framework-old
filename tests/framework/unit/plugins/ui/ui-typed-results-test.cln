@@ -1,0 +1,30 @@
+// Test: frame.ui — typed results of the browser functions (convergence
+// decisions lib-ui UI-48, UI-57, UI-58, UI-60, UI-63): ui.getBounds gives a
+// BoundsResult, ui.getScroll a ScrollResult, ui.queryAll a list<string>,
+// ui.checked a boolean, timers an integer id, storage get a string? and
+// remove a boolean. Outside a browser the host's stubs answer nothing, so
+// the results are the empty values.
+
+libraries: ui
+
+start:
+	BoundsResult box = ui.getBounds("#panel")
+	ScrollResult scroll = ui.getScroll("#panel")
+	list<string> ids = ui.queryAll(".card")
+	boolean on = ui.checked("#agree")
+	integer timer = ui.setTimeout("tick", 10)
+	string? theme = storage.local.get("theme")
+	boolean removed = storage.local.remove("theme")
+	string focus = ui.getFocus()
+	number area = box.width * box.height + box.right + scroll.scrollY
+	boolean ok_box = area == 0.0
+	boolean ok_list = ids.length() == 0
+	boolean ok_rest = on == false and timer == 0 and theme is none and removed == false and focus == ""
+	if ok_box and ok_list and ok_rest
+		print("PASS: ui-typed-results")
+	else
+		print("FAIL: ui-typed-results")
+
+functions:
+	void tick()
+		print("tick")

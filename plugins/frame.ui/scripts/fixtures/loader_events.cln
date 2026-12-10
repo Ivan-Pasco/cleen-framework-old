@@ -2,21 +2,23 @@
 // handler on a passive wheel listener and one on a regular one, a click
 // handler, timers and an iframe message handler. Each handler appends to
 // #log.
+// Updated: convergence decision lib-ui UI-14 (actions return nothing),
+// UI-61 (iframeOnMessage lists the exact origins).
 
 libraries: ui
 
 start:
-	integer s = ui.onEvent(".area", "wheel:passive", "onPassiveWheel")
-	s = ui.onEvent(".area", "wheel", "onWheel")
-	s = ui.onEvent(".area", "click", "onAreaClick")
-	s = ui.iframeOnMessage("onFrameMessage")
-	s = ui.setTimeout("failingTimer", 0)
-	s = ui.setTimeout("laterTimer", 5)
+	ui.onEvent(".area", "wheel:passive", "onPassiveWheel")
+	ui.onEvent(".area", "wheel", "onWheel")
+	ui.onEvent(".area", "click", "onAreaClick")
+	ui.iframeOnMessage("onFrameMessage", ["http://localhost"])
+	integer failing = ui.setTimeout("failingTimer", 0)
+	integer laterId = ui.setTimeout("laterTimer", 5)
 
 functions:
 	void note(string what)
 		string beforeValue = ui.getText("#log")
-		integer s = ui.updateElement("#log", beforeValue + what + ";")
+		ui.updateElement("#log", beforeValue + what + ";")
 
 	void onPassiveWheel()
 		note("passive")

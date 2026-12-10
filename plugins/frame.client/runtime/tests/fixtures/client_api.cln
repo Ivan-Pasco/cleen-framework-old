@@ -38,4 +38,4 @@ functions:
 
 	void note(string line)
 		log = log + line + ";"
-		integer s = ui.updateElement("#out", log)
+		ui.updateElement("#out", log)

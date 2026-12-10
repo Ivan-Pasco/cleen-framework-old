@@ -16,14 +16,14 @@ component ClickCounter:
 	functions:
 		void bump()
 			count = count + 1
-			integer s = ui.updateElement("#log", ui.getText("#log") + "b" + count.toString() + ";")
+			ui.updateElement("#log", ui.getText("#log") + "b" + count.toString() + ";")
 		void tick()
 			ticks = ticks + 1
-			integer s = ui.updateElement("#log", ui.getText("#log") + "t" + ticks.toString() + ";")
+			ui.updateElement("#log", ui.getText("#log") + "t" + ticks.toString() + ";")
 		void onMount()
 			count = count + 5
-			integer s = ui.setTimeout("tick", 0)
+			integer timer = ui.setTimeout("tick", 0)
 		void onUnmount()
-			integer s = ui.updateElement("#log", ui.getText("#log") + "u" + count.toString() + ";")
+			ui.updateElement("#log", ui.getText("#log") + "u" + count.toString() + ";")
 	html:
 		<button class="b" onclick="bump">{count}</button>

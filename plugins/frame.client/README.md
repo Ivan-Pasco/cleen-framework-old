@@ -18,18 +18,18 @@ A request is the started value of a `later` line; the lines after it run when th
 libraries: ui, client
 
 start:
-	integer s = ui.onEvent("#load-btn", "click", "loadUser")
+	ui.onEvent("#load-btn", "click", "loadUser")
 
 functions:
 	void loadUser()
 		later ApiResponse res = start api.get("/api/users/1", {Authorization: "Bearer " + token}) onError:
-			integer s = ui.updateElement("#user-name", "No connection: " + error)
+			ui.updateElement("#user-name", "No connection: " + error)
 			return
 		if res.ok
 			string name = res.data().name.asString() onError "?"
-			integer s = ui.updateElement("#user-name", name)
+			ui.updateElement("#user-name", name)
 		else
-			integer s = ui.updateElement("#user-name", "Could not load the user: " + res.error)
+			ui.updateElement("#user-name", "Could not load the user: " + res.error)
 ```
 
 | Request | Description |

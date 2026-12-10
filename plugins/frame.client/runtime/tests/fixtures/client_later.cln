@@ -22,4 +22,4 @@ functions:
 			later ApiResponse r2 = start api.get("/api/x")
 			log = log + mark + r.text + "+" + r2.text + ";"
 			i = i + 1
-		integer s = ui.updateElement("#out", log)
+		ui.updateElement("#out", log)

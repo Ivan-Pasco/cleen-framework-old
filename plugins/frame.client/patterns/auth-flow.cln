@@ -8,7 +8,7 @@
 libraries: ui, client
 
 start:
-	integer s = ui.updateElement("#auth-host", renderLogin())
+	ui.updateElement("#auth-host", renderLogin())
 
 state:
 	string token = ""
@@ -47,13 +47,13 @@ functions:
 		later ApiResponse res = start api.get("/api/me", {Authorization: "Bearer " + token})
 		if res.ok
 			string name = res.data().name.asString() onError "?"
-			integer s = ui.updateElement("#auth-host", renderAccount(name))
+			ui.updateElement("#auth-host", renderAccount(name))
 		else
 			showLoginError("Could not load your account: " + res.error)
 
 	void logout()
 		token = ""
-		integer s = ui.updateElement("#auth-host", renderLogin())
+		ui.updateElement("#auth-host", renderLogin())
 
 	void showLoginError(string text)
-		integer s = ui.updateElement("#login-error", text)
+		ui.updateElement("#login-error", text)
