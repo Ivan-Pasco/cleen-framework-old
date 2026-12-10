@@ -110,6 +110,7 @@ jobs:
           node plugins/frame.canvas/runtime/tests/scene-stack.test.mjs
           node plugins/frame.canvas/runtime/tests/page-bridge.test.mjs
           node plugins/frame.canvas/runtime/tests/scene-header.test.mjs
+          node plugins/frame.canvas/runtime/tests/actor-scene.test.mjs
 
       - name: frame.ui runtime tests (node)
         run: |

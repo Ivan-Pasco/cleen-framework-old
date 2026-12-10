@@ -400,7 +400,17 @@ class CanvasBridge {
       if (handler && self.inputActive) self._callExport(handler, canvasId, self.mouseX, self.mouseY);
     });
 
+    // A press or release reports where it happened, also without a
+    // mousemove before it.
+    const pointAt = (e) => {
+      if (typeof e.clientX !== 'number') return;
+      const rect = element.getBoundingClientRect();
+      self.mouseX = e.clientX - rect.left;
+      self.mouseY = e.clientY - rect.top;
+    };
+
     on('mousedown', (e) => {
+      pointAt(e);
       const button = e.button;
       if (button < 3) {
         self.mouseButtons[button] = true;
@@ -412,6 +422,7 @@ class CanvasBridge {
     });
 
     on('mouseup', (e) => {
+      pointAt(e);
       const button = e.button;
       if (button < 3) {
         self.mouseButtons[button] = false;
@@ -598,6 +609,19 @@ class CanvasBridge {
       easeInElastic: 13, easeOutElastic: 14, easeInOutElastic: 15,
       easeInBounce: 16, easeOutBounce: 17, easeInOutBounce: 18,
       easeInBack: 19, easeOutBack: 20, easeInOutBack: 21,
+      // Family-first names (animation.md §22), with the CSS-style smooth
+      // curves (the cubic ones) and quart, quint, circ (22..30).
+      easeIn: 1, easeOut: 2, easeInOut: 3,
+      cubicIn: 1, cubicOut: 2, cubicInOut: 3,
+      quadIn: 4, quadOut: 5, quadInOut: 6,
+      sineIn: 7, sineOut: 8, sineInOut: 9,
+      expoIn: 10, expoOut: 11, expoInOut: 12,
+      elasticIn: 13, elasticOut: 14, elasticInOut: 15,
+      bounceIn: 16, bounceOut: 17, bounceInOut: 18,
+      backIn: 19, backOut: 20, backInOut: 21,
+      quartIn: 22, quartOut: 23, quartInOut: 24,
+      quintIn: 25, quintOut: 26, quintInOut: 27,
+      circIn: 28, circOut: 29, circInOut: 30,
     };
     return t[name] != null ? t[name] : 0;
   }
@@ -659,6 +683,17 @@ class CanvasBridge {
           ? (Math.pow(2 * t, 2) * ((c2 + 1) * 2 * t - c2)) / 2
           : (Math.pow(2 * t - 2, 2) * ((c2 + 1) * (t * 2 - 2) + c2) + 2) / 2;
       }
+      case 22: return t * t * t * t;
+      case 23: return 1 - Math.pow(1 - t, 4);
+      case 24: return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+      case 25: return t * t * t * t * t;
+      case 26: return 1 - Math.pow(1 - t, 5);
+      case 27: return t < 0.5 ? 16 * t * t * t * t * t : 1 - Math.pow(-2 * t + 2, 5) / 2;
+      case 28: return 1 - Math.sqrt(1 - t * t);
+      case 29: return Math.sqrt(1 - Math.pow(t - 1, 2));
+      case 30: return t < 0.5
+        ? (1 - Math.sqrt(1 - Math.pow(2 * t, 2))) / 2
+        : (Math.sqrt(1 - Math.pow(-2 * t + 2, 2)) + 1) / 2;
       default: return t;
     }
   }
@@ -675,6 +710,13 @@ class CanvasBridge {
     if (!name || name === 'linear') return t;
     if (this.customEases.has(name)) return this._evalCustomEase(name, t);
     return this._evalEaseId(this._easeNameToId(name), t);
+  }
+
+  // True when the page has had no user gesture yet, so the browser blocks
+  // audio (navigator.userActivation; unknown elsewhere: not blocked).
+  _autoplayBlocked() {
+    return typeof navigator !== 'undefined' && !!navigator.userActivation
+      && navigator.userActivation.hasBeenActive === false;
   }
 
   _evalCustomEase(name, t) {
@@ -1066,6 +1108,8 @@ class CanvasBridge {
             step._fired = true;
             if (step.set !== undefined && step.var != null) this.canvasVars.set(step.var, step.set);
             if (step.animate) this._animateVar(step.animate);
+            // An actor scene's onComplete: body is a module function.
+            if (step.call) this._callExport(step.call);
             if (step.play) {
               const target = this.namedTweens.get(step.play);
               if (target) { target.state = 'playing'; target.elapsed = 0; target.vars.forEach(x => { x.done = false; x.start = this.canvasVars.has(x.varName) ? this.canvasVars.get(x.varName) : 0; }); }
@@ -1143,6 +1187,7 @@ class CanvasBridge {
           const m = s0 + (s1 - s0) * k;
           p.x += p.vx * m * dt;
           p.y += p.vy * m * dt;
+          if (p.spin) p.rotation += p.spin * dt;
         }
         // continuous emission
         if (em.continuous) {
@@ -1208,7 +1253,13 @@ class CanvasBridge {
       life,
       maxLife: life,
       size: pick('sizeMin', 'sizeMax', [2, 5]),
-      color: cfg.color || '#fff',
+      // A colour list gives each particle one colour at random.
+      color: Array.isArray(cfg.colors) && cfg.colors.length
+        ? cfg.colors[Math.floor(Math.random() * cfg.colors.length)]
+        : (cfg.color || '#fff'),
+      // spin: degrees per second, picked per particle.
+      rotation: 0,
+      spin: cfg.spinMin != null ? pick('spinMin', 'spinMax', [0, 0]) : 0,
     };
   }
 
@@ -1299,8 +1350,14 @@ class CanvasBridge {
           ctx.globalAlpha *= Math.max(0, Math.min(1, a0 + (a1 - a0) * k));
           ctx.fillStyle = cfg.colorStart != null && cfg.colorEnd != null
             ? this._lerpColor(cfg.colorStart, cfg.colorEnd, k) : p.color;
-          if (cfg.shape === 'rect') {
-            ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+          if (cfg.shape === 'rect' || cfg.shape === 'square') {
+            if (p.rotation) {
+              ctx.translate(p.x, p.y);
+              ctx.rotate(p.rotation * Math.PI / 180);
+              ctx.fillRect(-size / 2, -size / 2, size, size);
+            } else {
+              ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+            }
           } else {
             ctx.beginPath();
             ctx.arc(p.x, p.y, size / 2, 0, Math.PI * 2);
@@ -1347,6 +1404,9 @@ class CanvasBridge {
       'elastic_in', 'elastic_out', 'elastic_in_out',
       'bounce_in', 'bounce_out', 'bounce_in_out',
       'back_in', 'back_out', 'back_in_out',
+      'quartIn', 'quartOut', 'quartInOut',
+      'quintIn', 'quintOut', 'quintInOut',
+      'circIn', 'circOut', 'circInOut',
     ];
     return names[id] || 'linear';
   }
@@ -1608,10 +1668,12 @@ class CanvasBridge {
           if (!entry) return -1;
           const color = self.readString(colorPtr, colorLen);
           const ctx = entry.ctx;
+          // `canvas.rect ... cornerRadius=` is a filled rectangle with
+          // rounded corners (its outline is _canvas_rect_stroke).
           ctx.beginPath();
           ctx.roundRect(x, y, width, height, radius);
-          ctx.strokeStyle = color;
-          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.fill();
           return 0;
         },
 
@@ -1680,6 +1742,69 @@ class CanvasBridge {
           ctx.closePath();
           ctx.fillStyle = color;
           ctx.fill();
+          return 0;
+        },
+
+        // Outlines with their own line width (drawing.md §9: `stroke=` is
+        // the width, `strokeColor=` the colour; a shape may be filled and
+        // outlined in one command). The width applies to this outline only.
+        _canvas_rect_stroke(canvasId, x, y, width, height, cornerRadius, lineWidth, colorPtr, colorLen) {
+          const entry = self.canvases.get(canvasId);
+          if (!entry) return -1;
+          const ctx = entry.ctx;
+          ctx.save();
+          ctx.beginPath();
+          if (cornerRadius > 0) ctx.roundRect(x, y, width, height, cornerRadius);
+          else ctx.rect(x, y, width, height);
+          ctx.lineWidth = lineWidth;
+          ctx.strokeStyle = self.readString(colorPtr, colorLen);
+          ctx.stroke();
+          ctx.restore();
+          return 0;
+        },
+
+        _canvas_circle_stroke(canvasId, x, y, radius, lineWidth, colorPtr, colorLen) {
+          const entry = self.canvases.get(canvasId);
+          if (!entry) return -1;
+          const ctx = entry.ctx;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.lineWidth = lineWidth;
+          ctx.strokeStyle = self.readString(colorPtr, colorLen);
+          ctx.stroke();
+          ctx.restore();
+          return 0;
+        },
+
+        _canvas_ellipse_stroke(canvasId, x, y, rx, ry, lineWidth, colorPtr, colorLen) {
+          const entry = self.canvases.get(canvasId);
+          if (!entry) return -1;
+          const ctx = entry.ctx;
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+          ctx.lineWidth = lineWidth;
+          ctx.strokeStyle = self.readString(colorPtr, colorLen);
+          ctx.stroke();
+          ctx.restore();
+          return 0;
+        },
+
+        _canvas_triangle_stroke(canvasId, x1, y1, x2, y2, x3, y3, lineWidth, colorPtr, colorLen) {
+          const entry = self.canvases.get(canvasId);
+          if (!entry) return -1;
+          const ctx = entry.ctx;
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.lineTo(x3, y3);
+          ctx.closePath();
+          ctx.lineWidth = lineWidth;
+          ctx.strokeStyle = self.readString(colorPtr, colorLen);
+          ctx.stroke();
+          ctx.restore();
           return 0;
         },
 
@@ -1845,7 +1970,8 @@ class CanvasBridge {
           if (!entry) return -1;
           const mode = self.readString(modePtr, modeLen);
           entry.ctx.save();
-          entry.ctx.globalCompositeOperation = mode || 'source-over';
+          // `canvas.blend mode="normal"` is the default compositing.
+          entry.ctx.globalCompositeOperation = !mode || mode === 'normal' ? 'source-over' : mode;
           return 0;
         },
 
@@ -2261,6 +2387,9 @@ class CanvasBridge {
         },
 
         _audio_play_sound(namePtr, nameLen, volume, pitch) {
+          // -2: the browser blocks sound before the first user gesture
+          // (the scene raises blocked-by-autoplay-policy).
+          if (self._autoplayBlocked()) return -2;
           const name = self.readString(namePtr, nameLen);
           const entry = self.namedSounds.get(name);
           if (!entry || !self.audioContext) return -1;
@@ -2347,6 +2476,7 @@ class CanvasBridge {
         // ----- MUSIC (name-keyed) -----
 
         _audio_music_play(namePtr, nameLen, loop, volume) {
+          if (self._autoplayBlocked()) return -2;
           const name = self.readString(namePtr, nameLen);
           const entry = self.namedMusic.get(name);
           if (!entry) return -1;
@@ -2732,7 +2862,8 @@ class CanvasBridge {
         },
 
         _collision_rects(x1, y1, w1, h1, x2, y2, w2, h2) {
-          return (x1 < x2 + w2 && x1 + w1 > x2 && y1 < y2 + h2 && y1 + h1 > y2) ? 1 : 0;
+          // Touching edges count as a collision, as in every other test.
+          return (x1 <= x2 + w2 && x1 + w1 >= x2 && y1 <= y2 + h2 && y1 + h1 >= y2) ? 1 : 0;
         },
 
         _collision_circle_rect(cx, cy, cr, rx, ry, rw, rh) {
@@ -2744,6 +2875,12 @@ class CanvasBridge {
         },
 
         _collision_ray_circle(ox, oy, dx, dy, cx, cy, r) {
+          // The direction may have any non-zero length: it is normalized,
+          // so the result is a distance in scene units.
+          const len = Math.sqrt(dx * dx + dy * dy);
+          if (!(len > 0)) return -1;
+          dx /= len;
+          dy /= len;
           const fx = ox - cx;
           const fy = oy - cy;
 
@@ -3556,6 +3693,14 @@ class CanvasBridge {
           return 0;
         },
 
+        _timeline_resume(namePtr, nameLen) {
+          const name = self.readString(namePtr, nameLen);
+          const tl = self.namedTimelines.get(name);
+          if (!tl) return -1;
+          if (tl.state === 'paused') tl.state = 'playing';
+          return 0;
+        },
+
         _timeline_seek(namePtr, nameLen, position) {
           const name = self.readString(namePtr, nameLen);
           const tl = self.namedTimelines.get(name);
@@ -3840,6 +3985,11 @@ class CanvasBridge {
 
         _ease_custom(namePtr, nameLen, t) {
           const name = self.readString(namePtr, nameLen);
+          // `ease.cubicOut(t)` in an actor scene: a built-in name, else a
+          // customEase (animation.md §22).
+          if (!self.customEases.has(name) && (name === 'linear' || self._easeNameToId(name) !== 0)) {
+            return self._evalEaseId(self._easeNameToId(name), t);
+          }
           return self._evalCustomEase(name, t);
         },
 
@@ -3943,6 +4093,36 @@ class CanvasBridge {
             col * sheet.frameWidth, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight,
             x, y, sheet.frameWidth, sheet.frameHeight,
           );
+          return 0;
+        },
+
+        // canvas.sprite "sheet" state="fsm" with flipX / flipY / tint: the
+        // state machine's current frame, mirrored and tinted like a clip=
+        // sprite (tint "" draws untinted).
+        _sprite_draw_state_ex(canvasId, spritePtr, spriteLen, fsmPtr, fsmLen, x, y, flipX, flipY, tintPtr, tintLen, tintStrength) {
+          const entry = self.canvases.get(canvasId);
+          if (!entry) return -1;
+          const sheet = self.namedSprites.get(self.readString(spritePtr, spriteLen));
+          if (!sheet || !sheet.loaded) return -1;
+          const fsm = self.namedAnimStates.get(self.readString(fsmPtr, fsmLen));
+          const clip = fsm ? self.namedAnimSprites.get(self._animStateClip(fsm)) : null;
+          const frameIndex = clip ? clip.current : 0;
+          const col = frameIndex % sheet.framesPerRow;
+          const row = Math.floor(frameIndex / sheet.framesPerRow);
+          const w = sheet.frameWidth, h = sheet.frameHeight;
+          const tint = self.readString(tintPtr, tintLen);
+          const ctx = entry.ctx;
+          ctx.save();
+          ctx.translate(x + w / 2, y + h / 2);
+          ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+          ctx.drawImage(sheet.image, col * w, row * h, w, h, -w / 2, -h / 2, w, h);
+          if (tint) {
+            ctx.globalAlpha *= Math.max(0, Math.min(1, tintStrength));
+            ctx.globalCompositeOperation = 'source-atop';
+            ctx.fillStyle = tint;
+            ctx.fillRect(-w / 2, -h / 2, w, h);
+          }
+          ctx.restore();
           return 0;
         },
       }

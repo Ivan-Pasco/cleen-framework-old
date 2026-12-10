@@ -58,6 +58,17 @@ external:
 	// lifecycle.md §2.5 — state shared by every expansion of one build.
 	string _build_state_get(string key)
 	void _build_state_set(string key, string value)
+	// Actor scenes: the CanvasDraw capability, module state and its types.
+	integer:32 _emit_capability(integer:32 ctx, string capability_spec)
+	integer:32 _emit_state_block(integer:32 ctx, string fields_json)
+	integer:32 _type_integer(integer:32 ctx)
+	integer:32 _type_number(integer:32 ctx)
+	integer:32 _type_string(integer:32 ctx)
+	integer:32 _type_boolean(integer:32 ctx)
+	integer:32 _type_any(integer:32 ctx)
+	integer:32 _type_array(integer:32 ctx, integer:32 elem_handle)
+	integer:32 _type_optional(integer:32 ctx, integer:32 inner_handle)
+	integer:32 _type_class_ref(integer:32 ctx, string name)
 
 // ============================================================================
 // EXPORTS (plugin.toml [exports] and [lifecycle])
@@ -86,6 +97,9 @@ functions:
 			if earlier != ""
 				return plugin_error(ctx, "FRAME-CANVAS-E411", "CVS-S011: there is exactly one canvasScene: per file — canvasScene id=\"" + scene_id + "\" follows canvasScene id=\"" + earlier + "\" in the same compilation. Put each scene in its own file in app/canvas/ and compile each scene file to its own module").toInteger()
 			_build_state_set("frame.canvas:scene", scene_id)
+			if scene_is_actor_model(scene_sections(body))
+				return expand_actor_scene(ctx, attrs_json, scene_header(body), scene_sections(body)).toInteger()
+			_build_state_set("frame.canvas:mode", "old")
 			return expand_canvas_scene(ctx, attrs_json, scene_header(body), scene_sections(body)).toInteger()
 		return plugin_error(ctx, "FRAME-CANVAS-E001", "frame.canvas does not expand block '" + block_name + "' (only canvasScene:)").toInteger()
 
@@ -94,11 +108,13 @@ functions:
 			string header_problem = scene_header_problem(scene_header(body))
 			if header_problem != ""
 				return "FRAME-CANVAS-E412: " + header_problem
+			if scene_is_actor_model(scene_sections(body))
+				return ""
 			return validate_canvas_scene(scene_sections(body))
 		return ""
 
 	string get_keywords()
-		return "[\"canvasScene\",\"assets\",\"layers\",\"state\",\"animSprite\",\"particles\",\"tween\",\"timeline\",\"animState\",\"path\",\"gradient\",\"customEase\",\"camera\",\"init\",\"draw\",\"onFrame\",\"onPointerDown\",\"onPointerMove\",\"onPointerUp\",\"onKeyDown\",\"onKeyUp\",\"onExit\",\"onPause\",\"onResume\",\"param\",\"image\",\"spritesheet\",\"sound\",\"music\",\"font\",\"src\",\"frameWidth\",\"frameHeight\",\"cols\",\"rows\",\"layer\",\"z\",\"on\",\"canvas\",\"clear\",\"circle\",\"rect\",\"line\",\"triangle\",\"ellipse\",\"text\",\"sprite\",\"save\",\"restore\",\"translate\",\"rotate\",\"scale\",\"beginPath\",\"moveTo\",\"lineTo\",\"curveTo\",\"quadTo\",\"cubicTo\",\"drawPath\",\"arc\",\"arcTo\",\"closePath\",\"closed\",\"fill\",\"stroke\",\"group\",\"clip\",\"alpha\",\"shadow\",\"blur\",\"glow\",\"blendMode\",\"sheet\",\"frames\",\"fps\",\"loop\",\"duration\",\"ease\",\"repeat\",\"yoyo\",\"delay\",\"along\",\"orient\",\"onComplete\",\"from\",\"to\",\"at\",\"after\",\"overlap\",\"gap\",\"together\",\"stagger\",\"initial\",\"transitions\",\"when\",\"emitter\",\"overLifetime\",\"forces\",\"lifetime\",\"speed\",\"angle\",\"gravity\",\"drag\",\"wind\",\"turbulence\",\"attractor\",\"rate\",\"burst\",\"linear\",\"radial\",\"stop\",\"followX\",\"followY\",\"smoothing\",\"deadzoneWidth\",\"deadzoneHeight\",\"boundsX\",\"boundsY\",\"boundsWidth\",\"boundsHeight\",\"zoom\",\"play\",\"pause\",\"resume\",\"seek\",\"start\",\"emit\",\"animate\",\"audio\",\"volume\",\"pitch\",\"fadeOut\",\"crossfade\",\"masterVolume\",\"input\",\"collision\",\"scene\",\"change\",\"changeTo\",\"push\",\"pop\",\"set\",\"get\",\"transition\",\"page\",\"value\",\"deltaTime\",\"time\",\"force\",\"current\",\"setPosition\",\"setZoom\",\"shake\",\"intensity\",\"color\",\"gradient\",\"filled\",\"radius\",\"radiusX\",\"radiusY\",\"width\",\"height\",\"cornerRadius\",\"fromX\",\"fromY\",\"toX\",\"toY\",\"size\",\"align\",\"baseline\",\"opacity\",\"tint\",\"tintStrength\",\"flipX\",\"flipY\",\"scaleX\",\"scaleY\",\"rotation\",\"anchorX\",\"anchorY\",\"offsetX\",\"offsetY\",\"mode\",\"path\"]"
+		return "[\"canvasScene\",\"assets\",\"layers\",\"state\",\"animSprite\",\"particles\",\"tween\",\"timeline\",\"animState\",\"path\",\"gradient\",\"customEase\",\"camera\",\"init\",\"draw\",\"onFrame\",\"onPointerDown\",\"onPointerMove\",\"onPointerUp\",\"onKeyDown\",\"onKeyUp\",\"onExit\",\"onPause\",\"onResume\",\"param\",\"image\",\"spritesheet\",\"sound\",\"music\",\"font\",\"src\",\"frameWidth\",\"frameHeight\",\"cols\",\"rows\",\"layer\",\"z\",\"on\",\"canvas\",\"clear\",\"circle\",\"rect\",\"line\",\"triangle\",\"ellipse\",\"text\",\"sprite\",\"save\",\"restore\",\"translate\",\"rotate\",\"scale\",\"beginPath\",\"moveTo\",\"lineTo\",\"curveTo\",\"quadTo\",\"cubicTo\",\"drawPath\",\"arc\",\"arcTo\",\"closePath\",\"closed\",\"fill\",\"stroke\",\"group\",\"clip\",\"alpha\",\"shadow\",\"blur\",\"glow\",\"blendMode\",\"sheet\",\"frames\",\"fps\",\"loop\",\"duration\",\"ease\",\"repeat\",\"yoyo\",\"delay\",\"along\",\"orient\",\"onComplete\",\"from\",\"to\",\"at\",\"after\",\"overlap\",\"gap\",\"together\",\"stagger\",\"initial\",\"transitions\",\"when\",\"emitter\",\"overLifetime\",\"forces\",\"lifetime\",\"speed\",\"angle\",\"gravity\",\"drag\",\"wind\",\"turbulence\",\"attractor\",\"rate\",\"burst\",\"linear\",\"radial\",\"stop\",\"followX\",\"followY\",\"smoothing\",\"deadzoneWidth\",\"deadzoneHeight\",\"boundsX\",\"boundsY\",\"boundsWidth\",\"boundsHeight\",\"zoom\",\"play\",\"pause\",\"resume\",\"seek\",\"start\",\"emit\",\"animate\",\"audio\",\"volume\",\"pitch\",\"fadeOut\",\"crossfade\",\"masterVolume\",\"input\",\"collision\",\"scene\",\"change\",\"changeTo\",\"push\",\"pop\",\"set\",\"get\",\"transition\",\"page\",\"value\",\"deltaTime\",\"time\",\"force\",\"current\",\"setPosition\",\"setZoom\",\"shake\",\"intensity\",\"color\",\"gradient\",\"filled\",\"radius\",\"radiusX\",\"radiusY\",\"width\",\"height\",\"cornerRadius\",\"fromX\",\"fromY\",\"toX\",\"toY\",\"size\",\"align\",\"baseline\",\"opacity\",\"tint\",\"tintStrength\",\"flipX\",\"flipY\",\"scaleX\",\"scaleY\",\"rotation\",\"anchorX\",\"anchorY\",\"offsetX\",\"offsetY\",\"mode\",\"path\",\"render\",\"blend\",\"strokeColor\",\"rx\",\"ry\",\"CanvasDraw\",\"setMasterVolume\",\"setVolume\",\"mute\",\"unmute\",\"isMuted\",\"spin\",\"as\",\"axis\"]"
 
 // ============================================================================
 // ASSEMBLE HOOK
@@ -562,6 +578,10 @@ functions:
 	// bridges (canvas runtime _easeIdToName order). Unknown names are linear.
 	integer ease_id(string name)
 		string n = name.replace("\"", "")
+		// Family-first names (animation.md §22): the same ids.
+		integer fam = family_ease_id(n)
+		if fam != -1
+			return fam
 		// The CSS-style names (spec §21 "Smooth") are the cubic curves.
 		if n == "easeInCubic" or n == "easeIn"
 			return 1
@@ -606,6 +626,31 @@ functions:
 		if n == "easeInOutBack"
 			return 21
 		return 0
+
+	// Id of a family-first easing name (`cubicOut`, `quartIn`, ...); -1
+	// when `n` is not one. Quart, quint and circ are 22..30.
+	integer family_ease_id(string n)
+		string fams = "|cubic:1|quad:4|sine:7|expo:10|elastic:13|bounce:16|back:19|quart:22|quint:25|circ:28|"
+		string fam = ""
+		integer offset = 0
+		if n.endsWith("InOut")
+			fam = n.substring(0, n.length() - 5)
+			offset = 2
+		else if n.endsWith("In")
+			fam = n.substring(0, n.length() - 2)
+			offset = 0
+		else if n.endsWith("Out")
+			fam = n.substring(0, n.length() - 3)
+			offset = 1
+		else
+			return -1
+		integer at = fams.indexOf("|" + fam + ":")
+		if fam == "" or at == -1
+			return -1
+		integer colon = at + fam.length() + 2
+		integer bar = indexFrom(fams, "|", colon)
+		integer first_id = fams.substring(colon, bar).toInteger() onError 0
+		return first_id + offset
 
 // ============================================================================
 // DSL EXPRESSION REWRITING
@@ -670,6 +715,13 @@ functions:
 						integer stop_at = attr_region_end(src, e)
 						out = out + collision_call(member, src.substring(e, stop_at).trim())
 						i = stop_at
+				else if boundary and rest.startsWith("audio.isMuted()")
+					out = out + "(_audio_is_muted() == 1)"
+					i = i + 15
+				else if boundary and rest.startsWith("ease.") and actor_mode()
+					integer ee = word_end(src, i + 5)
+					out = out + "_ease_custom(" + clean_str(src.substring(i + 5, ee)) + ", "
+					i = ee + 1
 				else if boundary and quoted_call_prefix(rest) != ""
 					string prefix = quoted_call_prefix(rest)
 					integer q1 = indexFrom(src, "\"", i + prefix.length())
@@ -920,7 +972,21 @@ functions:
 			if child_end > next_pos and t.length() > 0
 				next_pos = child_end
 			if t.length() > 0
-				if t.startsWith("on layer ")
+				if actor_mode() and t.startsWith("on layer ")
+					plugin_error(ctx, "FRAME-CANVAS-E715", "'" + t + "' is written in scene:, around the instances it puts on that layer — not inside a method")
+				else if actor_mode() and t.startsWith("canvas.")
+					actor_canvas_line(ctx, body_arr, t, child, open)
+					if line_key(t) == "canvas.save"
+						open = "_canvas_restore;" + open
+					else if line_key(t) == "canvas.restore" and open.startsWith("_canvas_restore;")
+						open = open.substring(16, open.length())
+				else if actor_mode() and (t == "together:" or t.startsWith("together "))
+					together_block(ctx, body_arr, t, child)
+				else if actor_mode() and is_dsl_statement(t)
+					integer dsl_h = actor_dsl_statement(ctx, t)
+					if _ctx_had_error(ctx) == 0
+						_batch_arrayPush(ctx, body_arr.toInteger(), dsl_h.toInteger())
+				else if t.startsWith("on layer ")
 					_batch_arrayPush(ctx, body_arr.toInteger(), bcc1(ctx, "_layer_begin", sl(ctx, first_quoted(t, 0))).toInteger())
 					scene_expand_block(ctx, body_arr, child, state_body, "_layer_end;" + open)
 					_batch_arrayPush(ctx, body_arr.toInteger(), bcc0(ctx, "_layer_end").toInteger())
@@ -1672,7 +1738,10 @@ functions:
 					from_src = "math.sqrt(-1.0)"
 				_batch_arrayPush(ctx, arr.toInteger(), tween_var_call(ctx, name, line_key(t), from_src, get_iexpr(ia, "to"), durationValue, ease, repeat_src, yoyo_src, delay, along).toInteger())
 			p = le + 1
-		if along != "\"\"" and body_attr(sub, "orient", "false") == "true"
+		string orient_v = body_attr(sub, "orient", "")
+		if actor_mode() and along != "\"\"" and orient_v != ""
+			_batch_arrayPush(ctx, arr.toInteger(), tween_var_call(ctx, name, orient_v, "0.0", "0.0", durationValue, ease, repeat_src, yoyo_src, delay, along).toInteger())
+		else if along != "\"\"" and orient_v == "true"
 			string angle_var = orient_angle_var(tween_var_name(sub, 0), tween_var_name(sub, 1))
 			_batch_arrayPush(ctx, arr.toInteger(), tween_var_call(ctx, name, angle_var, "0.0", "0.0", durationValue, ease, repeat_src, yoyo_src, delay, along).toInteger())
 		return 0
@@ -1758,6 +1827,9 @@ functions:
 				_batch_arrayPush(ctx, arr.toInteger(), bcc5(ctx, "_path_curve_to", n, av(ctx, ia, "cx", "0.0"), av(ctx, ia, "cy", "0.0"), av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")).toInteger())
 			else if op == "quadTo"
 				_batch_arrayPush(ctx, arr.toInteger(), bcc5(ctx, "_path_curve_to", n, av(ctx, ia, "cpX", "0.0"), av(ctx, ia, "cpY", "0.0"), av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0")).toInteger())
+			else if op == "arcTo" and actor_mode()
+				// Angles in degrees, clockwise from the +x axis (CNV-26).
+				_batch_arrayPush(ctx, arr.toInteger(), bcc6(ctx, "_path_arc_to", n, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "radius", "0.0"), ue(ctx, "(" + src_or_raw(ia, "startAngle", "0.0") + ") * 0.017453292519943295"), ue(ctx, "(" + src_or_raw(ia, "endAngle", "360.0") + ") * 0.017453292519943295")).toInteger())
 			else if op == "arcTo"
 				_batch_arrayPush(ctx, arr.toInteger(), bcc6(ctx, "_path_arc_to", n, av(ctx, ia, "x", "0.0"), av(ctx, ia, "y", "0.0"), av(ctx, ia, "radius", "0.0"), av(ctx, ia, "startAngle", "0.0"), av(ctx, ia, "endAngle", "6.283185307179586")).toInteger())
 			else if op == "closePath" or (op == "closed" and line_value(t) == "true")
@@ -1872,10 +1944,14 @@ functions:
 			if key == "shape" and v.startsWith("\"")
 				return json_str(jsonValue, "emitterShape", v)
 		else if mode == "overLifetime"
-			// start -> end (CVS-P007) or start..end (frame-canvas.ebnf §10 value_range)
+			// start -> end (CVS-P007) or start..end (frame-canvas.ebnf §10
+			// value_range); an actor scene writes `start to end` (CNV-36).
 			integer sep = v.indexOf("->")
 			integer sep_len = 2
-			if sep == -1
+			if actor_mode()
+				sep = v.indexOf(" to ")
+				sep_len = 4
+			else if sep == -1
 				sep = v.indexOf("..")
 			if sep != -1
 				string first = v.substring(0, sep).trim()
@@ -1885,6 +1961,27 @@ functions:
 				if key == "color" and first.startsWith("\"") and last.startsWith("\"")
 					return json_str(json_str(jsonValue, "colorStart", first), "colorEnd", last)
 		else
+			if key == "color" and v.startsWith("[") and actor_mode()
+				// A list of colours: each particle takes one at random (CNV-36).
+				string items = v.substring(1, v.length() - 1)
+				string js = ""
+				integer cpos = 0
+				while cpos < items.length()
+					integer q1 = indexFrom(items, "\"", cpos)
+					if q1 == -1
+						cpos = items.length()
+					else
+						integer q2 = indexFrom(items, "\"", q1 + 1)
+						if js != ""
+							js = js + ","
+						js = js + "\"" + json_escape(items.substring(q1 + 1, q2)) + "\""
+						cpos = q2 + 1
+				return jsonValue + " + " + clean_str(",\"colors\":[" + js + "]")
+			if key == "spin" and actor_mode()
+				integer sdots = v.indexOf("..")
+				if sdots != -1
+					return json_num(json_num(jsonValue, "spinMin", v.substring(0, sdots)), "spinMax", v.substring(sdots + 2, v.length()))
+				return json_num(json_num(jsonValue, "spinMin", v), "spinMax", v)
 			if key == "lifetime" or key == "speed" or key == "angle" or key == "size"
 				string jk = key
 				if key == "lifetime"
@@ -1983,7 +2080,7 @@ functions:
 						string at = step_start + " + " + idx.toString() + ".0 * (" + stagger + ")"
 						string entry = ""
 						string length = ""
-						if a.startsWith("tween ")
+						if a.startsWith("tween ") or (actor_mode() and a.startsWith("play tween "))
 							string tw = first_quoted(a, 0)
 							entry = clean_str("{\"at\":") + " + (" + at + ").toString() + " + clean_str(",\"play\":\"" + json_escape(tw) + "\"}")
 							length = tween_duration(scene_body, tw)
@@ -2013,6 +2110,26 @@ functions:
 					cursor = step_end
 					total = "math.max(" + total + ", " + step_end + ")"
 			p = nxt
+		// Actor scenes: the onComplete: body runs as a function when the
+		// timeline ends (any statement, CNV-30).
+		if actor_mode() and on_complete.trim() != ""
+			integer seq = _build_state_get("frame.canvas:timelineDone").toInteger() onError 0
+			_build_state_set("frame.canvas:timelineDone", (seq + 1).toString())
+			string done_fn = "_timeline_done_" + seq.toString()
+			integer d_arr = _batch_arrayNew(ctx)
+			_batch_arrayPush(ctx, d_arr.toInteger(), us(ctx, "integer __cv = __canvas_id").toInteger())
+			if _build_state_get("frame.canvas:sync") == "1"
+				_batch_arrayPush(ctx, d_arr.toInteger(), us(ctx, "__canvas_pull()").toInteger())
+			scene_expand_lines(ctx, d_arr, on_complete, "")
+			if _build_state_get("frame.canvas:sync") == "1"
+				_batch_arrayPush(ctx, d_arr.toInteger(), us(ctx, "__canvas_push()").toInteger())
+			emit_one_fn(ctx, done_fn, _batch_arrayNew(ctx), d_arr)
+			string done_entry = clean_str("\{\"at\":") + " + (" + total + ").toString() + " + clean_str(",\"call\":\"" + done_fn + "\"}")
+			if steps == ""
+				steps = done_entry
+			else
+				steps = steps + " + " + clean_str(",") + " + " + done_entry
+			on_complete = ""
 		// onComplete: `var = value` lines run when the timeline ends (spec §13).
 		integer c = 0
 		while c < on_complete.length()
@@ -2123,6 +2240,8 @@ functions:
 					integer qe = scene_line_end(body, q)
 					string r = body.substring(q, qe).trim()
 					integer arrow = r.indexOf("->")
+					if arrow == -1 and r.startsWith("\"") and after_quoted(r).startsWith("to \"")
+						arrow = r.indexOf(" to \"")
 					integer when_at = r.indexOf(" when ")
 					if r.startsWith("\"") and arrow != -1 and when_at > arrow
 						string from_state = first_quoted(r, 0)
@@ -3009,6 +3128,14 @@ functions:
 				string drawn_path = first_quoted(t, 0)
 				if scene_declares(body, "path", drawn_path) == false
 					return "canvas.drawPath \"" + drawn_path + "\" names no path declared in this scene; declare it at scene level with `path \"" + drawn_path + "\":` (paths are scene-local, CVS-X006)"
+			if t.startsWith("canvas.clip path \"")
+				string named_clip = first_quoted(t, 0)
+				if scene_declares(body, "path", named_clip) == false
+					return "canvas.clip path \"" + named_clip + "\" names no path declared in this scene (paths are scene-local)"
+			if t.startsWith("canvas.image \"")
+				string named_img = first_quoted(t, 0)
+				if asset_kind(assets_body, named_img) != "image"
+					return "canvas.image \"" + named_img + "\" is not an `image` asset declared in assets: — the first value names the asset, not a file path"
 			if t.startsWith("canvas.clip ")
 				string clip_path = first_quoted(get_iexpr(attrs, "path"), 0)
 				if clip_path != "" and scene_declares(body, "path", clip_path) == false
@@ -3088,6 +3215,2320 @@ functions:
 				return true
 			p = le + 1
 		return false
+
+// ============================================================================
+// ACTOR SCENES (decision 4.4, gaps CNV-01, CNV-04, CNV-05, CNV-07, CNV-08)
+// ============================================================================
+// A scene in the actor model is a tree of named class instances: every
+// visible thing is a class that claims `can CanvasDraw` and draws itself in
+// its draw() method; `scene:` (last, required) places the instances.
+//
+// Expansion:
+//   - `can CanvasDraw:` (draw()) for the type checker;
+//   - each class of the scene body as a class (_emit_class_full): the user's
+//     fields, constructor and methods (bodies expanded like any scene code:
+//     canvas.* only inside an actor's draw()), plus generated public methods
+//     the scene drives: __canvas_frame(dt), __canvas_pointer(kind, x, y),
+//     __canvas_key(kind, key), __canvas_life(kind) and
+//     __canvas_render(ox, oy, dx, dy); root actor classes also get the
+//     fields __canvas_ox / __canvas_oy (the actor's origin in scene units,
+//     set when it is drawn) and __canvas_key (store key prefix of its own
+//     animated fields);
+//   - module state: the scene's state: variables (any type), __canvas_id,
+//     __canvas_seq and one variable per scene: instance (a named instance
+//     under its name);
+//   - __canvas_pull / __canvas_push: the numbers tweens, timelines and
+//     animate drive (scene state variables and named instance fields) live
+//     in the runtime's store; they are read back before the actors run and
+//     written after;
+//   - _frame_callback, the input and lifecycle handlers, timeline
+//     onComplete functions, and the start: code (canvas, assets, layers,
+//     declarations, camera, instances, init:).
+
+functions:
+	boolean actor_mode()
+		return _build_state_get("frame.canvas:mode") == "new"
+
+	// True when the scene body is written in the actor model: it has a
+	// `scene:` block or declares a class.
+	boolean scene_is_actor_model(string body)
+		integer baseValue = scene_base_indent(body)
+		integer p = 0
+		while p < body.length()
+			integer le = scene_line_end(body, p)
+			string line = body.substring(p, le)
+			string t = line.trim()
+			if scene_indent(line) == baseValue and (t == "scene:" or t.startsWith("class "))
+				return true
+			p = le + 1
+		return false
+
+	// Field `k` (0-based) of a tab-separated record.
+	string tab_field(string s, integer k)
+		integer i = 0
+		integer startAt = 0
+		integer n = 0
+		while i <= s.length()
+			if i == s.length() or s.substring(i, i + 1) == "\t"
+				if n == k
+					return s.substring(startAt, i)
+				n = n + 1
+				startAt = i + 1
+			i = i + 1
+		return ""
+
+	// Line `k` (0-based) of `s`, "" past the end.
+	string nth_line(string s, integer k)
+		integer p = 0
+		integer n = 0
+		while p < s.length()
+			integer le = scene_line_end(s, p)
+			if n == k
+				return s.substring(p, le)
+			n = n + 1
+			p = le + 1
+		return ""
+
+	integer line_count(string s)
+		integer p = 0
+		integer n = 0
+		while p < s.length()
+			integer le = scene_line_end(s, p)
+			n = n + 1
+			p = le + 1
+		return n
+
+	boolean in_list(string items, string item)
+		return items.indexOf("|" + item + "|") != -1
+
+	// ------------------------------------------------------------------------
+	// Classes of the scene body
+	// ------------------------------------------------------------------------
+
+	// "class Planet is Body can CanvasDraw" -> "Planet".
+	string class_header_name(string t)
+		string rest = t.substring(6, t.length()).trim()
+		return rest.substring(0, word_end(rest, 0))
+
+	string class_header_parent(string t)
+		integer at = t.indexOf(" is ")
+		if at == -1
+			return ""
+		string rest = t.substring(at + 4, t.length()).trim()
+		return rest.substring(0, word_end(rest, 0))
+
+	// Capabilities the class header claims, as "|A|B|".
+	string class_header_cans(string t)
+		integer at = t.indexOf(" can ")
+		if at == -1
+			return "|"
+		string rest = t.substring(at + 5, t.length())
+		string out = "|"
+		integer p = 0
+		while p <= rest.length()
+			integer comma = indexFrom(rest, ",", p)
+			if comma == -1
+				comma = rest.length()
+			string nm = rest.substring(p, comma).trim()
+			if nm != ""
+				out = out + nm + "|"
+			p = comma + 1
+		return out
+
+	// Every class the scene body declares, as "|A|B|".
+	string scene_class_names(string body)
+		integer baseValue = scene_base_indent(body)
+		string out = "|"
+		integer p = 0
+		while p < body.length()
+			integer le = scene_line_end(body, p)
+			string line = body.substring(p, le)
+			string t = line.trim()
+			if scene_indent(line) == baseValue and t.startsWith("class ")
+				out = out + class_header_name(t) + "|"
+			p = le + 1
+		return out
+
+	// Header line (trimmed) of class `cls`; "" when the scene declares none.
+	string class_header_line(string body, string cls)
+		integer baseValue = scene_base_indent(body)
+		integer p = 0
+		while p < body.length()
+			integer le = scene_line_end(body, p)
+			string line = body.substring(p, le)
+			string t = line.trim()
+			if scene_indent(line) == baseValue and t.startsWith("class ") and class_header_name(t) == cls
+				return t
+			p = le + 1
+		return ""
+
+	// Body of class `cls` (the lines under its header, indentation kept).
+	string class_block(string body, string cls)
+		integer baseValue = scene_base_indent(body)
+		integer p = 0
+		while p < body.length()
+			integer le = scene_line_end(body, p)
+			string line = body.substring(p, le)
+			string t = line.trim()
+			if scene_indent(line) == baseValue and t.startsWith("class ") and class_header_name(t) == cls
+				integer ce = scene_child_end(body, p, baseValue)
+				if ce > le + 1
+					return body.substring(le + 1, ce)
+				return ""
+			p = le + 1
+		return ""
+
+	// Type of a field line `list<Enemy> enemies = []`: the text up to the
+	// first blank outside `<...>`.
+	string field_line_type(string t)
+		integer depth = 0
+		integer i = 0
+		while i < t.length()
+			string c = t.substring(i, i + 1)
+			if c == "<"
+				depth = depth + 1
+			else if c == ">"
+				depth = depth - 1
+			else if c == " " and depth == 0
+				return t.substring(0, i)
+			i = i + 1
+		return t
+
+	string field_line_name(string t)
+		string rest = t.substring(field_line_type(t).length(), t.length()).trim()
+		return rest.substring(0, word_end(rest, 0))
+
+	// The starting value of a field line, "" without one.
+	string field_line_default(string t)
+		string rest = t.substring(field_line_type(t).length(), t.length()).trim()
+		integer eq = rest.indexOf("=")
+		if eq == -1
+			return ""
+		string v = rest.substring(eq + 1, rest.length())
+		integer c = v.indexOf("//")
+		if c != -1 and inside_string_literal(v, c) == false
+			v = v.substring(0, c)
+		return v.trim()
+
+	// A method or constructor header `[type] name(params)`: its name.
+	string method_line_name(string t)
+		integer open = t.indexOf("(")
+		if open == -1
+			return ""
+		string head = t.substring(0, open).trim()
+		integer sp = head.lastIndexOf(" ")
+		if sp == -1
+			return head
+		return head.substring(sp + 1, head.length())
+
+	string method_line_return(string t)
+		integer open = t.indexOf("(")
+		string head = t.substring(0, open).trim()
+		integer sp = head.lastIndexOf(" ")
+		if sp == -1
+			return "void"
+		return head.substring(0, sp).trim()
+
+	string method_line_params(string t)
+		integer open = t.indexOf("(")
+		integer close = matching_paren(t, open)
+		if close >= t.length()
+			return ""
+		return t.substring(open + 1, close).trim()
+
+	boolean is_method_line(string t)
+		integer open = t.indexOf("(")
+		if open <= 0 or t.endsWith(")") == false
+			return false
+		integer eq = t.indexOf("=")
+		if eq != -1 and eq < open
+			return false
+		string nm = method_line_name(t)
+		return nm != "" and is_identifier(nm)
+
+	// One record per member of the class body `cb`:
+	//   F \t public|private \t offset \t name \t type \t starting value
+	//   M \t public|private \t offset \t name \t return type \t params
+	//   C \t public \t offset \t constructor \t void \t params
+	//   X \t - \t offset \t the line
+	// (offset: start of the member's line in `cb`).
+	string class_members(string cb)
+		string out = ""
+		integer baseValue = scene_base_indent(cb)
+		integer p = 0
+		while p < cb.length()
+			integer le = scene_line_end(cb, p)
+			string line = cb.substring(p, le)
+			string t = line.trim()
+			integer nxt = le + 1
+			if t.length() > 0 and t.startsWith("//") == false and scene_indent(line) == baseValue
+				integer ce = scene_child_end(cb, p, baseValue)
+				if ce > nxt
+					nxt = ce
+				if t == "public:"
+					out = out + member_fields(cb, le + 1, ce, "public")
+				else if t == "functions:"
+					out = out + member_methods(cb, le + 1, ce)
+				else if t.startsWith("constructor(") or t.startsWith("constructor (")
+					out = out + "C\tpublic\t" + p.toString() + "\tconstructor\tvoid\t" + method_line_params(t) + "\n"
+				else if is_method_line(t) == false and t.endsWith(":") == false and field_line_name(t) != ""
+					out = out + "F\tprivate\t" + p.toString() + "\t" + field_line_name(t) + "\t" + field_line_type(t) + "\t" + field_line_default(t) + "\n"
+				else
+					out = out + "X\t-\t" + p.toString() + "\t" + t + "\n"
+			p = nxt
+		return out
+
+	string member_fields(string cb, integer startAt, integer upto, string vis)
+		string out = ""
+		integer p = startAt
+		while p < upto
+			integer le = scene_line_end(cb, p)
+			string t = cb.substring(p, le).trim()
+			if t.length() > 0 and t.startsWith("//") == false
+				if field_line_name(t) != "" and t.endsWith(":") == false and is_method_line(t) == false
+					out = out + "F\t" + vis + "\t" + p.toString() + "\t" + field_line_name(t) + "\t" + field_line_type(t) + "\t" + field_line_default(t) + "\n"
+				else
+					out = out + "X\t-\t" + p.toString() + "\t" + t + "\n"
+			p = le + 1
+		return out
+
+	// Methods of a `functions:` block spanning [startAt, upto) of `cb`.
+	string member_methods(string cb, integer startAt, integer upto)
+		string out = ""
+		string inner = cb.substring(startAt, upto)
+		integer ib = scene_base_indent(inner)
+		integer p = 0
+		while p < inner.length()
+			integer le = scene_line_end(inner, p)
+			string line = inner.substring(p, le)
+			string t = line.trim()
+			integer nxt = le + 1
+			if t.length() > 0 and t.startsWith("//") == false and scene_indent(line) == ib
+				integer ce = scene_child_end(inner, p, ib)
+				if ce > nxt
+					nxt = ce
+				if t == "public:"
+					string sub = inner.substring(le + 1, ce)
+					integer sb = scene_base_indent(sub)
+					integer q = 0
+					while q < sub.length()
+						integer qe = scene_line_end(sub, q)
+						string ql = sub.substring(q, qe)
+						string qt = ql.trim()
+						integer qn = qe + 1
+						if qt.length() > 0 and qt.startsWith("//") == false and scene_indent(ql) == sb
+							integer qce = scene_child_end(sub, q, sb)
+							if qce > qn
+								qn = qce
+							integer off = startAt + le + 1 + q
+							if is_method_line(qt)
+								out = out + "M\tpublic\t" + off.toString() + "\t" + method_line_name(qt) + "\t" + method_line_return(qt) + "\t" + method_line_params(qt) + "\n"
+							else
+								out = out + "X\t-\t" + off.toString() + "\t" + qt + "\n"
+						q = qn
+				else if is_method_line(t)
+					integer off2 = startAt + p
+					out = out + "M\tprivate\t" + off2.toString() + "\t" + method_line_name(t) + "\t" + method_line_return(t) + "\t" + method_line_params(t) + "\n"
+				else
+					integer off3 = startAt + p
+					out = out + "X\t-\t" + off3.toString() + "\t" + t + "\n"
+			p = nxt
+		return out
+
+	// Body (lines under the header, indentation kept) of the member whose
+	// line starts at `off` in `cb`.
+	string member_body(string cb, integer off)
+		integer le = scene_line_end(cb, off)
+		integer ce = scene_child_end(cb, off, scene_indent(cb.substring(off, le)))
+		if ce > le + 1
+			return cb.substring(le + 1, ce)
+		return ""
+
+	// The member record of `cls` (searching its scene parents too) whose
+	// kind is `kind` and name `nm`; "" when there is none.
+	string class_member(string body, string cls, string kind, string nm)
+		string c = cls
+		integer guard = 0
+		while c != "" and guard < 32
+			string members = class_members(class_block(body, c))
+			integer n = line_count(members)
+			integer i = 0
+			while i < n
+				string m = nth_line(members, i)
+				if tab_field(m, 0) == kind and tab_field(m, 3) == nm
+					return m
+				i = i + 1
+			c = class_header_parent(class_header_line(body, c))
+			guard = guard + 1
+		return ""
+
+	boolean class_has_method(string body, string cls, string nm)
+		return class_member(body, cls, "M", nm) != ""
+
+	// True when `cls` claims CanvasDraw, itself or through a parent declared
+	// in the scene.
+	boolean class_is_actor(string body, string cls)
+		string c = cls
+		integer guard = 0
+		while c != "" and guard < 32
+			string h = class_header_line(body, c)
+			if h == ""
+				return false
+			if in_list(class_header_cans(h), "CanvasDraw")
+				return true
+			c = class_header_parent(h)
+			guard = guard + 1
+		return false
+
+	// The actor class an actor-typed field holds: `Planet` for `Planet` and
+	// for `list<Planet>`; "" otherwise.
+	string actor_field_class(string body, string ftype)
+		string t = ftype
+		if t.startsWith("list<") and t.endsWith(">")
+			t = t.substring(5, t.length() - 1).trim()
+		if is_identifier(t) and class_is_actor(body, t)
+			return t
+		return ""
+
+	// Parameters `number x, number y` as a class-spec params array.
+	string params_json(string params)
+		string out = "["
+		integer depth = 0
+		integer startAt = 0
+		integer i = 0
+		boolean first = true
+		while i <= params.length()
+			string c = ""
+			if i < params.length()
+				c = params.substring(i, i + 1)
+			if c == "<"
+				depth = depth + 1
+			else if c == ">"
+				depth = depth - 1
+			if i == params.length() or (c == "," and depth == 0)
+				string one = params.substring(startAt, i).trim()
+				if one != ""
+					string ptype = field_line_type(one)
+					string pname = one.substring(ptype.length(), one.length()).trim()
+					if first == false
+						out = out + ","
+					out = out + "\{\"name\":\"" + json_escape(pname) + "\",\"type\":\"" + json_escape(ptype) + "\"}"
+					first = false
+				startAt = i + 1
+			i = i + 1
+		return out + "]"
+
+	// Why the parameter list `params` cannot be emitted ("" when it can):
+	// each parameter is `type name`, without a default value.
+	string params_problem(string params)
+		integer depth = 0
+		integer startAt = 0
+		integer i = 0
+		while i <= params.length()
+			string c = ""
+			if i < params.length()
+				c = params.substring(i, i + 1)
+			if c == "<"
+				depth = depth + 1
+			else if c == ">"
+				depth = depth - 1
+			if i == params.length() or (c == "," and depth == 0)
+				string one = params.substring(startAt, i).trim()
+				if one != ""
+					if one.indexOf("=") != -1
+						return "the parameter '" + one + "' has a default value; a method of a canvas class takes its parameters without defaults"
+					string ptype = field_line_type(one)
+					string pname = one.substring(ptype.length(), one.length()).trim()
+					if is_identifier(pname) == false
+						return "the parameter '" + one + "' must be written `type name`"
+				startAt = i + 1
+			i = i + 1
+		return ""
+
+	// ------------------------------------------------------------------------
+	// Animated values (tween / timeline / animate targets)
+	// ------------------------------------------------------------------------
+
+	// End of a dotted name (`hero.x`) starting at `pos`.
+	integer dotted_end(string src, integer pos)
+		integer i = pos
+		while i < src.length() and (is_ident_char(src.substring(i, i + 1)) or src.substring(i, i + 1) == ".")
+			i = i + 1
+		return i
+
+	// The value an `animate <target> ...` line drives.
+	string animate_target(string t)
+		string rest = t.substring(8, t.length()).trim()
+		return rest.substring(0, dotted_end(rest, 0))
+
+	// Every value the scene's tweens, timelines and `animate` lines outside
+	// the classes drive, plus the `animate` targets inside class methods
+	// that are not fields of that class: "|panelX|hero.x|".
+	string scene_targets(string body)
+		string out = "|"
+		integer baseValue = scene_base_indent(body)
+		string current_class = ""
+		string cb = ""
+		integer p = 0
+		while p < body.length()
+			integer le = scene_line_end(body, p)
+			string line = body.substring(p, le)
+			string t = line.trim()
+			if t.length() > 0 and t.startsWith("//") == false and scene_indent(line) == baseValue
+				if t.startsWith("class ")
+					current_class = class_header_name(t)
+				else
+					current_class = ""
+				if t.startsWith("tween ")
+					integer ce = scene_child_end(body, p, baseValue)
+					string sub = ""
+					if ce > le + 1
+						sub = body.substring(le + 1, ce)
+					integer i = 0
+					integer count = tween_var_count(sub)
+					while i < count
+						string v = tween_var_name(sub, i)
+						if in_list(out, v) == false
+							out = out + v + "|"
+						i = i + 1
+					string orient = body_attr(sub, "orient", "")
+					if orient != "" and is_identifier(orient) and orient != "true" and orient != "false" and in_list(out, orient) == false
+						out = out + orient + "|"
+			else if t.startsWith("animate ")
+				string v2 = animate_target(t)
+				boolean own = current_class != "" and class_member(body, current_class, "F", v2) != ""
+				if own == false and v2 != "" and in_list(out, v2) == false
+					out = out + v2 + "|"
+			p = le + 1
+		return out
+
+	// Type of target `v`: a state variable's type, or the field type of a
+	// named instance's field (`hero.x`); "" when it is neither.
+	string target_type(string body, string v)
+		integer dot = v.indexOf(".")
+		if dot == -1
+			return state_var_type(extract_scene_subblock(body, "state"), v)
+		string inst = v.substring(0, dot)
+		string fld = v.substring(dot + 1, v.length())
+		string cls = named_instance_class(body, inst)
+		if cls == ""
+			return ""
+		string m = class_member(body, cls, "F", fld)
+		if m == "" or tab_field(m, 1) != "public"
+			return ""
+		return tab_field(m, 4)
+
+	// Source of the statement reading target `v` back from the store
+	// (pull) or writing it there (push); "" for a non-numeric target.
+	string target_sync_src(string body, string v, boolean pull)
+		string ty = target_type(body, v)
+		string key = clean_str(v)
+		if ty == "number"
+			if pull
+				return v + " = _canvas_var_get(" + key + ", " + v + ")"
+			return "_canvas_var_set(" + key + ", " + v + ")"
+		if ty == "integer"
+			if pull
+				return v + " = _canvas_var_get(" + key + ", " + v + ".toNumber()).toInteger()"
+			return "_canvas_var_set(" + key + ", " + v + ".toNumber())"
+		return ""
+
+	// Fields of class `cls` its own methods `animate` (each instance keeps
+	// them in the store under its own key): "|scale|alpha|".
+	string class_animated_fields(string body, string cls)
+		string cb = class_block(body, cls)
+		string out = "|"
+		integer p = 0
+		while p < cb.length()
+			integer le = scene_line_end(cb, p)
+			string t = cb.substring(p, le).trim()
+			if t.startsWith("animate ")
+				string v = animate_target(t)
+				if v.indexOf(".") == -1 and class_member(body, cls, "F", v) != "" and in_list(out, v) == false
+					out = out + v + "|"
+			p = le + 1
+		return out
+
+	// ------------------------------------------------------------------------
+	// Class emission
+	// ------------------------------------------------------------------------
+
+	// Expand the statements of a member body into a batch block handle.
+	integer member_block(integer:32 ctx, string cls, string mname, string src)
+		_build_state_set("frame.canvas:class", cls)
+		_build_state_set("frame.canvas:method", mname)
+		integer arr = _batch_arrayNew(ctx)
+		_batch_arrayPush(ctx, arr.toInteger(), us(ctx, "integer __cv = __canvas_id").toInteger())
+		scene_expand_lines(ctx, arr, src, "")
+		_build_state_set("frame.canvas:class", "")
+		_build_state_set("frame.canvas:method", "")
+		return _batch_stmtBlock(ctx, arr.toInteger())
+
+	// A generated method whose body is the Clean source `src`.
+	string generated_method(integer:32 ctx, string nm, string params, string src)
+		string code = src
+		if code.trim() == ""
+			code = "return"
+		integer h = us(ctx, code)
+		return "\{\"name\":\"" + nm + "\",\"params\":" + params + ",\"return_type\":\"void\",\"body_handle\":" + h.toString() + ",\"visibility\":\"public\"}"
+
+	// Emit class `cls` of the scene body.
+	integer emit_scene_class(integer:32 ctx, string body, string cls)
+		string header = class_header_line(body, cls)
+		string cb = class_block(body, cls)
+		string members = class_members(cb)
+		string parent = class_header_parent(header)
+		boolean actor = class_is_actor(body, cls)
+		boolean root_actor = actor and (parent == "" or class_is_actor(body, parent) == false)
+		string fields = ""
+		string methods = ""
+		string children = ""
+		string has_ctor = ""
+		integer n = line_count(members)
+		integer i = 0
+		while i < n
+			string m = nth_line(members, i)
+			string kind = tab_field(m, 0)
+			integer off = tab_field(m, 2).toInteger() onError 0
+			if kind == "X"
+				return plugin_error(ctx, "FRAME-CANVAS-E801", "class " + cls + ": '" + tab_field(m, 3) + "' is not a field, constructor or method — a canvas class has fields (`type name = value`, public ones under `public:`), an optional constructor() and methods under `functions:`")
+			if kind == "F"
+				string entry = "\{\"name\":\"" + json_escape(tab_field(m, 3)) + "\",\"type\":\"" + json_escape(tab_field(m, 4)) + "\",\"visibility\":\"" + tab_field(m, 1) + "\""
+				if tab_field(m, 5) != ""
+					entry = entry + ",\"default\":\"" + json_escape(tab_field(m, 5)) + "\""
+				entry = entry + "}"
+				if fields != ""
+					fields = fields + ","
+				fields = fields + entry
+				string child_cls = actor_field_class(body, tab_field(m, 4))
+				if child_cls != ""
+					children = children + tab_field(m, 3) + "\t" + tab_field(m, 4) + "\n"
+			if kind == "M" or kind == "C"
+				string mname = tab_field(m, 3)
+				string pp = params_problem(tab_field(m, 5))
+				if pp != ""
+					return plugin_error(ctx, "FRAME-CANVAS-E802", "class " + cls + ", " + mname + "(): " + pp)
+				if actor and is_hook_name(mname) and hook_params_problem(mname, tab_field(m, 5)) != ""
+					return plugin_error(ctx, "FRAME-CANVAS-E803", "class " + cls + ": " + hook_params_problem(mname, tab_field(m, 5)))
+				integer bh = member_block(ctx, cls, mname, member_body(cb, off))
+				string entry2 = "\{\"name\":\"" + json_escape(mname) + "\",\"params\":" + params_json(tab_field(m, 5)) + ",\"return_type\":\"" + json_escape(tab_field(m, 4)) + "\",\"body_handle\":" + bh.toString() + ",\"visibility\":\"" + tab_field(m, 1) + "\"}"
+				if methods != ""
+					methods = methods + ","
+				methods = methods + entry2
+			i = i + 1
+		if actor
+			if root_actor
+				string hidden = "\{\"name\":\"__canvas_ox\",\"type\":\"number\",\"visibility\":\"public\",\"default\":\"0.0\"},\{\"name\":\"__canvas_oy\",\"type\":\"number\",\"visibility\":\"public\",\"default\":\"0.0\"},\{\"name\":\"__canvas_key\",\"type\":\"string\",\"visibility\":\"public\",\"default\":\"\\\"\\\"\"}"
+				if fields != ""
+					fields = fields + ","
+				fields = fields + hidden
+			if methods != ""
+				methods = methods + ","
+			methods = methods + actor_dispatch_methods(ctx, body, cls, children)
+		string cans = ""
+		string clist = class_header_cans(header)
+		integer cp = 1
+		while cp < clist.length()
+			integer bar = indexFrom(clist, "|", cp)
+			if bar == -1
+				bar = clist.length()
+			string cn = clist.substring(cp, bar)
+			if cn != ""
+				if cans != ""
+					cans = cans + ","
+				cans = cans + "\"" + json_escape(cn) + "\""
+			cp = bar + 1
+		string parent_json = "null"
+		if parent != ""
+			parent_json = "\"" + json_escape(parent) + "\""
+		string cspec = "\{\"name\":\"" + json_escape(cls) + "\",\"parent\":" + parent_json + ",\"cans\":[" + cans + "],\"fields\":[" + fields + "],\"methods\":[" + methods + "]}"
+		_emit_class_full(ctx, _batch_stringLit(ctx, cspec), 0)
+		return 0
+
+	boolean is_hook_name(string nm)
+		return nm == "draw" or nm == "onFrame" or nm == "onPointerDown" or nm == "onPointerMove" or nm == "onPointerUp" or nm == "onKeyDown" or nm == "onKeyUp" or nm == "onExit" or nm == "onPause" or nm == "onResume"
+
+	// Why the parameters of hook `nm` do not match CanvasDraw ("" when they do).
+	string hook_params_problem(string nm, string params)
+		string types = ""
+		string pj = params_json(params)
+		integer p = 0
+		while p < pj.length()
+			integer at = indexFrom(pj, "\"type\":\"", p)
+			if at == -1
+				p = pj.length()
+			else
+				integer q = indexFrom(pj, "\"", at + 8)
+				types = types + pj.substring(at + 8, q) + ","
+				p = q + 1
+		string want = ""
+		if nm == "onFrame"
+			want = "number,"
+		else if nm == "onPointerDown" or nm == "onPointerMove" or nm == "onPointerUp"
+			want = "number,number,"
+		else if nm == "onKeyDown" or nm == "onKeyUp"
+			want = "string,"
+		if types == want
+			return ""
+		string shape = "()"
+		if want == "number,"
+			shape = "(number dt)"
+		else if want == "number,number,"
+			shape = "(number x, number y)"
+		else if want == "string,"
+			shape = "(string key)"
+		return nm + " is a CanvasDraw hook and is written `void " + nm + shape + "`"
+
+	// The generated public methods the scene drives through an actor.
+	string actor_dispatch_methods(integer:32 ctx, string body, string cls, string children)
+		string animated = class_animated_fields(body, cls)
+		string pull = ""
+		string push = ""
+		integer ap = 1
+		while ap < animated.length()
+			integer bar = indexFrom(animated, "|", ap)
+			if bar == -1
+				bar = animated.length()
+			string f = animated.substring(ap, bar)
+			if f != ""
+				string ty = tab_field(class_member(body, cls, "F", f), 4)
+				string key = "__canvas_key + " + clean_str("." + f)
+				if ty == "integer"
+					pull = pull + "\t" + f + " = _canvas_var_get(" + key + ", " + f + ".toNumber()).toInteger()\n"
+					push = push + "\t_canvas_var_set(" + key + ", " + f + ".toNumber())\n"
+				else
+					pull = pull + "\t" + f + " = _canvas_var_get(" + key + ", " + f + ")\n"
+					push = push + "\t_canvas_var_set(" + key + ", " + f + ")\n"
+			ap = bar + 1
+		string frame_src = ""
+		if pull != ""
+			frame_src = frame_src + "if __canvas_key != \"\"\n" + pull
+		if class_has_method(body, cls, "onFrame")
+			frame_src = frame_src + "onFrame(__dt)\n"
+		frame_src = frame_src + children_call(children, "__canvas_frame(__dt)")
+		if push != ""
+			frame_src = frame_src + "if __canvas_key != \"\"\n" + push
+		string pointer_src = ""
+		if class_has_method(body, cls, "onPointerDown")
+			pointer_src = pointer_src + "if __kind == 0\n\tonPointerDown(__x - __canvas_ox, __y - __canvas_oy)\n"
+		if class_has_method(body, cls, "onPointerMove")
+			pointer_src = pointer_src + "if __kind == 1\n\tonPointerMove(__x - __canvas_ox, __y - __canvas_oy)\n"
+		if class_has_method(body, cls, "onPointerUp")
+			pointer_src = pointer_src + "if __kind == 2\n\tonPointerUp(__x - __canvas_ox, __y - __canvas_oy)\n"
+		pointer_src = pointer_src + children_call(children, "__canvas_pointer(__kind, __x, __y)")
+		string key_src = ""
+		if class_has_method(body, cls, "onKeyDown")
+			key_src = key_src + "if __kind == 0\n\tonKeyDown(__k)\n"
+		if class_has_method(body, cls, "onKeyUp")
+			key_src = key_src + "if __kind == 1\n\tonKeyUp(__k)\n"
+		key_src = key_src + children_call(children, "__canvas_keys(__kind, __k)")
+		string life_src = ""
+		if class_has_method(body, cls, "onExit")
+			life_src = life_src + "if __kind == 0\n\tonExit()\n"
+		if class_has_method(body, cls, "onPause")
+			life_src = life_src + "if __kind == 1\n\tonPause()\n"
+		if class_has_method(body, cls, "onResume")
+			life_src = life_src + "if __kind == 2\n\tonResume()\n"
+		life_src = life_src + children_call(children, "__canvas_life(__kind)")
+		string render_src = "__canvas_ox = __ox\n__canvas_oy = __oy\n_canvas_save(__canvas_id)\n_canvas_translate(__canvas_id, __dx, __dy)\ndraw()\n_canvas_restore(__canvas_id)\n"
+		string out = generated_method(ctx, "__canvas_frame", "[\{\"name\":\"__dt\",\"type\":\"number\"}]", frame_src)
+		out = out + "," + generated_method(ctx, "__canvas_pointer", "[\{\"name\":\"__kind\",\"type\":\"integer\"},\{\"name\":\"__x\",\"type\":\"number\"},\{\"name\":\"__y\",\"type\":\"number\"}]", pointer_src)
+		out = out + "," + generated_method(ctx, "__canvas_keys", "[\{\"name\":\"__kind\",\"type\":\"integer\"},\{\"name\":\"__k\",\"type\":\"string\"}]", key_src)
+		out = out + "," + generated_method(ctx, "__canvas_life", "[\{\"name\":\"__kind\",\"type\":\"integer\"}]", life_src)
+		out = out + "," + generated_method(ctx, "__canvas_render", "[\{\"name\":\"__ox\",\"type\":\"number\"},\{\"name\":\"__oy\",\"type\":\"number\"},\{\"name\":\"__dx\",\"type\":\"number\"},\{\"name\":\"__dy\",\"type\":\"number\"}]", render_src)
+		return out
+
+	// `child.<call>` for each actor-typed field ("name \t type" lines); a
+	// list field calls it on every item.
+	string children_call(string children, string call)
+		string out = ""
+		integer n = line_count(children)
+		integer i = 0
+		while i < n
+			string c = nth_line(children, i)
+			string fname = tab_field(c, 0)
+			string ftype = tab_field(c, 1)
+			if fname != ""
+				if ftype.startsWith("list<")
+					out = out + "iterate __child in " + fname + "\n\t__child." + call + "\n"
+				else
+					out = out + fname + "." + call + "\n"
+			i = i + 1
+		return out
+
+	// ------------------------------------------------------------------------
+	// The scene: block
+	// ------------------------------------------------------------------------
+
+	// Offset of ` at ` that starts the placement of an instance line `rest`
+	// (`at x=` / `at y=` outside string literals); -1 without one.
+	integer placement_at(string rest)
+		integer p = 0
+		while p < rest.length()
+			integer at = indexFrom(rest, "at ", p)
+			if at == -1
+				return -1
+			boolean starts = at == 0
+			if at > 0
+				starts = rest.substring(at - 1, at) == " "
+			if starts and inside_string_literal(rest, at) == false and iexpr_attr_starts(rest, at + 3)
+				return at
+			p = at + 1
+		return -1
+
+	// One record per instance of `scene:`:
+	//   variable \t class \t layer \t field attributes \t x \t y \t line \t named(1/0)
+	// A line that is not an instance is a record with class "" and the
+	// problem in field 6.
+	string scene_instances(string body)
+		string sc = extract_scene_subblock(body, "scene")
+		string out = ""
+		integer idx = 0
+		integer baseValue = scene_base_indent(sc)
+		integer p = 0
+		while p < sc.length()
+			integer le = scene_line_end(sc, p)
+			string line = sc.substring(p, le)
+			string t = line.trim()
+			integer nxt = le + 1
+			if t.length() > 0 and t.startsWith("//") == false and scene_indent(line) == baseValue
+				if t.startsWith("on layer ")
+					string lyr = first_quoted(t, 0)
+					integer ce = scene_child_end(sc, p, baseValue)
+					if ce > nxt
+						nxt = ce
+					string sub = ""
+					if ce > le + 1
+						sub = sc.substring(le + 1, ce)
+					integer q = 0
+					while q < sub.length()
+						integer qe = scene_line_end(sub, q)
+						string qt = sub.substring(q, qe).trim()
+						if qt.length() > 0 and qt.startsWith("//") == false
+							out = out + instance_record(qt, lyr, idx) + "\n"
+							idx = idx + 1
+						q = qe + 1
+				else
+					out = out + instance_record(t, "", idx) + "\n"
+					idx = idx + 1
+			p = nxt
+		return out
+
+	string instance_record(string t, string lyr, integer idx)
+		if t.endsWith(":")
+			return "\t\t\t\t\t\t'" + t + "' is not an instance: scene: holds `ClassName [as \"name\"] [field=value ...] [at x= y=]` lines and `on layer \"name\":` groups"
+		string cls = t.substring(0, word_end(t, 0))
+		if cls == "" or is_identifier(cls) == false
+			return "\t\t\t\t\t\t'" + t + "' is not an instance: it starts with the class name"
+		string rest = t.substring(cls.length(), t.length()).trim()
+		string var_name = "__actor" + idx.toString()
+		string named = "0"
+		if rest.startsWith("as ")
+			string nm = first_quoted(rest, 0)
+			if nm == "" or rest.substring(3, rest.length()).trim().startsWith("\"") == false
+				return "\t\t\t\t\t\t'" + t + "': write the name in quotes, `as \"hero\"`"
+			var_name = nm
+			named = "1"
+			rest = after_quoted(rest)
+		string px = "0.0"
+		string py = "0.0"
+		integer at = placement_at(rest)
+		string attrs = rest
+		if at != -1
+			string place = rest.substring(at + 3, rest.length()).trim()
+			attrs = rest.substring(0, at).trim()
+			if get_iexpr(place, "x") != ""
+				px = get_iexpr(place, "x")
+			if get_iexpr(place, "y") != ""
+				py = get_iexpr(place, "y")
+			string extra = attr_names(place)
+			if extra != "|" and extra != "|x|" and extra != "|y|" and extra != "|x|y|" and extra != "|y|x|"
+				return "\t\t\t\t\t\t'" + t + "': `at` takes x= and y= only"
+		return var_name + "\t" + cls + "\t" + lyr + "\t" + attrs + "\t" + px + "\t" + py + "\t" + t + "\t" + named
+
+	// z of layer `name` in layers: (0 for the default layer or a z that is
+	// not an integer literal).
+	integer layer_z(string layers_body, string name)
+		if name == ""
+			return 0
+		integer p = 0
+		while p < layers_body.length()
+			integer le = scene_line_end(layers_body, p)
+			string t = layers_body.substring(p, le).trim()
+			if line_key(t) == "layer" and first_quoted(t, 0) == name
+				return get_iexpr(after_quoted(t), "z").toInteger() onError 0
+			p = le + 1
+		return 0
+
+	// Indices of the instance records `recs` in drawing order (ascending
+	// layer z, declaration order within one z), one per line.
+	string draw_order(string recs, string layers_body)
+		string out = ""
+		integer n = line_count(recs)
+		integer done = 0
+		integer last_z = -2147483647
+		while done < n
+			integer best_z = 2147483647
+			integer i = 0
+			while i < n
+				integer z = layer_z(layers_body, tab_field(nth_line(recs, i), 2))
+				if z > last_z and z < best_z
+					best_z = z
+				i = i + 1
+			if best_z == 2147483647
+				return out
+			i = 0
+			while i < n
+				if layer_z(layers_body, tab_field(nth_line(recs, i), 2)) == best_z
+					out = out + i.toString() + "\n"
+					done = done + 1
+				i = i + 1
+			last_z = best_z
+		return out
+
+	// Class of the named instance `nm` ("" when there is none).
+	string named_instance_class(string body, string nm)
+		string recs = scene_instances(body)
+		integer n = line_count(recs)
+		integer i = 0
+		while i < n
+			string r = nth_line(recs, i)
+			if tab_field(r, 7) == "1" and tab_field(r, 0) == nm
+				return tab_field(r, 1)
+			i = i + 1
+		return ""
+
+	// Names of the attributes `name=` of `ia`, as "|a|b|".
+	string attr_names(string ia)
+		string out = "|"
+		integer i = 0
+		while i < ia.length()
+			string c = ia.substring(i, i + 1)
+			if c == "\""
+				i = i + 1
+				while i < ia.length() and ia.substring(i, i + 1) != "\""
+					if ia.substring(i, i + 1) == "\\"
+						i = i + 1
+					i = i + 1
+				i = i + 1
+			else
+				boolean starts = i == 0
+				if i > 0
+					starts = ia.substring(i - 1, i) == " "
+				if starts and iexpr_attr_starts(ia, i)
+					integer e = indexFrom(ia, "=", i)
+					out = out + ia.substring(i, e) + "|"
+					i = e + 1
+				else
+					i = i + 1
+		return out
+
+	// The first attribute of `ia` that is not in `allowed` ("|a|b|"); "".
+	string unknown_attr(string ia, string allowed)
+		string names = attr_names(ia)
+		integer p = 1
+		while p < names.length()
+			integer bar = indexFrom(names, "|", p)
+			if bar == -1
+				bar = names.length()
+			string nm = names.substring(p, bar)
+			if nm != "" and in_list(allowed, nm) == false
+				return nm
+			p = bar + 1
+		return ""
+
+	// Text left in `ia` once its attributes are taken out (a stray word or
+	// a positional value); "" when everything is an attribute.
+	string stray_text(string ia)
+		string t = ia.trim()
+		if t == ""
+			return ""
+		if iexpr_attr_starts(t, 0)
+			return ""
+		integer sp = t.indexOf(" ")
+		if sp == -1
+			return t
+		return t.substring(0, sp)
+
+	// ------------------------------------------------------------------------
+	// Drawing commands in an actor's draw() (drawing.md §9–§11)
+	// ------------------------------------------------------------------------
+
+	// CANVAS001: drawing is legal only in the draw() method of a class
+	// that can CanvasDraw.
+	boolean drawing_allowed()
+		string cls = _build_state_get("frame.canvas:class")
+		return cls != "" and _build_state_get("frame.canvas:method") == "draw" and _build_state_get("frame.canvas:actor") == "1"
+
+	string drawing_place()
+		string cls = _build_state_get("frame.canvas:class")
+		string mth = _build_state_get("frame.canvas:method")
+		if cls == ""
+			return "outside a class (in init:, scene: or a timeline)"
+		if mth == "draw"
+			return "in " + cls + ".draw(), but " + cls + " does not claim `can CanvasDraw`"
+		return "in " + cls + "." + mth + "()"
+
+	// Error for attribute `nm` that command `what` does not take.
+	integer attr_error(integer:32 ctx, string what, string nm, string allowed)
+		return plugin_error(ctx, "FRAME-CANVAS-E705", what + " has no attribute " + nm + "= (it takes " + allowed.substring(1, allowed.length() - 1).replace("|", "=, ") + "=)")
+
+	// One `canvas.<cmd> ...` line of a draw() body, with its child block for
+	// the effect blocks.
+	integer actor_canvas_line(integer:32 ctx, integer body_arr, string t, string child, string closers)
+		string line = t
+		if line.endsWith(":")
+			line = line.substring(0, line.length() - 1).trim()
+		integer sp = line.indexOf(" ")
+		string cmd = line.substring(7, line.length())
+		string ia = ""
+		if sp != -1
+			cmd = line.substring(7, sp)
+			ia = line.substring(sp + 1, line.length()).trim()
+		if drawing_allowed() == false
+			return plugin_error(ctx, "CANVAS001", "PrimitiveOutsideDraw: canvas." + cmd + " is used " + drawing_place() + "; drawing commands belong in the draw() method of a class that can CanvasDraw")
+		boolean scoped = child.trim().length() > 0
+		boolean block_cmd = cmd == "group" or cmd == "clip" or cmd == "alpha" or cmd == "shadow" or cmd == "blur" or cmd == "glow" or cmd == "blend"
+		if block_cmd and scoped == false
+			return plugin_error(ctx, "FRAME-CANVAS-E704", "canvas." + cmd + " is a block: write `canvas." + cmd + " ...:` with the drawing commands it applies to indented under it")
+		if scoped and block_cmd == false
+			return plugin_error(ctx, "FRAME-CANVAS-E701", "canvas." + cmd + " does not take a child block")
+		if scoped
+			string end_fn = ""
+			string allowed = ""
+			string bad = ""
+			if cmd == "group"
+				allowed = "|x|y|rotation|scaleX|scaleY|alpha|"
+				bad = unknown_attr(ia, allowed)
+				_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_group_begin(__cv, " + src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ", " + src_or(ia, "rotation", "0.0") + ", " + src_or(ia, "scaleX", "1.0") + ", " + src_or(ia, "scaleY", "1.0") + ", " + src_or(ia, "alpha", "1.0") + ")").toInteger())
+				end_fn = "_canvas_group_end"
+			else if cmd == "clip"
+				string shape = ia.substring(0, word_end(ia, 0))
+				string ca = ia.substring(shape.length(), ia.length()).trim()
+				if shape == "rect"
+					allowed = "|x|y|width|height|"
+					bad = unknown_attr(ca, allowed)
+					if get_iexpr(ca, "width") == "" or get_iexpr(ca, "height") == ""
+						return plugin_error(ctx, "CANVAS003", "MissingAttribute: canvas.clip rect needs width= and height=")
+					_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_clip_rect(__cv, " + src_or(ca, "x", "0.0") + ", " + src_or(ca, "y", "0.0") + ", " + src_or(ca, "width", "0.0") + ", " + src_or(ca, "height", "0.0") + ")").toInteger())
+				else if shape == "circle"
+					allowed = "|x|y|radius|"
+					bad = unknown_attr(ca, allowed)
+					if get_iexpr(ca, "radius") == ""
+						return plugin_error(ctx, "CANVAS003", "MissingAttribute: canvas.clip circle needs radius=")
+					_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_clip_circle(__cv, " + src_or(ca, "x", "0.0") + ", " + src_or(ca, "y", "0.0") + ", " + src_or(ca, "radius", "0.0") + ")").toInteger())
+				else if shape == "path"
+					string pname = first_quoted(ca, 0)
+					if pname == "" or after_quoted(ca) != ""
+						return plugin_error(ctx, "FRAME-CANVAS-E706", "canvas.clip path takes the path's name: canvas.clip path \"name\":")
+					_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_clip_path(__cv, " + clean_str(pname) + ")").toInteger())
+				else
+					return plugin_error(ctx, "FRAME-CANVAS-E706", "canvas.clip names its shape first: canvas.clip rect x= y= width= height=:, canvas.clip circle x= y= radius=: or canvas.clip path \"name\":")
+				end_fn = "_canvas_clip_end"
+			else if cmd == "alpha"
+				allowed = "|value|"
+				bad = unknown_attr(ia, allowed)
+				if get_iexpr(ia, "value") == ""
+					return plugin_error(ctx, "FRAME-CANVAS-E707", "canvas.alpha needs value= (the opacity, 0 to 1)")
+				_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_alpha_begin(__cv, " + src_or(ia, "value", "1.0") + ")").toInteger())
+				end_fn = "_canvas_alpha_end"
+			else if cmd == "shadow"
+				allowed = "|blur|offsetX|offsetY|color|"
+				bad = unknown_attr(ia, allowed)
+				_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_shadow_begin(__cv, " + src_or(ia, "blur", "0.0") + ", " + src_or(ia, "offsetX", "0.0") + ", " + src_or(ia, "offsetY", "0.0") + ", " + src_or(ia, "color", "\"rgba(0,0,0,0.5)\"") + ")").toInteger())
+				end_fn = "_canvas_shadow_end"
+			else if cmd == "blur"
+				allowed = "|radius|"
+				bad = unknown_attr(ia, allowed)
+				_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_blur_begin(__cv, " + src_or(ia, "radius", "0.0") + ")").toInteger())
+				end_fn = "_canvas_blur_end"
+			else if cmd == "glow"
+				allowed = "|color|blur|"
+				bad = unknown_attr(ia, allowed)
+				_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_glow_begin(__cv, " + src_or(ia, "color", "\"#ffffff\"") + ", " + src_or(ia, "blur", "10.0") + ")").toInteger())
+				end_fn = "_canvas_glow_end"
+			else
+				allowed = "|mode|"
+				bad = unknown_attr(ia, allowed)
+				string mode = get_iexpr(ia, "mode")
+				if mode == ""
+					return plugin_error(ctx, "FRAME-CANVAS-E708", "canvas.blend needs mode=")
+				if mode.startsWith("\"") and in_list(blend_modes(), first_quoted(mode, 0)) == false
+					return plugin_error(ctx, "FRAME-CANVAS-E708", "canvas.blend mode=" + mode + " is not a blend mode (" + blend_modes().substring(1, blend_modes().length() - 1).replace("|", ", ") + ")")
+				_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, "_canvas_blend_begin(__cv, " + mode + ")").toInteger())
+				end_fn = "_canvas_blend_end"
+			if bad != ""
+				return attr_error(ctx, "canvas." + cmd, bad, allowed)
+			scene_expand_block(ctx, body_arr, child, "", end_fn + ";" + closers)
+			_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, end_fn + "(__cv)").toInteger())
+			return 0
+		integer h = actor_cmd(ctx, cmd, ia)
+		if h == -1
+			return 1
+		if h == 0
+			return plugin_error(ctx, "FRAME-CANVAS-E700", "unknown drawing command canvas." + cmd)
+		_batch_arrayPush(ctx, body_arr.toInteger(), h.toInteger())
+		return 0
+
+	string blend_modes()
+		return "|normal|screen|multiply|overlay|darken|lighten|color-dodge|color-burn|hard-light|soft-light|difference|exclusion|"
+
+	// Source of attribute `key` of `ia`, or `dflt`.
+	string src_or(string ia, string key, string dflt)
+		string v = get_iexpr(ia, key)
+		if v == ""
+			return "(" + dflt + ")"
+		return "(" + v + ")"
+
+	// `flag=` as an integer 1 / 0 source (true / false literals or a boolean
+	// expression).
+	string flag_src(string ia, string key)
+		string v = get_iexpr(ia, key)
+		if v == "" or v == "false"
+			return "0"
+		if v == "true"
+			return "1"
+		return "__canvas_flag(" + v + ")"
+
+	// Statement for a single-line drawing command; 0 when the command is
+	// unknown, -1 after an error was reported.
+	integer actor_cmd(integer:32 ctx, string cmd, string ia)
+		string black = "\"#000000\""
+		string allowed = ""
+		if cmd == "clear"
+			allowed = "|color|"
+			if unknown_attr(ia, allowed) != ""
+				return attr_error(ctx, "canvas.clear", unknown_attr(ia, allowed), allowed) * -1
+			if get_iexpr(ia, "color") == ""
+				return us(ctx, "_canvas_clear(__cv)")
+			return us(ctx, "_canvas_clear_color(__cv, " + src_or(ia, "color", black) + ")")
+		if cmd == "rect" or cmd == "circle" or cmd == "ellipse" or cmd == "triangle"
+			return shape_cmd(ctx, cmd, ia)
+		if cmd == "line"
+			allowed = "|fromX|fromY|toX|toY|stroke|color|"
+			if unknown_attr(ia, allowed) != ""
+				return attr_error(ctx, "canvas.line", unknown_attr(ia, allowed), allowed) * -1
+			return us(ctx, "_canvas_line(__cv, " + src_or(ia, "fromX", "0.0") + ", " + src_or(ia, "fromY", "0.0") + ", " + src_or(ia, "toX", "0.0") + ", " + src_or(ia, "toY", "0.0") + ", " + src_or(ia, "stroke", "1.0") + ", " + src_or(ia, "color", black) + ")")
+		if cmd == "text"
+			allowed = "|value|x|y|size|color|align|baseline|font|"
+			if unknown_attr(ia, allowed) != ""
+				return attr_error(ctx, "canvas.text", unknown_attr(ia, allowed), allowed) * -1
+			string value_src = get_iexpr(ia, "value")
+			if value_src == ""
+				return plugin_error(ctx, "FRAME-CANVAS-E703", "canvas.text needs value=") * -1
+			if value_src.startsWith("\"") == false or after_string_literal(value_src) != ""
+				value_src = "(" + value_src + ").toString()"
+			string align = get_iexpr(ia, "align")
+			if align.startsWith("\"") and in_list("|left|center|right|", first_quoted(align, 0)) == false
+				return plugin_error(ctx, "FRAME-CANVAS-E709", "canvas.text align=" + align + " is not left, center or right") * -1
+			string baseline = get_iexpr(ia, "baseline")
+			if baseline.startsWith("\"") and in_list("|top|middle|alphabetic|", first_quoted(baseline, 0)) == false
+				return plugin_error(ctx, "FRAME-CANVAS-E709", "canvas.text baseline=" + baseline + " is not top, middle or alphabetic") * -1
+			string font = get_iexpr(ia, "font")
+			if font != ""
+				return us(ctx, "_canvas_text_font(__cv, " + value_src + ", (" + src_or(ia, "size", "16") + ").toString() + \"px \" + " + font + ", " + src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ", " + src_or(ia, "color", black) + ", " + src_or(ia, "align", "\"left\"") + ", " + src_or(ia, "baseline", "\"top\"") + ")")
+			return us(ctx, "_canvas_text_aligned(__cv, " + value_src + ", " + src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ", " + src_or(ia, "size", "16.0") + ", " + src_or(ia, "color", black) + ", " + src_or(ia, "align", "\"left\"") + ", " + src_or(ia, "baseline", "\"top\"") + ")")
+		if cmd == "image"
+			allowed = "|x|y|width|height|alpha|"
+			string img = first_quoted(ia, 0)
+			if img == "" or ia.startsWith("\"") == false
+				return plugin_error(ctx, "FRAME-CANVAS-E710", "canvas.image names its image asset first: canvas.image \"logo\" x=10 y=10") * -1
+			string iattrs = after_quoted(ia)
+			if unknown_attr(iattrs, allowed) != ""
+				return attr_error(ctx, "canvas.image", unknown_attr(iattrs, allowed), allowed) * -1
+			return us(ctx, "_canvas_image_opacity(__cv, " + clean_str(img) + ", " + src_or(iattrs, "x", "0.0") + ", " + src_or(iattrs, "y", "0.0") + ", " + src_or(iattrs, "width", "0.0") + ", " + src_or(iattrs, "height", "0.0") + ", " + src_or(iattrs, "alpha", "1.0") + ")")
+		if cmd == "sprite"
+			return actor_sprite(ctx, ia)
+		if cmd == "save"
+			if ia != ""
+				return plugin_error(ctx, "FRAME-CANVAS-E705", "canvas.save takes no attributes") * -1
+			return us(ctx, "_canvas_save(__cv)")
+		if cmd == "restore"
+			if ia != ""
+				return plugin_error(ctx, "FRAME-CANVAS-E705", "canvas.restore takes no attributes") * -1
+			return us(ctx, "_canvas_restore(__cv)")
+		if cmd == "translate"
+			allowed = "|x|y|"
+			if unknown_attr(ia, allowed) != ""
+				return attr_error(ctx, "canvas.translate", unknown_attr(ia, allowed), allowed) * -1
+			return us(ctx, "_canvas_translate(__cv, " + src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ")")
+		if cmd == "rotate"
+			allowed = "|angle|axis|"
+			if unknown_attr(ia, allowed) != ""
+				return attr_error(ctx, "canvas.rotate", unknown_attr(ia, allowed), allowed) * -1
+			string axis = get_iexpr(ia, "axis")
+			if axis != "" and axis != "\"z\""
+				return plugin_error(ctx, "FRAME-CANVAS-E711", "canvas.rotate axis=" + axis + ": a 2D canvas rotates around \"z\" only (axis=\"x\" and \"y\" are reserved for the future 3D library)") * -1
+			return us(ctx, "_canvas_rotate(__cv, " + src_or(ia, "angle", "0.0") + ")")
+		if cmd == "scale"
+			allowed = "|scaleX|scaleY|"
+			if unknown_attr(ia, allowed) != ""
+				return attr_error(ctx, "canvas.scale", unknown_attr(ia, allowed), allowed) * -1
+			return us(ctx, "_canvas_scale(__cv, " + src_or(ia, "scaleX", "1.0") + ", " + src_or(ia, "scaleY", "1.0") + ")")
+		if cmd == "drawPath"
+			allowed = "|stroke|color|"
+			string pname = first_quoted(ia, 0)
+			if pname == "" or ia.startsWith("\"") == false
+				return plugin_error(ctx, "FRAME-CANVAS-E712", "canvas.drawPath names a path first: canvas.drawPath \"orbit\" stroke=2") * -1
+			string pattrs = after_quoted(ia)
+			if unknown_attr(pattrs, allowed) != ""
+				return attr_error(ctx, "canvas.drawPath", unknown_attr(pattrs, allowed), allowed) * -1
+			return us(ctx, "_canvas_draw_named_path(__cv, " + clean_str(pname) + ", " + src_or(pattrs, "stroke", "1.0") + ", " + src_or(pattrs, "color", black) + ")")
+		if cmd == "render"
+			return render_cmd(ctx, ia)
+		if cmd == "blendMode"
+			return plugin_error(ctx, "FRAME-CANVAS-E700", "canvas.blendMode was renamed: canvas.blend mode=\"screen\": with the drawing commands under it") * -1
+		if cmd == "beginPath" or cmd == "moveTo" or cmd == "lineTo" or cmd == "curveTo" or cmd == "cubicTo" or cmd == "arc" or cmd == "closePath" or cmd == "fill" or cmd == "stroke"
+			return plugin_error(ctx, "FRAME-CANVAS-E700", "canvas." + cmd + " was removed: declare the shape once as a scene-level `path \"name\":` block (moveTo, lineTo, curveTo, quadTo, arcTo, closed = true) and draw it with canvas.drawPath \"name\"") * -1
+		return 0
+
+	// The text after a string literal that starts `v` ("" when `v` is one
+	// string literal).
+	string after_string_literal(string v)
+		integer i = 1
+		while i < v.length()
+			string c = v.substring(i, i + 1)
+			if c == "\\"
+				i = i + 2
+			else if c == "\""
+				return v.substring(i + 1, v.length()).trim()
+			else
+				i = i + 1
+		return ""
+
+	// canvas.rect / circle / ellipse / triangle: fill, outline or both
+	// (drawing.md §9: no color and no stroke fills black; stroke alone
+	// outlines; stroke defaults to 1 with strokeColor, strokeColor to black).
+	integer shape_cmd(integer:32 ctx, string cmd, string ia)
+		string allowed = "|x|y|width|height|color|cornerRadius|stroke|strokeColor|gradient|"
+		if cmd == "circle"
+			allowed = "|x|y|radius|color|gradient|stroke|strokeColor|"
+		else if cmd == "ellipse"
+			allowed = "|x|y|rx|ry|color|stroke|strokeColor|"
+		else if cmd == "triangle"
+			allowed = "|x1|y1|x2|y2|x3|y3|color|stroke|strokeColor|"
+		if unknown_attr(ia, allowed) != ""
+			return attr_error(ctx, "canvas." + cmd, unknown_attr(ia, allowed), allowed) * -1
+		if stray_text(ia) != ""
+			return plugin_error(ctx, "FRAME-CANVAS-E705", "canvas." + cmd + ": '" + stray_text(ia) + "' is not an attribute; every value is written name=value") * -1
+		string missing = ""
+		if cmd == "rect"
+			if get_iexpr(ia, "width") == ""
+				missing = "width="
+			if get_iexpr(ia, "height") == ""
+				missing = missing + " height="
+		else if cmd == "circle"
+			if get_iexpr(ia, "radius") == ""
+				missing = "radius="
+		else if cmd == "ellipse"
+			if get_iexpr(ia, "rx") == ""
+				missing = "rx="
+			if get_iexpr(ia, "ry") == ""
+				missing = missing + " ry="
+		if missing != ""
+			return plugin_error(ctx, "CANVAS003", "MissingAttribute: canvas." + cmd + " needs " + missing.trim()) * -1
+		boolean has_fill = get_iexpr(ia, "color") != "" or get_iexpr(ia, "gradient") != ""
+		boolean has_stroke = get_iexpr(ia, "stroke") != "" or get_iexpr(ia, "strokeColor") != ""
+		string black = "\"#000000\""
+		string color = src_or(ia, "color", black)
+		string width = src_or(ia, "stroke", "1.0")
+		string scolor = src_or(ia, "strokeColor", black)
+		string grad = get_iexpr(ia, "gradient")
+		string fill_src = ""
+		string stroke_src = ""
+		if cmd == "rect"
+			string geo = src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ", " + src_or(ia, "width", "0.0") + ", " + src_or(ia, "height", "0.0")
+			if grad != ""
+				fill_src = "_canvas_rect_gradient(__cv, " + geo + ", " + grad + ")"
+			else if get_iexpr(ia, "cornerRadius") != ""
+				fill_src = "_canvas_rect_rounded(__cv, " + geo + ", " + src_or(ia, "cornerRadius", "0.0") + ", " + color + ")"
+			else
+				fill_src = "_canvas_rect_filled(__cv, " + geo + ", " + color + ")"
+			stroke_src = "_canvas_rect_stroke(__cv, " + geo + ", " + src_or(ia, "cornerRadius", "0.0") + ", " + width + ", " + scolor + ")"
+		else if cmd == "circle"
+			string cgeo = src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ", " + src_or(ia, "radius", "0.0")
+			if grad != ""
+				fill_src = "_canvas_circle_gradient(__cv, " + cgeo + ", " + grad + ")"
+			else
+				fill_src = "_canvas_circle_filled(__cv, " + cgeo + ", " + color + ")"
+			stroke_src = "_canvas_circle_stroke(__cv, " + cgeo + ", " + width + ", " + scolor + ")"
+		else if cmd == "ellipse"
+			string egeo = src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ", " + src_or(ia, "rx", "0.0") + ", " + src_or(ia, "ry", "0.0")
+			fill_src = "_canvas_ellipse_filled(__cv, " + egeo + ", " + color + ")"
+			stroke_src = "_canvas_ellipse_stroke(__cv, " + egeo + ", " + width + ", " + scolor + ")"
+		else
+			string tgeo = src_or(ia, "x1", "0.0") + ", " + src_or(ia, "y1", "0.0") + ", " + src_or(ia, "x2", "0.0") + ", " + src_or(ia, "y2", "0.0") + ", " + src_or(ia, "x3", "0.0") + ", " + src_or(ia, "y3", "0.0")
+			fill_src = "_canvas_triangle_filled(__cv, " + tgeo + ", " + color + ")"
+			stroke_src = "_canvas_triangle_stroke(__cv, " + tgeo + ", " + width + ", " + scolor + ")"
+		string out = ""
+		if has_fill or has_stroke == false
+			out = fill_src + "\n"
+		if has_stroke
+			out = out + stroke_src + "\n"
+		return us(ctx, out)
+
+	// canvas.sprite "sheet" x= y= [state= | clip=] [options] (drawing.md §9.9).
+	integer actor_sprite(integer:32 ctx, string ia)
+		string allowed = "|x|y|state|clip|flipX|flipY|scaleX|scaleY|rotation|alpha|tint|tintStrength|anchorX|anchorY|"
+		string sheet = first_quoted(ia, 0)
+		if sheet == "" or ia.startsWith("\"") == false
+			return plugin_error(ctx, "FRAME-CANVAS-E713", "canvas.sprite names its spritesheet asset first: canvas.sprite \"hero\" x=0 y=0 state=\"heroFSM\"") * -1
+		string attrs = after_quoted(ia)
+		if unknown_attr(attrs, allowed) != ""
+			return attr_error(ctx, "canvas.sprite", unknown_attr(attrs, allowed), allowed) * -1
+		string state_src = get_iexpr(attrs, "state")
+		if state_src != "" and get_iexpr(attrs, "clip") != ""
+			return plugin_error(ctx, "FRAME-CANVAS-E713", "canvas.sprite takes state= or clip=, not both") * -1
+		boolean transformed = get_iexpr(attrs, "scaleX") != "" or get_iexpr(attrs, "scaleY") != "" or get_iexpr(attrs, "rotation") != "" or get_iexpr(attrs, "alpha") != ""
+		string sheet_src = clean_str(sheet)
+		string x_src = src_or(attrs, "x", "0.0")
+		string y_src = src_or(attrs, "y", "0.0")
+		if transformed
+			x_src = "0.0"
+			y_src = "0.0"
+		x_src = sprite_anchor_src(x_src, get_iexpr(attrs, "anchorX"), sheet_src, 0)
+		y_src = sprite_anchor_src(y_src, get_iexpr(attrs, "anchorY"), sheet_src, 1)
+		string draw_src = ""
+		if state_src != ""
+			draw_src = "_sprite_draw_state_ex(__cv, " + sheet_src + ", " + state_src + ", " + x_src + ", " + y_src + ", " + flag_src(attrs, "flipX") + ", " + flag_src(attrs, "flipY") + ", " + src_or(attrs, "tint", "\"\"") + ", " + src_or(attrs, "tintStrength", "1.0") + ")"
+		else if get_iexpr(attrs, "tint") != ""
+			draw_src = "_sprite_draw_tint(__cv, " + sheet_src + ", " + src_or(attrs, "clip", "0") + ", " + x_src + ", " + y_src + ", 0.0, 0.0, " + src_or(attrs, "tint", "\"\"") + ", " + src_or(attrs, "tintStrength", "1.0") + ")"
+		else
+			draw_src = "_sprite_draw_flipped(__cv, " + sheet_src + ", " + src_or(attrs, "clip", "0") + ", " + x_src + ", " + y_src + ", 0.0, 0.0, " + flag_src(attrs, "flipX") + ", " + flag_src(attrs, "flipY") + ")"
+		if transformed == false
+			return us(ctx, draw_src)
+		return us(ctx, "_canvas_group_begin(__cv, " + src_or(attrs, "x", "0.0") + ", " + src_or(attrs, "y", "0.0") + ", " + src_or(attrs, "rotation", "0.0") + ", " + src_or(attrs, "scaleX", "1.0") + ", " + src_or(attrs, "scaleY", "1.0") + ", " + src_or(attrs, "alpha", "1.0") + ")\n" + draw_src + "\n_canvas_group_end(__cv)\n")
+
+	// canvas.render <actor> [at x= y=] (drawing.md §9.10): the child's draw()
+	// with the origin moved to the offset.
+	integer render_cmd(integer:32 ctx, string ia)
+		integer at = placement_at(ia)
+		string child = ia
+		string place = ""
+		if at != -1
+			child = ia.substring(0, at).trim()
+			place = ia.substring(at + 3, ia.length()).trim()
+		if child == "" or child.indexOf("=") != -1
+			return plugin_error(ctx, "FRAME-CANVAS-E714", "canvas.render names the actor to draw: canvas.render child at x=100 y=50") * -1
+		if unknown_attr(place, "|x|y|") != ""
+			return attr_error(ctx, "canvas.render ... at", unknown_attr(place, "|x|y|"), "|x|y|") * -1
+		string xs = src_or(place, "x", "0.0")
+		string ys = src_or(place, "y", "0.0")
+		return us(ctx, child + ".__canvas_render(__canvas_ox + " + xs + ", __canvas_oy + " + ys + ", " + xs + ", " + ys + ")")
+
+	// ------------------------------------------------------------------------
+	// Commands: tweens, timelines, animate, audio, camera, scenes
+	// ------------------------------------------------------------------------
+
+	// `__canvas_push()` before an animation starts, when the scene has
+	// animated values: the runtime reads their current values when the
+	// animation starts.
+	string push_src()
+		if _build_state_get("frame.canvas:sync") == "1"
+			return "__canvas_push()\n"
+		return ""
+
+	// A volume / pitch value: a literal is checked here, any other value
+	// when the command runs (audio.md: out of range raises).
+	string ranged_src(integer:32 ctx, string v, string what, string helper, number lo, number hi)
+		if is_number_literal(v)
+			number n = v.toNumber() onError -1.0
+			if n < lo or n > hi
+				plugin_error(ctx, "FRAME-CANVAS-E740", what + "=" + v + " is out of range (" + lo.toString() + " to " + hi.toString() + ")")
+			return "(" + v + ")"
+		return helper + "(" + v + ")"
+
+	string audio_call(string call)
+		return "if " + call + " == -2\n\terror(\"blocked-by-autoplay-policy: the browser plays no sound before the user has interacted with the page\")\n"
+
+	integer actor_dsl_statement(integer:32 ctx, string t)
+		string nm = clean_str(first_quoted(t, 0))
+		string ia = after_quoted(t)
+		if t.startsWith("play tween ")
+			return us(ctx, push_src() + "_tween_play(" + nm + ")\n")
+		if t.startsWith("pause tween ")
+			return us(ctx, "_tween_pause(" + nm + ")")
+		if t.startsWith("stop tween ")
+			return us(ctx, "_tween_stop(" + nm + ")")
+		if t.startsWith("resume tween ")
+			return us(ctx, "_tween_resume(" + nm + ")")
+		if t.startsWith("play timeline ")
+			return us(ctx, push_src() + "_timeline_play(" + nm + ")\n")
+		if t.startsWith("pause timeline ")
+			return us(ctx, "_timeline_pause(" + nm + ")")
+		if t.startsWith("stop timeline ")
+			return us(ctx, "_timeline_stop(" + nm + ")")
+		if t.startsWith("resume timeline ")
+			return us(ctx, "_timeline_resume(" + nm + ")")
+		if t.startsWith("seek timeline ")
+			if get_iexpr(ia, "to") == ""
+				return plugin_error(ctx, "FRAME-CANVAS-E741", "seek timeline needs to= (seconds from the start)")
+			return us(ctx, "_timeline_seek(" + nm + ", " + src_or(ia, "to", "0.0") + ")")
+		if t.startsWith("play animSprite ")
+			return us(ctx, "_anim_sprite_reset(" + nm + ")")
+		if t.startsWith("start animState ")
+			return us(ctx, "_anim_state_start(" + nm + ")")
+		if t.startsWith("animState.force ")
+			if get_iexpr(ia, "to") == ""
+				return plugin_error(ctx, "FRAME-CANVAS-E741", "animState.force needs to=\"state\"")
+			return us(ctx, "_anim_state_force(" + nm + ", " + get_iexpr(ia, "to") + ")")
+		if t.startsWith("emit particles ")
+			return us(ctx, "_particles_emit(" + nm + ", " + src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ")")
+		if t.startsWith("start particles ")
+			return us(ctx, "_particles_start(" + nm + ", " + src_or(ia, "x", "0.0") + ", " + src_or(ia, "y", "0.0") + ")")
+		if t.startsWith("stop particles ")
+			return us(ctx, "_particles_stop(" + nm + ")")
+		if t.startsWith("animate ")
+			return actor_animate(ctx, t)
+		// Audio (audio.md §19)
+		if t.startsWith("audio.play ")
+			if unknown_attr(ia, "|volume|pitch|") != ""
+				return attr_error(ctx, "audio.play", unknown_attr(ia, "|volume|pitch|"), "|volume|pitch|")
+			return us(ctx, audio_call("_audio_play_sound(" + nm + ", " + ranged_src(ctx, src_or_raw(ia, "volume", "1.0"), "volume", "__canvas_volume", 0.0, 1.0) + ", " + ranged_src(ctx, src_or_raw(ia, "pitch", "1.0"), "pitch", "__canvas_pitch", 0.25, 4.0) + ")"))
+		if t.startsWith("audio.music.play ")
+			if unknown_attr(ia, "|loop|volume|") != ""
+				return attr_error(ctx, "audio.music.play", unknown_attr(ia, "|loop|volume|"), "|loop|volume|")
+			string loop_src = "1"
+			if get_iexpr(ia, "loop") != ""
+				loop_src = flag_src(ia, "loop")
+			return us(ctx, audio_call("_audio_music_play(" + nm + ", " + loop_src + ", " + ranged_src(ctx, src_or_raw(ia, "volume", "1.0"), "volume", "__canvas_volume", 0.0, 1.0) + ")"))
+		if t.startsWith("audio.music.stop ")
+			return us(ctx, "_audio_music_stop(" + nm + ")")
+		if t.startsWith("audio.music.pause ")
+			return us(ctx, "_audio_music_pause(" + nm + ")")
+		if t.startsWith("audio.music.resume ")
+			return us(ctx, "_audio_music_resume(" + nm + ")")
+		if t.startsWith("audio.music.fadeOut ")
+			if unknown_attr(ia, "|duration|") != ""
+				return attr_error(ctx, "audio.music.fadeOut", unknown_attr(ia, "|duration|"), "|duration|")
+			return us(ctx, "_audio_music_fade_out(" + nm + ", " + src_or(ia, "duration", "1.0") + ")")
+		if t.startsWith("audio.music.crossfade ")
+			if unknown_attr(ia, "|to|duration|") != ""
+				return attr_error(ctx, "audio.music.crossfade", unknown_attr(ia, "|to|duration|"), "|to|duration|")
+			if get_iexpr(ia, "to") == ""
+				return plugin_error(ctx, "FRAME-CANVAS-E742", "audio.music.crossfade names both tracks: audio.music.crossfade \"theme\" to=\"boss\" duration=1.5")
+			return us(ctx, "_audio_music_crossfade(" + nm + ", " + get_iexpr(ia, "to") + ", " + src_or(ia, "duration", "1.0") + ")")
+		if t.startsWith("audio.music.setVolume ")
+			if get_iexpr(ia, "volume") == "" or unknown_attr(ia, "|volume|") != ""
+				return plugin_error(ctx, "FRAME-CANVAS-E742", "audio.music.setVolume takes the track and volume=: audio.music.setVolume \"theme\" volume=0.3")
+			return us(ctx, "_audio_music_set_volume(" + nm + ", " + ranged_src(ctx, get_iexpr(ia, "volume"), "volume", "__canvas_volume", 0.0, 1.0) + ")")
+		if t.startsWith("audio.setMasterVolume")
+			string mia = t.substring(21, t.length()).trim()
+			if get_iexpr(mia, "volume") == "" or unknown_attr(mia, "|volume|") != ""
+				return plugin_error(ctx, "FRAME-CANVAS-E742", "audio.setMasterVolume takes volume=: audio.setMasterVolume volume=0.8")
+			return us(ctx, "_audio_set_master_volume(" + ranged_src(ctx, get_iexpr(mia, "volume"), "volume", "__canvas_volume", 0.0, 1.0) + ")")
+		if t == "audio.mute"
+			return us(ctx, "_audio_mute()")
+		if t == "audio.unmute"
+			return us(ctx, "_audio_unmute()")
+		if t.startsWith("audio.masterVolume")
+			return plugin_error(ctx, "FRAME-CANVAS-E743", "audio.masterVolume was renamed: audio.setMasterVolume volume=0.8")
+		// Camera (camera-and-collision.md §20)
+		if t.startsWith("camera.shake")
+			string cia = t.substring(12, t.length()).trim()
+			if unknown_attr(cia, "|intensity|duration|falloff|") != ""
+				return attr_error(ctx, "camera.shake", unknown_attr(cia, "|intensity|duration|falloff|"), "|intensity|duration|falloff|")
+			if get_iexpr(cia, "intensity") == "" or get_iexpr(cia, "duration") == ""
+				return plugin_error(ctx, "FRAME-CANVAS-E744", "camera.shake needs intensity= and duration=: camera.shake intensity=8 duration=0.4")
+			string falloff = get_iexpr(cia, "falloff")
+			if falloff == ""
+				falloff = "\"linear\""
+			return us(ctx, "_camera_shake(" + src_or(cia, "intensity", "0.0") + ", " + src_or(cia, "duration", "0.0") + ", " + ease_id(falloff).toString() + ")")
+		if t.startsWith("camera.setPosition") or t.startsWith("camera.setZoom")
+			return plugin_error(ctx, "FRAME-CANVAS-E743", line_key(t) + " was removed: the camera: fields x, y and zoom read variables — change the variable instead")
+		// Scenes (scenes.md §23)
+		if t.startsWith("scene.changeTo ")
+			if unknown_attr(ia, "|transition|duration|") != ""
+				return attr_error(ctx, "scene.changeTo", unknown_attr(ia, "|transition|duration|"), "|transition|duration|")
+			return us(ctx, "_scene_change_animated(" + nm + ", " + src_or(ia, "transition", "\"none\"") + ", " + src_or(ia, "duration", "0.3") + ")")
+		if t.startsWith("scene.change ")
+			return us(ctx, "_scene_change(" + nm + ")")
+		if t.startsWith("scene.push ")
+			return us(ctx, "_scene_push(" + nm + ")")
+		if t == "scene.pop"
+			return us(ctx, "_scene_pop()")
+		if t.startsWith("scene.set ")
+			return bcc2(ctx, "_scene_set", ue(ctx, nm), value_as_string(ctx, ia))
+		if t.startsWith("page.set ")
+			return bcc2(ctx, "_page_set", ue(ctx, nm), value_as_string(ctx, ia))
+		return us(ctx, t)
+
+	// Source of attribute `key`, or `dflt` (no parentheses: a literal stays
+	// a literal for the range check).
+	string src_or_raw(string ia, string key, string dflt)
+		string v = get_iexpr(ia, key)
+		if v == ""
+			return dflt
+		return v
+
+	// animate <target> [from=] to= duration= [ease=] (animation.md §13.3).
+	// A field of the method's own class is kept in the store under the
+	// instance's key; a scene state variable or a named instance's field
+	// (`hero.x`) under its name.
+	integer actor_animate(integer:32 ctx, string t)
+		string target = animate_target(t)
+		string rest = t.substring(8, t.length()).trim()
+		string ia = rest.substring(target.length(), rest.length()).trim()
+		if unknown_attr(ia, "|from|to|duration|ease|") != ""
+			return attr_error(ctx, "animate", unknown_attr(ia, "|from|to|duration|ease|"), "|from|to|duration|ease|")
+		if get_iexpr(ia, "to") == "" or get_iexpr(ia, "duration") == ""
+			return plugin_error(ctx, "FRAME-CANVAS-E745", "animate " + target + " needs to= and duration=")
+		string body = _build_state_get("frame.canvas:body")
+		string cls = _build_state_get("frame.canvas:class")
+		string src = ""
+		string from_src = get_iexpr(ia, "from")
+		if from_src != ""
+			src = src + target + " = " + from_src + "\n"
+		string key = clean_str(target)
+		string ty = ""
+		if cls != "" and target.indexOf(".") == -1 and class_member(body, cls, "F", target) != ""
+			ty = tab_field(class_member(body, cls, "F", target), 4)
+			key = "__canvas_key + " + clean_str("." + target)
+			src = src + "if __canvas_key == \"\"\n\t__canvas_seq = __canvas_seq + 1\n\t__canvas_key = \"@\" + __canvas_seq.toString()\n"
+		else
+			ty = target_type(body, target)
+		if ty != "number" and ty != "integer"
+			return plugin_error(ctx, "FRAME-CANVAS-E746", "animate " + target + ": a tween drives a number — a number or integer field of this class, a state: variable or a named instance's public field (hero.x)")
+		string current = target
+		if ty == "integer"
+			current = target + ".toNumber()"
+		src = src + "_canvas_var_set(" + key + ", " + current + ")\n"
+		src = src + "_tween_animate(" + key + ", " + src_or(ia, "to", "0.0") + ", " + src_or(ia, "duration", "1.0") + ", " + ease_id(get_iexpr(ia, "ease")).toString() + ")\n"
+		return us(ctx, src)
+
+	// together: / together stagger=<s>: (animation.md §13.4) — `play tween`
+	// lines started at once, or one after another `s` seconds apart (a
+	// hidden timeline registered at start).
+	integer together_block(integer:32 ctx, integer body_arr, string t, string child)
+		string head = t.substring(0, t.length() - 1).trim()
+		string hia = head.substring(8, head.length()).trim()
+		if unknown_attr(hia, "|stagger|") != ""
+			return attr_error(ctx, "together", unknown_attr(hia, "|stagger|"), "|stagger|")
+		string stagger = get_iexpr(hia, "stagger")
+		string names = ""
+		integer p = 0
+		while p < child.length()
+			integer le = scene_line_end(child, p)
+			string a = child.substring(p, le).trim()
+			if a.length() > 0 and a.startsWith("//") == false
+				if a.startsWith("play tween \"") == false or after_quoted(a) != ""
+					return plugin_error(ctx, "FRAME-CANVAS-E747", "together: holds `play tween \"name\"` lines, found '" + a + "'")
+				names = names + first_quoted(a, 0) + "\n"
+			p = le + 1
+		if stagger == ""
+			string src = push_src()
+			integer i = 0
+			while i < line_count(names)
+				if nth_line(names, i) != ""
+					src = src + "_tween_play(" + clean_str(nth_line(names, i)) + ")\n"
+				i = i + 1
+			_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, src).toInteger())
+			return 0
+		integer seq = _build_state_get("frame.canvas:together").toInteger() onError 0
+		_build_state_set("frame.canvas:together", (seq + 1).toString())
+		string tl = "__together_" + seq.toString()
+		string steps = ""
+		integer j = 0
+		while j < line_count(names)
+			string tw = nth_line(names, j)
+			if tw != ""
+				string entry = clean_str("\{\"at\":") + " + (" + j.toString() + ".0 * (" + stagger + ")).toString() + " + clean_str(",\"play\":\"" + json_escape(tw) + "\"}")
+				if steps == ""
+					steps = entry
+				else
+					steps = steps + " + " + clean_str(",") + " + " + entry
+			j = j + 1
+		string js = clean_str("\{\"steps\":[") + " + " + steps + " + " + clean_str("],\"duration\":") + " + (" + j.toString() + ".0 * (" + stagger + ")).toString() + " + clean_str("}")
+		_emit_statement_into_start(ctx, us(ctx, "_timeline_define_json(" + clean_str(tl) + ", " + js + ")").toInteger())
+		_batch_arrayPush(ctx, body_arr.toInteger(), us(ctx, push_src() + "_timeline_play(" + clean_str(tl) + ")\n").toInteger())
+		return 0
+
+	// ------------------------------------------------------------------------
+	// Module state, helpers and per-frame code
+	// ------------------------------------------------------------------------
+
+	// Type handle of the type written `t`.
+	integer type_handle(integer:32 ctx, string t)
+		string s = t.trim()
+		if s.endsWith("?")
+			return _type_optional(ctx, type_handle(ctx, s.substring(0, s.length() - 1)).toInteger())
+		if s.startsWith("list<") and s.endsWith(">")
+			return _type_array(ctx, type_handle(ctx, s.substring(5, s.length() - 1)).toInteger())
+		if s == "integer"
+			return _type_integer(ctx)
+		if s == "number"
+			return _type_number(ctx)
+		if s == "string"
+			return _type_string(ctx)
+		if s == "boolean"
+			return _type_boolean(ctx)
+		if s == "any"
+			return _type_any(ctx)
+		return _type_class_ref(ctx, s)
+
+	string state_field_json(integer:32 ctx, string nm, string ty, string init_src)
+		integer th = type_handle(ctx, ty)
+		integer eh = ue(ctx, init_src)
+		return "\{\"name\":\"" + json_escape(nm) + "\",\"type_handle\":" + th.toString() + ",\"default_expr_handle\":" + eh.toString() + "}"
+
+	// The module state of the scene: its state: variables, the canvas id,
+	// the key counter and one variable per scene: instance.
+	integer emit_actor_state(integer:32 ctx, string body, string state_body)
+		string fields = state_field_json(ctx, "__canvas_id", "integer", "0") + "," + state_field_json(ctx, "__canvas_seq", "integer", "0")
+		integer p = 0
+		while p < state_body.length()
+			integer le = scene_line_end(state_body, p)
+			string t = state_body.substring(p, le).trim()
+			integer c = t.indexOf("//")
+			if c > 0 and inside_string_literal(t, c) == false
+				t = t.substring(0, c).trim()
+			if t.length() > 0 and t.startsWith("//") == false
+				string ty = field_line_type(t)
+				fields = fields + "," + state_field_json(ctx, field_line_name(t), ty, field_line_default(t))
+			p = le + 1
+		string recs = scene_instances(body)
+		integer n = line_count(recs)
+		integer i = 0
+		while i < n
+			string r = nth_line(recs, i)
+			if tab_field(r, 1) != ""
+				fields = fields + "," + state_field_json(ctx, tab_field(r, 0), tab_field(r, 1), tab_field(r, 1) + "()")
+			i = i + 1
+		_emit_state_block(ctx, "[" + fields + "]")
+		return 0
+
+	// A module function `name(params)` returning `ret`, body from source.
+	integer emit_src_fn(integer:32 ctx, string name, integer params_h, string ret, string src)
+		integer arr = _batch_arrayNew(ctx)
+		_batch_arrayPush(ctx, arr.toInteger(), us(ctx, src).toInteger())
+		integer fns_arr = _batch_arrayNew(ctx)
+		_batch_arrayPush(ctx, fns_arr.toInteger(), _batch_func(ctx, name, params_h.toInteger(), ret, arr.toInteger()))
+		_emit_helpers_batch(ctx, _batch_spec(ctx, fns_arr.toInteger()), 2)
+		return 0
+
+	integer one_param(integer:32 ctx, string nm, string ty)
+		integer a = _batch_arrayNew(ctx)
+		_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, nm, ty))
+		return a
+
+	// __canvas_flag (boolean -> 1 / 0), __canvas_volume and __canvas_pitch
+	// (range checks, audio.md §19).
+	integer emit_actor_helpers(integer:32 ctx)
+		emit_src_fn(ctx, "__canvas_flag", one_param(ctx, "b", "boolean"), "integer", "if b\n\treturn 1\nreturn 0\n")
+		emit_src_fn(ctx, "__canvas_volume", one_param(ctx, "v", "number"), "number", "if v < 0.0 or v > 1.0\n\terror(\"volume \{v} is out of range (0 to 1)\")\nreturn v\n")
+		emit_src_fn(ctx, "__canvas_pitch", one_param(ctx, "p", "number"), "number", "if p < 0.25 or p > 4.0\n\terror(\"pitch \{p} is out of range (0.25 to 4)\")\nreturn p\n")
+		return 0
+
+	// __canvas_pull / __canvas_push over the scene's animated values.
+	integer emit_sync_fns(integer:32 ctx, string body, string targets)
+		string pull = ""
+		string push = ""
+		integer p = 1
+		while p < targets.length()
+			integer bar = indexFrom(targets, "|", p)
+			if bar == -1
+				bar = targets.length()
+			string v = targets.substring(p, bar)
+			if v != ""
+				pull = pull + target_sync_src(body, v, true) + "\n"
+				push = push + target_sync_src(body, v, false) + "\n"
+			p = bar + 1
+		emit_src_fn(ctx, "__canvas_pull", _batch_arrayNew(ctx), "void", pull)
+		emit_src_fn(ctx, "__canvas_push", _batch_arrayNew(ctx), "void", push)
+		return 0
+
+	// True when some class of the scene that can CanvasDraw has method `nm`.
+	boolean scene_has_hook(string body, string nm)
+		string names = scene_class_names(body)
+		integer p = 1
+		while p < names.length()
+			integer bar = indexFrom(names, "|", p)
+			if bar == -1
+				bar = names.length()
+			string cls = names.substring(p, bar)
+			if cls != "" and class_is_actor(body, cls) and class_member(body, cls, "M", nm) != ""
+				return true
+			p = bar + 1
+		return false
+
+	// `<instance>.<call>` for every instance of scene:.
+	string instances_call(string body, string call)
+		string recs = scene_instances(body)
+		string out = ""
+		integer n = line_count(recs)
+		integer i = 0
+		while i < n
+			string r = nth_line(recs, i)
+			if tab_field(r, 1) != ""
+				out = out + tab_field(r, 0) + "." + call + "\n"
+			i = i + 1
+		return out
+
+	// Per-frame camera code: a static camera centres x, y (the view's
+	// top-left is x - width / 2 / zoom); a follow camera follows followX,
+	// followY with smoothing = the share of the distance covered (the
+	// runtime takes the share kept); a zoom that is not a literal is read
+	// every frame (camera-and-collision.md §20).
+	string camera_frame_src(string camera_body, string w_src, string h_src)
+		string out = ""
+		string zoom = body_attr(camera_body, "zoom", "")
+		string zoom_src = "1.0"
+		if zoom != ""
+			zoom_src = "(" + zoom + ")"
+			if is_number_literal(zoom) == false
+				out = out + "_camera_set_zoom(" + zoom + ")\n"
+		string fx = body_attr(camera_body, "followX", "")
+		string fy = body_attr(camera_body, "followY", "")
+		if fx != "" or fy != ""
+			if fx == ""
+				fx = "0.0"
+			if fy == ""
+				fy = "0.0"
+			out = out + "_camera_set_follow(" + fx + ", " + fy + ", 1.0 - (" + body_attr(camera_body, "smoothing", "1.0") + "))\n"
+		else
+			string cx = body_attr(camera_body, "x", "")
+			string cy = body_attr(camera_body, "y", "")
+			if cx == ""
+				cx = "0.0"
+			if cy == ""
+				cy = "0.0"
+			out = out + "_camera_set_position((" + cx + ") - " + w_src + ".toNumber() / 2.0 / " + zoom_src + ", (" + cy + ") - " + h_src + ".toNumber() / 2.0 / " + zoom_src + ")\n"
+		return out
+
+	// camera: set-up at start: dead zone, bounds and a literal zoom.
+	string camera_setup_src(string camera_body)
+		string out = ""
+		string dzw = body_attr(camera_body, "deadzoneWidth", "")
+		string dzh = body_attr(camera_body, "deadzoneHeight", "")
+		if dzw != "" or dzh != ""
+			if dzw == ""
+				dzw = "0.0"
+			if dzh == ""
+				dzh = "0.0"
+			out = out + "_camera_set_deadzone(" + dzw + ", " + dzh + ")\n"
+		if body_attr(camera_body, "boundsWidth", "") != ""
+			out = out + "_camera_set_bounds(" + body_attr(camera_body, "boundsX", "0.0") + ", " + body_attr(camera_body, "boundsY", "0.0") + ", " + body_attr(camera_body, "boundsWidth", "0.0") + ", " + body_attr(camera_body, "boundsHeight", "0.0") + ")\n"
+		string zoom = body_attr(camera_body, "zoom", "")
+		if zoom != "" and is_number_literal(zoom)
+			out = out + "_camera_set_zoom(" + zoom + ")\n"
+		return out
+
+	// Source of a width= / height= scene attribute.
+	string scene_int_src(string attrs_json, string header, string key, string fallback)
+		string src = header_src(header, key)
+		if src == ""
+			src = json_attr(attrs_json, key)
+		if src == ""
+			return fallback
+		return src
+
+	// One input / lifecycle handler: the runtime calls `fn_name`; each
+	// instance gets `call`.
+	integer emit_actor_handler(integer:32 ctx, string body, string fn_name, string register_fn, integer params_h, string pre, string call)
+		string src = pre
+		if _build_state_get("frame.canvas:sync") == "1"
+			src = src + "__canvas_pull()\n"
+		src = src + instances_call(body, call)
+		if _build_state_get("frame.canvas:sync") == "1"
+			src = src + "__canvas_push()\n"
+		emit_src_fn(ctx, fn_name, params_h, "void", src)
+		_emit_statement_into_start(ctx, us(ctx, register_fn + "(__cv)").toInteger())
+		return 0
+
+	integer cv_params(integer:32 ctx)
+		integer a = _batch_arrayNew(ctx)
+		_batch_arrayPush(ctx, a.toInteger(), _batch_param(ctx, "__cv", "integer"))
+		return a
+
+	integer expand_actor_scene(integer:32 ctx, string attrs_json, string header, string body)
+		_ctx_set_error_context(ctx, "FRAME-CANVAS-E400", "frame.canvas canvasScene expansion failed")
+		_build_state_set("frame.canvas:mode", "new")
+		_build_state_set("frame.canvas:body", body)
+		string problem = validate_actor_scene(header, body)
+		if problem != ""
+			integer bar = problem.indexOf("|")
+			return plugin_error(ctx, problem.substring(0, bar), problem.substring(bar + 1, problem.length()))
+		string state_body = extract_scene_subblock(body, "state")
+		_build_state_set("frame.canvas:state", state_body)
+		string targets = scene_targets(body)
+		boolean sync = targets != "|"
+		if sync
+			_build_state_set("frame.canvas:sync", "1")
+		else
+			_build_state_set("frame.canvas:sync", "0")
+		_build_state_set("frame.canvas:background", "")
+
+		// can CanvasDraw: draw() — the hooks are optional, so only draw()
+		// is part of the contract (scenes.md §2).
+		_emit_capability(ctx, "\{\"name\":\"CanvasDraw\",\"methods\":[\{\"name\":\"draw\",\"params\":[],\"return_type\":\"void\"}]}")
+		// No placeholder types (Sprite, Sound, Path, ...): actor classes
+		// may take those names.
+
+		// --- start: canvas, assets, layers -----------------------------------
+		string w_src = scene_int_src(attrs_json, header, "width", "800")
+		string h_src = scene_int_src(attrs_json, header, "height", "600")
+		integer init_call = _batch_call(ctx, "_canvas_init", canvas_init_args(ctx, attrs_json, header).toInteger())
+		_emit_statement_into_start(ctx, svardecl(ctx, "__cv", "integer", init_call).toInteger())
+		_emit_statement_into_start(ctx, us(ctx, "__canvas_id = __cv").toInteger())
+		_emit_statement_into_start(ctx, bcc2(ctx, "_canvas_set_fps", ident(ctx, "__cv"), int_attr_expr(ctx, attrs_json, header, "fps", 60)).toInteger())
+		process_assets_body(ctx, extract_scene_subblock(body, "assets"))
+		process_layers_body(ctx, extract_scene_subblock(body, "layers"))
+
+		// --- classes, module state, helpers ----------------------------------
+		string names = scene_class_names(body)
+		integer cp = 1
+		while cp < names.length()
+			integer cbar = indexFrom(names, "|", cp)
+			if cbar == -1
+				cbar = names.length()
+			string cls = names.substring(cp, cbar)
+			if cls != ""
+				if class_is_actor(body, cls)
+					_build_state_set("frame.canvas:actor", "1")
+				else
+					_build_state_set("frame.canvas:actor", "0")
+				emit_scene_class(ctx, body, cls)
+			cp = cbar + 1
+		_build_state_set("frame.canvas:actor", "0")
+		emit_actor_state(ctx, body, state_body)
+		emit_actor_helpers(ctx)
+		if scene_uses_anchors(body)
+			emit_sprite_anchor_fn(ctx, extract_scene_subblock(body, "assets"))
+		if sync
+			emit_sync_fns(ctx, body, targets)
+
+		// --- the frame ---------------------------------------------------------
+		string camera_body = extract_scene_subblock(body, "camera")
+		boolean has_camera = camera_body.trim().length() > 0 or body.indexOf("camera.shake") != -1
+		string frame_src = "number __dt = _canvas_get_delta_time()\n"
+		if sync
+			frame_src = frame_src + "__canvas_pull()\n"
+		frame_src = frame_src + instances_call(body, "__canvas_frame(__dt)")
+		frame_src = frame_src + anim_state_update_src(body)
+		if camera_body.trim().length() > 0
+			frame_src = frame_src + camera_frame_src(camera_body, w_src, h_src)
+		if sync
+			frame_src = frame_src + "__canvas_push()\n"
+		if has_camera
+			frame_src = frame_src + "_camera_apply(__cv)\n"
+		// Instances draw layer by layer in ascending z (the default layer is
+		// z=0), in declaration order within a layer: canvas.clear on the
+		// lowest layer then never wipes what a higher layer drew.
+		string recs = scene_instances(body)
+		integer n = line_count(recs)
+		string layers_body = extract_scene_subblock(body, "layers")
+		string order = draw_order(recs, layers_body)
+		integer oi = 0
+		while oi < line_count(order)
+			integer i = nth_line(order, oi).toInteger() onError 0
+			oi = oi + 1
+			string r = nth_line(recs, i)
+			if tab_field(r, 1) != ""
+				string lyr = tab_field(r, 2)
+				if lyr != ""
+					frame_src = frame_src + "_layer_begin(" + clean_str(lyr) + ")\n"
+				string px = "(" + tab_field(r, 4) + ")"
+				string py = "(" + tab_field(r, 5) + ")"
+				frame_src = frame_src + tab_field(r, 0) + ".__canvas_render(" + px + ", " + py + ", " + px + ", " + py + ")\n"
+				if lyr != ""
+					frame_src = frame_src + "_layer_end()\n"
+		integer i = 0
+		if has_camera
+			frame_src = frame_src + "_camera_reset(__cv)\n"
+		frame_src = frame_src + "_canvas_present(__cv)\n"
+		emit_src_fn(ctx, "_frame_callback", cv_params(ctx), "void", frame_src)
+
+		// --- input and lifecycle -----------------------------------------------
+		string sx = "__px"
+		string sy = "__py"
+		if has_camera
+			sx = "_camera_screen_to_world_x(__px)"
+			sy = "_camera_screen_to_world_y(__py)"
+		string pointer_pre = "number __sx = " + sx + "\nnumber __sy = " + sy + "\n"
+		if scene_has_hook(body, "onPointerDown")
+			emit_actor_handler(ctx, body, "_on_pointer_down", "_canvas_on_pointer_down", handler_params(ctx, "__px", "number", "__py", "number"), pointer_pre, "__canvas_pointer(0, __sx, __sy)")
+		if scene_has_hook(body, "onPointerMove")
+			emit_actor_handler(ctx, body, "_on_pointer_move", "_canvas_on_pointer_move", handler_params(ctx, "__px", "number", "__py", "number"), pointer_pre, "__canvas_pointer(1, __sx, __sy)")
+		if scene_has_hook(body, "onPointerUp")
+			emit_actor_handler(ctx, body, "_on_pointer_up", "_canvas_on_pointer_up", handler_params(ctx, "__px", "number", "__py", "number"), pointer_pre, "__canvas_pointer(2, __sx, __sy)")
+		string key_pre = "string __key = _canvas_event_key()\n"
+		if scene_has_hook(body, "onKeyDown")
+			emit_actor_handler(ctx, body, "_on_key_down", "_canvas_on_key_down", cv_params(ctx), key_pre, "__canvas_keys(0, __key)")
+		if scene_has_hook(body, "onKeyUp")
+			emit_actor_handler(ctx, body, "_on_key_up", "_canvas_on_key_up", cv_params(ctx), key_pre, "__canvas_keys(1, __key)")
+		if scene_has_hook(body, "onExit")
+			emit_actor_handler(ctx, body, "_on_exit", "_canvas_on_exit", cv_params(ctx), "", "__canvas_life(0)")
+		if scene_has_hook(body, "onPause")
+			emit_actor_handler(ctx, body, "_on_pause", "_canvas_on_pause", cv_params(ctx), "", "__canvas_life(1)")
+		if scene_has_hook(body, "onResume")
+			emit_actor_handler(ctx, body, "_on_resume", "_canvas_on_resume", cv_params(ctx), "", "__canvas_life(2)")
+
+		// --- start: declarations, camera, instances, init: ---------------------
+		integer s_arr = _batch_arrayNew(ctx)
+		each_declaration(ctx, s_arr, body, "customEase")
+		each_declaration(ctx, s_arr, body, "animSprite")
+		each_declaration(ctx, s_arr, body, "particles")
+		each_declaration(ctx, s_arr, body, "tween")
+		each_declaration(ctx, s_arr, body, "timeline")
+		each_declaration(ctx, s_arr, body, "animState")
+		each_declaration(ctx, s_arr, body, "path")
+		each_declaration(ctx, s_arr, body, "gradient")
+		string cam_setup = camera_setup_src(camera_body)
+		if cam_setup != ""
+			_batch_arrayPush(ctx, s_arr.toInteger(), us(ctx, cam_setup).toInteger())
+		string inits = ""
+		i = 0
+		while i < n
+			string r2 = nth_line(recs, i)
+			if tab_field(r2, 1) != ""
+				string ia = tab_field(r2, 3)
+				string fnames = attr_names(ia)
+				integer fp = 1
+				while fp < fnames.length()
+					integer fbar = indexFrom(fnames, "|", fp)
+					if fbar == -1
+						fbar = fnames.length()
+					string f = fnames.substring(fp, fbar)
+					if f != ""
+						inits = inits + tab_field(r2, 0) + "." + f + " = " + get_iexpr(ia, f) + "\n"
+					fp = fbar + 1
+			i = i + 1
+		if inits != ""
+			_batch_arrayPush(ctx, s_arr.toInteger(), us(ctx, inits).toInteger())
+		if sync
+			_batch_arrayPush(ctx, s_arr.toInteger(), us(ctx, "__canvas_push()").toInteger())
+		scene_expand_lines(ctx, s_arr, extract_scene_subblock(body, "init"), "")
+		if sync
+			_batch_arrayPush(ctx, s_arr.toInteger(), us(ctx, "__canvas_push()").toInteger())
+		_emit_statement_into_start(ctx, _batch_stmtBlock(ctx, s_arr.toInteger()))
+		_emit_statement_into_start(ctx, bcc1(ctx, "_canvas_request_frame", ident(ctx, "__cv")).toInteger())
+		if _ctx_had_error(ctx) != 0
+			return plugin_error(ctx, "FRAME-CANVAS-E400", "canvasScene expansion failed")
+		return 0
+
+	// ------------------------------------------------------------------------
+	// Validation of an actor scene (codes: CANVAS001..005 for the checks the
+	// library defines, FRAME-CANVAS-E4xx/E8xx for the others)
+	// ------------------------------------------------------------------------
+
+	// Position of a top-level line of an actor scene (scenes.md §4); -1
+	// when it is not a declaration of the scene body.
+	integer actor_section_rank(string t)
+		if is_header_of(t, "state")
+			return 1
+		if t.startsWith("class ")
+			return 2
+		if is_header_of(t, "assets")
+			return 3
+		if is_header_of(t, "layers")
+			return 4
+		if t.startsWith("animSprite ")
+			return 5
+		if t.startsWith("particles ")
+			return 6
+		if t.startsWith("tween ")
+			return 7
+		if t.startsWith("timeline ")
+			return 8
+		if t.startsWith("animState ")
+			return 9
+		if t.startsWith("path ")
+			return 10
+		if t.startsWith("gradient ")
+			return 11
+		if t.startsWith("customEase ")
+			return 12
+		if is_header_of(t, "camera")
+			return 13
+		if is_header_of(t, "init")
+			return 14
+		if t == "scene:"
+			return 15
+		return -1
+
+	string actor_order_text()
+		return "state:, classes, assets:, layers:, animSprite, particles, tween, timeline, animState, path, gradient, customEase, camera:, init:, scene:"
+
+	// The easing names (animation.md §22): family-first, as "|...|".
+	string ease_names()
+		return "|linear|easeIn|easeOut|easeInOut|quadIn|quadOut|quadInOut|cubicIn|cubicOut|cubicInOut|quartIn|quartOut|quartInOut|quintIn|quintOut|quintInOut|sineIn|sineOut|sineInOut|expoIn|expoOut|expoInOut|circIn|circOut|circInOut|elasticIn|elasticOut|elasticInOut|bounceIn|bounceOut|bounceInOut|backIn|backOut|backInOut|"
+
+	// CANVAS005: a literal ease name that is neither built in nor a
+	// customEase of the scene.
+	string ease_problem(string body, string v)
+		if v.startsWith("\"") == false
+			return ""
+		string nm = first_quoted(v, 0)
+		if in_list(ease_names(), nm) or scene_declares(body, "customEase", nm)
+			return ""
+		return "CANVAS005|UnknownEase: \"" + nm + "\" is not an easing — use a built-in name (linear, easeIn, cubicOut, elasticOut, ...) or declare `customEase \"" + nm + "\" x1= y1= x2= y2=`"
+
+	// A `500ms` / `2s` duration literal outside string literals of `t`.
+	string duration_literal(string t)
+		integer i = 0
+		while i < t.length()
+			string c = t.substring(i, i + 1)
+			if c == "\""
+				i = i + 1
+				while i < t.length() and t.substring(i, i + 1) != "\""
+					if t.substring(i, i + 1) == "\\"
+						i = i + 1
+					i = i + 1
+				i = i + 1
+			else if c >= "0" and c <= "9" and (i == 0 or is_ident_char(t.substring(i - 1, i)) == false) and (i == 0 or t.substring(i - 1, i) != ".")
+				integer j = i
+				while j < t.length() and ((t.substring(j, j + 1) >= "0" and t.substring(j, j + 1) <= "9") or t.substring(j, j + 1) == ".")
+					j = j + 1
+				integer k = j
+				while k < t.length() and t.substring(k, k + 1) >= "a" and t.substring(k, k + 1) <= "z"
+					k = k + 1
+				string tunit = t.substring(j, k)
+				if tunit == "ms" or tunit == "s" or tunit == "min"
+					return t.substring(i, k)
+				i = k
+			else
+				i = i + 1
+		return ""
+
+	// Text of `t` outside its string literals.
+	string code_only(string t)
+		string out = ""
+		integer i = 0
+		while i < t.length()
+			string c = t.substring(i, i + 1)
+			if c == "\""
+				i = i + 1
+				while i < t.length() and t.substring(i, i + 1) != "\""
+					if t.substring(i, i + 1) == "\\"
+						i = i + 1
+					i = i + 1
+				out = out + "\"\""
+				i = i + 1
+			else
+				out = out + c
+				i = i + 1
+		return out
+
+	// True when `word` occurs in `code` as a name (not after a letter,
+	// digit, `_` or `.`).
+	boolean code_has_word(string code, string word)
+		integer p = 0
+		while p < code.length()
+			integer at = indexFrom(code, word, p)
+			if at == -1
+				return false
+			boolean starts = at == 0
+			if at > 0
+				string prev = code.substring(at - 1, at)
+				starts = is_ident_char(prev) == false and prev != "."
+			if starts
+				return true
+			p = at + 1
+		return false
+
+	string validate_actor_scene(string header, string body)
+		if header_src(header, "background") != ""
+			return "FRAME-CANVAS-E412|canvasScene: background= was removed — draw the background in an actor: `class Background can CanvasDraw` whose draw() runs `canvas.clear color=\"...\"`, placed first in scene:"
+		integer baseValue = scene_base_indent(body)
+		integer prev_rank = 0
+		string prev_header = ""
+		string seen = "|"
+		integer scenes = 0
+		integer p = 0
+		while p < body.length()
+			integer le = scene_line_end(body, p)
+			string line = body.substring(p, le)
+			string t = line.trim()
+			if t.length() > 0 and scene_indent(line) == baseValue and t.startsWith("//") == false
+				integer rank = actor_section_rank(t)
+				if rank == -1
+					string k = line_key(t)
+					if k.endsWith(":")
+						k = k.substring(0, k.length() - 1)
+					if k == "draw" or k == "onFrame" or k == "onPointerDown" or k == "onPointerMove" or k == "onPointerUp" or k == "onKeyDown" or k == "onKeyUp" or k == "onExit" or k == "onPause" or k == "onResume"
+						string hook = "void " + k + "(...)"
+						if k == "draw"
+							hook = "void draw()"
+						return "FRAME-CANVAS-E413|canvasScene: '" + t + "' is not part of a scene with actors — drawing, per-frame updates and input are methods of a class that can CanvasDraw (" + hook + ") placed in scene:"
+					if t.startsWith("on layer ")
+						return "FRAME-CANVAS-E410|canvasScene: '" + t + "' belongs in scene:, around the instances it puts on that layer"
+					return "FRAME-CANVAS-E410|canvasScene: '" + t + "' is not a declaration of a scene body (" + actor_order_text() + ")"
+				if rank < prev_rank
+					return "FRAME-CANVAS-E410|canvasScene: '" + t + "' must come before '" + prev_header + "' — the order is " + actor_order_text()
+				if rank == 1 or rank == 3 or rank == 4 or rank == 13 or rank == 14 or rank == 15
+					string key = line_key(t)
+					if in_list(seen, key)
+						return "FRAME-CANVAS-E410|canvasScene: a second '" + t + "'"
+					seen = seen + key + "|"
+				if rank == 15
+					scenes = scenes + 1
+				prev_rank = rank
+				prev_header = t
+			p = le + 1
+		if scenes == 0
+			return "FRAME-CANVAS-E414|canvasScene: a scene with actor classes needs a scene: block (last) that places them: `scene:` then one `ClassName at x= y=` line per instance"
+
+		// Whole-body checks on code lines.
+		p = 0
+		while p < body.length()
+			integer le2 = scene_line_end(body, p)
+			string t2 = body.substring(p, le2).trim()
+			if t2.startsWith("//") == false
+				string code = code_only(t2)
+				string dur = duration_literal(t2)
+				if dur != ""
+					return "FRAME-CANVAS-E415|'" + t2 + "': times are numbers of seconds — write " + dur + " as a number of seconds (500ms is 0.5)"
+				if code_has_word(code, "input.") or code_has_word(code, "deltaTime(") or code_has_word(code, "time()") or code_has_word(code, "fps()")
+					return "FRAME-CANVAS-E416|'" + t2 + "': input and timing come through the actor hooks — onPointerDown(number x, number y), onKeyDown(string key), ... and onFrame(number dt) — not input.*, deltaTime(), time() or fps()"
+				if code_has_word(code, "canvas3d.") or code_has_word(code, "Canvas3DDraw") or code_has_word(code, "camera3D")
+					return "FRAME-CANVAS-E417|'" + t2 + "': canvas3d.*, Canvas3DDraw and camera3D are reserved for the future 3D library"
+				integer ep_at = code.indexOf("ease.")
+				while ep_at != -1
+					if ep_at == 0 or (is_ident_char(code.substring(ep_at - 1, ep_at)) == false and code.substring(ep_at - 1, ep_at) != ".")
+						string en = code.substring(ep_at + 5, word_end(code, ep_at + 5))
+						if in_list(ease_names(), en) == false
+							return "CANVAS005|UnknownEase: ease." + en + " is not an easing function (ease.linear, ease.easeIn, ease.cubicOut, ease.elasticOut, ...)"
+					ep_at = indexFrom(code, "ease.", ep_at + 5)
+				if t2.startsWith("raw:")
+					return "FRAME-CANVAS-E700|raw: is not a canvas block: write the drawing commands directly in draw()"
+				string ease_v = ""
+				if line_key(t2) == "ease" and t2.indexOf("=") != -1
+					ease_v = line_value(t2)
+				if ease_v == ""
+					ease_v = get_iexpr(t2, "ease")
+				if ease_v == "" and t2.startsWith("camera.shake")
+					ease_v = get_iexpr(t2, "falloff")
+				string ep = ease_problem(body, ease_v)
+				if ep != ""
+					return ep
+				if t2.startsWith("scene.changeTo ")
+					string tr = get_iexpr(after_quoted(t2), "transition")
+					if tr.startsWith("\"") and in_list("|none|fadeOut|slideLeft|slideRight|slideUp|slideDown|", first_quoted(tr, 0)) == false
+						return "CANVAS004|UnknownTransition: transition=" + tr + " is not a scene transition (none, fadeOut, slideLeft, slideRight, slideUp, slideDown)"
+			p = le2 + 1
+
+		// state: — `type name = value` lines.
+		string state_body = extract_scene_subblock(body, "state")
+		string state_names = "|"
+		p = 0
+		while p < state_body.length()
+			integer le3 = scene_line_end(state_body, p)
+			string t3 = state_body.substring(p, le3).trim()
+			if t3.length() > 0 and t3.startsWith("//") == false
+				string nm = field_line_name(t3)
+				if nm == "" or is_identifier(nm) == false
+					return "FRAME-CANVAS-E418|canvasScene: state line '" + t3 + "' must be `type name = value`"
+				if field_line_default(t3) == ""
+					return "FRAME-CANVAS-E418|canvasScene: state variable '" + nm + "' needs a starting value (`" + t3 + " = ...`)"
+				state_names = state_names + nm + "|"
+			p = le3 + 1
+
+		// Classes.
+		string names = scene_class_names(body)
+		integer cp = 1
+		while cp < names.length()
+			integer cbar = indexFrom(names, "|", cp)
+			if cbar == -1
+				cbar = names.length()
+			string cls = names.substring(cp, cbar)
+			if cls != ""
+				if is_identifier(cls) == false
+					return "FRAME-CANVAS-E801|class '" + cls + "' is not a class name"
+				if names.indexOf("|" + cls + "|") != cp - 1
+					return "FRAME-CANVAS-E801|class " + cls + " is declared twice in this scene"
+				string parent = class_header_parent(class_header_line(body, cls))
+				if parent != "" and in_list(names, parent) == false
+					return "FRAME-CANVAS-E801|class " + cls + " is " + parent + ", which is not a class of this scene (a canvas class and its parent are declared in the scene file)"
+				if class_is_actor(body, cls) and class_has_method(body, cls, "draw") == false
+					return "FRAME-CANVAS-E804|class " + cls + " can CanvasDraw but has no draw() method: write `void draw()` (it may draw nothing)"
+			cp = cbar + 1
+
+		// scene: instances.
+		string layers_body = extract_scene_subblock(body, "layers")
+		string recs = scene_instances(body)
+		string vars = "|"
+		integer n = line_count(recs)
+		integer i = 0
+		while i < n
+			string r = nth_line(recs, i)
+			string icls = tab_field(r, 1)
+			if icls == ""
+				return "FRAME-CANVAS-E805|scene: " + tab_field(r, 6)
+			if in_list(names, icls) == false or class_is_actor(body, icls) == false
+				return "FRAME-CANVAS-E805|scene: '" + tab_field(r, 6) + "' — " + icls + " is not a class of this scene that can CanvasDraw"
+			string v = tab_field(r, 0)
+			if tab_field(r, 7) == "1"
+				if is_identifier(v) == false
+					return "FRAME-CANVAS-E806|scene: as \"" + v + "\" — an instance name is a name (letters, digits, no spaces) used as `" + v + ".x` in tweens"
+				if in_list(vars, v) or in_list(state_names, v) or in_list(names, v)
+					return "FRAME-CANVAS-E806|scene: the name \"" + v + "\" is already used in this scene"
+				vars = vars + v + "|"
+			string ctor = class_member(body, icls, "C", "constructor")
+			if ctor != "" and tab_field(ctor, 5) != ""
+				return "FRAME-CANVAS-E807|scene: " + icls + " is built with no arguments, so its constructor takes none (constructor() — the instance's fields are set after it runs)"
+			if ctor == ""
+				string missing = class_fields_without_default(body, icls)
+				if missing != ""
+					return "FRAME-CANVAS-E807|scene: " + icls + " is built with no arguments, so every field needs a starting value or the class a constructor(): " + missing
+			string lyr = tab_field(r, 2)
+			if lyr != "" and declares_layer(layers_body, lyr) == false
+				return "FRAME-CANVAS-E808|scene: on layer \"" + lyr + "\" names no layer declared in layers: (`layer \"" + lyr + "\" z=N`)"
+			string ia = tab_field(r, 3)
+			string stray = stray_text(ia)
+			if stray != ""
+				return "FRAME-CANVAS-E809|scene: '" + tab_field(r, 6) + "' — '" + stray + "' is not a field=value attribute"
+			string fnames = attr_names(ia)
+			integer fp = 1
+			while fp < fnames.length()
+				integer fbar = indexFrom(fnames, "|", fp)
+				if fbar == -1
+					fbar = fnames.length()
+				string f = fnames.substring(fp, fbar)
+				if f != ""
+					string m = class_member(body, icls, "F", f)
+					if m == "" or tab_field(m, 1) != "public"
+						return "FRAME-CANVAS-E809|scene: " + icls + " " + f + "= — " + f + " is not a public field of " + icls + " (only fields under `public:` are set from scene:; the placement is written `at x= y=`)"
+				fp = fbar + 1
+			i = i + 1
+
+		// Animated values: numbers of state: or named instance fields.
+		string targets = scene_targets(body)
+		integer tp = 1
+		while tp < targets.length()
+			integer tbar = indexFrom(targets, "|", tp)
+			if tbar == -1
+				tbar = targets.length()
+			string tv = targets.substring(tp, tbar)
+			if tv != ""
+				string tt = target_type(body, tv)
+				if tt != "number" and tt != "integer"
+					return "FRAME-CANVAS-E810|'" + tv + "' is animated (tween, timeline or animate), so it is a number or integer state: variable or a public number field of a named instance (hero.x)"
+			tp = tbar + 1
+
+		// Declarations.
+		string dp = actor_declarations_problem(body)
+		if dp != ""
+			return dp
+
+		// Camera (CANVAS002).
+		string camera_body = extract_scene_subblock(body, "camera")
+		boolean has_static = body_attr(camera_body, "x", "") != "" or body_attr(camera_body, "y", "") != ""
+		boolean has_follow = body_attr(camera_body, "followX", "") != "" or body_attr(camera_body, "followY", "") != ""
+		if has_static and has_follow
+			return "CANVAS002|CameraModeConflict: a camera is either at x, y or follows followX, followY — not both"
+		p = 0
+		integer bounds = 0
+		while p < camera_body.length()
+			integer le4 = scene_line_end(camera_body, p)
+			string t4 = camera_body.substring(p, le4).trim()
+			if t4.length() > 0 and t4.startsWith("//") == false
+				string ck = line_key(t4)
+				if in_list("|x|y|followX|followY|zoom|smoothing|deadzoneWidth|deadzoneHeight|boundsX|boundsY|boundsWidth|boundsHeight|", ck) == false or t4.indexOf("=") == -1
+					return "FRAME-CANVAS-E811|camera: '" + t4 + "' — the fields are x, y, followX, followY, zoom, smoothing, deadzoneWidth, deadzoneHeight, boundsX, boundsY, boundsWidth, boundsHeight (`name = value`)"
+				if ck.startsWith("bounds")
+					bounds = bounds + 1
+				if (ck == "smoothing" or ck == "deadzoneWidth" or ck == "deadzoneHeight") and has_follow == false
+					return "FRAME-CANVAS-E811|camera: " + ck + " applies to a camera that follows (followX, followY)"
+			p = le4 + 1
+		if bounds != 0 and bounds != 4
+			return "FRAME-CANVAS-E811|camera: boundsX, boundsY, boundsWidth and boundsHeight are given together"
+
+		string ref_problem = validate_references(body)
+		if ref_problem != ""
+			return "FRAME-CANVAS-E419|" + ref_problem
+		return ""
+
+	// Fields of `cls` (and its scene parents) without a starting value, as
+	// "a, b"; "" when every field has one.
+	string class_fields_without_default(string body, string cls)
+		string out = ""
+		string c = cls
+		integer guard = 0
+		while c != "" and guard < 32
+			string members = class_members(class_block(body, c))
+			integer n = line_count(members)
+			integer i = 0
+			while i < n
+				string m = nth_line(members, i)
+				if tab_field(m, 0) == "F" and tab_field(m, 5) == ""
+					if out != ""
+						out = out + ", "
+					out = out + tab_field(m, 3)
+				i = i + 1
+			c = class_header_parent(class_header_line(body, c))
+			guard = guard + 1
+		return out
+
+	// animSprite, tween, path and particles declarations of an actor scene.
+	string actor_declarations_problem(string body)
+		integer baseValue = scene_base_indent(body)
+		integer p = 0
+		while p < body.length()
+			integer le = scene_line_end(body, p)
+			string line = body.substring(p, le)
+			string t = line.trim()
+			integer nxt = le + 1
+			if scene_indent(line) == baseValue and t.length() > 0
+				integer ce = scene_child_end(body, p, baseValue)
+				string sub = ""
+				if ce > le + 1
+					sub = body.substring(le + 1, ce)
+				string nm = first_quoted(t, 0)
+				if t.startsWith("animSprite ")
+					if body_attr(sub, "sheet", "") == "" or body_attr(sub, "frames", "") == "" or body_attr(sub, "fps", "") == "" or body_attr(sub, "loop", "") == ""
+						return "FRAME-CANVAS-E820|animSprite \"" + nm + "\" needs sheet, frames, fps and loop"
+				if t.startsWith("tween ")
+					string orient = body_attr(sub, "orient", "")
+					string along = first_quoted(body_attr(sub, "along", ""), 0)
+					if orient == "true" or orient == "false"
+						return "FRAME-CANVAS-E821|tween \"" + nm + "\": orient names the angle variable the tween turns — orient = shipAngle"
+					if orient != "" and along == ""
+						return "FRAME-CANVAS-E821|tween \"" + nm + "\": orient applies to a tween along a path (along = \"name\")"
+					if along != ""
+						if scene_declares(body, "path", along) == false
+							return "FRAME-CANVAS-E821|tween \"" + nm + "\" has along = \"" + along + "\", but no path \"" + along + "\" is declared in this scene"
+						if tween_var_count(sub) != 2
+							return "FRAME-CANVAS-E821|tween \"" + nm + "\" follows path \"" + along + "\", so it takes exactly two variable lines, the X then the Y value"
+				if t.startsWith("path ")
+					integer q = 0
+					while q < sub.length()
+						integer qe = scene_line_end(sub, q)
+						string a = sub.substring(q, qe).trim()
+						string op = line_key(a)
+						if op == "closePath"
+							return "FRAME-CANVAS-E822|path \"" + nm + "\": closePath was replaced by `closed = true`"
+						if op == "curveTo" and get_iexpr(a, "cp1x") == ""
+							return "FRAME-CANVAS-E822|path \"" + nm + "\": curveTo is the cubic segment (cp1x= cp1y= cp2x= cp2y= x= y=); a quadratic segment is quadTo cpX= cpY= x= y="
+						q = qe + 1
+				if t.startsWith("particles ")
+					integer r = 0
+					while r < sub.length()
+						integer re = scene_line_end(sub, r)
+						string a2 = sub.substring(r, re).trim()
+						string v = line_value(a2)
+						if (line_key(a2) == "size" or line_key(a2) == "alpha" or line_key(a2) == "speed" or line_key(a2) == "color") and (v.indexOf("->") != -1)
+							return "FRAME-CANVAS-E823|particles \"" + nm + "\": a ramp is written `start to end` (size = 1.0 to 0.2)"
+						r = re + 1
+				if t.startsWith("animState ")
+					integer s = 0
+					while s < sub.length()
+						integer se = scene_line_end(sub, s)
+						string a3 = sub.substring(s, se).trim()
+						if a3.startsWith("\"") and a3.indexOf("->") != -1
+							return "FRAME-CANVAS-E824|animState \"" + nm + "\": a transition is written \"from\" to \"to\" when condition"
+						s = se + 1
+				if t.startsWith("timeline ")
+					integer u = 0
+					while u < sub.length()
+						integer ue2 = scene_line_end(sub, u)
+						string a4 = sub.substring(u, ue2).trim()
+						if a4.startsWith("tween \"")
+							return "FRAME-CANVAS-E825|timeline \"" + nm + "\": a step starts a tween with `play tween \"" + first_quoted(a4, 0) + "\"`"
+						u = ue2 + 1
+				if ce > nxt
+					nxt = ce
+			p = nxt
+		return ""
 
 // ============================================================================
 // LINT (Contract 5 Phase C — FRAME-CANVAS-E040)

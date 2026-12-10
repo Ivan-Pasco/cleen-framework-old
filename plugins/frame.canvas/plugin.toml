@@ -1,13 +1,14 @@
 [plugin]
 name = "frame.canvas"
-version = "3.0.1"
-description = "Canvas animation and rendering plugin for Clean Language — drawing, tweens, timelines, state machines, particles, path animation, audio, sprites, input, collision, camera and scene management. A canvasScene: block expands to typed functions (Plugin Contracts v3) driven by the browser runtime in runtime/."
+version = "3.1.0"
+description = "Canvas animation and rendering plugin for Clean Language — every visible thing is a class that can CanvasDraw, placed by a scene: block (decision 4.4). v3.1.0 (canvas slice 5.9): actor classes in the scene file (fields, constructor(), methods; draw(), onFrame(number dt), pointer, key and lifecycle hooks delivered to every actor and its children with local positions), scene: instances with field attributes, at x= y= placement, as \"name\" and on layer; any-type scene state as module state; tweens, timelines and animate on state, named instance fields and an actor's own fields; fill and outline in one command (stroke=, strokeColor=), canvas.image \"name\" alpha=, canvas.scale scaleX= scaleY=, canvas.blend, canvas.clip rect|circle|path, canvas.render; family-first easings (quart, quint, circ) and ease.*() ; path arcTo in degrees; timeline onComplete: runs any statement, play tween steps, resume timeline, together stagger= anywhere; animState \"a\" to \"b\"; particle spin, colour lists, `to` ramps; audio.setMasterVolume volume=, music setVolume, mute / unmute / isMuted, volume and pitch range checks, autoplay errors; static camera x / y (centre), smoothing as the share covered, CANVAS002; touching rectangles collide, rayCircle in scene units; CANVAS001..005 and FRAME-CANVAS-E7xx/E8xx checks. The scene-wide draw: / onFrame: form still compiles (removed in 4.0). Needs compiler 0.33.228 and clean-server 1.9.148."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-# Landing C4 + Amendments 5, 6, 7, 8 all required (0.30.421 minimum).
-min_compiler_version = "0.30.421"
+# Actor classes need the class spec constructor entry and per-method
+# visibility (typed-emission §3.13, compiler 0.33.228).
+min_compiler_version = "0.33.228"
 # Plugin Contracts v2 — runtime-abi.md §4. ABI version stamped into WASM at
 # compile time when built with --target=plugin; loader verifies it when present.
 abi_version = "1.0.0"
@@ -103,6 +104,7 @@ blocks = [
   "customEase",
   "camera",
   "init",
+  "scene",
   "draw",
   "onFrame",
   "onPointerDown",
@@ -507,6 +509,10 @@ functions = [
   { name = "_canvas_triangle_outline", params = ["integer", "number", "number", "number", "number", "number", "number", "string"], returns = "integer", description = "Draw triangle outline", expand_strings = true, hosts = ["browser"] },
   { name = "_canvas_ellipse_filled", params = ["integer", "number", "number", "number", "number", "string"], returns = "integer", description = "Draw filled ellipse: canvas_id, x, y, radiusX, radiusY, color", expand_strings = true, hosts = ["browser"] },
   { name = "_canvas_ellipse_outline", params = ["integer", "number", "number", "number", "number", "string"], returns = "integer", description = "Draw ellipse outline", expand_strings = true, hosts = ["browser"] },
+  { name = "_canvas_rect_stroke", params = ["integer", "number", "number", "number", "number", "number", "number", "string"], returns = "integer", description = "Outline a rectangle: canvas_id, x, y, width, height, cornerRadius, lineWidth, color", expand_strings = true, hosts = ["browser"] },
+  { name = "_canvas_circle_stroke", params = ["integer", "number", "number", "number", "number", "string"], returns = "integer", description = "Outline a circle: canvas_id, x, y, radius, lineWidth, color", expand_strings = true, hosts = ["browser"] },
+  { name = "_canvas_ellipse_stroke", params = ["integer", "number", "number", "number", "number", "number", "string"], returns = "integer", description = "Outline an ellipse: canvas_id, x, y, rx, ry, lineWidth, color", expand_strings = true, hosts = ["browser"] },
+  { name = "_canvas_triangle_stroke", params = ["integer", "number", "number", "number", "number", "number", "number", "number", "string"], returns = "integer", description = "Outline a triangle: canvas_id, x1, y1, x2, y2, x3, y3, lineWidth, color", expand_strings = true, hosts = ["browser"] },
 
   # ===== Text Rendering =====
   { name = "_canvas_text", params = ["integer", "string", "number", "number", "number", "string"], returns = "integer", description = "Draw text: canvas_id, text, x, y, size, color", expand_strings = true, hosts = ["browser"] },
@@ -597,6 +603,7 @@ functions = [
   { name = "_timeline_stop", params = ["string"], returns = "integer", description = "Stop a timeline", expand_strings = true, hosts = ["browser"] },
   { name = "_timeline_pause", params = ["string"], returns = "integer", description = "Pause a timeline", expand_strings = true, hosts = ["browser"] },
   { name = "_timeline_seek", params = ["string", "number"], returns = "integer", description = "Seek timeline to time position in seconds: name, position", expand_strings = true, hosts = ["browser"] },
+  { name = "_timeline_resume", params = ["string"], returns = "integer", description = "Resume a paused timeline", expand_strings = true, hosts = ["browser"] },
 
   # ===== Animation State Machines =====
   { name = "_anim_state_start", params = ["string"], returns = "integer", description = "Start a named animation state machine", expand_strings = true, hosts = ["browser"] },
@@ -753,6 +760,7 @@ functions = [
   # ===== Sprite Draw — Extended =====
   { name = "_sprite_draw_tint", params = ["integer", "string", "integer", "number", "number", "number", "number", "string", "number"], returns = "integer", description = "Draw sprite with tint: canvas_id, sheet, frame, x, y, w, h, tintColor, tintStrength", expand_strings = true, hosts = ["browser"] },
   { name = "_sprite_draw_state", params = ["integer", "string", "string", "number", "number"], returns = "integer", description = "Draw sprite by animState current frame: canvas_id, spriteName, fsmName, x, y", expand_strings = true, hosts = ["browser"] },
+  { name = "_sprite_draw_state_ex", params = ["integer", "string", "string", "number", "number", "integer", "integer", "string", "number"], returns = "integer", description = "Draw the animState's current frame with options: canvas_id, spriteName, fsmName, x, y, flipX(0/1), flipY(0/1), tint (\"\" for none), tintStrength", expand_strings = true, hosts = ["browser"] },
 
   # ===== Path Animation =====
   { name = "_tween_animate_path", params = ["string", "string", "number", "integer", "integer"], returns = "integer", description = "Tween along a named path: tweenName, pathName, duration, easingId, orient (1/0)", expand_strings = true, hosts = ["browser"] },
@@ -854,4 +862,4 @@ anti_pattern = "drawing all background layers at the same scroll speed — layer
 example = "patterns/parallax-layers.cln"
 
 [build]
-built_with_compiler = "0.33.227"
+built_with_compiler = "0.33.228"

@@ -1877,7 +1877,8 @@
   // transition while one runs. Scene requests made by a frame or a handler
   // run after it returns.
 
-  const TRANSITIONS = new Set(['instant', 'fadeOut', 'fade', 'crossfade', 'slideLeft', 'slideRight', 'slideUp', 'slideDown']);
+  // `none` is the actor scenes' name for an instant change (scenes.md §23).
+  const TRANSITIONS = new Set(['none', 'instant', 'fadeOut', 'fade', 'crossfade', 'slideLeft', 'slideRight', 'slideUp', 'slideDown']);
 
   function sceneNameOf(url) {
     const path = new URL(url).pathname;
@@ -2028,7 +2029,7 @@
       if (!TRANSITIONS.has(req.transition)) {
         console.error(`[CleanCanvas] scene.changeTo: unknown transition "${req.transition}" — expected ${[...TRANSITIONS].join(', ')}`);
       }
-      this.transition = kind === 'instant' || !(req.duration > 0)
+      this.transition = kind === 'instant' || kind === 'none' || !(req.duration > 0)
         ? null
         : { from, kind: kind === 'fade' ? 'fadeOut' : kind, duration: req.duration, start: null };
       this._start(loader);

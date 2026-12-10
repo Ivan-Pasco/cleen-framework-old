@@ -60,9 +60,27 @@ Scene requests made in a frame or a handler run after it returns.
 ## Frames
 
 Each frame the runtime advances tweens / timelines / animSprites /
-particles, then calls the module's `_frame_callback(canvasId)` (onFrame:,
-animState transitions, camera, draw:, `_canvas_present`), then draws the
-live particles.
+particles, then calls the module's `_frame_callback(canvasId)`, then draws
+the live particles. In a scene with actors (classes that `can CanvasDraw`,
+placed by `scene:`) the callback reads the animated values back from the
+store, runs every instance's `onFrame(dt)`, the animState transitions and
+the camera, writes the values back, and draws every actor layer by layer
+(ascending `z`, declaration order within a layer), each inside its own
+save / translate / restore, then `_canvas_present`. A scene written the old
+way (scene-wide `onFrame:` / `draw:`) runs those blocks instead.
+
+- A timeline step `{"at": t, "call": "_timeline_done_<n>"}` calls that
+  module export when the timeline reaches `t` (an actor scene's
+  `onComplete:` body).
+- `canvas.rect` / `circle` / `ellipse` / `triangle` outlines use
+  `_canvas_*_stroke` with their own line width; `canvas.blend mode="normal"`
+  is `source-over`; a press or release reports its own position.
+- `ease.*` names: the family-first names (`cubicOut`, `quartIn`, `circInOut`,
+  ...) next to the older ones; `_ease_custom(name, t)` evaluates a
+  built-in name or a `customEase`.
+- `_audio_play_sound` / `_audio_music_play` return -2 before the first user
+  gesture (`navigator.userActivation`); the scene raises
+  `blocked-by-autoplay-policy`.
 
 - `fps=` limits the frame rate; `dt` is the real time between frames
   (CVS-L006). `background=` is the starting colour and `canvas.clear`'s
@@ -132,6 +150,7 @@ node plugins/frame.canvas/runtime/tests/frame-pipeline.test.mjs   # fps, backgro
 node plugins/frame.canvas/runtime/tests/scene-stack.test.mjs      # change / push / pop, transitions, visibility
 node plugins/frame.canvas/runtime/tests/page-bridge.test.mjs      # page.set / page.get with frame.ui's runtime
 node plugins/frame.canvas/runtime/tests/scene-header.test.mjs     # canvasScene: header attributes, escapes, errors
+node plugins/frame.canvas/runtime/tests/actor-scene.test.mjs      # actors, scene:, hooks, drawing, animation, camera, audio, errors
 
 # Compile-time checks: invalid scenes fail with the CVS rule they break
 node plugins/frame.canvas/runtime/tests/scene-diagnostics.test.mjs
