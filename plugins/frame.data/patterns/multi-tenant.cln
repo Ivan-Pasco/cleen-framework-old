@@ -15,7 +15,14 @@ auth:
 roles:
 	member: ["projects.read", "projects.write"]
 
-data Project:
+class Project
+	public:
+		integer? id
+		string tenantId = ""
+		string name = ""
+		string summary = ""
+
+data ProjectData:
 	fields:
 		integer id primary generated
 		string tenantId required
@@ -25,7 +32,15 @@ data Project:
 	indexes:
 		(tenantId, name)
 
-data ProjectMember:
+class ProjectMember
+	public:
+		integer? id
+		string tenantId = ""
+		integer projectId = 0
+		integer userId = 0
+		string role = ""
+
+data ProjectMemberData:
 	fields:
 		integer id primary generated
 		string tenantId required
@@ -42,7 +57,8 @@ functions:
 		return Project.find:
 			where:
 				tenantId == tenant
-			order: name asc
+			order:
+				name asc
 
 	// The tenant is the caller's tenant, from the signed-in user.
 	integer createProject(string tenant, string name, string summary)
@@ -51,7 +67,7 @@ functions:
 		project.name = name
 		project.summary = summary
 		Database.save(project)
-		return project.id
+		return project.id!
 
 	// A project id from another tenant matches no row.
 	Project? getProject(string tenant, integer projectId)

@@ -1,0 +1,9 @@
+libraries: data
+
+data CommentData:
+	fields:
+		integer id primary generated
+		integer post_id
+		integer user_id required
+		string content required
+		string created_at

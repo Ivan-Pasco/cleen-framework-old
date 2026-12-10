@@ -1,5 +1,8 @@
 // Single comment API
 
+import:
+	app/entities/Comment
+
 endpoints:
 	DELETE "/api/comments/:id" [user, admin]:
 		integer commentId = req.params.id.toInteger()

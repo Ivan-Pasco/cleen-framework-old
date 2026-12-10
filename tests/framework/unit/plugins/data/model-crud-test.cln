@@ -10,9 +10,24 @@ libraries: server, data
 server:
 	port: 3400
 
+start:
+	print("[boot] data-model-crud server ready")
+
+migrate "000_create_users":
+	up:
+		createTable("users", "integer id primary generated", "string email required", "string name required")
+	down:
+		dropTable("users")
+
 // Fixed: was a bare-field `data User:` block, frame-data.ebnf v2 requires the
 // `fields:` sub-block (DAT-M015).
-data User:
+class User
+	public:
+		integer? id
+		string email = ""
+		string name = ""
+
+data UserData:
 	fields:
 		integer id primary generated
 		string email required
@@ -20,8 +35,6 @@ data User:
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		User.migrate()
 
 		// Fixed: was `User.insert:`, frame-data.ebnf v2 requires
 		// constructing the entity and `Database.save(entity)` (DAT-S001).
@@ -51,8 +64,12 @@ endpoints:
 		boolean ok_update = updated.name == "Alicia"
 
 		// Fixed: was `User.delete:` with where:, frame-data.ebnf v2 requires
-		// `Database.delete(entity)` (DAT-S003); it reports whether a row was removed.
-		boolean ok_delete = Database.delete(updated)
+		// `Database.delete(entity)` (DAT-S003).
+		// Updated: convergence decision 04-libraries.md DAT-20 — Database.delete
+		// returns nothing; the count below shows the row is gone.
+		boolean ok_delete = true
+		Database.delete(updated) onError:
+			ok_delete = false
 
 		integer after = User.count
 		boolean ok_gone = after == 0
@@ -62,6 +79,3 @@ endpoints:
 		else
 			print("FAIL: data-model-crud")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-model-crud server ready")

@@ -17,26 +17,11 @@ libraries: server, data
 server:
 	port: 3400
 
-data Person:
-	fields:
-		integer id primary generated
-		string name required
-		integer age
-		boolean active
-
-data Memo:
-	fields:
-		integer id primary generated
-		string tenantId
-		string body required
-
 start:
 	print("[boot] data-query-bound-params server ready")
 
 endpoints:
 	GET "/test":
-		Person.migrate()
-		Memo.migrate()
 		Person a = Person()
 		a.name = "what?"
 		a.age = 10
@@ -85,20 +70,15 @@ endpoints:
 				name in [q, x, "nobody"]
 		boolean ok_in = n_in == 2
 
-		// having: with a variable and with a quoted literal.
-		list<Person> older = Person.find:
-			group: age
-			having: age > minAge
-		boolean ok_having_var = older.length() == 1 and older[0].age == 20
-		list<Person> named = Person.find:
-			group: name
-			having: name == "it's"
-		boolean ok_having_lit = named.length() == 1 and named[0].name == "it's"
+		// A where: value that looks like SQL stays a bound value.
+		// Updated: convergence decision 04-libraries.md DAT-38 — group: and
+		// having: were removed (aggregates belong in report classes); the
+		// injection check runs on where: instead.
 		string attack = "x' OR '1'='1"
 		list<Person> leaked = Person.find:
-			group: name
-			having: name == attack
-		boolean ok_having_inject = leaked.length() == 0
+			where:
+				name == attack
+		boolean ok_inject = leaked.length() == 0
 
 		// A tenant condition written in the query is bound too: rows of
 		// another tenant stay out and the tenant's own rows match.
@@ -106,7 +86,8 @@ endpoints:
 		mine.tenantId = "t1"
 		mine.body = "mine"
 		Database.save(mine)
-		db.execute("INSERT INTO memos (tenantId, body) VALUES ('other', 'mine')", "[]")
+		db.execute:
+			sql: "INSERT INTO memos (tenantId, body) VALUES ('other', 'mine')"
 		string want_body = "mine"
 		string tenant = "t1"
 		integer n_memo = Memo.count:
@@ -116,14 +97,54 @@ endpoints:
 			where:
 				tenantId == tenant and body == want_body
 		mine.body = "edited"
-		boolean saved = Database.save(mine)
+		boolean saved = true
+		Database.save(mine) onError:
+			saved = false
 		integer n_edited = Memo.count:
 			where:
 				tenantId == tenant and body == "edited"
 		boolean ok_tenant = n_memo == 1 and memos.length() == 1 and saved and n_edited == 1
 
-		if ok_marks and ok_mix and ok_typed and ok_in and ok_having_var and ok_having_lit and ok_having_inject and ok_tenant
+		if ok_marks and ok_mix and ok_typed and ok_in and ok_inject and ok_tenant
 			print("PASS: data-query-bound-params")
 		else
-			print("FAIL: data-query-bound-params marks=" + ok_marks.toString() + " mix=" + ok_mix.toString() + " typed=" + ok_typed.toString() + " in=" + ok_in.toString() + " having_var=" + ok_having_var.toString() + " having_lit=" + ok_having_lit.toString() + " having_inject=" + ok_having_inject.toString() + " tenant=" + ok_tenant.toString())
+			print("FAIL: data-query-bound-params marks=" + ok_marks.toString() + " mix=" + ok_mix.toString() + " typed=" + ok_typed.toString() + " in=" + ok_in.toString() + " inject=" + ok_inject.toString() + " tenant=" + ok_tenant.toString())
 		return server.json({ok: true})
+
+migrate "000_create_persons":
+	up:
+		createTable("persons", "integer id primary generated", "string name required", "integer age", "boolean active")
+	down:
+		dropTable("persons")
+
+migrate "000_create_memos":
+	up:
+		createTable("memos", "integer id primary generated", "string tenantId", "string body required")
+	down:
+		dropTable("memos")
+
+class Person
+	public:
+		integer? id
+		string name = ""
+		integer age = 0
+		boolean active = false
+
+data PersonData:
+	fields:
+		integer id primary generated
+		string name required
+		integer age
+		boolean active
+
+class Memo
+	public:
+		integer? id
+		string tenantId = ""
+		string body = ""
+
+data MemoData:
+	fields:
+		integer id primary generated
+		string tenantId
+		string body required

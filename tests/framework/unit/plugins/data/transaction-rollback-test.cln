@@ -10,9 +10,24 @@ libraries: server, data
 server:
 	port: 3400
 
+start:
+	print("[boot] data-transaction server ready")
+
+migrate "000_create_accounts":
+	up:
+		createTable("accounts", "integer id primary generated", "string owner required", "integer balance required")
+	down:
+		dropTable("accounts")
+
 // Fixed: was a bare-field `data Account:` block, frame-data.ebnf v2 requires
 // the `fields:` sub-block (DAT-M015).
-data Account:
+class Account
+	public:
+		integer? id
+		string owner = ""
+		integer balance = 0
+
+data AccountData:
 	fields:
 		integer id primary generated
 		string owner required
@@ -20,8 +35,6 @@ data Account:
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Account.migrate()
 
 		// Fixed: was `Account.insert:`, frame-data.ebnf v2 requires
 		// `Database.save(entity)` (DAT-S001).
@@ -70,6 +83,3 @@ endpoints:
 		else
 			print("FAIL: data-transaction")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-transaction server ready")

@@ -11,19 +11,11 @@ libraries: server, data
 server:
 	port: 3400
 
-data Task:
-	fields:
-		integer id primary generated
-		string title required
-		string status required
-		integer priority required
-
 start:
 	print("[boot] data-query-where-operators server ready")
 
 endpoints:
 	GET "/test":
-		Task.migrate()
 		Task t1 = Task()
 		t1.title = "alpha"
 		t1.status = "open"
@@ -67,3 +59,23 @@ endpoints:
 		else
 			print("FAIL: data-query-where-operators like=" + ok_like.toString() + " in=" + ok_in.toString() + " or=" + ok_or.toString() + " findOrFail=" + ok_fof.toString())
 		return server.json({ok: true})
+
+migrate "000_create_tasks":
+	up:
+		createTable("tasks", "integer id primary generated", "string title required", "string status required", "integer priority required")
+	down:
+		dropTable("tasks")
+
+class Task
+	public:
+		integer? id
+		string title = ""
+		string status = ""
+		integer priority = 0
+
+data TaskData:
+	fields:
+		integer id primary generated
+		string title required
+		string status required
+		integer priority required

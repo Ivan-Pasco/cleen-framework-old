@@ -17,7 +17,15 @@ roles:
 	user: ["projects.read", "projects.write"]
 	admin: ["*"]
 
-data User:
+class User
+	public:
+		integer? id
+		string email = ""
+		string password_hash = ""
+		string role = "user"
+		string organisation = ""
+
+data UserData:
 	fields:
 		integer id primary generated
 		string email required unique
@@ -25,7 +33,13 @@ data User:
 		string role default: "user"
 		string organisation required
 
-data Project:
+class Project
+	public:
+		integer? id
+		string tenantId = ""
+		string name = ""
+
+data ProjectData:
 	fields:
 		integer id primary generated
 		string tenantId required
@@ -51,7 +65,7 @@ endpoints:
 			return server.unauthorized()
 		User user = foundUser!
 		// The tenant id goes into the claims — never trusted from the client again.
-		auth.login(req, user.id.toString(), roles: [user.role], claims: {tenantId: user.organisation})
+		auth.login(req, user.id!.toString(), roles: [user.role], claims: {tenantId: user.organisation})
 		return server.json({message: "Logged in"})
 
 	// The tenant comes from the signed-in user; the query filters on it.
@@ -60,7 +74,8 @@ endpoints:
 		list<Project> projects = Project.find:
 			where:
 				tenantId == tenant
-			order: name asc
+			order:
+				name asc
 		return server.json({tenant: tenant, count: projects.length()})
 
 	// tenantId is set from the signed-in user, whatever the request says.
@@ -72,4 +87,4 @@ endpoints:
 		project.tenantId = auth.tenant.require(req)
 		project.name = data.name.toString()
 		Database.save(project)
-		return server.json({id: project.id, name: project.name})
+		return server.json({id: project.id!, name: project.name})

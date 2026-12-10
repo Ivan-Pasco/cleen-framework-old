@@ -1,0 +1,11 @@
+class Todo
+	public:
+		integer? id
+		string title = ""
+		string details = ""
+		integer completed = 0
+		integer priority = 0
+		integer owner_id = 0
+		string created_at = ""
+		string updated_at = ""
+		string due_date = ""

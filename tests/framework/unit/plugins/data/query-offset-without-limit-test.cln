@@ -11,27 +11,42 @@ libraries: server, data
 server:
 	port: 3400
 
-data Entry:
+start:
+	print("[boot] data-query-offset-without-limit server ready")
+
+migrate "000_create_entries":
+	up:
+		createTable("entries", "integer id primary generated", "integer rank required")
+	down:
+		dropTable("entries")
+
+class Entry
+	public:
+		integer? id
+		integer rank = 0
+
+data EntryData:
 	fields:
 		integer id primary generated
 		integer rank required
 	queries:
 		list<Entry> afterFirst(integer skip)
-			return find:
-				order: rank asc
+			return Entry.find:
+				order:
+					rank asc
 				offset: skip
 
 endpoints:
 	GET "/test":
 		integer failures = 0
-		Entry.migrate()
 		iterate i in 1 to 5
 			Entry e = Entry()
 			e.rank = i
 			Database.save(e)
 
 		list<Entry> rest = Entry.find:
-			order: rank asc
+			order:
+				rank asc
 			offset: 2
 		if rest.length() != 3
 			print("FAIL: offset without limit returned " + rest.length().toString() + " rows, expected 3")
@@ -41,8 +56,7 @@ endpoints:
 				print("FAIL: offset without limit skipped the wrong rows")
 				failures = failures + 1
 
-		Entry probe = Entry()
-		list<Entry> viaMethod = probe.afterFirst(4)
+		list<Entry> viaMethod = Entry.data.afterFirst(4)
 		if viaMethod.length() != 1 or viaMethod[0].rank != 5
 			print("FAIL: queries: method with offset and no limit returned " + viaMethod.length().toString() + " rows")
 			failures = failures + 1
@@ -52,6 +66,3 @@ endpoints:
 		else
 			print("FAIL: data-query-offset-without-limit")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-query-offset-without-limit server ready")

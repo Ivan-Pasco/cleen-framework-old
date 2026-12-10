@@ -14,29 +14,17 @@ server:
 		_:
 			return server.json({error: "internal"})
 
-// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
-// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
-// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
-// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
-// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
-data Widget:
-	fields:
-		integer id primary generated
-		string sku required
-		integer qty required
-
 start:
 	print("[boot] e2e-api-server server ready")
 
 endpoints:
 	GET "/test":
-		Widget.migrate()
 
 		Widget widget = Widget()
 		widget.sku = "W-001"
 		widget.qty = 100
 		Database.save(widget)
-		integer widgetId = widget.id
+		integer widgetId = widget.id!
 
 		Widget? foundW = Widget.first:
 			where:
@@ -61,3 +49,26 @@ endpoints:
 		else
 			print("FAIL: e2e-api-server")
 		return server.json({sku: w.sku, qty: updated.qty})
+
+migrate "000_create_widgets":
+	up:
+		createTable("widgets", "integer id primary generated", "string sku required", "integer qty required")
+	down:
+		dropTable("widgets")
+
+// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
+// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
+// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
+// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
+// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
+class Widget
+	public:
+		integer? id
+		string sku = ""
+		integer qty = 0
+
+data WidgetData:
+	fields:
+		integer id primary generated
+		string sku required
+		integer qty required

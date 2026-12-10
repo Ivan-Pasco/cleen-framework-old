@@ -13,7 +13,22 @@ libraries: server, data
 server:
 	port: 3400
 
-data Ticket:
+start:
+	print("[boot] data-tenant-scope-integer server ready")
+
+migrate "000_create_tickets":
+	up:
+		createTable("tickets", "integer id primary generated", "integer tenantId", "string body required")
+	down:
+		dropTable("tickets")
+
+class Ticket
+	public:
+		integer? id
+		integer tenantId = 0
+		string body = ""
+
+data TicketData:
 	fields:
 		integer id primary generated
 		integer tenantId
@@ -21,15 +36,15 @@ data Ticket:
 
 endpoints:
 	GET "/test":
-		Ticket.migrate()
 		Ticket mine = Ticket()
 		mine.tenantId = 1
 		mine.body = "mine"
 		Database.save(mine)
-		boolean ok_insert = mine.id > 0
+		boolean ok_insert = mine.id isnt none
 
 		// A row of another tenant, written with raw SQL.
-		db.execute("INSERT INTO tickets (tenantId, body) VALUES (7, 'theirs')", "[]")
+		db.execute:
+			sql: "INSERT INTO tickets (tenantId, body) VALUES (7, 'theirs')"
 
 		// Nothing is hidden: both rows are there.
 		integer visible = Ticket.count
@@ -40,7 +55,8 @@ endpoints:
 		list<Ticket> scoped = Ticket.find:
 			where:
 				tenantId == tenant
-			order: id
+			order:
+				id
 		boolean ok_scope = scoped.length() == 1 and scoped[0].body == "mine"
 		boolean theirs = Ticket.exists:
 			where:
@@ -52,6 +68,3 @@ endpoints:
 		else
 			print("FAIL: data-tenant-scope-integer insert={ok_insert} all={ok_all} scope={ok_scope} hidden={ok_hidden}")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-tenant-scope-integer server ready")

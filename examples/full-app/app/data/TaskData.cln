@@ -1,0 +1,18 @@
+libraries: data
+
+data TaskData:
+	fields:
+		integer id primary generated
+		string title required
+		string details as "description"
+		string status default: "pending"
+		integer project_id
+		integer assignee_id
+
+	indexes:
+		status
+		project_id
+
+	relations:
+		project: belongs_to Project on project_id
+		assignee: belongs_to User on assignee_id

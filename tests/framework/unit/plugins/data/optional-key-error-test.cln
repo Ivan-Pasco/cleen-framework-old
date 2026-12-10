@@ -1,13 +1,20 @@
-// Test: frame.data — an optional key (`integer? id`) is a frame.data
-// compile error that names the field, not an SEM001 at :0:0 from the
-// generated save.
+// Test: frame.data — a data companion writes the stored type of the key;
+// the optional key (`integer? id`, none until the first save) is declared on
+// the entity, not in the companion.
+// Updated: convergence decision 04-libraries.md DAT-03 — the entity's key is
+// `integer? id`; the companion keeps `integer id primary generated`.
 // Grammar: frame-data.ebnf §2.2 field_declaration
 // Semantic: gap DAT-03, cleen-framework-old #92
-// test-expect-compile-error: data Event: the key `id` cannot be optional
+// test-expect-compile-error: data EventData: write the stored type of the key, `integer id`
 
 libraries: data
 
-data Event:
+class Event
+	public:
+		integer? id
+		string title = ""
+
+data EventData:
 	fields:
 		integer? id primary generated
 		string title required

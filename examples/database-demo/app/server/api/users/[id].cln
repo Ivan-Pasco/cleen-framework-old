@@ -3,6 +3,9 @@
 // v2 requires load-mutate-save and `Database.delete(entity)` (DAT-S001,
 // DAT-S003). `first` returns the record or none (DAT-Q001).
 
+import:
+	app/entities/User
+
 endpoints:
 	GET "/api/users/:id":
 		integer userId = req.params.id.toInteger()

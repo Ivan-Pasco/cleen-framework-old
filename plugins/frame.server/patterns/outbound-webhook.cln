@@ -9,7 +9,20 @@ libraries: server, data
 
 // Webhook delivery log — tracks every attempt for retry and auditing.
 // Times are Unix seconds (now()); 0 means "not yet".
-data WebhookDelivery:
+class WebhookDelivery
+	public:
+		integer? id
+		string event_type = ""
+		string target_url = ""
+		string payload = ""
+		string signature = ""
+		string status = ""
+		integer attempt_count = 0
+		integer last_attempted_at = 0
+		integer delivered_at = 0
+		string error_message = ""
+
+data WebhookDeliveryData:
 	fields:
 		integer id primary generated
 		string event_type required          // "order.completed", "user.created", etc.
@@ -32,7 +45,7 @@ functions:
 		delivery.signature = crypto.hmac(payload, env.get("WEBHOOK_SECRET"), "sha256")
 		delivery.status = "pending"
 		Database.save(delivery)
-		return delivery.id
+		return delivery.id!
 
 	// Deliver one pending webhook (called by a background job, not a request
 	// handler). Sign the payload so recipients can verify authenticity.

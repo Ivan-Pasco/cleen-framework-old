@@ -10,19 +10,11 @@ libraries: server, data
 server:
 	port: 3400
 
-data Task:
-	fields:
-		integer id primary generated
-		string title required
-		string status required
-		integer priority required
-
 start:
 	print("[boot] data-query-where-grouping server ready")
 
 endpoints:
 	GET "/test":
-		Task.migrate()
 		Task t1 = Task()
 		t1.title = "alpha"
 		t1.status = "open"
@@ -71,3 +63,23 @@ endpoints:
 		else
 			print("FAIL: data-query-where-grouping either=" + ok_either.toString() + " grouped=" + ok_grouped.toString() + " nested=" + ok_nested.toString() + " quoted=" + ok_quoted.toString() + " mixed=" + ok_mixed.toString())
 		return server.json({ok: true})
+
+migrate "000_create_tasks":
+	up:
+		createTable("tasks", "integer id primary generated", "string title required", "string status required", "integer priority required")
+	down:
+		dropTable("tasks")
+
+class Task
+	public:
+		integer? id
+		string title = ""
+		string status = ""
+		integer priority = 0
+
+data TaskData:
+	fields:
+		integer id primary generated
+		string title required
+		string status required
+		integer priority required

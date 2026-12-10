@@ -1,9 +1,13 @@
 // Posts API endpoints
 
+import:
+	app/entities/Post
+
 endpoints:
 	GET "/api/posts":
 		list<Post> posts = Post.find:
-			order: created_at desc
+			order:
+				created_at desc
 		return server.json({ok: true, posts: posts})
 
 	GET "/api/posts/:slug":

@@ -2,6 +2,9 @@
 // are routed by frame.ui from app/ui/web/pages/ (render() is removed,
 // decision lib-ui UI-43).
 
+import:
+	app/entities/User
+
 endpoints:
 	// Form post from register.html (application/x-www-form-urlencoded).
 	POST "/register":
@@ -25,7 +28,7 @@ endpoints:
 		user.email = email
 		user.password_hash = auth.hashPassword(password)
 		user.is_active = true
-		if not Database.save(user)
+		Database.save(user) onError:
 			return server.badRequest("An account with that email already exists")
 
 		server.redirect("/dashboard", 303)

@@ -1,17 +1,16 @@
 [plugin]
 name = "frame.data"
-version = "3.1.0"
-description = "ORM and database plugin for Clean Language: data models with save/delete/migrate, the query DSL (find, first, findOrFail, count, exists, paginate, cursor), transactions, migrations and raw SQL."
+version = "4.0.0"
+description = "ORM and database plugin for Clean Language. v4.0.0 (Phase 5 slice 5.3): an entity class (app/entities/) and its data companion `data <Entity>Data:` (app/data/), Database.save/delete returning nothing, the query DSL on the entity name (find, first, findOrFail, count, exists, paginate, cursor) with one-line value clauses and block list clauses, `<Entity>.data.<query>`, transactions, migrations, report classes with db.queryAs and raw SQL with db.query: / db.execute:. The one-class `data M:` form, M.migrate(), join:/group:/having:, JSON-path conditions and the db.* function forms were removed."
 author = "Clean Language Team"
 license = "MIT"
 
 [compatibility]
-# Amendment 13 (§3.18 `_emit_capability`) required — the plugin emits
-# `can Persist:` from emit_module_helpers_typed as of v2.1.5 (2026-07-19).
-# 0.33.100 is the compiler cycle in which Amendment 13 landed. Am 10
-# (`_emit_class_methods_from_spec`, needed for template-generator method
-# emission) is transitively covered by 0.33.100 ≥ 0.30.423.
-min_compiler_version = "0.33.100"
+# Amendment 15 (§3.13.1 class extensions) and the `.data` accessor landed
+# in compiler 0.33.224; 0.33.226 is the release that ships with 4.0.0 (the
+# compiler tests use the two-part form). Amendment 13 (`_emit_capability`)
+# is transitively covered.
+min_compiler_version = "0.33.226"
 # Plugin Contracts v2 — runtime-abi.md §4. ABI version stamped into WASM at
 # compile time; loader verifies it when present.
 abi_version = "1.0.0"
@@ -42,7 +41,7 @@ get_keywords = "get_keywords"
 lint = "lint_project"
 
 [handles]
-# Model definitions and migration definitions
+# Data companions and migration definitions
 blocks = ["data", "migrate"]
 
 # Expression-level blocks routed to expand_block_typed. The removed v1
@@ -57,13 +56,11 @@ expressions = [
   "*.findOrFail:",
   "*.count:",
   "*.exists:",
-  "*.select:",
   "*.insert:",
   "*.insert_id:",
   "*.update:",
   "*.upsert:",
   "*.delete:",
-  "*.migrate",
   "*.paginate:",
   "*.cursor:",
   "transaction:",
@@ -88,8 +85,8 @@ version = 3
 # Database functions provided by clean-server host bridge
 functions = [
   # Compiler-owned build state (lifecycle.md §2.5), the same declaration as
-  # frame.server's. A data model records its field names under
-  # `frame.data:fields:<Model>` so queries can reject unknown fields (DAT-23).
+  # frame.server's. A data companion records its field names under
+  # `frame.data:fields:<Entity>` so queries can reject unknown fields (DAT-23).
   { name = "_build_state_set", params = ["string", "string"], returns = "void", description = "Persist a key-value pair into the compiler-owned build_state keystore.", expand_strings = true, hosts = ["all"] },
   { name = "_build_state_get", params = ["string"], returns = "string", description = "Read a key from the compiler-owned build_state keystore. Returns the empty string when the key is absent.", expand_strings = true, hosts = ["all"] },
   # Query and Execute - strings passed as (ptr, len) pairs at WASM level
@@ -149,88 +146,86 @@ blocks = ["data", "migrate"]
 
 # Keywords used within plugin context (frame-data.ebnf)
 keywords = [
-  { name = "table", description = "Table name of a data model (DAT-M018)", context = "block" },
-  { name = "fields", description = "Persisted fields of a data model: `<type> <name> [primary] [generated] [required] [unique] [default: v] [as \"column\"]` (DAT-M015)", context = "block" },
-  { name = "indexes", description = "Indexes of a data model: `field`, `(a, b)`, optional `unique` (DAT-M019)", context = "block" },
-  { name = "relations", description = "Relations: `<name>: has_many|has_one|belongs_to <Model> on <fk>` (DAT-M020)", context = "block" },
-  { name = "queries", description = "Query methods of a data model, called as `<entity>.data.<method>()` (DAT-A006)", context = "block" },
-  { name = "find", description = "Query records from a model; returns list<Model>", context = "expression" },
-  { name = "first", description = "First matching record; returns Model? (null when none)", context = "expression" },
+  { name = "table", description = "Table name of a data companion (DAT-M018)", context = "block" },
+  { name = "fields", description = "Stored fields of a data companion, each a field of the entity: `<type> <name> [primary] [generated] [required] [unique] [default: v] [as \"column\"]` (DAT-M015)", context = "block" },
+  { name = "indexes", description = "Indexes of a data companion: `field`, `(a, b)`, optional `unique` (DAT-M019)", context = "block" },
+  { name = "relations", description = "Relations: `<name>: has_many|has_one|belongs_to <Entity> on <field>` (DAT-M020)", context = "block" },
+  { name = "queries", description = "Query methods of a data companion, called as `<Entity>.data.<method>()` (DAT-A006)", context = "block" },
+  { name = "find", description = "Query entities; returns list<Entity>", context = "expression" },
+  { name = "first", description = "First matching entity; returns Entity? (none when no row matches)", context = "expression" },
   { name = "findOrFail", description = "First matching record; raises NOT_FOUND when none", context = "expression" },
   { name = "count", description = "Count matching records; returns integer", context = "expression" },
   { name = "exists", description = "Whether any record matches; returns boolean", context = "expression" },
-  { name = "paginate", description = "Offset pagination; returns PagedResult<Model>", context = "expression" },
-  { name = "cursor", description = "Cursor pagination; returns CursorResult<Model>", context = "expression" },
-  { name = "migrate", description = "Create a model's table (`Model.migrate()`) or declare a versioned migration (`migrate \"name\":`)", context = "both" },
+  { name = "paginate", description = "Offset pagination; returns PagedResult<Entity>", context = "expression" },
+  { name = "cursor", description = "Cursor pagination; returns CursorResult<Entity>", context = "expression" },
+  { name = "migrate", description = "Declare a versioned migration (`migrate \"name\":`) in app/data/migrations/", context = "block" },
   { name = "where", description = "Filter conditions, one per line, AND-ed", context = "block" },
-  { name = "order", description = "Sort: `order: field [asc|desc]`", context = "block" },
+  { name = "order", description = "Sort, one `field [asc|desc]` per line under `order:`", context = "block" },
   { name = "limit", description = "Maximum number of results", context = "block" },
   { name = "offset", description = "Number of results to skip", context = "block" },
-  { name = "include", description = "Eager-load related models (LEFT JOIN)", context = "block" },
-  { name = "join", description = "Join a model under an alias: `Model as alias [left|right]:` + `on:`", context = "block" },
-  { name = "link", description = "Many-to-many traversal through a junction model", context = "block" },
-  { name = "group", description = "Group results by field", context = "block" },
-  { name = "having", description = "Filter grouped results", context = "block" },
-  { name = "select", description = "Fetch only the listed columns", context = "block" },
+  { name = "include", description = "Filter on related entities, one relation per line", context = "block" },
+  { name = "link", description = "Many-to-many traversal through a junction entity", context = "block" },
+  { name = "select", description = "Fetch only the listed columns, one per line", context = "block" },
+  { name = "page", description = "Page number of a paginate: query (one line)", context = "block" },
+  { name = "perPage", description = "Rows per page of a paginate: or cursor: query (one line)", context = "block" },
+  { name = "after", description = "Cursor of a cursor: query (one line)", context = "block" },
+  { name = "by", description = "Cursor column of a cursor: query (one line)", context = "block" },
   { name = "up", description = "SQL applied when running the migration forward", context = "block" },
   { name = "down", description = "SQL applied when rolling the migration back", context = "block" },
 ]
 
 # Custom types provided by the plugin
 types = [
-  { name = "Model", description = "Base type for data models" },
-  { name = "Query", description = "Database query builder" },
-  { name = "Transaction", description = "Database transaction context" },
   { name = "datetime", description = "Database datetime/timestamp field type — serialized as ISO string in JSON responses" },
-  { name = "PagedResult", instance_class = "PagedResult_{T}", description = "Paginated query result. PagedResult<Model> is shorthand for the class PagedResult_<Model> that frame.data emits for every data model — fields: items list<Model>, totalCount integer, totalPages integer, currentPage integer, perPage integer, hasNext boolean, hasPrev boolean" },
-  { name = "CursorResult", instance_class = "CursorResult_{T}", description = "Cursor-based paginated result. CursorResult<Model> is shorthand for the class CursorResult_<Model> that frame.data emits for every data model — fields: items list<Model>, nextCursor string, hasNext boolean, hasPrev boolean, count integer" },
+  { name = "PagedResult", instance_class = "PagedResult_{T}", description = "Paginated query result. PagedResult<Entity> is shorthand for the class PagedResult_<Entity> that frame.data emits for every entity with a data companion — fields: items list<Entity>, totalCount integer, totalPages integer, currentPage integer, perPage integer, hasNext boolean, hasPrev boolean" },
+  { name = "CursorResult", instance_class = "CursorResult_{T}", description = "Cursor-based paginated result. CursorResult<Entity> is shorthand for the class CursorResult_<Entity> that frame.data emits for every entity with a data companion — fields: items list<Entity>, nextCursor string, hasNext boolean, hasPrev boolean, count integer" },
 ]
 
 # Built-in functions/expressions
 functions = [
-  { name = "transaction", signature = "transaction: block", description = "Run the block in one database transaction; any error rolls it back (DAT-T002). Transactions cannot be nested (DAT-T003)." },
-  { name = "db.query", signature = "db.query(sql, params)", description = "Execute raw SQL with a JSON params array; returns the JSON result object", maps_to = "_db_query", params = ["string", "string"], returns = "string" },
-  { name = "db.queryAs", signature = "db.queryAs(Model):\n\tsql: \"...\"\n\tparams: [...]", description = "Execute raw SQL and map the rows to list<Model>" },
-  { name = "db.execute", signature = "db.execute(sql, params)", description = "Execute INSERT/UPDATE/DELETE; returns affected row count or -1 on error", maps_to = "_db_execute", params = ["string", "string"], returns = "integer" },
-  { name = "db.begin", signature = "db.begin()", description = "Begin a database transaction; returns false on failure", maps_to = "_db_begin", params = [], returns = "boolean" },
-  { name = "db.commit", signature = "db.commit()", description = "Commit the current database transaction; returns false on failure", maps_to = "_db_commit", params = [], returns = "boolean" },
-  { name = "db.rollback", signature = "db.rollback()", description = "Roll back the current database transaction; returns false on failure", maps_to = "_db_rollback", params = [], returns = "boolean" },
-  { name = "Database.save", signature = "Database.save(entity)", description = "Insert the entity when its id is unset (then set id), update it otherwise (DAT-S001)" },
-  { name = "Database.delete", signature = "Database.delete(entity)", description = "Delete the entity's row; no error when it is already gone (DAT-S003)" },
+  { name = "transaction", signature = "transaction: block", description = "Run the block in one database transaction; any error rolls back every write of the block and is raised again (DAT-T002, DAT-19). Transactions cannot be nested (DATA003)." },
+  { name = "db.query", signature = "db.query:\n\tsql: \"...\"\n\tparams: [...]", description = "Raw SELECT for what the query DSL cannot express; the rows as list<pairs<string, any>> (DAT-26)" },
+  { name = "db.queryAs", signature = "db.queryAs(Type):\n\tsql: \"...\"\n\tparams: [...]", description = "Raw SELECT whose rows are built as list<Type> with Type.fromData, columns matched to fields by name; any class (report classes in app/data/reports/, DAT-26)" },
+  { name = "db.execute", signature = "db.execute:\n\tsql: \"...\"\n\tparams: [...]", description = "Raw INSERT/UPDATE/DELETE; returns nothing, a failure raises (DAT-27)" },
+  { name = "db.begin", signature = "db.begin()", description = "Removed: group the writes in a transaction: block (DAT-36)", removed = "a `transaction:` block around the writes" },
+  { name = "db.commit", signature = "db.commit()", description = "Removed: a transaction: block commits at its end (DAT-36)", removed = "a `transaction:` block around the writes" },
+  { name = "db.rollback", signature = "db.rollback()", description = "Removed: an error inside a transaction: block rolls it back (DAT-36)", removed = "a `transaction:` block around the writes" },
+  { name = "db.paginate", signature = "db.paginate", description = "Removed: use an <Entity>.paginate: query", removed = "an `<Entity>.paginate:` query with `page:` and `perPage:`" },
+  { name = "db.cursorPage", signature = "db.cursorPage", description = "Removed: use an <Entity>.cursor: query", removed = "an `<Entity>.cursor:` query with `after:`, `perPage:` and `by:`" },
+  { name = "Database.save", signature = "Database.save(entity)", description = "Insert the entity when its key is none (then set the key), update it otherwise; returns nothing, a failure raises (DAT-S001, DAT-19, DAT-20)" },
+  { name = "Database.delete", signature = "Database.delete(entity)", description = "Delete the entity's row; nothing when it is already gone (DAT-S003)" },
   { name = "Database.deleteOrFail", signature = "Database.deleteOrFail(entity)", description = "Delete the entity's row; raises NOT_FOUND when no row matched (DAT-S004)" },
-  { name = "Database.saveAll", signature = "Database.saveAll(entities)", description = "Save every entity of the list; returns how many were saved (DAT-S005)" },
-  { name = "Database.deleteAll", signature = "Database.deleteAll(entities)", description = "Delete every entity of the list; returns how many rows were removed (DAT-S006)" },
-  { name = "Model.find", signature = "Model.find:\n\twhere:\n\t\tcondition", description = "Query records with optional where, order, limit, offset, select, join, link, include, group, having clauses; returns list<Model>" },
-  { name = "Model.first", signature = "Model.first:\n\twhere:\n\t\tcondition", description = "First matching record or null" },
-  { name = "Model.findOrFail", signature = "Model.findOrFail:\n\twhere:\n\t\tcondition", description = "First matching record; raises NOT_FOUND when none" },
-  { name = "Model.count", signature = "Model.count:\n\twhere:\n\t\tcondition", description = "Count matching records" },
-  { name = "Model.exists", signature = "Model.exists:\n\twhere:\n\t\tcondition", description = "Whether any record matches (boolean)" },
-  { name = "Model.paginate", signature = "Model.paginate:\n\twhere:\n\t\tcondition\n\tpaginate:\n\t\tpage: 1\n\t\tperPage: 20", description = "Offset-based paginated query returning PagedResult<Model> with items, totalCount, totalPages, currentPage, perPage, hasNext, hasPrev" },
-  { name = "Model.cursor", signature = "Model.cursor:\n\twhere:\n\t\tcondition\n\tcursor:\n\t\tafter: \"\"\n\t\tperPage: 20\n\t\tby: id", description = "Cursor-based paginated query returning CursorResult<Model> with items, nextCursor, hasNext, hasPrev, count" },
-  { name = "Model.migrate", signature = "Model.migrate()", description = "Create the model's table and indexes if they do not exist (DAT-C005)" },
-  { name = "migrate", signature = "migrate \"name\":\n\tup:\n\t\t\"SQL\"\n\tdown:\n\t\t\"SQL\"", description = "Define a versioned schema migration (DAT-C006, DAT-C007)" },
-  { name = "db.paginate", signature = "db.paginate(tableName, whereJson, page, perPage)", description = "Low-level offset pagination bridge; prefer Model.paginate: block", maps_to = "_db_paginate", params = ["string", "string", "integer", "integer"], returns = "string" },
-  { name = "db.cursorPage", signature = "db.cursorPage(tableName, whereJson, perPage, after, byField)", description = "Low-level cursor pagination bridge; prefer Model.cursor: block", maps_to = "_db_cursor_page", params = ["string", "string", "integer", "string", "string"], returns = "string" },
+  { name = "Database.saveAll", signature = "Database.saveAll(entities)", description = "Save every entity of the list; returns nothing (DAT-S005)" },
+  { name = "Database.deleteAll", signature = "Database.deleteAll(entities)", description = "Delete every entity of the list; returns nothing (DAT-S006)" },
+  { name = "Entity.find", signature = "Entity.find:\n\twhere:\n\t\tcondition", description = "Query entities with where:, order:, select:, include:, link: blocks and limit:/offset: lines; returns list<Entity>" },
+  { name = "Entity.first", signature = "Entity.first:\n\twhere:\n\t\tcondition", description = "First matching entity or none (Entity?)" },
+  { name = "Entity.findOrFail", signature = "Entity.findOrFail:\n\twhere:\n\t\tcondition", description = "First matching entity; raises NOT_FOUND naming the entity when none" },
+  { name = "Entity.count", signature = "Entity.count:\n\twhere:\n\t\tcondition", description = "Count matching rows" },
+  { name = "Entity.exists", signature = "Entity.exists:\n\twhere:\n\t\tcondition", description = "Whether any row matches (boolean)" },
+  { name = "Entity.paginate", signature = "Entity.paginate:\n\twhere:\n\t\tcondition\n\tpage: 1\n\tperPage: 20", description = "One page plus totals: PagedResult<Entity> with items, totalCount, totalPages, currentPage, perPage, hasNext, hasPrev" },
+  { name = "Entity.cursor", signature = "Entity.cursor:\n\twhere:\n\t\tcondition\n\tafter: previousCursor\n\tperPage: 20\n\tby: id", description = "One page after a cursor: CursorResult<Entity> with items, nextCursor, hasNext, hasPrev, count" },
+  { name = "Entity.data", signature = "Entity.data.<query>(args)", description = "Call a query method declared in the companion's queries: block (CLS-09, DAT-22)" },
+  { name = "migrate", signature = "migrate \"name\":\n\tup:\n\t\t\"SQL\"\n\tdown:\n\t\t\"SQL\"", description = "Define a versioned schema migration (DAT-C006, DAT-C007); applied in name order when the server starts" },
   { name = "time.now", signature = "time.now()", description = "Current Unix timestamp in seconds since epoch", maps_to = "_time_now", params = [], returns = "integer" },
   { name = "now", signature = "now()", description = "Alias for time.now() — current Unix timestamp in seconds", maps_to = "_time_now", params = [], returns = "integer" },
 ]
 
 # Auto-completion suggestions
 completions = [
-  { trigger = "data ", insert = "data ${1:ModelName}:\n\tfields:\n\t\t${2:string} ${3:name} required" },
+  { trigger = "data ", insert = "data ${1:Entity}Data:\n\tfields:\n\t\tinteger id primary generated\n\t\t${2:string} ${3:name} required" },
   { trigger = ".find:", insert = "find:\n\twhere:\n\t\t${1:condition}" },
   { trigger = ".first:", insert = "first:\n\twhere:\n\t\t${1:condition}" },
   { trigger = ".exists:", insert = "exists:\n\twhere:\n\t\t${1:condition}" },
   { trigger = ".findOrFail:", insert = "findOrFail:\n\twhere:\n\t\t${1:condition}" },
   { trigger = "transaction:", insert = "transaction:\n\t${1:// transaction code}" },
   { trigger = "migrate ", insert = "migrate \"${1:001_migration_name}\":\n\tup:\n\t\t\"${2:CREATE TABLE ...}\"\n\tdown:\n\t\t\"${3:DROP TABLE ...}\"" },
-  { trigger = ".paginate:", insert = "paginate:\n\twhere:\n\t\t${1:condition}\n\tpaginate:\n\t\tpage: ${2:1}\n\t\tperPage: ${3:20}" },
-  { trigger = ".cursor:", insert = "cursor:\n\twhere:\n\t\t${1:condition}\n\tcursor:\n\t\tafter: ${2:\"\"}\n\t\tperPage: ${3:20}\n\t\tby: ${4:id}" },
+  { trigger = ".paginate:", insert = "paginate:\n\twhere:\n\t\t${1:condition}\n\tpage: ${2:1}\n\tperPage: ${3:20}" },
+  { trigger = ".cursor:", insert = "cursor:\n\twhere:\n\t\t${1:condition}\n\tafter: ${2:\"\"}\n\tperPage: ${3:20}\n\tby: ${4:id}" },
 ]
 
 [paths]
 # Folders owned by this plugin - auto-created on plugin import
-owns = ["app/entities", "app/data", "app/data/reports", "app/data/models", "app/data/queries", "app/data/migrations", "app/data/repositories", "app/data/seeds"]
+owns = ["app/entities", "app/data", "app/data/reports", "app/data/migrations"]
 
 # Automatically create folders when plugin is imported
 auto_create = true
@@ -245,27 +240,27 @@ implicit_import = true
 severity = "warn"
 
 restricted_functions = [
-  { name = "_db_query", use_instead = "Model.find: or db.query:", message = "Use ORM query blocks instead of raw _db_query()" },
-  { name = "_db_execute", use_instead = "Database.save / Database.delete", message = "Use Database.save / Database.delete instead of raw _db_execute()" },
+  { name = "_db_query", use_instead = "Entity.find: or db.query:", message = "Use the query DSL or a db.query: block instead of raw _db_query()" },
+  { name = "_db_execute", use_instead = "Database.save / Database.delete or db.execute:", message = "Use Database.save / Database.delete or a db.execute: block instead of raw _db_execute()" },
 ]
 
 required_blocks = [
-  { folder = "app/data/models/", block = "data", message = "Model files should contain 'data ModelName' definitions" },
   { folder = "app/data/migrations/", block = "migrate", message = "Migration files should contain 'migrate \"name\":' definitions" },
 ]
 
 block_folder_rules = [
-  { block = "data", allowed_in = ["app/data/", "app/backend/", "app/server/"], message = "data models should be in app/data/ or app/backend/" },
+  { block = "data", allowed_in = ["app/data/"], message = "a data companion lives in app/data/<Entity>Data.cln" },
   { block = "migrate", allowed_in = ["app/data/migrations/"], message = "migrate blocks must be in app/data/migrations/" },
 ]
 
 [ai]
-description = "ORM and database plugin. Read with the query DSL (Model.find:, first:, findOrFail:, count:, exists:, paginate:, cursor:) or an entity's queries: methods; write with Database.save / Database.delete. Reserve db.query/db.queryAs for queries the DSL cannot express. Never call _db_query or _db_execute directly."
+description = "ORM and database library. Each table has an entity class in app/entities/<Entity>.cln (fields under public:, `integer? id`, invariants and methods, no persistence) and a data companion `data <Entity>Data:` in app/data/<Entity>Data.cln (table, fields:, indexes:, relations:, queries:). Read with the query DSL on the entity name (Entity.find:, first:, findOrFail:, count:, exists:, paginate:, cursor:) or `Entity.data.<query>(...)`; write with Database.save / Database.delete, which return nothing and raise on failure. Tables come from migrate blocks in app/data/migrations/. Aggregates and joins go in report classes (app/data/reports/) with db.queryAs; raw writes with db.execute:. Never call _db_query or _db_execute directly."
 constraints = [
   "Always use the query DSL and Database.save/delete — never call _db_query or _db_execute directly",
-  "data model files belong in app/data/models/, migrations in app/data/migrations/",
+  "Entity classes belong in app/entities/, data companions in app/data/, report classes in app/data/reports/, migrations in app/data/migrations/",
+  "A clause that takes one value is one line (limit: 20, page: 2); a clause that takes a list is a block with one entry per line (where:, order:, select:, include:, link:)",
   "Every multi-step mutation must be wrapped in transaction: to ensure atomicity",
-  "In a multi-tenant app give every model a tenantId field and write `tenantId == tenant` in every query, with the tenant from auth.tenant.require(req) — frame.data adds no hidden filter",
+  "In a multi-tenant app give every entity a tenantId field and write `tenantId == tenant` in every query, with the tenant from auth.tenant.require(req) — frame.data adds no hidden filter",
 ]
 
 [[ai.patterns]]
@@ -295,7 +290,7 @@ example = "patterns/audit-log.cln"
 [[ai.patterns]]
 name = "multi-tenant"
 use_when = "one database instance serves multiple isolated customer organisations"
-anti_pattern = "no tenant condition — one tenant can read another's data; every tenant-owned model needs a tenantId field and every query must filter by it, with the tenant from auth.tenant.require(req)"
+anti_pattern = "no tenant condition — one tenant can read another's data; every tenant-owned entity needs a tenantId field and every query must filter by it, with the tenant from auth.tenant.require(req)"
 example = "patterns/multi-tenant.cln"
 
 [[ai.patterns]]
@@ -313,10 +308,10 @@ example = "patterns/tree-structure.cln"
 [[ai.patterns]]
 name = "atomic-transaction"
 use_when = "a business operation writes to more than one row or table and must either fully succeed or fully roll back (transfer between accounts, order + line items, user + profile creation)"
-anti_pattern = "issuing the writes as separate top-level Model.insert / Model.update statements — if a later write fails, earlier writes are already committed and the database is left in an inconsistent state. Wrap the whole sequence in a transaction: block; any error inside the block triggers automatic rollback."
+anti_pattern = "issuing the writes as separate separate Database.save calls outside a transaction: — if a later write fails, earlier writes are already committed and the database is left in an inconsistent state. Wrap the whole sequence in a transaction: block; any error inside the block triggers automatic rollback."
 example = "patterns/atomic-transaction.cln"
 
 
 
 [build]
-built_with_compiler = "0.33.225"
+built_with_compiler = "0.33.226"

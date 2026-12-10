@@ -22,18 +22,6 @@ auth:
 roles:
 	user: ["reminders.create"]
 
-// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
-// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
-// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
-// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
-// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
-data Reminder:
-	fields:
-		integer id primary generated
-		integer userId required
-		string message required
-		integer runAt required
-
 start:
 	print("[boot] e2e-multi-plugin server ready")
 
@@ -48,13 +36,12 @@ endpoints:
 		auth.login(req, "42", roles: ["user"])
 		boolean ok_auth = auth.user(req) isnt none and auth.can(req, "reminders.create")
 
-		Reminder.migrate()
 		Reminder reminder = Reminder()
 		reminder.userId = auth.require(req).userId.toInteger()
 		reminder.message = "call mom"
 		reminder.runAt = time.now() + 3600
 		Database.save(reminder)
-		integer id = reminder.id
+		integer id = reminder.id!
 		boolean ok_data = id > 0
 
 		string jid = queue.enqueue("SendReminder", "\{\"id\":" + id.toString() + "\}")
@@ -65,3 +52,28 @@ endpoints:
 		else
 			print("FAIL: e2e-multi-plugin")
 		return server.json({reminderId: id, jobId: jid})
+
+migrate "000_create_reminders":
+	up:
+		createTable("reminders", "integer id primary generated", "integer userId required", "string message required", "integer runAt required")
+	down:
+		dropTable("reminders")
+
+// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
+// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
+// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
+// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
+// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
+class Reminder
+	public:
+		integer? id
+		integer userId = 0
+		string message = ""
+		integer runAt = 0
+
+data ReminderData:
+	fields:
+		integer id primary generated
+		integer userId required
+		string message required
+		integer runAt required

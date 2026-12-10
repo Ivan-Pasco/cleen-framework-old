@@ -11,13 +11,18 @@ libraries: server, data
 server:
 	port: 3400
 
-data Entry:
+start:
+	print("[boot] data-transaction-rollback-undoes-writes server ready")
+
+class Entry
+	public:
+		integer? id
+		string label = ""
+
+data EntryData:
 	fields:
 		integer id primary generated
 		string label required
-
-start:
-	print("[boot] data-transaction-rollback-undoes-writes server ready")
 
 functions:
 	integer failing()
@@ -36,7 +41,6 @@ functions:
 
 endpoints:
 	GET "/test":
-		Entry.migrate()
 		integer r = failing() onError -1
 		boolean ok_raised = r == -1
 		boolean ok_gone = counted("rolled-back") == 0
@@ -53,3 +57,9 @@ endpoints:
 		else
 			print("FAIL: data-transaction-rollback-undoes-writes raised=" + ok_raised.toString() + " gone=" + ok_gone.toString() + " kept=" + ok_kept.toString())
 		return server.json({ok: true})
+
+migrate "000_create_entries":
+	up:
+		createTable("entries", "integer id primary generated", "string label required")
+	down:
+		dropTable("entries")

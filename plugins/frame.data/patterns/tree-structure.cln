@@ -11,7 +11,15 @@
 libraries: data
 
 // Shallow tree (≤3 levels) — parentId is sufficient
-data Category:
+class Category
+	public:
+		integer? id
+		integer parentId = 0
+		string name = ""
+		string slug = ""
+		integer sortOrder = 0
+
+data CategoryData:
 	fields:
 		integer id primary generated
 		integer parentId default: 0     // 0 = root category
@@ -23,7 +31,14 @@ data Category:
 		parentId
 
 // Closure table for deep trees — one row per ancestor/descendant pair
-data CategoryClosure:
+class CategoryClosure
+	public:
+		integer? id
+		integer ancestorId = 0
+		integer descendantId = 0
+		integer depth = 0
+
+data CategoryClosureData:
 	fields:
 		integer id primary generated
 		integer ancestorId required
@@ -39,26 +54,24 @@ functions:
 		return Category.find:
 			where:
 				parentId == parentId
-			order: sortOrder asc
+			order:
+				sortOrder asc
 
 	// SHALLOW TREE: root level.
 	list<Category> roots()
 		return Category.find:
 			where:
 				parentId == 0
-			order: sortOrder asc
+			order:
+				sortOrder asc
 
-	// DEEP TREE: every descendant of a node, through the closure table.
+	// DEEP TREE: every descendant of a node, through the closure table. The
+	// join orders by a column of the closure table, so it is written in SQL
+	// (a report query, data.md §3.9).
 	list<Category> descendants(integer ancestorId)
-		return Category.find:
-			join:
-				CategoryClosure as cl:
-					on:
-						cl.descendantId == Category.id
-			where:
-				cl.ancestorId == ancestorId
-				cl.depth > 0
-			order: cl.depth asc
+		return db.queryAs(Category):
+			sql: "SELECT c.* FROM categories c JOIN category_closures cl ON cl.descendantId = c.id WHERE cl.ancestorId = $1 AND cl.depth > 0 ORDER BY cl.depth ASC"
+			params: [ancestorId]
 
 	// DEEP TREE: insert a node and its closure rows in one transaction.
 	integer insertCategory(integer parentId, string name, string slug)
@@ -69,10 +82,12 @@ functions:
 			node.slug = slug
 			Database.save(node)
 			CategoryClosure self = CategoryClosure()
-			self.ancestorId = node.id
-			self.descendantId = node.id
+			self.ancestorId = node.id!
+			self.descendantId = node.id!
 			self.depth = 0
 			Database.save(self)
 			// Copy the parent's ancestors one level deeper.
-			db.execute("INSERT INTO category_closures (ancestorId, descendantId, depth) SELECT ancestorId, ?, depth + 1 FROM category_closures WHERE descendantId = ?", json.dataToText([(node.id), parentId]))
-		return node.id
+			db.execute:
+				sql: "INSERT INTO category_closures (ancestorId, descendantId, depth) SELECT ancestorId, $1, depth + 1 FROM category_closures WHERE descendantId = $2"
+				params: [node.id!, parentId]
+		return node.id!

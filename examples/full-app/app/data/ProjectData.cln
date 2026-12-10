@@ -1,0 +1,7 @@
+libraries: data
+
+data ProjectData:
+	fields:
+		integer id primary generated
+		string name required
+		string details as "description"

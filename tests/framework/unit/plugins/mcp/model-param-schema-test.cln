@@ -9,26 +9,6 @@
 
 libraries: mcp, data
 
-data Post:
-	fields:
-		integer id primary generated
-		string title required
-		number rating required
-		boolean published required
-
-mcp "model-schema":
-	transport: http:
-		port: 0
-		host: "127.0.0.1"
-
-	tool "save_post":
-		description: "Store a post"
-		params:
-			Post post
-			Note note
-			integer copies = 1
-		return mcp.text("ok")
-
 start:
 	integer failures = 0
 	string tools = __mcp_handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")
@@ -51,6 +31,33 @@ start:
 		print("PASS: mcp-model-param-schema")
 	else
 		print("FAIL: mcp-model-param-schema (" + failures.toString() + " assertion(s) failed)")
+
+class Post
+	public:
+		integer? id
+		string title = ""
+		number rating = 0.0
+		boolean published = false
+
+data PostData:
+	fields:
+		integer id primary generated
+		string title required
+		number rating required
+		boolean published required
+
+mcp "model-schema":
+	transport: http:
+		port: 0
+		host: "127.0.0.1"
+
+	tool "save_post":
+		description: "Store a post"
+		params:
+			Post post
+			Note note
+			integer copies = 1
+		return mcp.text("ok")
 
 class Note
 	public:

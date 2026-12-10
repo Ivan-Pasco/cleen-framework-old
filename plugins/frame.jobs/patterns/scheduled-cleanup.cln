@@ -13,14 +13,28 @@
 
 libraries: server, jobs, data
 
-data Session:
+class Session
+	public:
+		integer? id
+		integer userId = 0
+		string token = ""
+		integer expiresAt = 0
+
+data SessionData:
 	fields:
 		integer id primary generated
 		integer userId required
 		string token required unique
 		integer expiresAt required    // Unix time
 
-data DigestSubscription:
+class DigestSubscription
+	public:
+		integer? id
+		integer userId = 0
+		string email = ""
+		integer subscribedAt = 0
+
+data DigestSubscriptionData:
 	fields:
 		integer id primary generated
 		integer userId required
@@ -29,18 +43,22 @@ data DigestSubscription:
 
 jobs:
 	// Every hour, on the hour: purge expired sessions. A bulk delete by
-	// predicate is raw SQL (frame.data Rule A).
+	// predicate is a db.execute: block (frame.data); a failure raises and the
+	// job retries.
 	schedule cleanExpiredSessions "0 * * * *":
 		integer cutoff = now()
-		integer removed = db.execute("DELETE FROM sessions WHERE expiresAt < ?", json.dataToText([cutoff]))
-		print("cleanExpiredSessions removed " + removed.toString() + " sessions")
+		db.execute:
+			sql: "DELETE FROM sessions WHERE expiresAt < $1"
+			params: [cutoff]
+		print("cleanExpiredSessions done")
 
 	// Every Monday at 09:00: hand each subscriber to the mailer job, so a
 	// slow SMTP server never holds the schedule up and each email retries
 	// on its own.
 	schedule weeklyDigest "0 9 * * 1":
 		list<DigestSubscription> subscribers = DigestSubscription.find:
-			order: subscribedAt asc
+			order:
+				subscribedAt asc
 		iterate subscriber in subscribers
 			queue.enqueue("sendDigest", json.dataToText({email: subscriber.email}))
 		print("weeklyDigest queued " + subscribers.length().toString() + " emails")

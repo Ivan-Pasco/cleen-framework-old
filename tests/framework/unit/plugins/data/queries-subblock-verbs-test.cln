@@ -1,6 +1,9 @@
 // Test: frame.data — queries: sub-block methods built on every query verb.
 // Spec: DAT-A003 (find / first / findOrFail / count / exists bodies),
 // DAT-A004 (single `return <verb>:` statement), DAT-A006 (`<entity>.data.<method>`).
+// Updated: convergence decision 04-libraries.md 4.3 / DAT-22 (CLS-09) — the
+// companion's queries are reached as `Post.data.<query>`; the instance link
+// field of the one-class form is gone.
 // Regression: only `return first:` was rewritten; `return find:`, `count:`,
 // `exists:` and `findOrFail:` failed plugin expansion with SYN001.
 // Fixed: `first` returns `Model?` (frame-data DAT-Q001) and only a `T?` holds
@@ -12,7 +15,16 @@ libraries: server, data
 server:
 	port: 3400
 
-data Post:
+start:
+	print("[boot] data-queries-subblock-verbs server ready")
+
+class Post
+	public:
+		integer? id
+		string title = ""
+		integer viewCount = 0
+
+data PostData:
 	fields:
 		integer id primary generated
 		string title required
@@ -20,40 +32,30 @@ data Post:
 
 	queries:
 		list<Post> popular(integer minViews)
-			return find:
+			return Post.find:
 				where:
 					viewCount >= minViews
-				order: viewCount desc
+				order:
+					viewCount desc
 		integer countPopular(integer minViews)
-			return count:
+			return Post.count:
 				where:
 					viewCount >= minViews
 		boolean hasTitle(string t)
-			return exists:
+			return Post.exists:
 				where:
 					title == t
 		Post byTitle(string t)
-			return findOrFail:
+			return Post.findOrFail:
 				where:
 					title == t
 		Post? latest()
 			return Post.first:
-				order: id desc
-
-start:
-	print("[boot] data-queries-subblock-verbs server ready")
-
-// The entity declares every field of its data class (DAT-P004).
-class PostEntity
-	public:
-		Post data
-		integer id
-		string title
-		integer viewCount
+				order:
+					id desc
 
 endpoints:
 	GET "/test":
-		Post.migrate()
 		Post a = Post()
 		a.title = "A"
 		a.viewCount = 5
@@ -67,14 +69,13 @@ endpoints:
 		c.viewCount = 20
 		Database.save(c)
 
-		PostEntity posts = PostEntity(data: Post(), id: 0, title: "", viewCount: 0)
-		list<Post> pop = posts.data.popular(10)
+		list<Post> pop = Post.data.popular(10)
 		boolean ok_find = pop.length() == 2 and pop[0].title == "B" and pop[1].title == "C"
-		boolean ok_count = posts.data.countPopular(10) == 2 and posts.data.countPopular(100) == 0
-		boolean ok_exists = posts.data.hasTitle("B") and not posts.data.hasTitle("Z")
-		Post found = posts.data.byTitle("A")
+		boolean ok_count = Post.data.countPopular(10) == 2 and Post.data.countPopular(100) == 0
+		boolean ok_exists = Post.data.hasTitle("B") and not Post.data.hasTitle("Z")
+		Post found = Post.data.byTitle("A")
 		boolean ok_fof = found.viewCount == 5
-		Post? foundLast = posts.data.latest()
+		Post? foundLast = Post.data.latest()
 		Post last = foundLast!
 		boolean ok_first = last.title == "C"
 
@@ -83,3 +84,9 @@ endpoints:
 		else
 			print("FAIL: data-queries-subblock-verbs find=" + ok_find.toString() + " count=" + ok_count.toString() + " exists=" + ok_exists.toString() + " findOrFail=" + ok_fof.toString() + " first=" + ok_first.toString())
 		return server.json({ok: true})
+
+migrate "000_create_posts":
+	up:
+		createTable("posts", "integer id primary generated", "string title required", "integer viewCount required")
+	down:
+		dropTable("posts")

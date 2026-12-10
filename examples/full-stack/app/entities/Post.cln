@@ -1,0 +1,10 @@
+// Post model
+class Post
+	public:
+		integer? id
+		integer user_id = 0
+		string title = ""
+		string content = ""
+		boolean published = false
+		string created_at = ""
+		string updated_at = ""

@@ -14,7 +14,22 @@ libraries: server, data
 server:
 	port: 3400
 
-data Event:
+start:
+	print("[boot] data-datetime-field server ready")
+
+migrate "000_create_events":
+	up:
+		createTable("events", "integer id primary generated", "string name", "datetime happenedAt")
+	down:
+		dropTable("events")
+
+class Event
+	public:
+		integer? id
+		string name = ""
+		string happenedAt = ""
+
+data EventData:
 	table "events"
 	fields:
 		integer id primary generated
@@ -24,13 +39,14 @@ data Event:
 endpoints:
 	GET "/test":
 		integer failures = 0
-		Event.migrate()
 
 		// An unset datetime saves.
 		Event unset = Event()
 		unset.name = "unset"
-		boolean saved_unset = Database.save(unset) onError false
-		if not saved_unset or unset.id <= 0
+		boolean saved_unset = true
+		Database.save(unset) onError:
+			saved_unset = false
+		if not saved_unset or unset.id is none
 			print("FAIL: a record with an unset datetime did not save")
 			failures = failures + 1
 
@@ -38,7 +54,9 @@ endpoints:
 		Event set = Event()
 		set.name = "set"
 		set.happenedAt = "1782437320"
-		boolean saved_set = Database.save(set) onError false
+		boolean saved_set = true
+		Database.save(set) onError:
+			saved_set = false
 		if not saved_set
 			print("FAIL: a record with an epoch datetime did not save")
 			failures = failures + 1
@@ -55,7 +73,9 @@ endpoints:
 			Event loaded = found!
 			string before = loaded.happenedAt
 			loaded.name = "renamed"
-			boolean saved_again = Database.save(loaded) onError false
+			boolean saved_again = true
+			Database.save(loaded) onError:
+				saved_again = false
 			Event? again = Event.first:
 				where:
 					name == "renamed"
@@ -73,6 +93,3 @@ endpoints:
 		else
 			print("FAIL: data-datetime-field (" + failures.toString() + " assertion(s) failed)")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-datetime-field server ready")

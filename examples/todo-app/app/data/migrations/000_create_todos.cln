@@ -1,0 +1,7 @@
+libraries: data
+
+migrate "000_create_todos":
+	up:
+		createTable("todos", "integer id primary generated", "string title required", "string details default: \"\" as \"description\"", "integer completed default: 0", "string created_at")
+	down:
+		dropTable("todos")

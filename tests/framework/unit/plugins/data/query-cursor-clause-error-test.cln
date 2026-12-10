@@ -1,18 +1,26 @@
-// Test: frame.data — after: / perPage: / by: written directly under cursor:
-// (not inside its cursor: clause) are a compile error.
-// Grammar: frame-data.ebnf §5 cursor_clause (DAT-Q021)
-// Semantic: gap DAT-14, cleen-framework-old #89 (they were ignored and every
-// row was returned)
-// test-expect-compile-error: Item.cursor: `perPage:` goes inside the cursor: clause
+// Test: frame.data — the old `cursor:` sub-block of a cursor: query is a
+// compile error that names the flat form.
+// Grammar: frame-data.ebnf §5 cursor_query (DAT-Q021)
+// Semantic: gap DAT-14 (after: / perPage: / by: sit directly under the verb)
+// Updated: convergence decision 04-libraries.md DAT-14 — the flat form is
+// the one form; the sub-block is the error now.
+// test-expect-compile-error: Item.cursor: the `cursor:` sub-block was removed: write `after:`, `perPage:` and `by:` directly under Item.cursor:
 
+// cln migrate: keep (the old sub-block is what this test checks)
 libraries: data
-
-data Item:
-	fields:
-		integer id primary generated
-		string name
 
 start:
 	CursorResult_Item p = Item.cursor:
-		perPage: 2
+		cursor:
+			perPage: 2
 	print("count {p.count}")
+
+class Item
+	public:
+		integer? id
+		string name = ""
+
+data ItemData:
+	fields:
+		integer id primary generated
+		string name

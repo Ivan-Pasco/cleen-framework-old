@@ -1,5 +1,8 @@
 // Comments collection endpoints
 
+import:
+	app/entities/Comment
+
 endpoints:
 	GET "/api/comments":
 		// No post_id: no post selected, so no comments. A post_id that is not
@@ -12,7 +15,8 @@ endpoints:
 		list<Comment> comments = Comment.find:
 			where:
 				post_id == postId
-			order: created_at asc
+			order:
+				created_at asc
 		return server.json({ok: true, comments: comments})
 
 	POST "/api/comments" [user, admin]:

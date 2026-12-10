@@ -6,18 +6,30 @@ libraries: server, data
 server:
 	port: 3400
 
+start:
+	print("[boot] data-pagination-cursor server ready")
+
+migrate "000_create_items":
+	up:
+		createTable("items", "integer id primary generated", "string name required")
+	down:
+		dropTable("items")
+
 // Fixed: was a bare-field `data Item:` block and `Item.insert:` block
 // mutations, frame-data.ebnf v2 requires the `fields:` sub-block (DAT-M015)
 // and writes through `Database.save(entity)` (DAT-S001).
-data Item:
+class Item
+	public:
+		integer? id
+		string name = ""
+
+data ItemData:
 	fields:
 		integer id primary generated
 		string name required
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Item.migrate()
 
 		iterate i in 1 to 12
 			Item item = Item()
@@ -25,19 +37,17 @@ endpoints:
 			Database.save(item)
 
 		CursorResult<Item> first = Item.cursor:
-			cursor:
-				perPage 5
-				after ""
-				by "id"
+			perPage: 5
+			after: ""
+			by: "id"
 
 		boolean ok_first = first.items.length() == 5
 		boolean ok_next = first.nextCursor.length() > 0
 
 		CursorResult<Item> second = Item.cursor:
-			cursor:
-				perPage 5
-				after first.nextCursor
-				by "id"
+			perPage: 5
+			after: first.nextCursor
+			by: "id"
 
 		boolean ok_second_len = second.items.length() == 5
 		boolean ok_hasPrev = second.hasPrev
@@ -47,6 +57,3 @@ endpoints:
 		else
 			print("FAIL: data-pagination-cursor")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-pagination-cursor server ready")

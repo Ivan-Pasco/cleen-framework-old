@@ -3,14 +3,18 @@
 // entity and `Database.save(entity)` (DAT-S001). Query results are typed
 // lists/records (DAT-Q001) and are serialized with json.dataToText.
 
+import:
+	app/entities/Post
+
 endpoints:
 	GET "/api/posts":
 		list<Post> posts = Post.find:
-			order: date desc
+			order:
+				date desc
 		return server.json(json.textToData("\{\"ok\": true, \"posts\": " + json.dataToText(posts) + "\}"))
 
 	POST "/api/posts":
 		Post post = Post()
 		post.title = req.body.toText()
 		Database.save(post)
-		return server.json(json.textToData("\{\"ok\": true, \"message\": \"post created\", \"id\": " + post.id.toString() + "\}"))
+		return server.json(json.textToData("\{\"ok\": true, \"message\": \"post created\", \"id\": " + post.id!.toString() + "\}"))

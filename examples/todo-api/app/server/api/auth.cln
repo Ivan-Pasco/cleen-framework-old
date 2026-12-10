@@ -1,6 +1,9 @@
 // Authentication Endpoints
 // Register, login, logout, and session management
 
+import:
+	app/entities/User
+
 endpoints:
 	POST "/auth/register":
 		any bodyData = json.textToData(req.body.toText()) onError none
@@ -26,7 +29,7 @@ endpoints:
 		user.role = "user"
 		Database.save(user)
 
-		return server.json(json.textToData("{\"ok\":true,\"message\":\"User registered\",\"id\":" + user.id.toString() + "}"))
+		return server.json(json.textToData("{\"ok\":true,\"message\":\"User registered\",\"id\":" + user.id!.toString() + "}"))
 
 	// Sign in: check the password (an unknown email against a dummy hash, so
 	// it takes as long as a wrong password) and start the session.
@@ -48,8 +51,8 @@ endpoints:
 		if not auth.verifyPassword(submitted, stored)
 			return server.unauthorized()
 		User user = found[0]
-		auth.login(req, user.id.toString(), roles: [user.role])
-		return server.json({ok: true, user: {id: user.id, role: user.role}})
+		auth.login(req, user.id!.toString(), roles: [user.role])
+		return server.json({ok: true, user: {id: user.id!, role: user.role}})
 
 	POST "/auth/logout" [user, admin]:
 		auth.logout(req)

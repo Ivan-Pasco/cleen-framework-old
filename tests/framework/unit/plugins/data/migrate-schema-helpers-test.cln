@@ -64,9 +64,10 @@ endpoints:
 
 		// execute(...) and the string-literal statement both ran; the
 		// generated key auto-increments.
-		string rows = db.query("SELECT id, name FROM gadgets ORDER BY id", "[]")
-		if json.dataToText(json.textToData(rows).data.rows[0].id) != "1" or json.dataToText(json.textToData(rows).data.rows[1].id) != "2" or (json.textToData(rows).data.rows[1].name.asString() onError "") != "second"
-			print("FAIL: rows/generated keys wrong: " + rows)
+		list<pairs<string, any>> rows = db.query:
+			sql: "SELECT id, name FROM gadgets ORDER BY id"
+		if json.dataToText(rows[0]["id"]) != "1" or json.dataToText(rows[1]["id"]) != "2" or (rows[1]["name"].asString() onError "") != "second"
+			print("FAIL: rows/generated keys wrong: " + json.dataToText(rows))
 			failures = failures + 1
 
 		// createTable + dropTable in one migration leaves no table.
@@ -96,13 +97,18 @@ start:
 
 functions:
 	integer count_of(string sql)
-		string r = db.query(sql, "[]")
-		return json.textToData(r).data.rows[0].n.asInteger()
+		list<pairs<string, any>> r = db.query:
+			sql: sql
+		return r[0]["n"].asInteger()
 
 	// True on SQLite; the catalog queries below differ per engine.
 	boolean on_sqlite()
-		string probe = db.query("SELECT sqlite_version() AS v", "[]")
-		return json.dataToText(json.textToData(probe).ok) == "true"
+		boolean found = true
+		list<pairs<string, any>> probe = db.query:
+			sql: "SELECT sqlite_version() AS v"
+		onError:
+			found = false
+		return found
 
 	// Columns of gadgets matching `cond`, over the columns name, not_null
 	// (1 for NOT NULL) and pk (1 for the primary key).

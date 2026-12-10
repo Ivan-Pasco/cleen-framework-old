@@ -1,6 +1,9 @@
 // Todo Endpoints
 // CRUD operations for todo items, scoped to the signed-in owner
 
+import:
+	app/entities/Todo
+
 endpoints:
 	GET "/todos" [user, admin]:
 		integer userId = auth.require(req).userId.toInteger()
@@ -8,7 +11,8 @@ endpoints:
 		list<Todo> results = Todo.find:
 			where:
 				owner_id == userId
-			order: created_at desc
+			order:
+				created_at desc
 
 		return server.json({ok: true, data: results})
 
@@ -50,7 +54,7 @@ endpoints:
 
 		Database.save(item)
 
-		return server.json(json.textToData("{\"ok\":true,\"id\":" + item.id.toString() + "}"))
+		return server.json(json.textToData("{\"ok\":true,\"id\":" + item.id!.toString() + "}"))
 
 	DELETE "/todos/:id" [user, admin]:
 		integer todoId = req.params.id.toInteger()

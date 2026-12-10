@@ -17,17 +17,23 @@ libraries: server, data
 server:
 	port: 3400
 
+start:
+	print("[boot] data-raw-query server ready")
+
 // Fixed: was a bare-field `data Item:` block and `Item.insert:` block
 // mutations, frame-data.ebnf v2 requires the `fields:` sub-block (DAT-M015)
 // and writes through `Database.save(entity)` (DAT-S001).
-data Item:
+class Item
+	public:
+		integer? id
+		string name = ""
+		integer qty = 0
+
+data ItemData:
 	fields:
 		integer id primary generated
 		string name required
 		integer qty required
-
-start:
-	print("[boot] data-raw-query server ready")
 
 // Updated: convergence decision 04-libraries.md DAT-26 — `db.query:` gives
 // the rows as list<pairs<string, any>>.
@@ -39,8 +45,6 @@ functions:
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Item.migrate()
 
 		Item apple = Item()
 		apple.name = "apple"
@@ -56,10 +60,11 @@ endpoints:
 		Database.save(cherry)
 
 		// Raw query — COUNT alias, ORM-inexpressible.
-		string result = db.query("SELECT COUNT(*) as cnt FROM items WHERE qty > 6", "")
+		list<pairs<string, any>> result = db.query:
+			sql: "SELECT COUNT(*) as cnt FROM items WHERE qty > 6"
 		// Fixed: only checked that some text came back (a failed query also
 		// answers with JSON text); the count must be 2 (apple, cherry).
-		boolean ok_shape = json.dataToText(json.textToData(result).data.rows[0].cnt) == "2"
+		boolean ok_shape = json.dataToText(result[0]["cnt"]) == "2"
 
 		list<pairs<string, any>> names = namesAbove(6)
 		boolean ok_block = (names[1]["name"].asString() onError "") == "cherry"
@@ -69,3 +74,9 @@ endpoints:
 		else
 			print("FAIL: data-raw-query")
 		return server.json({ok: true})
+
+migrate "000_create_items":
+	up:
+		createTable("items", "integer id primary generated", "string name required", "integer qty required")
+	down:
+		dropTable("items")

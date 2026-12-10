@@ -1,0 +1,8 @@
+libraries: data
+
+migrate "000_create_todos":
+	up:
+		createTable("todos", "integer id primary generated", "string title required", "string details default: \"\" as \"description\"", "integer completed default: 0", "integer priority default: 0", "integer owner_id", "string created_at", "string updated_at", "string due_date")
+		createIndex("todos", ["owner_id"])
+	down:
+		dropTable("todos")

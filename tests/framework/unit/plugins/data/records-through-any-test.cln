@@ -1,4 +1,7 @@
 // Test: frame.data — records keep their class when they travel through `any`.
+// Updated: convergence decision 04-libraries.md 4.3 / DAT-22 (CLS-09) — the
+// companion's queries are reached as `Post.data.<query>`; the instance link
+// field of the one-class form is gone.
 // Spec: DAT-A003 (first / find bodies), DAT-A006 (`<entity>.data.<method>`);
 // MEMORY_MODEL.md "Class instance" (object header, instances in `any`).
 // Regression: a record passed through an `any` value (an `any` helper
@@ -14,7 +17,16 @@ libraries: server, data
 server:
 	port: 3400
 
-data Post:
+start:
+	print("[boot] data-records-through-any server ready")
+
+class Post
+	public:
+		integer? id
+		string title = ""
+		integer viewCount = 0
+
+data PostData:
 	fields:
 		integer id primary generated
 		string title required
@@ -23,27 +35,18 @@ data Post:
 	queries:
 		Post? latest()
 			return Post.first:
-				order: id desc
+				order:
+					id desc
 		Post? titled(string t)
 			return Post.first:
 				where:
 					title == t
 		list<Post> popular(integer minViews)
-			return find:
+			return Post.find:
 				where:
 					viewCount >= minViews
-				order: viewCount desc
-
-start:
-	print("[boot] data-records-through-any server ready")
-
-// The entity declares every field of its data class (DAT-P004).
-class PostEntity
-	public:
-		Post data
-		integer id
-		string title
-		integer viewCount
+				order:
+					viewCount desc
 
 functions:
 	string encode(any value)
@@ -62,7 +65,6 @@ functions:
 
 endpoints:
 	GET "/test":
-		Post.migrate()
 		Post a = Post()
 		a.title = "A"
 		a.viewCount = 5
@@ -72,14 +74,13 @@ endpoints:
 		b.viewCount = 50
 		Database.save(b)
 
-		PostEntity posts = PostEntity(data: Post(), id: 0, title: "", viewCount: 0)
-		Post? foundLast = posts.data.latest()
+		Post? foundLast = Post.data.latest()
 		Post last = foundLast!
 		string one = encode(last)
 		boolean ok_one = one == "{\"id\":2,\"title\":\"B\",\"viewCount\":50}"
 
 		list<any> body = []
-		list<Post> pop = posts.data.popular(1)
+		list<Post> pop = Post.data.popular(1)
 		iterate p in pop
 			body.add(p)
 		string many = json.dataToText(body)
@@ -88,7 +89,7 @@ endpoints:
 		Post back = unwrap(wrap(last))
 		boolean ok_back = back.title == "B" and back.viewCount == 50
 
-		Post? missing = posts.data.titled("Z")
+		Post? missing = Post.data.titled("Z")
 		boolean ok_null = missing is none and encode(missing) == "null"
 
 		if ok_one and ok_list and ok_back and ok_null
@@ -96,3 +97,9 @@ endpoints:
 		else
 			print("FAIL: data-records-through-any one=" + one + " list=" + many + " back=" + ok_back.toString() + " null=" + ok_null.toString())
 		return server.json({ok: true})
+
+migrate "000_create_posts":
+	up:
+		createTable("posts", "integer id primary generated", "string title required", "integer viewCount required")
+	down:
+		dropTable("posts")

@@ -9,21 +9,11 @@ libraries: server, data
 server:
 	port: 3400
 
-// Fixed: was a bare-field `data Task:` block, frame-data.ebnf v2 requires
-// the `fields:` sub-block (DAT-M015).
-data Task:
-	fields:
-		integer id primary generated
-		string title required
-		boolean done required
-
 start:
 	print("[boot] integration-crud-endpoints server ready")
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Task.migrate()
 
 		// CREATE
 		// Fixed: was `Task.insert_id:`, frame-data.ebnf v2 requires
@@ -32,7 +22,7 @@ endpoints:
 		task.title = "learn frame.data"
 		task.done = false
 		Database.save(task)
-		integer taskId = task.id
+		integer taskId = task.id!
 		boolean ok_create = taskId > 0
 
 		// READ
@@ -57,10 +47,34 @@ endpoints:
 		// DELETE
 		// Fixed: was `Task.delete:` with where:, frame-data.ebnf v2 requires
 		// `Database.delete(entity)` (DAT-S003).
-		boolean ok_delete = Database.delete(done_t)
+		// Updated: convergence decision 04-libraries.md DAT-20 — Database.delete
+		// returns nothing; a failure raises.
+		boolean ok_delete = true
+		Database.delete(done_t) onError:
+			ok_delete = false
 
 		if ok_create and ok_read and ok_update and ok_delete
 			print("PASS: integration-crud-endpoints")
 		else
 			print("FAIL: integration-crud-endpoints")
 		return server.json({ok: true})
+
+migrate "000_create_tasks":
+	up:
+		createTable("tasks", "integer id primary generated", "string title required", "boolean done required")
+	down:
+		dropTable("tasks")
+
+// Fixed: was a bare-field `data Task:` block, frame-data.ebnf v2 requires
+// the `fields:` sub-block (DAT-M015).
+class Task
+	public:
+		integer? id
+		string title = ""
+		boolean done = false
+
+data TaskData:
+	fields:
+		integer id primary generated
+		string title required
+		boolean done required

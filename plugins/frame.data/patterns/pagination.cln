@@ -9,7 +9,14 @@
 
 libraries: data
 
-data Post:
+class Post
+	public:
+		integer? id
+		integer authorId = 0
+		string title = ""
+		integer publishedAt = 0
+
+data PostData:
 	fields:
 		integer id primary generated
 		integer authorId required
@@ -26,10 +33,10 @@ functions:
 		return Post.paginate:
 			where:
 				publishedAt > 0
-			order: publishedAt desc
-			paginate:
-				page: page
-				perPage: perPage
+			order:
+				publishedAt desc
+			page: page
+			perPage: perPage
 
 	// Cursor pagination — CursorResult<Post>: items, nextCursor, hasNext,
 	// hasPrev, count. Pass nextCursor back as `after` for the next page.
@@ -37,7 +44,6 @@ functions:
 		return Post.cursor:
 			where:
 				publishedAt > 0
-			cursor:
-				after: afterCursor
-				perPage: perPage
-				by: id
+			after: afterCursor
+			perPage: perPage
+			by: id

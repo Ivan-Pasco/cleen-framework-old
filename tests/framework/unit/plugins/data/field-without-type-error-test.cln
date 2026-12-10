@@ -2,17 +2,29 @@
 // Grammar: frame-data.ebnf §2.2 field_declaration
 // Semantic: gap DAT-07, cleen-framework-old #91 (`name required` became a
 // text column)
-// test-expect-compile-error: data Item: field `name` has no type
+// Updated: convergence decision 04-libraries.md 4.3 / DAT-11 / DAT-24 — the
+// block is a data companion and the error carries its code.
+// test-expect-compile-error: DATA028: data ItemData: field `name` has no type
 
 libraries: data
 
 start:
-	Item.migrate()
 	Item i = Item()
 	Database.save(i)
 	print("saved {i.id}")
 
-data Item:
+class Item
+	public:
+		integer? id
+		name required
+
+data ItemData:
 	fields:
 		integer id primary generated
 		name required
+
+migrate "000_create_items":
+	up:
+		createTable("items", "integer id primary generated", "name required")
+	down:
+		dropTable("items")

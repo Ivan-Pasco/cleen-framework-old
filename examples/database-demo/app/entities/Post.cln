@@ -1,0 +1,10 @@
+// Post model
+// Fixed: was a bare-field `data Post` block, frame-data.ebnf v2 requires the
+// `fields:` sub-block (DAT-M015).
+class Post
+	public:
+		integer? id
+		string title = ""
+		integer author_id = 0
+		string author = ""
+		string date = ""

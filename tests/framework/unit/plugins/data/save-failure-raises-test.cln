@@ -11,24 +11,31 @@ libraries: server, data
 server:
 	port: 3400
 
-data Acct:
+start:
+	print("[boot] data-save-failure-raises server ready")
+
+class Acct
+	public:
+		integer? id
+		string owner = ""
+		integer cents = 0
+
+data AcctData:
 	fields:
 		integer id primary generated
 		string owner required unique
 		integer cents = 0
 
-start:
-	print("[boot] data-save-failure-raises server ready")
-
+// Updated: convergence decision 04-libraries.md DAT-20 — Database.save returns
+// nothing; a failure raises.
 functions:
-	// 1 when the save succeeds, 0 when it returns false; a raised failure
-	// is -1 at the call site (onError).
+	// 1 when the save succeeds; a raised failure is -1 at the call site
+	// (onError).
 	integer saveOwner(string owner)
 		Acct a = Acct()
 		a.owner = owner
-		if Database.save(a)
-			return 1
-		return 0
+		Database.save(a)
+		return 1
 
 	integer renameTo(integer acctId, string owner)
 		Acct? found = Acct.first:
@@ -36,9 +43,8 @@ functions:
 				id == acctId
 		Acct a = found!
 		a.owner = owner
-		if Database.save(a)
-			return 1
-		return 0
+		Database.save(a)
+		return 1
 
 	integer twoInTransaction()
 		transaction:
@@ -52,7 +58,6 @@ functions:
 
 endpoints:
 	GET "/test":
-		Acct.migrate()
 		integer first = saveOwner("zed") onError -1
 		boolean ok_first = first == 1
 		// Duplicate unique value on insert: raises.
@@ -63,7 +68,7 @@ endpoints:
 		Acct? amy = Acct.first:
 			where:
 				owner == "amy"
-		integer renamed = renameTo(amy!.id, "zed") onError -1
+		integer renamed = renameTo(amy!.id!, "zed") onError -1
 		boolean ok_update = second == 1 and renamed == -1
 		// The failed second save rolls back the first one.
 		integer r = twoInTransaction() onError -1
@@ -80,3 +85,9 @@ endpoints:
 		else
 			print("FAIL: data-save-failure-raises first=" + ok_first.toString() + " dup=" + ok_dup.toString() + " update=" + ok_update.toString() + " raised=" + ok_raised.toString() + " anas=" + anas.toString() + " total=" + total.toString())
 		return server.json({ok: true})
+
+migrate "000_create_accts":
+	up:
+		createTable("accts", "integer id primary generated", "string owner required unique", "integer cents = 0")
+	down:
+		dropTable("accts")

@@ -1,0 +1,12 @@
+// Post model
+class Post
+	public:
+		integer? id
+		integer author_id = 0
+		string title = ""
+		string content = ""
+		string slug = ""
+		boolean published = false
+		integer views = 0
+		string created_at = ""
+		string updated_at = ""

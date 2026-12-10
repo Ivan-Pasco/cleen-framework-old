@@ -68,9 +68,9 @@ external:
 
 //
 // The slot also emits the schema of every class a tool param names
-// (__mcp_schema_<Class>, called by tools/list): every data model is known
-// by then (build state `frame.data:fields:<Model>`), whatever the order of
-// the files.
+// (__mcp_schema_<Class>, called by tools/list): every entity with a data
+// companion is known by then (build state `frame.data:types:<Entity>`),
+// whatever the order of the files.
 
 functions:
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
@@ -101,90 +101,41 @@ functions:
 		return 0
 
 	// __mcp_schema_<Class>() for each class a tool param names (build state
-	// `frame.mcp:models`, ",A,B,"). A data model's schema lists its fields
-	// with their JSON types (gap MCP-06): it is read from the JSON text of a
-	// new model value, whose fields all have a starting value. Any other
-	// class is {"type":"object"}.
+	// `frame.mcp:models`, ",A,B,"). An entity with a data companion lists
+	// its stored fields with their JSON types (gap MCP-06), from the build
+	// state `frame.data:types:<Entity>` ("name:kind,..."). Any other class
+	// is {"type":"object"}.
 	integer emit_model_schemas(integer:32 ctx, string ctx_json)
 		string models = build_state_value(ctx_json, "frame.mcp:models")
 		if models == "" or _build_state_get("frame.mcp:schemas-emitted") != ""
 			return 0
 		_build_state_set("frame.mcp:schemas-emitted", "1")
-		boolean scanner = false
 		integer pos = 1
 		while pos < models.length()
 			integer stop = indexFrom(models, ",", pos)
 			string name = models.substring(pos, stop)
 			pos = stop + 1
-			string src = "return \"\\\{\\\"type\\\":\\\"object\\\"\\}\"\n"
-			if build_state_value(ctx_json, "frame.data:fields:" + name) != ""
-				src = "return __mcp_object_schema(json.dataToText(" + name + "()))\n"
-				scanner = true
-			if emit_src_function(ctx, "__mcp_schema_" + name, p0(ctx), "string", src) != 0
+			string schema = "\{\"type\":\"object\"}"
+			string kinds = build_state_value(ctx_json, "frame.data:types:" + name)
+			if kinds != ""
+				schema = object_schema(kinds)
+			if emit_src_function(ctx, "__mcp_schema_" + name, p0(ctx), "string", "return " + clit(schema) + "\n") != 0
 				return 1
-		if scanner
-			return emit_object_schema(ctx)
 		return 0
 
-	// __mcp_object_schema(sample): the JSON Schema of an object from the
-	// compact JSON text of one value: one property per key, typed by its
-	// value (text string, true/false boolean, whole number integer, number
-	// with a fraction or exponent number, list array, object object, null
-	// any).
-	integer emit_object_schema(integer:32 ctx)
-		string src = "string props = \"\"\n"
-		src = src + "integer n = sample.length()\n"
-		src = src + "integer i = 1\n"
-		src = src + "while i < n and sample.substring(i, i + 1) == \"\\\"\"\n"
-		src = src + "\tinteger close = i + 1 + sample.substring(i + 1, n).indexOf(\"\\\"\")\n"
-		src = src + "\tstring key = sample.substring(i + 1, close)\n"
-		src = src + "\tinteger valueAt = close + 2\n"
-		src = src + "\tinteger j = valueAt\n"
-		src = src + "\tinteger depth = 0\n"
-		src = src + "\tboolean inText = false\n"
-		src = src + "\tboolean going = true\n"
-		src = src + "\twhile going and j < n\n"
-		src = src + "\t\tstring c = sample.substring(j, j + 1)\n"
-		src = src + "\t\tif inText\n"
-		src = src + "\t\t\tif c == \"\\\\\"\n"
-		src = src + "\t\t\t\tj = j + 1\n"
-		src = src + "\t\t\telse if c == \"\\\"\"\n"
-		src = src + "\t\t\t\tinText = false\n"
-		src = src + "\t\telse if c == \"\\\"\"\n"
-		src = src + "\t\t\tinText = true\n"
-		src = src + "\t\telse if c == \"[\" or c == \"\\\{\"\n"
-		src = src + "\t\t\tdepth = depth + 1\n"
-		src = src + "\t\telse if c == \"]\" or c == \"\\}\"\n"
-		src = src + "\t\t\tif depth == 0\n"
-		src = src + "\t\t\t\tgoing = false\n"
-		src = src + "\t\t\telse\n"
-		src = src + "\t\t\t\tdepth = depth - 1\n"
-		src = src + "\t\telse if c == \",\" and depth == 0\n"
-		src = src + "\t\t\tgoing = false\n"
-		src = src + "\t\tif going\n"
-		src = src + "\t\t\tj = j + 1\n"
-		src = src + "\tstring token = sample.substring(valueAt, j)\n"
-		src = src + "\tstring first = token.substring(0, 1)\n"
-		src = src + "\tstring kind = \"\\\{\\}\"\n"
-		src = src + "\tif first == \"\\\"\"\n"
-		src = src + "\t\tkind = \"\\\{\\\"type\\\":\\\"string\\\"\\}\"\n"
-		src = src + "\telse if token == \"true\" or token == \"false\"\n"
-		src = src + "\t\tkind = \"\\\{\\\"type\\\":\\\"boolean\\\"\\}\"\n"
-		src = src + "\telse if first == \"[\"\n"
-		src = src + "\t\tkind = \"\\\{\\\"type\\\":\\\"array\\\"\\}\"\n"
-		src = src + "\telse if first == \"\\\{\"\n"
-		src = src + "\t\tkind = \"\\\{\\\"type\\\":\\\"object\\\"\\}\"\n"
-		src = src + "\telse if first == \"-\" or (first >= \"0\" and first <= \"9\")\n"
-		src = src + "\t\tif token.contains(\".\") or token.contains(\"e\") or token.contains(\"E\")\n"
-		src = src + "\t\t\tkind = \"\\\{\\\"type\\\":\\\"number\\\"\\}\"\n"
-		src = src + "\t\telse\n"
-		src = src + "\t\t\tkind = \"\\\{\\\"type\\\":\\\"integer\\\"\\}\"\n"
-		src = src + "\tif props != \"\"\n"
-		src = src + "\t\tprops = props + \",\"\n"
-		src = src + "\tprops = props + \"\\\"\" + key + \"\\\":\" + kind\n"
-		src = src + "\ti = j + 1\n"
-		src = src + "return \"\\\{\\\"type\\\":\\\"object\\\",\\\"properties\\\":\\\{\" + props + \"\\}\\}\"\n"
-		return emit_src_function(ctx, "__mcp_object_schema", p1(ctx, "sample", "string"), "string", src)
+	// {"type":"object","properties":{...}} for "name:kind,..." fields.
+	string object_schema(string kinds)
+		string props = ""
+		list<string> entries = kinds.split(",")
+		integer i = 0
+		while i < entries.length()
+			integer colon = entries[i].indexOf(":")
+			if colon > 0
+				if props != ""
+					props = props + ","
+				props = props + jstr(entries[i].substring(0, colon)) + ":\{\"type\":" + jstr(entries[i].substring(colon + 1, entries[i].length())) + "}"
+			i = i + 1
+		return "\{\"type\":\"object\",\"properties\":\{" + props + "}}"
 
 // ============================================================================
 // PLUGIN EXPORTS

@@ -10,21 +10,59 @@ libraries: server, data
 server:
 	port: 3400
 
+start:
+	print("[boot] data-junction-link server ready")
+
+migrate "000_create_authors":
+	up:
+		createTable("authors", "integer id primary generated", "string name required")
+	down:
+		dropTable("authors")
+
+migrate "000_create_books":
+	up:
+		createTable("books", "integer id primary generated", "string title required", "integer authorId required")
+	down:
+		dropTable("books")
+
+migrate "000_create_book_tags":
+	up:
+		createTable("book_tags", "integer id primary generated", "integer bookId required", "integer tagId required")
+	down:
+		dropTable("book_tags")
+
 // Fixed: was bare-field `data` blocks and `Model.insert:` block mutations,
 // frame-data.ebnf v2 requires the `fields:` sub-block (DAT-M015) and writes
 // through `Database.save(entity)` (DAT-S001).
-data Author:
+class Author
+	public:
+		integer? id
+		string name = ""
+
+data AuthorData:
 	fields:
 		integer id primary generated
 		string name required
 
-data Book:
+class Book
+	public:
+		integer? id
+		string title = ""
+		integer authorId = 0
+
+data BookData:
 	fields:
 		integer id primary generated
 		string title required
 		integer authorId required
 
-data BookTag:
+class BookTag
+	public:
+		integer? id
+		integer bookId = 0
+		integer tagId = 0
+
+data BookTagData:
 	fields:
 		integer id primary generated
 		integer bookId required
@@ -32,10 +70,6 @@ data BookTag:
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Author.migrate()
-		Book.migrate()
-		BookTag.migrate()
 
 		Author newAuthor = Author()
 		newAuthor.name = "Alice"
@@ -47,16 +81,16 @@ endpoints:
 
 		Book bookOne = Book()
 		bookOne.title = "Book One"
-		bookOne.authorId = alice.id
+		bookOne.authorId = alice.id!
 		Database.save(bookOne)
 		Book bookTwo = Book()
 		bookTwo.title = "Book Two"
-		bookTwo.authorId = alice.id
+		bookTwo.authorId = alice.id!
 		Database.save(bookTwo)
 
 		list<Book> alicesBooks = Book.find:
 			where:
-				authorId == alice.id
+				authorId == alice.id!
 			order:
 				id asc
 		boolean ok_count = alicesBooks.length() == 2
@@ -64,11 +98,11 @@ endpoints:
 
 		// Tag 7 is on Book Two only.
 		BookTag link1 = BookTag()
-		link1.bookId = bookOne.id
+		link1.bookId = bookOne.id!
 		link1.tagId = 3
 		Database.save(link1)
 		BookTag link2 = BookTag()
-		link2.bookId = bookTwo.id
+		link2.bookId = bookTwo.id!
 		link2.tagId = 7
 		Database.save(link2)
 		list<Book> tagged = Book.find:
@@ -83,6 +117,3 @@ endpoints:
 		else
 			print("FAIL: data-junction-link")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-junction-link server ready")

@@ -1,0 +1,10 @@
+// Todo model
+// `description` is a reserved keyword (grammar.ebnf §1.2), so the field is
+// named `details` and mapped onto the `description` column.
+class Todo
+	public:
+		integer? id
+		string title = ""
+		string details = ""
+		integer completed = 0
+		string created_at = ""

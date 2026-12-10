@@ -1,9 +1,19 @@
 // Admin: list users endpoint
 
+import:
+	app/entities/User
+
 endpoints:
 	GET "/api/admin/users" [admin]:
 		// Project only public columns so password hashes never leave the server.
 		list<User> users = User.find:
-			select: id, email, name, bio, role, created_at
-			order: created_at desc
+			select:
+				id
+				email
+				name
+				bio
+				role
+				created_at
+			order:
+				created_at desc
 		return server.json({ok: true, users: users})

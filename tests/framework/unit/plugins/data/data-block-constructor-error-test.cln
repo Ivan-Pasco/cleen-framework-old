@@ -2,11 +2,18 @@
 // compile error that names the member.
 // Grammar: frame-data.ebnf §2 data_block
 // Semantic: gap DAT-11, cleen-framework-old #90
-// test-expect-compile-error: data Item: `constructor` is not allowed in a data block
+// Updated: convergence decision 04-libraries.md 4.3 / DAT-11 / DAT-24 — the
+// block is a data companion and the error carries its code.
+// test-expect-compile-error: DATA004: data ItemData: `constructor` is not allowed in a data block
 
 libraries: data
 
-data Item:
+class Item
+	public:
+		integer? id
+		string name = ""
+
+data ItemData:
 	fields:
 		integer id primary generated
 		string name required

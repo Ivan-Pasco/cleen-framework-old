@@ -6,21 +6,11 @@ libraries: server, data
 server:
 	port: 3400
 
-// Fixed: was a bare-field `data Item:` block and `Item.insert:` block
-// mutations, frame-data.ebnf v2 requires the `fields:` sub-block (DAT-M015)
-// and writes through `Database.save(entity)` (DAT-S001).
-data Item:
-	fields:
-		integer id primary generated
-		string name required
-
 start:
 	print("[boot] integration-pagination-endpoint server ready")
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		Item.migrate()
 
 		iterate i in 1 to 15
 			Item item = Item()
@@ -28,9 +18,8 @@ endpoints:
 			Database.save(item)
 
 		PagedResult<Item> page = Item.paginate:
-			paginate:
-				page 1
-				perPage 10
+			page: 1
+			perPage: 10
 
 		boolean ok = page.items.length() == 10 and page.totalCount == 15 and page.hasNext
 		if ok
@@ -38,3 +27,22 @@ endpoints:
 		else
 			print("FAIL: integration-pagination-endpoint")
 		return server.json({ok: ok, total: page.totalCount})
+
+migrate "000_create_items":
+	up:
+		createTable("items", "integer id primary generated", "string name required")
+	down:
+		dropTable("items")
+
+// Fixed: was a bare-field `data Item:` block and `Item.insert:` block
+// mutations, frame-data.ebnf v2 requires the `fields:` sub-block (DAT-M015)
+// and writes through `Database.save(entity)` (DAT-S001).
+class Item
+	public:
+		integer? id
+		string name = ""
+
+data ItemData:
+	fields:
+		integer id primary generated
+		string name required

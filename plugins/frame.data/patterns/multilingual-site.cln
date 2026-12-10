@@ -8,7 +8,14 @@
 libraries: data
 
 // Language-neutral metadata only — no content fields here
-data Article:
+class Article
+	public:
+		integer? id
+		string slug = ""
+		integer authorId = 0
+		integer publishedAt = 0
+
+data ArticleData:
 	fields:
 		integer id primary generated
 		string slug required unique
@@ -16,7 +23,16 @@ data Article:
 		integer publishedAt default: 0
 
 // One row per translation. locale IS the lookup key.
-data ArticleTranslation:
+class ArticleTranslation
+	public:
+		integer? id
+		integer articleId = 0
+		string locale = ""
+		string title = ""
+		string body = ""
+		string metaDescription = ""
+
+data ArticleTranslationData:
 	fields:
 		integer id primary generated
 		integer articleId required
@@ -39,10 +55,10 @@ functions:
 				slug == slug
 		ArticleTranslation? translation = ArticleTranslation.first:
 			where:
-				articleId == article.id
+				articleId == article.id!
 				locale == locale
 		if translation is none
-			translation = englishTranslation(article.id)
+			translation = englishTranslation(article.id!)
 		return translation
 
 	ArticleTranslation? englishTranslation(integer articleId)
@@ -52,7 +68,7 @@ functions:
 				locale == "en"
 
 	// Update the existing translation or create it.
-	boolean saveTranslation(integer articleId, string locale, string title, string body)
+	void saveTranslation(integer articleId, string locale, string title, string body)
 		ArticleTranslation? existing = ArticleTranslation.first:
 			where:
 				articleId == articleId
@@ -63,12 +79,15 @@ functions:
 			translation.locale = locale
 		translation.title = title
 		translation.body = body
-		return Database.save(translation)
+		Database.save(translation)
 
 	// Every locale that has a translation for this article.
 	list<ArticleTranslation> listLocales(integer articleId)
 		return ArticleTranslation.find:
-			select: id, locale
+			select:
+				id
+				locale
 			where:
 				articleId == articleId
-			order: locale asc
+			order:
+				locale asc

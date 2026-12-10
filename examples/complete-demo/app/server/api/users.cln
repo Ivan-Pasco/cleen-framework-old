@@ -1,16 +1,18 @@
 // User API endpoints with database operations
 
+import:
+	app/entities/User
+
 endpoints:
 	GET "/api/users":
 		list<User> users = User.find:
 			order:
 				id desc
-			limit:
-				50
+			limit: 50
 		// Never send password_hash to the client.
 		list<any> rows = []
 		iterate u in users
-			rows.add({ id: u.id, email: u.email, username: u.username, is_active: u.is_active })
+			rows.add({ id: u.id!, email: u.email, username: u.username, is_active: u.is_active })
 		return server.json(rows)
 
 	POST "/api/users":
@@ -40,10 +42,10 @@ endpoints:
 		user.username = username
 		user.password_hash = auth.hashPassword(password)
 		user.is_active = true
-		if not Database.save(user)
+		Database.save(user) onError:
 			return server.badRequest("Insert failed")
 
-		return server.json({ ok: true, id: user.id, email: email, username: username })
+		return server.json({ ok: true, id: user.id!, email: email, username: username })
 
 	GET "/api/users/:id":
 		string userId = req.params.id
@@ -58,7 +60,7 @@ endpoints:
 			return server.notFound()
 		User user = foundUser!
 
-		return server.json({ id: user.id, email: user.email, username: user.username, is_active: user.is_active })
+		return server.json({ id: user.id!, email: user.email, username: user.username, is_active: user.is_active })
 
 	DELETE "/api/users/:id":
 		string userId = req.params.id
@@ -104,4 +106,4 @@ endpoints:
 			return server.unauthorized()
 		User user = foundUser!
 
-		return server.json({ ok: true, user: { id: user.id, email: user.email, username: user.username } })
+		return server.json({ ok: true, user: { id: user.id!, email: user.email, username: user.username } })

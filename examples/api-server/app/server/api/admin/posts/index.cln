@@ -1,7 +1,11 @@
 // Admin posts list endpoint
 
+import:
+	app/entities/Post
+
 endpoints:
 	GET "/api/admin/posts" [admin]:
 		list<Post> posts = Post.find:
-			order: created_at desc
+			order:
+				created_at desc
 		return server.json({ok: true, posts: posts})

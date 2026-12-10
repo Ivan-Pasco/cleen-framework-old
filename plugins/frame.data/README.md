@@ -5,7 +5,7 @@ the spec — this file only orients you:
 
 - Syntax: `foundation/spec/framework/grammar/frame-data.ebnf`
 - Semantics (DAT-* rules): `foundation/spec/framework/frame-data-semantics.md`
-- `db.*` functions: `foundation/spec/stdlib-reference.md` §9
+- Library reference with tested examples: `foundation/docs/libraries/data.md`
 
 ## Databases
 
@@ -22,7 +22,7 @@ The plugin generates one SQL dialect (`$n` placeholders, `INSERT ...
 RETURNING`, `CREATE INDEX IF NOT EXISTS`, `SERIAL` keys). On MySQL,
 clean-server translates each statement before it runs (spec:
 `foundation/spec/platform/HOST_BRIDGE.md` §Database, "SQL dialect"), so
-models, queries, pagination, transactions and migrations work unchanged.
+entities, queries, pagination, transactions and migrations work unchanged.
 On MySQL a `string` field that is the key or `unique` becomes
 `VARCHAR(255)`, and an index on a `string` column keys its first 255
 characters. MariaDB is not supported.
@@ -32,54 +32,70 @@ Run the frame.data tests on MySQL with
 scripts/run-framework-tests.sh unit/plugins/data` (each test gets a fresh
 database).
 
-## Data models
+## Entities and data companions
 
 ```clean
-data Post:
+// app/entities/Post.cln
+class Post
+	public:
+		integer? id
+		string title
+		integer viewCount = 0
+		integer authorId
+
+// app/data/PostData.cln
+data PostData:
 	table "posts"                       // optional; default: snake_case plural
 	fields:
 		integer id primary generated
 		string title required
-		integer viewCount default: 0
+		integer viewCount required
+		integer authorId required
 	indexes:
 		(viewCount, title)
 	relations:
 		author: belongs_to User on authorId
 	queries:
 		list<Post> popular(integer minViews)
-			return find:
+			return Post.find:
 				where:
 					viewCount >= minViews
 ```
 
-`data M:` emits `class M` (fields plus `save()`, `delete()`, `migrate()`,
-conforming to `can Persist`), the query methods of `queries:`, and the
-per-model `PagedResult_M` / `CursorResult_M` classes.
+`data PostData:` pairs with the entity `class Post` by name. It extends
+`Post` with the methods `Database.save` / `Database.delete` dispatch to
+(`can Persist`, typed-emission Amendment 15; the compiler checks every stored
+field against the entity: DATA001, DATA002, DATA005), emits the class
+`PostData` with the `queries:` methods (called as `Post.data.popular(10)`),
+the query helpers of `Post` and the `PagedResult_Post` / `CursorResult_Post`
+classes. A companion creates no table: tables come from `migrate` blocks.
 
 ## Reading
 
-`M.find:`, `M.first:`, `M.findOrFail:`, `M.count:`, `M.exists:`,
-`M.paginate:`, `M.cursor:` with the clauses `where:`, `order:`, `limit:`,
-`offset:`, `select:`, `join:`, `link:`, `include:`, `group:`, `having:`,
-`paginate:` and `cursor:`. Each query becomes one expression that builds the
-SQL at run time. Run-time values in `where:` / `having:` are bound
-parameters, also for `paginate:` / `cursor:` (the host binds their
-`__params`). `limit:` /
-`offset:` values must be non-negative integers. `include: <relation>` joins
-the relation declared in `relations:` and returns each row of `M` once.
+`E.find:`, `E.first:`, `E.findOrFail:`, `E.count:`, `E.exists:`,
+`E.paginate:`, `E.cursor:` on the entity name. A clause that takes a list is
+a block with one entry per line (`where:`, `order:`, `select:`, `include:`,
+`link:`); a clause that takes one value is one line (`limit:`, `offset:`,
+`page:` / `perPage:` for `paginate`, `after:` / `perPage:` / `by:` for
+`cursor`). Each query becomes one expression that builds the SQL at run
+time; run-time values are bound parameters. `include: <relation>` joins the
+relation declared in `relations:` and returns each row once. Joins under an
+alias and aggregates go in report classes with `db.queryAs(Row):`.
 
 ## Writing
 
 `Database.save(entity)`, `Database.delete(entity)`,
 `Database.deleteOrFail(entity)`, `Database.saveAll(list)`,
-`Database.deleteAll(list)`. Group writes in `transaction:` (flat — no
-nesting). Versioned schema changes go in `migrate "001_name":` blocks with
-`up:` / `down:` SQL string literals. Raw SQL: `db.query(sql, params)`,
-`db.execute(sql, params)`.
+`Database.deleteAll(list)` — none returns a value; a failure raises an error
+that starts with its data-error case (`constraint-violation: ...`). Group
+writes in `transaction:` (flat — no nesting). Schema changes go in
+`migrate "001_name":` blocks with `up:` / `down:` SQL or schema helpers.
+Raw SQL: `db.query:` (rows as `list<pairs<string, any>>`), `db.queryAs(T):`
+(rows built with `T.fromData`) and `db.execute:` (a write, returns nothing).
 
 ## Tenant isolation
 
-A model with a `tenantId` field is not filtered behind the reader's back
+An entity with a `tenantId` field is not filtered behind the reader's back
 (decision AUT-39): a query of tenant-owned rows writes `tenantId == tenant`,
 with the tenant from `auth.tenant.require(req)` (frame.auth).
 

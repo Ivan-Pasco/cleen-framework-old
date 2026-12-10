@@ -1,5 +1,8 @@
 // Admin user management endpoint
 
+import:
+	app/entities/User
+
 endpoints:
 	DELETE "/api/admin/users/:id" [admin]:
 		integer userId = req.params.id.toInteger()

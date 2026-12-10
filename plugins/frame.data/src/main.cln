@@ -58,14 +58,14 @@ external:
 functions:
 	// Emits the write-path contract once per file that loads frame.data
 	// (identical declarations across files are merged, plugin-contract.md §3.1):
-	//   can Persist:  boolean save() / boolean delete()          (DAT-S000)
-	//   class Database: save, delete, deleteOrFail, saveAll, deleteAll
-	//                   (DAT-S001..S006, DAT-S011)
+	//   can Persist:  boolean __frame_data_save() / __frame_data_delete()
+	//                 (every entity with a data companion conforms)
+	//   class Database: save, delete, deleteOrFail, saveAll, deleteAll —
+	//                   none returns a value; a failure raises (DAT-19/20)
 	integer:32 emit_module_helpers_typed(integer:32 ctx, string ctx_json)
 		// Emit `can Persist:` capability contract (Amendment 13, §3.18).
-		// Contract-only in v1 of the bridge — no default bodies. Every
-		// class that declares `can Persist` must implement save() and delete()
-		// (SEM011 fires otherwise).
+		// Contract-only — no default bodies. A data companion adds both
+		// methods to its entity class (class extension, Amendment 15).
 		string persist_spec = "{\"name\":\"Persist\",\"methods\":["
 		persist_spec = persist_spec + "{\"name\":\"__frame_data_save\",\"params\":[],\"return_type\":\"boolean\"}"
 		persist_spec = persist_spec + ",{\"name\":\"__frame_data_delete\",\"params\":[],\"return_type\":\"boolean\"}"
@@ -74,54 +74,40 @@ functions:
 		if _ctx_had_error(ctx) != 0
 			return 1
 
-		// Method body for Database.save(Persist target): return target.save()
-		string save_src = "return target.__frame_data_save()\n"
+		// Database.save(Persist target): insert or update.
+		string save_src = "target.__frame_data_save()\n"
 		integer save_body_h = _emit_stmt_from_source(ctx, save_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
 		if save_body_h == 0
 			return 1
 
-		// Method body for Database.delete(Persist target): return target.delete()
-		string delete_src = "return target.__frame_data_delete()\n"
+		// Database.delete(Persist target): lenient — nothing when the row is gone.
+		string delete_src = "target.__frame_data_delete()\n"
 		integer delete_body_h = _emit_stmt_from_source(ctx, delete_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
 		if delete_body_h == 0
 			return 1
 
-		// Method body for Database.deleteOrFail(Persist target):
-		//   boolean ok = target.delete()
-		//   if not ok
-		//     error("NOT_FOUND")
-		//   return ok
-		string dof_src = "boolean ok = target.__frame_data_delete()\nif not ok\n\terror(\"NOT_FOUND: no row to delete\")\nreturn ok\n"
+		// Database.deleteOrFail(Persist target): NOT_FOUND when no row matched.
+		string dof_src = "if not target.__frame_data_delete()\n\terror(\"NOT_FOUND: no row to delete\")\n"
 		integer dof_body_h = _emit_stmt_from_source(ctx, dof_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
 		if dof_body_h == 0
 			return 1
 
-		// Method body for Database.saveAll(list<Persist> targets):
-		//   integer count = 0
-		//   iterate target in targets
-		//     if target.save()
-		//       count = count + 1
-		//   return count
-		string sa_src = "integer count = 0\niterate target in targets\n\tif target.__frame_data_save()\n\t\tcount = count + 1\nreturn count\n"
+		// Database.saveAll(list<Persist> targets): save each, stop at the first failure.
+		string sa_src = "iterate target in targets\n\ttarget.__frame_data_save()\n"
 		integer sa_body_h = _emit_stmt_from_source(ctx, sa_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
 		if sa_body_h == 0
 			return 1
 
-		// Method body for Database.deleteAll(list<Persist> targets):
-		//   integer count = 0
-		//   iterate target in targets
-		//     if target.delete()
-		//       count = count + 1
-		//   return count
-		string da_src = "integer count = 0\niterate target in targets\n\tif target.__frame_data_delete()\n\t\tcount = count + 1\nreturn count\n"
+		// Database.deleteAll(list<Persist> targets): delete each.
+		string da_src = "iterate target in targets\n\ttarget.__frame_data_delete()\n"
 		integer da_body_h = _emit_stmt_from_source(ctx, da_src, 0)
 		if _ctx_had_error(ctx) != 0
 			return 1
@@ -133,11 +119,11 @@ functions:
 		db_spec = db_spec + ",\"parent\":null"
 		db_spec = db_spec + ",\"fields\":[]"
 		db_spec = db_spec + ",\"methods\":["
-		db_spec = db_spec + "{\"kind\":\"inline\",\"name\":\"save\",\"params\":[{\"name\":\"target\",\"type\":\"Persist\"}],\"return_type\":\"boolean\",\"body_handle\":" + save_body_h.toString() + "}"
-		db_spec = db_spec + ",{\"kind\":\"inline\",\"name\":\"delete\",\"params\":[{\"name\":\"target\",\"type\":\"Persist\"}],\"return_type\":\"boolean\",\"body_handle\":" + delete_body_h.toString() + "}"
-		db_spec = db_spec + ",{\"kind\":\"inline\",\"name\":\"deleteOrFail\",\"params\":[{\"name\":\"target\",\"type\":\"Persist\"}],\"return_type\":\"boolean\",\"body_handle\":" + dof_body_h.toString() + "}"
-		db_spec = db_spec + ",{\"kind\":\"inline\",\"name\":\"saveAll\",\"params\":[{\"name\":\"targets\",\"type\":\"list<Persist>\"}],\"return_type\":\"integer\",\"body_handle\":" + sa_body_h.toString() + "}"
-		db_spec = db_spec + ",{\"kind\":\"inline\",\"name\":\"deleteAll\",\"params\":[{\"name\":\"targets\",\"type\":\"list<Persist>\"}],\"return_type\":\"integer\",\"body_handle\":" + da_body_h.toString() + "}"
+		db_spec = db_spec + "{\"kind\":\"inline\",\"name\":\"save\",\"params\":[{\"name\":\"target\",\"type\":\"Persist\"}],\"return_type\":\"void\",\"body_handle\":" + save_body_h.toString() + "}"
+		db_spec = db_spec + ",{\"kind\":\"inline\",\"name\":\"delete\",\"params\":[{\"name\":\"target\",\"type\":\"Persist\"}],\"return_type\":\"void\",\"body_handle\":" + delete_body_h.toString() + "}"
+		db_spec = db_spec + ",{\"kind\":\"inline\",\"name\":\"deleteOrFail\",\"params\":[{\"name\":\"target\",\"type\":\"Persist\"}],\"return_type\":\"void\",\"body_handle\":" + dof_body_h.toString() + "}"
+		db_spec = db_spec + ",{\"kind\":\"inline\",\"name\":\"saveAll\",\"params\":[{\"name\":\"targets\",\"type\":\"list<Persist>\"}],\"return_type\":\"void\",\"body_handle\":" + sa_body_h.toString() + "}"
+		db_spec = db_spec + ",{\"kind\":\"inline\",\"name\":\"deleteAll\",\"params\":[{\"name\":\"targets\",\"type\":\"list<Persist>\"}],\"return_type\":\"void\",\"body_handle\":" + da_body_h.toString() + "}"
 		db_spec = db_spec + "]}"
 
 		integer db_spec_ptr = _batch_stringLit(ctx, db_spec)
@@ -307,7 +293,7 @@ functions:
 				return plugin_error(ctx, "FRAME-DATA-E018", err).toInteger()
 			if is_companion_name(model_name)
 				return expand_companion(ctx, model_name, body).toInteger()
-			return expand_data_model(ctx, model_name, body).toInteger()
+			return plugin_error(ctx, "FRAME-DATA-E018", one_class_form_error(model_name)).toInteger()
 
 		if block_name == "migrate"
 			string mattrs = extract_attr(attrs_json, "model_name")
@@ -338,14 +324,14 @@ functions:
 			if is_query_verb(verb)
 				return expand_query(ctx, vmodel, verb, body).toInteger()
 			if verb == "migrate"
-				return emit_binding_stmt(ctx, body, vmodel + ".migrate()", "FRAME-DATA-E013").toInteger()
+				return plugin_error(ctx, "FRAME-DATA-E013", vmodel + ".migrate() was removed: tables are created by `migrate \"name\":` blocks in app/data/migrations/ (gap DAT-31); `cln migrate` writes one from the data block").toInteger()
 			// Block-form mutations were removed in v2 (frame-data.ebnf §10).
 			if verb == "delete"
 				return plugin_error(ctx, "FRAME-DATA-E021",
 					vmodel + ".delete: block form is removed under v2. " +
 					"For a single row, call Database.delete(entity) (lenient) " +
 					"or Database.deleteOrFail(entity) (strict). For bulk delete-by-predicate, " +
-					"use db.query with an explicit DELETE ... WHERE statement. See spec DAT-S003/DAT-S004.").toInteger()
+					"use a db.execute: block with an explicit DELETE ... WHERE statement. See spec DAT-S003/DAT-S004.").toInteger()
 			if verb == "insert"
 				return plugin_error(ctx, "FRAME-DATA-E021",
 					vmodel + ".insert: block form is removed under v2. " +
@@ -359,7 +345,7 @@ functions:
 			if verb == "update"
 				return plugin_error(ctx, "FRAME-DATA-E021",
 					vmodel + ".update: block form is removed under v2. " +
-					"Load with " + vmodel + ".data.<method> (or first:/findOrFail:), mutate fields, " +
+					"Load with " + vmodel + ".data.<query> (or first:/findOrFail:), change the fields, " +
 					"and call Database.save(entity). See spec DAT-S001.").toInteger()
 			if verb == "upsert"
 				return plugin_error(ctx, "FRAME-DATA-E021",
@@ -388,7 +374,7 @@ functions:
 		return ""
 
 	string get_keywords()
-		return "[\"data\", \"table\", \"fields\", \"indexes\", \"relations\", \"queries\", \"primary\", \"generated\", \"required\", \"unique\", \"default\", \"as\", \"has_many\", \"has_one\", \"belongs_to\", \"on\", \"find\", \"first\", \"findOrFail\", \"count\", \"exists\", \"paginate\", \"cursor\", \"where\", \"order\", \"asc\", \"desc\", \"limit\", \"offset\", \"include\", \"join\", \"left\", \"right\", \"link\", \"group\", \"having\", \"select\", \"like\", \"page\", \"perPage\", \"after\", \"by\", \"transaction\", \"migrate\", \"up\", \"down\", \"sql\", \"params\", \"db.query\", \"db.queryAs\", \"Database\"]"
+		return "[\"data\", \"table\", \"fields\", \"indexes\", \"relations\", \"queries\", \"primary\", \"generated\", \"required\", \"unique\", \"default\", \"as\", \"has_many\", \"has_one\", \"belongs_to\", \"on\", \"find\", \"first\", \"findOrFail\", \"count\", \"exists\", \"paginate\", \"cursor\", \"where\", \"order\", \"asc\", \"desc\", \"limit\", \"offset\", \"include\", \"link\", \"select\", \"like\", \"page\", \"perPage\", \"after\", \"by\", \"transaction\", \"migrate\", \"up\", \"down\", \"sql\", \"params\", \"db.query\", \"db.queryAs\", \"db.execute\", \"Database\"]"
 
 // ============================================================================
 // SHARED EMISSION HELPERS
@@ -481,46 +467,6 @@ functions:
 // Pure string manipulation run at expansion time — no bridge calls.
 
 functions:
-
-	// Returns true when name is a reserved Clean Language keyword.
-	boolean is_clean_keyword(string name)
-		if name == "return" or name == "if" or name == "else" or name == "then"
-			return true
-		if name == "iterate" or name == "in" or name == "to" or name == "step"
-			return true
-		if name == "tests" or name == "error" or name == "function" or name == "functions"
-			return true
-		if name == "input" or name == "description" or name == "class" or name == "constructor"
-			return true
-		if name == "is" or name == "and" or name == "or" or name == "not"
-			return true
-		if name == "true" or name == "false" or name == "none" or name == "null"
-			return true
-		if name == "default" or name == "onError" or name == "constant" or name == "private"
-			return true
-		if name == "base" or name == "list" or name == "matrix" or name == "pairs"
-			return true
-		if name == "integer" or name == "number" or name == "boolean" or name == "string"
-			return true
-		if name == "void" or name == "any" or name == "import" or name == "from"
-			return true
-		if name == "as" or name == "later" or name == "background" or name == "start"
-			return true
-		if name == "print" or name == "break" or name == "continue" or name == "while"
-			return true
-		if name == "state" or name == "watch" or name == "computed" or name == "screen"
-			return true
-		if name == "guard" or name == "reset" or name == "require" or name == "rules"
-			return true
-		if name == "spec" or name == "intent" or name == "source" or name == "build"
-			return true
-		return false
-
-	// Returns a Clean-safe identifier for a field name.
-	string safe_field_name(string name)
-		if is_clean_keyword(name)
-			return "__" + name
-		return name
 
 	// Convert PascalCase to snake_case (for table names).
 	string to_snake_case(string name)
@@ -1507,7 +1453,17 @@ functions:
 							// and doesn't re-enter plugin expansion. Rewrite
 							// the DSL into an equivalent SQL-building
 							// statement list before emission.
+							string first_line = body_src.trim()
+							integer first_nl = first_line.indexOf("\n")
+							if first_nl != -1
+								first_line = first_line.substring(0, first_nl).trim()
+							if first_line.startsWith("return ") and first_line.endsWith(":") and is_query_verb(first_line.substring(7, first_line.length() - 1).trim())
+								plugin_error(ctx, "FRAME-DATA-E010", model_name + "Data." + method_name + ": name the entity in the query, `return " + model_name + "." + first_line.substring(7, first_line.length()) + "` (data.md §3.2.1)")
+								return ""
 							string rewritten = rewrite_query_method_body(body_src, model_name)
+							if rewritten.startsWith("ERR:")
+								plugin_error(ctx, "FRAME-DATA-E010", rewritten.substring(4, rewritten.length()))
+								return ""
 							string emit_body = body_src
 							if rewritten.length() > 0
 								string q_scope_err = include_scope_error(model_name + "." + method_name, body_src)
@@ -1526,105 +1482,6 @@ functions:
 								return ""
 							if body_h != 0
 								result = result + ",{\"kind\":\"inline\",\"name\":\"" + method_name + "\",\"params\":" + params_json + ",\"return_type\":\"" + return_type + "\",\"body_handle\":" + body_h.toString() + "}"
-			line_start = line_end + 1
-		return result
-
-	// Parse a single v2 `indexes:` entry line into a CREATE INDEX SQL
-	// statement. Per DAT-M019: single-field entries (`email`) create
-	// single-column indexes; parenthesized tuples (`(status, createdAt)`)
-	// create composite indexes; suffix `unique` (`email unique` or
-	// `(tenantId, email) unique`) creates a UNIQUE index. Returns "" for
-	// empty or malformed lines. Naming convention: `idx_<table>_<c1>_<c2>_...`
-	// for regular, `uniq_<table>_<c1>_<c2>_...` for unique. Matches SQL
-	// convention seen in most ORMs.
-	string generate_index_sql_line(string line, string table_name, string field_names, string field_columns)
-		string trimmed = line.trim()
-		if trimmed.length() == 0
-			return ""
-		// Detect trailing `unique` suffix.
-		boolean is_unique = false
-		if trimmed.endsWith(" unique") or trimmed.endsWith("\tunique")
-			is_unique = true
-			trimmed = trimmed.substring(0, trimmed.length() - 6).trim()
-		else if trimmed == "unique"
-			// Bare `unique` line is malformed — no columns.
-			return ""
-		// Extract column list. Composite form: `(c1, c2, ...)`. Single form:
-		// bare identifier.
-		string columns = ""
-		string cols_for_name = ""
-		if trimmed.startsWith("(")
-			integer close = trimmed.indexOf(")")
-			if close == -1
-				return ""
-			string inner = trimmed.substring(1, close).trim()
-			if inner.length() == 0
-				return ""
-			// Normalize commas to `, ` in the emitted SQL; underscore-join
-			// the same tokens for the index-name suffix.
-			integer pos = 0
-			boolean first_col = true
-			while pos < inner.length()
-				integer comma = indexFrom(inner, ",", pos)
-				integer end_pos = inner.length()
-				if comma != -1
-					end_pos = comma
-				string col = column_of(field_names, field_columns, inner.substring(pos, end_pos).trim())
-				if col.length() > 0
-					if not first_col
-						columns = columns + ", "
-						cols_for_name = cols_for_name + "_"
-					columns = columns + col
-					cols_for_name = cols_for_name + col
-					first_col = false
-				if comma == -1
-					pos = inner.length()
-				else
-					pos = comma + 1
-		else
-			// Single-column form. Take the first whitespace-delimited token.
-			integer sp = trimmed.indexOf(" ")
-			integer tb = trimmed.indexOf("\t")
-			integer end_pos = trimmed.length()
-			if sp != -1 and sp < end_pos
-				end_pos = sp
-			if tb != -1 and tb < end_pos
-				end_pos = tb
-			string col = column_of(field_names, field_columns, trimmed.substring(0, end_pos).trim())
-			if col.length() == 0
-				return ""
-			columns = col
-			cols_for_name = col
-		if columns.length() == 0
-			return ""
-		string index_prefix = "idx_"
-		string keyword = "INDEX"
-		if is_unique
-			index_prefix = "uniq_"
-			keyword = "UNIQUE INDEX"
-		string index_name = index_prefix + table_name + "_" + cols_for_name
-		return "CREATE " + keyword + " IF NOT EXISTS " + index_name + " ON " + table_name + " (" + columns + ")"
-
-	// Walk the `indexes:` sub-block body and produce a newline-separated
-	// list of individual CREATE INDEX SQL statements. Each statement is
-	// intended to be executed as its own `_db_execute` call (multi-statement
-	// strings are not portable across drivers — SQLite and some Postgres
-	// pooled clients reject them). Returns "" when the body is empty or
-	// contains no valid entries.
-	string generate_indexes_sql_list(string indexes_body, string table_name, string field_names, string field_columns)
-		string result = ""
-		integer line_start = 0
-		integer body_len = indexes_body.length()
-		while line_start < body_len
-			integer line_end = indexFrom(indexes_body, "\n", line_start)
-			if line_end == -1
-				line_end = body_len
-			string line = indexes_body.substring(line_start, line_end)
-			string sql = generate_index_sql_line(line, table_name, field_names, field_columns)
-			if sql.length() > 0
-				if result.length() > 0
-					result = result + "\n"
-				result = result + sql
 			line_start = line_end + 1
 		return result
 
@@ -1690,42 +1547,6 @@ functions:
 				if result.length() > 0
 					result = result + "\n"
 				result = result + tuple
-			line_start = line_end + 1
-		return result
-
-	// For each `belongs_to` relation in the parsed relations list, generate a
-	// CREATE INDEX statement on the FK column. Foreign keys should always be
-	// indexed for JOIN performance — this is the minimal `relations:`-driven
-	// schema mutation the plugin can produce today without cross-class or
-	// cross-call state. `has_many` and `has_one` relations do NOT generate
-	// indexes on the *current* table because their FK column lives on the
-	// target class's table, which the plugin cannot mutate from here.
-	//
-	// Returns a newline-separated list of CREATE INDEX statements suitable
-	// for splicing into build_migrate_body's per-line _db_execute emission.
-	// Returns "" when no belongs_to relations exist.
-	string generate_relation_fk_indexes_sql(string relations_tuples, string table_name, string field_names, string field_columns)
-		string result = ""
-		integer line_start = 0
-		integer body_len = relations_tuples.length()
-		while line_start < body_len
-			integer line_end = indexFrom(relations_tuples, "\n", line_start)
-			if line_end == -1
-				line_end = body_len
-			string tuple = relations_tuples.substring(line_start, line_end)
-			// Tuple: <name>|<cardinality>|<target>|<fk>
-			integer sep1 = tuple.indexOf("|")
-			integer sep2 = indexFrom(tuple, "|", sep1 + 1)
-			integer sep3 = indexFrom(tuple, "|", sep2 + 1)
-			if sep1 != -1 and sep2 != -1 and sep3 != -1
-				string cardinality = tuple.substring(sep1 + 1, sep2)
-				string fk = column_of(field_names, field_columns, tuple.substring(sep3 + 1, tuple.length()))
-				if cardinality == "belongs_to" and fk.length() > 0
-					string index_name = "idx_" + table_name + "_" + fk + "_fk"
-					string stmt = "CREATE INDEX IF NOT EXISTS " + index_name + " ON " + table_name + " (" + fk + ")"
-					if result.length() > 0
-						result = result + "\n"
-					result = result + stmt
 			line_start = line_end + 1
 		return result
 
@@ -1837,67 +1658,6 @@ functions:
 			fk_def = fk_def + " ON DELETE CASCADE"
 		return fk_def + clean_constraint_to_sql(constraints)
 
-	// Column definitions for CREATE TABLE, comma-separated. The primary key
-	// `pk_field` is declared inline unless it is a database-generated
-	// integer key ("auto"), which migrate() declares itself.
-	string generate_field_definitions(string body, string pk_field, string pk_kind)
-		string result = ""
-		integer line_start = 0
-		while line_start < body.length()
-			integer line_end = indexFrom(body, "\n", line_start)
-			if line_end == -1
-				line_end = body.length()
-			string line = body.substring(line_start, line_end).trim()
-			if line.length() > 0
-				string name = extract_field_name_from_line(line)
-				boolean is_pk = name == pk_field
-				if not (is_pk and pk_kind == "auto")
-					string def = column_def_sql(line, is_pk)
-					if def.length() > 0
-						if result.length() > 0
-							result = result + ", "
-						result = result + def
-			line_start = line_end + 1
-		return result
-
-	// Clean expression for one field value as a JSON parameter: strings go
-	// through json.dataToText so quotes, backslashes and newlines stay valid
-	// JSON; datetime values go through __frame_data_datetime.
-	string field_param_expr(string field, string ftype)
-		string ref = safe_field_name(field)
-		if ftype == "datetime"
-			return "__frame_data_datetime(" + ref + ")"
-		if ftype == "integer" or ftype == "number" or ftype == "boolean"
-			return ref + ".toString()"
-		return "json.dataToText(" + ref + ")"
-
-	// Source lines appending each field but the primary key `skip_field` to
-	// the JSON array in `params`. skip_first: `params` already holds an
-	// element, so the first appended value needs a leading comma.
-	string generate_field_serialization(string field_names, string field_types, string skip_field, boolean skip_first)
-		string result = ""
-		integer pos = 0
-		integer type_pos = 0
-		boolean first_added = false
-		while pos < field_names.length()
-			integer comma_pos = indexFrom(field_names, ",", pos)
-			if comma_pos == -1
-				comma_pos = field_names.length()
-			integer type_comma = indexFrom(field_types, ",", type_pos)
-			if type_comma == -1
-				type_comma = field_types.length()
-			string field = field_names.substring(pos, comma_pos).trim()
-			string ftype = field_types.substring(type_pos, type_comma).trim()
-			if field != skip_field
-				string separator = ""
-				if skip_first or first_added
-					separator = ", "
-				result = result + "params = params + \"" + separator + "\" + " + field_param_expr(field, ftype) + "\n"
-				first_added = true
-			pos = comma_pos + 1
-			type_pos = type_comma + 1
-		return result
-
 	// UPDATE SET clause over the columns of every field but the primary key:
 	// "col1 = $2, col2 = $3, ..." ($1 is the key).
 	string generate_update_set_sql(string field_names, string field_columns, string pk_field)
@@ -1936,55 +1696,6 @@ functions:
 			baseValue = baseValue.substring(0, baseValue.length() - 4)
 		return pluralize(to_snake_case(baseValue))
 
-
-	// The class-spec field entries for _emit_class_full (typed-emission.md
-	// §3.13), one per field line of `body`: {"name","type","visibility"} plus
-	// "default" — the field's `default:` value (frame-data.ebnf §2.2) as
-	// Clean expression text, so a new record starts with it (Amendment 14).
-	string build_fields_json(string body)
-		string result = "["
-		boolean first = true
-		integer line_start = 0
-		while line_start < body.length()
-			integer line_end = indexFrom(body, "\n", line_start)
-			if line_end == -1
-				line_end = body.length()
-			string line = body.substring(line_start, line_end).trim()
-			string fname = ""
-			if line.length() > 0
-				fname = extract_field_name_from_line(line)
-			if fname.length() > 0
-				string ftype = extract_field_type_from_line(line)
-				// Map DSL types to Clean runtime types (same as parse_field_line)
-				string clean_ftype = ftype
-				if ftype == "datetime" or ftype == "date" or ftype == "text" or ftype == "uuid" or ftype == "json"
-					clean_ftype = "string"
-				if not first
-					result = result + ","
-				// Persisted columns are public: callers construct the record,
-				// read `entity.id` after Database.save (DAT-E002, DAT-Q014) and
-				// mutate fields before re-saving (load-mutate-save, DAT-S001).
-				result = result + "{\"name\":\"" + safe_field_name(fname) + "\",\"type\":\"" + clean_ftype + "\",\"visibility\":\"public\""
-				// Only text and scalar columns take a Clean default; datetime and
-				// other mapped types keep theirs in the column's SQL DEFAULT.
-				string def = field_default_from_line(line)
-				if def.length() > 0 and ftype == clean_ftype
-					result = result + ",\"default\":\"" + lint_json_escape(def) + "\""
-				else
-					// A field without a Clean default starts at its zero
-					// value, so `User()` builds a new record with no
-					// arguments (automatic constructor, decision 2.10 of
-					// batch 2). Mapped types keep their SQL DEFAULT in the
-					// column.
-					string zero = zero_value_source(clean_ftype)
-					if zero.length() > 0
-						result = result + ",\"default\":\"" + lint_json_escape(zero) + "\""
-				result = result + "}"
-				first = false
-			line_start = line_end + 1
-		result = result + "]"
-		return result
-
 	// The starting value of a field of this Clean type, as Clean source:
 	// `0`, `0.0`, `""`, `false`; "" for a type with none.
 	string zero_value_source(string clean_type)
@@ -1997,18 +1708,6 @@ functions:
 		if clean_type == "boolean"
 			return "false"
 		return ""
-
-	// The default value of a field line (`<type> <name> = <value> [: ...]`
-	// after normalization), or "" when it declares none.
-	string field_default_from_line(string line)
-		string norm = normalize_field_line(line)
-		integer colon_pos = norm.indexOf(" : ")
-		if colon_pos != -1
-			norm = norm.substring(0, colon_pos)
-		integer equals_pos = norm.indexOf(" = ")
-		if equals_pos == -1
-			return ""
-		return norm.substring(equals_pos + 3, norm.length()).trim()
 
 	// "$1, $2, ..., $n".
 	string placeholders_sql(integer n)
@@ -2041,101 +1740,6 @@ functions:
 			pos = comma + 1
 			cpos = ccomma + 1
 		return result
-
-	// Body of `boolean save()` (DAT-S001), by primary-key kind (pk_kind_of):
-	//   auto      key unset (0): INSERT ... RETURNING and store the generated
-	//             key; otherwise UPDATE by key.
-	//   uuid      key unset (""): set a UUID v4, INSERT; otherwise UPDATE.
-	//   assigned  the caller sets the key: UPDATE by key, INSERT when no
-	//             row was updated.
-	// A write the database refuses (constraint, missing table, no database) raises a
-	// DB_ERROR instead of returning false (DAT-19).
-	string save_source(string model_name, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind)
-		string pk = safe_field_name(pk_field)
-		string pk_col = column_of(field_names, field_columns, pk_field)
-		boolean int_pk = field_type_of(field_names, field_types, pk_field) == "integer"
-		string other_cols = columns_without(field_names, field_columns, pk_field)
-		integer other_count = count_fields(csv_without(field_names, pk_field))
-		string set_sql = generate_update_set_sql(field_names, field_columns, pk_field)
-		string update_call = ""
-		if set_sql.length() > 0
-			// $1..$n are the key and the fields.
-			update_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_query(__frame_data_sql(" + clean_str("UPDATE " + table_name + " SET " + set_sql) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), " + (other_count + 1).toString() + "), __to_update_params()))"
-		string insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ") VALUES ($1)"
-		if other_count > 0
-			insert_all_sql = "INSERT INTO " + table_name + " (" + pk_col + ", " + other_cols + ") VALUES (" + placeholders_sql(other_count + 1) + ")"
-		string insert_all_call = "__frame_data_affected(" + clean_str(model_name) + ", _db_query(" + clean_str(insert_all_sql) + ", __to_update_params()))"
-
-		string src = ""
-		if pk_kind == "auto"
-			src = "if " + pk + " == 0\n"
-			string insert_sql = "INSERT INTO " + table_name + " DEFAULT VALUES RETURNING " + pk_col
-			if other_count > 0
-				insert_sql = "INSERT INTO " + table_name + " (" + other_cols + ") VALUES (" + placeholders_sql(other_count) + ") RETURNING " + pk_col
-			src = src + "\t" + pk + " = __extract_id(__frame_data_written(" + clean_str(model_name) + ", _db_query(" + clean_str(insert_sql) + ", __to_params())))\n"
-			src = src + "\treturn " + pk + " > 0\n"
-		else if pk_kind == "uuid"
-			src = "if " + pk + " == \"\"\n"
-			src = src + "\tstring __h = _crypto_random_hex(16)\n"
-			src = src + "\tinteger __vi = \"0123456789abcdef\".indexOf(__h.substring(16, 17))\n"
-			src = src + "\t" + pk + " = __h.substring(0, 8) + \"-\" + __h.substring(8, 12) + \"-4\" + __h.substring(13, 16) + \"-\" + \"89ab89ab89ab89ab\".substring(__vi, __vi + 1) + __h.substring(17, 20) + \"-\" + __h.substring(20, 32)\n"
-			src = src + "\treturn " + insert_all_call + " > 0\n"
-		else
-			if not int_pk
-				src = "if " + pk + " == \"\"\n"
-				src = src + "\terror(" + clean_str("VALIDATION: " + model_name + "." + pk_field + " is the primary key and must be set before Database.save") + ")\n"
-			if update_call.length() > 0
-				src = src + "if " + update_call + " > 0\n\treturn true\n"
-			src = src + "return " + insert_all_call + " > 0\n"
-			return src
-		if update_call.length() == 0
-			return src + "return true\n"
-		return src + "return " + update_call + " > 0\n"
-
-	// Body of `boolean delete()` (DAT-S003): lenient — false when no row
-	// was removed (or the key was never set); a database error raises.
-	string delete_source(string model_name, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind)
-		string pk = safe_field_name(pk_field)
-		string pk_type = field_type_of(field_names, field_types, pk_field)
-		string src = ""
-		if pk_type == "integer"
-			if pk_kind == "auto"
-				src = "if " + pk + " == 0\n\treturn false\n"
-		else
-			src = "if " + pk + " == \"\"\n\treturn false\n"
-		string pk_col = column_of(field_names, field_columns, pk_field)
-		src = src + "return __frame_data_affected(" + clean_str(model_name) + ", _db_query(__frame_data_sql(" + clean_str("DELETE FROM " + table_name) + " + __" + model_name + "_where(" + clean_str(pk_col + " = $1") + "), 1), \"[\" + " + field_param_expr(pk_field, pk_type) + " + \"]\")) > 0\n"
-		return src
-
-	// Body of `boolean migrate()` (DAT-C005): CREATE TABLE IF NOT EXISTS,
-	// then one CREATE INDEX per entry of indexes_sql (newline-separated).
-	// A database-generated integer key is declared here, per engine.
-	string migrate_source(string table_name, string field_defs, string indexes_sql, string pk_col, string pk_kind)
-		string src = ""
-		if pk_kind == "auto"
-			// The generated key is `SERIAL` on Postgres; SQLite only assigns a
-			// key to an `INTEGER PRIMARY KEY` column, so probe the engine first.
-			src = "string __pk_def = " + clean_str(pk_col + " SERIAL PRIMARY KEY") + "\n"
-			src = src + "string __engine_probe = _db_query(\"SELECT sqlite_version() AS v\", \"[]\")\n"
-			src = src + "if __engine_probe.indexOf(\"\\\"ok\\\":true\") != -1\n"
-			src = src + "\t__pk_def = " + clean_str(pk_col + " INTEGER PRIMARY KEY AUTOINCREMENT") + "\n"
-			string defs_tail = ""
-			if field_defs.length() > 0
-				defs_tail = ", " + field_defs
-			src = src + "integer affected = _db_execute(" + clean_str("CREATE TABLE IF NOT EXISTS " + table_name + " (") + " + __pk_def + " + clean_str(defs_tail + ")") + ", \"[]\")\n"
-		else
-			src = "integer affected = _db_execute(" + clean_str("CREATE TABLE IF NOT EXISTS " + table_name + " (" + field_defs + ")") + ", \"[]\")\n"
-		integer line_start = 0
-		while line_start < indexes_sql.length()
-			integer line_end = indexFrom(indexes_sql, "\n", line_start)
-			if line_end == -1
-				line_end = indexes_sql.length()
-			string idx_stmt = indexes_sql.substring(line_start, line_end).trim()
-			if idx_stmt.length() > 0
-				src = src + "_db_execute(" + clean_str(idx_stmt) + ", \"[]\")\n"
-			line_start = line_end + 1
-		src = src + "return affected >= 0\n"
-		return src
 
 	// Comma-separated field list with the `skip_field` entry removed.
 	string csv_without(string field_names, string skip_field)
@@ -2174,120 +1778,12 @@ functions:
 	string method_entry(string name, string params_json, string return_type, integer body_h)
 		return "{\"kind\":\"inline\",\"name\":\"" + name + "\",\"params\":" + params_json + ",\"return_type\":\"" + return_type + "\",\"body_handle\":" + body_h.toString() + "}"
 
-	// The methods array of class M: save/delete (Persist), migrate, and the
-	// private parameter serializers. Returns "" with the sticky error set on
-	// failure.
-	string build_methods_json(integer:32 ctx, string model_name, string table_name, string field_names, string field_types, string field_columns, string pk_field, string pk_kind, string field_defs, string indexes_sql)
-		string pk_col = column_of(field_names, field_columns, pk_field)
-		integer save_h = body_from_source(ctx, save_source(model_name, table_name, field_names, field_types, field_columns, pk_field, pk_kind))
-		if save_h == 0
-			return ""
-		string methods = "[" + method_entry("__frame_data_save", "[]", "boolean", save_h)
-
-		integer del_h = body_from_source(ctx, delete_source(model_name, table_name, field_names, field_types, field_columns, pk_field, pk_kind))
-		if del_h == 0
-			return ""
-		methods = methods + "," + method_entry("__frame_data_delete", "[]", "boolean", del_h)
-		// The one-class form's own save()/delete() (removed with that form).
-		integer wsave_h = body_from_source(ctx, "return __frame_data_save()\n")
-		if wsave_h == 0
-			return ""
-		methods = methods + "," + method_entry("save", "[]", "boolean", wsave_h)
-		integer wdel_h = body_from_source(ctx, "return __frame_data_delete()\n")
-		if wdel_h == 0
-			return ""
-		methods = methods + "," + method_entry("delete", "[]", "boolean", wdel_h)
-
-		integer mig_h = body_from_source(ctx, migrate_source(table_name, field_defs, indexes_sql, pk_col, pk_kind))
-		if mig_h == 0
-			return ""
-		methods = methods + "," + method_entry("migrate", "[]", "boolean", mig_h)
-
-		// __to_params(): INSERT parameters, every field but the key.
-		string tp_src = "string params = \"[\"\n" + generate_field_serialization(field_names, field_types, pk_field, false) + "return params + \"]\"\n"
-		integer tp_h = body_from_source(ctx, tp_src)
-		if tp_h == 0
-			return ""
-		methods = methods + "," + method_entry("__to_params", "[]", "string", tp_h)
-
-		// __to_update_params(): the key ($1) followed by the other fields.
-		string tup_src = "string params = \"[\" + " + field_param_expr(pk_field, field_type_of(field_names, field_types, pk_field)) + "\n" + generate_field_serialization(field_names, field_types, pk_field, true) + "return params + \"]\"\n"
-		integer tup_h = body_from_source(ctx, tup_src)
-		if tup_h == 0
-			return ""
-		methods = methods + "," + method_entry("__to_update_params", "[]", "string", tup_h)
-
-		// __extract_id(result): Postgres answers INSERT ... RETURNING with a
-		// row (`"<key column>":N`); SQLite reports `"last_insert_id":N`.
-		string eid_src = "integer id_pos = result.indexOf(" + clean_str("\"" + pk_col + "\":") + ")\n"
-		eid_src = eid_src + "integer key_len = " + (pk_col.length() + 3).toString() + "\n"
-		eid_src = eid_src + "if id_pos == -1\n"
-		eid_src = eid_src + "\tid_pos = result.indexOf(\"\\\"last_insert_id\\\":\")\n"
-		eid_src = eid_src + "\tkey_len = 17\n"
-		eid_src = eid_src + "if id_pos == -1\n"
-		eid_src = eid_src + "\treturn 0\n"
-		eid_src = eid_src + "integer value_start = id_pos + key_len\n"
-		eid_src = eid_src + "integer value_end = value_start\n"
-		eid_src = eid_src + "while value_end < result.length()\n"
-		eid_src = eid_src + "\tstring ch = result.substring(value_end, value_end + 1)\n"
-		eid_src = eid_src + "\tif ch == \",\" or ch == \"}\" or ch == \" \"\n"
-		eid_src = eid_src + "\t\tbreak\n"
-		eid_src = eid_src + "\tvalue_end = value_end + 1\n"
-		eid_src = eid_src + "return result.substring(value_start, value_end).toInteger()\n"
-		integer eid_h = body_from_source(ctx, eid_src)
-		if eid_h == 0
-			return ""
-		methods = methods + "," + method_entry("__extract_id", "[{\"name\":\"result\",\"type\":\"string\"}]", "integer", eid_h)
-		return methods + "]"
-
 	// Clean statements that raise when the _db_query result `json_var`
 	// reports a failed query (stdlib §9: database functions raise on query
 	// errors instead of answering as if no row matched).
 	string raise_on_db_error(string json_var)
-		string src = "if __frame_data_text(__frame_data_decode(" + json_var + ").ok) == \"false\"\n"
+		string src = "if not " + json_var + ".startsWith(\"\{\\\"ok\\\":true\")\n"
 		src = src + "\t__frame_data_fail(\"\", " + json_var + ")\n"
-		return src
-
-	// Source lines (one tab deep) copying each primitive column of the row
-	// `__row_data` into the matching field of `__row`, each read as text; a field reads its
-	// `as "<column>"` column (DAT-M017).
-	string row_field_assignments(string field_names, string field_types, string field_columns)
-		string src = ""
-		integer fpos = 0
-		integer tpos = 0
-		while fpos < field_names.length()
-			integer comma = indexFrom(field_names, ",", fpos)
-			if comma == -1
-				comma = field_names.length()
-			integer tcomma = indexFrom(field_types, ",", tpos)
-			if tcomma == -1
-				tcomma = field_types.length()
-			string field = field_names.substring(fpos, comma).trim()
-			string ftype = field_types.substring(tpos, tcomma).trim()
-			if is_primitive_type(ftype)
-				string col = column_of(field_names, field_columns, field)
-				string column = "__frame_data_text(__row_data[" + clean_str(col) + "])"
-				string baseValue = "\t__row." + safe_field_name(field) + " = " + column
-				if ftype == "integer" or ftype == "number"
-					// A column missing from the row (a `select:` without it)
-					// or NULL reads as "": the field keeps its default, as
-					// the conversion raises on "".
-					string vvar = "__v_" + safe_field_name(field)
-					string conv = ".toInteger()"
-					if ftype == "number"
-						conv = ".toNumber()"
-					src = src + "\tstring " + vvar + " = " + column + "\n"
-					src = src + "\tif " + vvar + " != \"\"\n"
-					src = src + "\t\t__row." + safe_field_name(field) + " = " + vvar + conv + "\n"
-				else if ftype == "boolean"
-					// SQLite stores booleans as 0/1; Postgres returns true/false.
-					string bvar = "__b_" + safe_field_name(field)
-					src = src + "\tstring " + bvar + " = " + column + "\n"
-					src = src + "\t__row." + safe_field_name(field) + " = (" + bvar + " == \"true\") or (" + bvar + " == \"1\")\n"
-				else
-					src = src + baseValue + "\n"
-			fpos = comma + 1
-			tpos = tcomma + 1
 		return src
 
 	// Source of __M_cols(sql): rewrites every field name of M that has an
@@ -2356,37 +1852,6 @@ functions:
 		src = src + "\t\t__i = __i + 1\n"
 		src = src + "return __out\n"
 		return src
-
-	// Top-level helpers shared by the class and by every query on M:
-	//   __M_table()          the table name (DAT-M018)
-	//   __M_cols(sql)        renamed field names rewritten to columns (DAT-M017)
-	//   __M_cond(w)          w with its field names resolved to columns
-	//   __M_where(w)         " WHERE <cond>", or "" when there is no condition
-	//   __parse_as_M(json)   rows of a _db_query result as list<M>
-	//   __first_as_M(json)   first row or none (DAT-Q001)
-	//   __find_or_fail_as_M  first row or NOT_FOUND (DAT-Q002)
-	//   __M_count(w, p) / __M_exists(w, p)  (DAT-Q004 / DAT-Q003); p holds
-	//                        the bound where: values (comma-separated JSON)
-	integer emit_model_helpers(integer:32 ctx, string model_name, string table_name, string field_names, string field_types, string field_columns)
-		if emit_shared_model_helpers(ctx, model_name, table_name, field_names, field_columns) != 0
-			return 1
-		string pa = "list<" + model_name + "> __result = []\n"
-		pa = pa + raise_on_db_error("__json")
-		// Rows are read up to the first missing (or JSON null) one.
-		pa = pa + "any __pa_rows = __frame_data_decode(__json).data.rows\n"
-		pa = pa + "integer __i = 0\n"
-		pa = pa + "any __row_data = __pa_rows[0]\n"
-		pa = pa + "while __row_data isnt none\n"
-		pa = pa + "\t" + model_name + " __row = " + model_name + "()\n"
-		pa = pa + row_field_assignments(field_names, field_types, field_columns)
-		pa = pa + "\t__result.add(__row)\n"
-		pa = pa + "\t__i = __i + 1\n"
-		pa = pa + "\t__row_data = __pa_rows[__i]\n"
-		pa = pa + "return __result\n"
-		integer list_t = _type_array(ctx, _type_class_ref(ctx, model_name))
-		if emit_fn(ctx, "__parse_as_" + model_name, string_param(ctx, "__json"), list_t, pa) != 0
-			return 1
-		return emit_row_readers(ctx, model_name, table_name)
 
 	// __M_table, __M_cols, __M_cond and __M_where.
 	integer emit_shared_model_helpers(integer:32 ctx, string model_name, string table_name, string field_names, string field_columns)
@@ -2523,7 +1988,7 @@ functions:
 		string pg = paged_name + " __pr = " + paged_name + "()\n"
 		pg = pg + raise_on_db_error("__json")
 		pg = pg + "any __pr_data = __frame_data_decode(__json).data\n"
-		pg = pg + "__pr.items = __parse_as_" + model_name + "(\"\{\\\"data\\\":\{\\\"rows\\\":\" + __frame_data_text(__pr_data.data) + \"\}\}\")\n"
+		pg = pg + "__pr.items = __parse_as_" + model_name + "(\"\{\\\"ok\\\":true,\\\"data\\\":\{\\\"rows\\\":\" + __frame_data_text(__pr_data.data) + \"\}\}\")\n"
 		// A total the result does not carry reads as "" and keeps the
 		// field's 0 (the conversion raises on "").
 		pg = pg + "string __pr_v = __frame_data_text(__pr_data.total)\n"
@@ -2543,7 +2008,7 @@ functions:
 		string cr = cursor_name + " __cr = " + cursor_name + "()\n"
 		cr = cr + raise_on_db_error("__json")
 		cr = cr + "any __cr_data = __frame_data_decode(__json).data\n"
-		cr = cr + "__cr.items = __parse_as_" + model_name + "(\"\{\\\"data\\\":\{\\\"rows\\\":\" + __frame_data_text(__cr_data.data) + \"\}\}\")\n"
+		cr = cr + "__cr.items = __parse_as_" + model_name + "(\"\{\\\"ok\\\":true,\\\"data\\\":\{\\\"rows\\\":\" + __frame_data_text(__cr_data.data) + \"\}\}\")\n"
 		cr = cr + "string __cr_next = __frame_data_text(__cr_data.next_cursor)\n"
 		cr = cr + "if __cr_next == \"null\"\n"
 		cr = cr + "\t__cr_next = \"\"\n"
@@ -2629,97 +2094,6 @@ functions:
 			line_start = line_end + 1
 		return false
 
-	// Expand `data M:` (frame-data.ebnf §2) into class M plus its helpers.
-	integer expand_data_model(integer:32 ctx, string model_name, string body)
-		_ctx_set_error_context(ctx, "PLUGIN-DATA-MODEL", "expand_data_model for " + model_name)
-
-		// The v2 `fields:` sub-block is rewritten into `<type> <name> [= default]
-		// [: constraints]` lines, the shape the field helpers below consume.
-		// The original body keeps the table/indexes/relations/queries
-		// sub-blocks.
-		string orig_v2_body = body
-		boolean v2_form = is_v2_sub_block_form(body)
-		if v2_form
-			string fields_body = extract_v2_sub_block(body, "fields")
-			if extract_v2_field_names(fields_body).length() == 0
-				return plugin_error(ctx, "FRAME-DATA-E020", "data " + model_name + ": `fields:` sub-block is missing or empty (spec DAT-M015)")
-			body = synthesize_v1_body_from_v2_fields(fields_body)
-
-		// A model without a `primary` field has the generated integer key
-		// `id` (DAT-E002); declare it when the fields leave it out.
-		if not body_has_id_field(body) and not body_has_pk_field(body)
-			body = "integer id\n" + body
-
-		string table_name = default_table_name(model_name)
-		string declared_table = ""
-		if v2_form
-			declared_table = extract_v2_table_line(orig_v2_body)
-		if declared_table.length() > 0
-			table_name = declared_table
-		string field_names = extract_field_names(body)
-		string field_types = extract_field_types(body)
-		string field_columns = extract_field_columns(body)
-		// Queries expanded later in the build check their field names
-		// against this list (DAT-23, check_query_fields).
-		_build_state_set("frame.data:fields:" + model_name, field_names)
-		string pk_field = pk_field_of(body)
-		string pk_kind = pk_kind_of(body, pk_field, field_type_of(field_names, field_types, pk_field))
-		string field_defs = generate_field_definitions(body, pk_field, pk_kind)
-		string fields_json = build_fields_json(body)
-
-		// indexes: (DAT-M019) plus an index on every belongs_to foreign key
-		// (DAT-M020), all created by migrate() after CREATE TABLE.
-		string indexes_sql = ""
-		if v2_form
-			string indexes_body = extract_v2_sub_block(orig_v2_body, "indexes")
-			if indexes_body.length() > 0
-				indexes_sql = generate_indexes_sql_list(indexes_body, table_name, field_names, field_columns)
-			string relations_body = extract_v2_sub_block(orig_v2_body, "relations")
-			if relations_body.length() > 0
-				string fk_indexes_sql = generate_relation_fk_indexes_sql(parse_v2_relations_body(relations_body), table_name, field_names, field_columns)
-				if fk_indexes_sql.length() > 0
-					if indexes_sql.length() > 0
-						indexes_sql = indexes_sql + "\n"
-					indexes_sql = indexes_sql + fk_indexes_sql
-
-		string methods_json = build_methods_json(ctx, model_name, table_name, field_names, field_types, field_columns, pk_field, pk_kind, field_defs, indexes_sql)
-		if _ctx_had_error(ctx) != 0 or methods_json.length() == 0
-			return 1
-
-		// queries: methods become class methods (DAT-A006).
-		if v2_form
-			string queries_body = extract_v2_sub_block(orig_v2_body, "queries")
-			if queries_body.length() > 0
-				string queries_entries = emit_queries_methods_json(ctx, queries_body, model_name)
-				if _ctx_had_error(ctx) != 0
-					return 1
-				if queries_entries.length() > 0
-					methods_json = methods_json.substring(0, methods_json.length() - 1) + queries_entries + "]"
-
-		// `cans: ["Persist"]` makes M conform to the capability emitted by
-		// emit_module_helpers_typed, so Database.save(m) dispatches to m.save().
-		string class_spec = "{\"name\":\"" + model_name + "\""
-		class_spec = class_spec + ",\"table_name\":\"" + table_name + "\""
-		class_spec = class_spec + ",\"parent\":null"
-		class_spec = class_spec + ",\"fields\":" + fields_json
-		class_spec = class_spec + ",\"methods\":" + methods_json
-		class_spec = class_spec + ",\"cans\":[\"Persist\"]"
-		class_spec = class_spec + "}"
-		_emit_class_full(ctx, _batch_stringLit(ctx, class_spec), 1)
-		if _ctx_had_error(ctx) != 0
-			return 1
-
-		if emit_model_helpers(ctx, model_name, table_name, field_names, field_types, field_columns) != 0
-			return 1
-		string relations_tuples = ""
-		if v2_form
-			relations_tuples = parse_v2_relations_body(extract_v2_sub_block(orig_v2_body, "relations"))
-		if emit_relation_helpers(ctx, model_name, table_name, field_names, field_columns, pk_field, relations_tuples) != 0
-			return 1
-		if emit_pagination_classes(ctx, model_name) != 0
-			return 1
-		return 0
-
 // ============================================================================
 // DATA COMPANIONS (decision 4.3, gap DAT-01): entity + `<Entity>Data`
 // ============================================================================
@@ -2744,6 +2118,24 @@ functions:
 			return false
 		string first = name.substring(0, 1)
 		return first >= "A" and first <= "Z"
+
+	// "name:kind,..." for every stored field: kind is the JSON Schema type of
+	// the entity field (integer, number, boolean, string).
+	string json_kinds(string field_names, string entity_types)
+		string out = ""
+		list<string> names = field_names.split(",")
+		list<string> types = entity_types.split(",")
+		integer i = 0
+		while i < names.length()
+			string t = base_type(types[i].trim())
+			string kind = "string"
+			if t == "integer" or t == "number" or t == "boolean"
+				kind = t
+			if out.length() > 0
+				out = out + ","
+			out = out + names[i].trim() + ":" + kind
+			i = i + 1
+		return out
 
 	// The entity a companion pairs with: its name without `Data`.
 	string companion_entity(string name)
@@ -3000,6 +2392,9 @@ functions:
 		string pk_kind = pk_kind_of(body, pk_field, base_type(field_type_of(field_names, field_types, pk_field)))
 		string pk_col = column_of(field_names, field_columns, pk_field)
 		string entity_types = entity_field_types(field_names, field_types, pk_field, pk_kind)
+		// Other libraries read the entity's stored fields and their JSON
+		// kinds (frame.mcp tool param schemas, gap MCP-06).
+		_build_state_set("frame.data:types:" + entity, json_kinds(field_names, entity_types))
 
 		// The extension of the entity: Persist methods and bind values.
 		integer save_h = body_from_source(ctx, entity_save_source(entity, table_name, field_names, field_types, field_columns, pk_field, pk_kind))
@@ -3028,7 +2423,10 @@ functions:
 			return 1
 		methods = methods + "," + method_entry("__frame_data_update_params", "[]", "string", up_h) + "]"
 		string ext = "\{\"name\":\"" + entity + "\""
-		ext = ext + ",\"extend\":\{\"origin\":\"data " + companion + "\",\"missing_class_code\":\"DATA005\",\"missing_field_code\":\"DATA001\",\"field_type_code\":\"DATA002\"\}"
+		ext = ext + ",\"extend\":\{\"origin\":\"data " + companion + "\",\"missing_class_code\":\"DATA005\",\"missing_field_code\":\"DATA001\",\"field_type_code\":\"DATA002\""
+		// DAT-02: in a project the entity lives in app/entities/<Entity>.cln
+		// and the companion in app/data/<Entity>Data.cln.
+		ext = ext + ",\"class_home\":\"app/entities/" + entity + ".cln\",\"block_home\":\"app/data/" + companion + ".cln\",\"home_code\":\"FRAME-DATA-E030\"\}"
 		ext = ext + ",\"parent\":null,\"fields\":" + extension_fields_json(field_names, entity_types)
 		ext = ext + ",\"methods\":" + methods + ",\"cans\":[\"Persist\"]\}"
 		_emit_class_full(ctx, _batch_stringLit(ctx, ext), 1)
@@ -3104,7 +2502,7 @@ functions:
 		while search_pos < body.length()
 			if body.substring(search_pos, search_pos + 1) == "\n"
 				string after_newline = body.substring(search_pos + 1, body.length()).trim()
-				if after_newline.startsWith("where:") or after_newline.startsWith("order:") or after_newline.startsWith("limit:") or after_newline.startsWith("offset:") or after_newline.startsWith("link:") or after_newline.startsWith("join:") or after_newline.startsWith("set:") or after_newline.startsWith("sql:") or after_newline.startsWith("params:") or after_newline.startsWith("up:") or after_newline.startsWith("down:") or after_newline.startsWith("paginate:") or after_newline.startsWith("cursor:") or after_newline.startsWith("select:") or after_newline.startsWith("group:") or after_newline.startsWith("having:") or after_newline.startsWith("include:") or after_newline.startsWith("match:") or after_newline.startsWith("on_insert:")
+				if after_newline.startsWith("where:") or after_newline.startsWith("order:") or after_newline.startsWith("limit:") or after_newline.startsWith("offset:") or after_newline.startsWith("link:") or after_newline.startsWith("join:") or after_newline.startsWith("set:") or after_newline.startsWith("sql:") or after_newline.startsWith("params:") or after_newline.startsWith("up:") or after_newline.startsWith("down:") or after_newline.startsWith("paginate:") or after_newline.startsWith("cursor:") or after_newline.startsWith("select:") or after_newline.startsWith("group:") or after_newline.startsWith("having:") or after_newline.startsWith("include:") or after_newline.startsWith("match:") or after_newline.startsWith("on_insert:") or after_newline.startsWith("page:") or after_newline.startsWith("perPage:") or after_newline.startsWith("after:") or after_newline.startsWith("by:")
 					end_pos = search_pos
 					break
 			search_pos = search_pos + 1
@@ -3242,35 +2640,6 @@ functions:
 			return "(NOW() " + op + " INTERVAL '" + arg + " " + time_unit + "')"
 		return expr
 
-	// Lower a JSON path_identifier (DAT-Q016) on the read side to JSON_EXTRACT.
-	// Returns the original token unchanged when no path syntax is present.
-	string lower_json_path(string token)
-		string t = token.trim()
-		integer dot_pos = t.indexOf(".")
-		integer brk_pos = t.indexOf("[")
-		if dot_pos == -1 and brk_pos == -1
-			return token
-		integer cut = t.length()
-		if dot_pos != -1 and dot_pos < cut
-			cut = dot_pos
-		if brk_pos != -1 and brk_pos < cut
-			cut = brk_pos
-		string col = t.substring(0, cut).trim()
-		if col.length() == 0
-			return token
-		string first_ch = col.substring(0, 1)
-		if not ((first_ch >= "a" and first_ch <= "z") or (first_ch >= "A" and first_ch <= "Z") or first_ch == "_")
-			return token
-		string path_suffix = t.substring(cut, t.length())
-		string json_path = "$"
-		if path_suffix.startsWith(".")
-			json_path = json_path + path_suffix
-		else if path_suffix.startsWith("[")
-			json_path = json_path + path_suffix
-		else
-			return token
-		return "JSON_EXTRACT(" + col + ", '" + json_path + "')"
-
 	// Parse a single condition. Converts Clean operators to SQL and quotes strings.
 	string parse_condition(string condition)
 		string result = condition
@@ -3310,23 +2679,6 @@ functions:
 					result = result + field + " " + direction
 				else
 					result = result + line
-			line_start = line_end + 1
-		return result
-
-	// Parse group: body into a SQL GROUP BY column list.
-	string parse_group_clause(string group_body)
-		string body = group_body.trim()
-		string result = ""
-		integer line_start = 0
-		while line_start < body.length()
-			integer line_end = indexFrom(body, "\n", line_start)
-			if line_end == -1
-				line_end = body.length()
-			string line = body.substring(line_start, line_end).trim()
-			if line.length() > 0
-				if result.length() > 0
-					result = result + ", "
-				result = result + line
 			line_start = line_end + 1
 		return result
 
@@ -3435,31 +2787,11 @@ functions:
 			t = t.substring(1, t.length() - 1).trim()
 		return t
 
-	// True when `name` is a whole entry of the comma-separated `csv`.
-	// (csv_contains, defined with the validators, does the work.)
-	boolean is_qualifier(string csv, string name)
-		return csv_contains(csv, name)
-
 	// Left-hand side of a where/select item as SQL (DAT-C010): a column, a
-	// table-qualified column, `<alias>.<column>` for join aliases and
-	// include: relations (listed in `qualifiers`), or a JSON path on a json
-	// column (DAT-Q016).
+	// table-qualified column, or `<relation>.<column>` for include:
+	// relations (listed in `qualifiers`).
 	string qualify_lhs(string lhs, string qualifiers)
-		string t = lhs.trim()
-		if t.startsWith("\{\{T:")
-			return t
-		integer dot = t.indexOf(".")
-		integer brk = t.indexOf("[")
-		if dot == -1 and brk == -1
-			return t
-		integer cut = t.length()
-		if dot != -1 and dot < cut
-			cut = dot
-		if brk != -1 and brk < cut
-			cut = brk
-		if is_qualifier(qualifiers, t.substring(0, cut))
-			return t
-		return lower_json_path(t)
+		return lhs.trim()
 
 	// SQL literal for a Clean literal token: a quoted string (with `'`
 	// doubled), a number, true/false or none (alias null). "" when `tok` is
@@ -3476,7 +2808,7 @@ functions:
 			return t
 		return ""
 
-	// A where:/having: condition is built in one of two parts, both from
+	// A where: condition is built in one of two parts, both from
 	// the same walk so they stay in step:
 	//   "sql"     SQL text with a `?` placeholder for every run-time value
 	//             (numbered $1, $2, ... at run time by __frame_data_sql);
@@ -3728,12 +3060,12 @@ functions:
 			e = cat_expr(e, w)
 		return cat_expr(e, clean_str(")"))
 
-	// A query with include: and no group: filters through the semi-join, so
-	// its outer SELECT has no relation tables: select:/order: may only name
-	// the model's own columns. "" when the query is fine, else the message.
+	// A query with include: filters through the semi-join, so its outer
+	// SELECT has no relation tables: select:/order: may only name the
+	// model's own columns. "" when the query is fine, else the message.
 	string include_scope_error(string model_name, string dsl_body)
 		string inc = csv_of(extract_subblock(dsl_body, "include:"))
-		if inc.length() == 0 or extract_subblock(dsl_body, "group:").length() > 0
+		if inc.length() == 0
 			return ""
 		string sel = extract_subblock(dsl_body, "select:")
 		string ord = extract_subblock(dsl_body, "order:")
@@ -3744,7 +3076,7 @@ functions:
 				e = inc.length()
 			string rel = inc.substring(pos, e).trim()
 			if rel.length() > 0 and (word_ref_in(sel, rel + ".") or word_ref_in(ord, rel + "."))
-				return model_name + ": `" + rel + ".<column>` in select:/order: — an include:d relation filters rows (each " + model_name + " once); select and order by " + model_name + "'s own columns, or add group: (spec DAT-Q008/DAT-Q020)"
+				return model_name + ": `" + rel + ".<column>` in select:/order: — an include:d relation filters rows (each " + model_name + " once); select and order by " + model_name + "'s own columns, or write a report class with db.queryAs (spec DAT-Q008/DAT-Q020)"
 			pos = e + 1
 		return ""
 
@@ -3777,7 +3109,7 @@ functions:
 				string join_model = line.substring(0, space_pos)
 				string cond = line.substring(space_pos + 1, line.length()).trim()
 				cond = cond.replace(" == ", " = ")
-				cond = resolve_model_refs(cond, model_name, "")
+				cond = resolve_model_refs(cond, model_name)
 				cond = replace_qualifier(cond, join_model, table_ref(join_model))
 				if cond.indexOf(baseValue + ".") == -1
 					cond = (" " + cond + " ").replace(" id ", " " + baseValue + ".id ").trim()
@@ -3805,110 +3137,11 @@ functions:
 			at = indexFrom(text, needle, at + needle.length())
 		return out + text.substring(done, text.length())
 
-	// Rewrite `<Model>.` references to `<table>.` for the primary model and
-	// every model named in a join: body.
-	string resolve_model_refs(string sql, string primary_model, string join_body)
-		string result = sql
-		if primary_model.length() > 0
-			result = replace_qualifier(result, primary_model, table_ref(primary_model))
-		integer line_start = 0
-		while line_start < join_body.length()
-			integer line_end = indexFrom(join_body, "\n", line_start)
-			if line_end == -1
-				line_end = join_body.length()
-			string line = join_body.substring(line_start, line_end).trim()
-			integer as_pos = line.indexOf(" as ")
-			if as_pos != -1 and line.endsWith(":")
-				string join_model = line.substring(0, as_pos).trim()
-				if join_model != primary_model
-					result = replace_qualifier(result, join_model, table_ref(join_model))
-			line_start = line_end + 1
-		return result
-
-	// Aliases declared by a join: body (`Model as alias [left|right]:`).
-	string join_aliases(string join_body)
-		string out = ""
-		integer line_start = 0
-		while line_start < join_body.length()
-			integer line_end = indexFrom(join_body, "\n", line_start)
-			if line_end == -1
-				line_end = join_body.length()
-			string line = join_body.substring(line_start, line_end).trim()
-			integer as_pos = line.indexOf(" as ")
-			if as_pos != -1 and line.endsWith(":")
-				string alias = line.substring(as_pos + 4, line.length() - 1).trim()
-				if alias.endsWith(" left") or alias.endsWith(" right")
-					alias = alias.substring(0, alias.lastIndexOf(" ")).trim()
-				if out.length() > 0
-					out = out + ","
-				out = out + alias
-			line_start = line_end + 1
-		return out
-
-	// join: entries (frame-data.ebnf §5.6, DAT-Q017):
-	//   <Model> as <alias> [left|right]:
-	//       on:
-	//           <condition>
-	string parse_join_clause(string join_body, string primary_model, string qualifiers)
-		string result = ""
-		integer line_start = 0
-		while line_start < join_body.length()
-			integer line_end = indexFrom(join_body, "\n", line_start)
-			if line_end == -1
-				line_end = join_body.length()
-			string line = join_body.substring(line_start, line_end).trim()
-			integer as_pos = line.indexOf(" as ")
-			if as_pos != -1 and line.endsWith(":")
-				string join_model = line.substring(0, as_pos).trim()
-				string after_as = line.substring(as_pos + 4, line.length() - 1).trim()
-				string join_type = "INNER JOIN"
-				string alias = after_as
-				if after_as.endsWith(" left")
-					join_type = "LEFT JOIN"
-					alias = after_as.substring(0, after_as.length() - 5).trim()
-				else if after_as.endsWith(" right")
-					join_type = "RIGHT JOIN"
-					alias = after_as.substring(0, after_as.length() - 6).trim()
-				string conds = ""
-				integer scan = line_end + 1
-				boolean done = false
-				while scan < join_body.length() and not done
-					integer s_end = indexFrom(join_body, "\n", scan)
-					if s_end == -1
-						s_end = join_body.length()
-					string s_line = join_body.substring(scan, s_end).trim()
-					if s_line.indexOf(" as ") != -1 and s_line.endsWith(":")
-						done = true
-					else
-						if s_line.startsWith("on:")
-							s_line = s_line.substring(3, s_line.length()).trim()
-						if s_line.length() > 0
-							string c = resolve_model_refs(s_line, primary_model, join_body).replace(" == ", " = ")
-							if conds.length() > 0
-								conds = conds + " AND "
-							conds = conds + c
-						scan = s_end + 1
-				result = result + " " + join_type + " " + table_ref(join_model) + " " + alias + " ON " + conds
-				line_start = scan
-			else
-				line_start = line_end + 1
-		return result
-
-	// A value line of a paginate:/cursor: clause: `<name>: <expr>`
-	// (frame-data.ebnf §5.3) or the older `<name> <expr>`. "" when absent.
-	string extract_paginate_field(string clause_body, string field_name)
-		integer line_start = 0
-		while line_start < clause_body.length()
-			integer line_end = indexFrom(clause_body, "\n", line_start)
-			if line_end == -1
-				line_end = clause_body.length()
-			string line = clause_body.substring(line_start, line_end).trim()
-			if line.startsWith(field_name + ":")
-				return line.substring(field_name.length() + 1, line.length()).trim()
-			if line.startsWith(field_name + " ") or line.startsWith(field_name + "\t")
-				return line.substring(field_name.length() + 1, line.length()).trim()
-			line_start = line_end + 1
-		return ""
+	// Rewrite `<Model>.` references to `<table>.` for the queried model.
+	string resolve_model_refs(string sql, string primary_model)
+		if primary_model.length() == 0
+			return sql
+		return replace_qualifier(sql, primary_model, table_ref(primary_model))
 
 	// True when `s` is a non-empty run of decimal digits.
 	boolean is_digits(string s)
@@ -3946,18 +3179,12 @@ functions:
 
 	// Qualifiers usable as `<q>.<column>` in where:/select: (DAT-C010).
 	string query_qualifiers(string dsl_body)
-		string q = join_aliases(extract_subblock(dsl_body, "join:"))
-		string inc = csv_of(extract_subblock(dsl_body, "include:"))
-		if inc.length() > 0
-			if q.length() > 0
-				q = q + ","
-			q = q + inc
-		return q
+		return csv_of(extract_subblock(dsl_body, "include:"))
 
 	// The condition of a query (without WHERE) in part `part` (see
 	// build_condition_expr), with `<Model>.` references resolved.
 	// With include: the condition is the semi-join include_semijoin_expr
-	// builds (except for a grouped find, see select_sql_expr).
+	// builds.
 	string query_where_expr(string model_name, string dsl_body, string part)
 		string w = clause_expr(model_name, dsl_body, "where:", part)
 		string inc = csv_of(extract_subblock(dsl_body, "include:"))
@@ -3965,22 +3192,20 @@ functions:
 			return w
 		return include_semijoin_expr(model_name, inc, w, extract_subblock(dsl_body, "where:").length() > 0)
 
-	// A where:/having: clause of a query in part `part`.
+	// The where: clause of a query in part `part`.
 	string clause_expr(string model_name, string dsl_body, string clause, string part)
 		string body = extract_subblock(dsl_body, clause)
 		if body.length() == 0
 			if part == "params"
 				return ""
 			return "\"\""
-		string join_clause = extract_subblock(dsl_body, "join:")
-		string resolved = resolve_link_refs(resolve_model_refs(body, model_name, join_clause), extract_subblock(dsl_body, "link:"))
+		string resolved = resolve_link_refs(resolve_model_refs(body, model_name), extract_subblock(dsl_body, "link:"))
 		return build_where_expr(resolved, query_qualifiers(dsl_body), part)
 
 	// Bound parameters of a find/first/findOrFail query (JSON array text):
-	// the where: values, then the having: values, in the order their
-	// placeholders appear in the SQL.
+	// the where: values, in the order their placeholders appear in the SQL.
 	string select_params_expr(string model_name, string dsl_body)
-		string p = param_cat(query_where_expr(model_name, dsl_body, "params"), clause_expr(model_name, dsl_body, "having:", "params"))
+		string p = query_where_expr(model_name, dsl_body, "params")
 		if p.length() == 0
 			p = "\"\""
 		return "__frame_data_params(" + p + ")"
@@ -4012,45 +3237,28 @@ functions:
 	// Clean expression for the full SELECT of find/first/findOrFail.
 	string select_sql_expr(string model_name, string dsl_body, boolean single_row)
 		string q = query_qualifiers(dsl_body)
-		string join_clause = extract_subblock(dsl_body, "join:")
 		string link_clause = extract_subblock(dsl_body, "link:")
-		string include_clause = extract_subblock(dsl_body, "include:")
 		string select_clause = extract_subblock(dsl_body, "select:")
-		string group_clause = extract_subblock(dsl_body, "group:")
-		string having_clause = extract_subblock(dsl_body, "having:")
 		string order_clause = extract_subblock(dsl_body, "order:")
 		string limit_clause = extract_subblock(dsl_body, "limit:")
 		string offset_clause = extract_subblock(dsl_body, "offset:")
 
 		string projection = "*"
 		if select_clause.length() > 0
-			projection = parse_select_clause(resolve_model_refs(select_clause, model_name, join_clause), q)
-		else if join_clause.length() > 0 or link_clause.length() > 0 or (include_clause.length() > 0 and group_clause.length() > 0)
+			projection = parse_select_clause(resolve_model_refs(select_clause, model_name), q)
+		else if link_clause.length() > 0
 			// Rows are materialized as the primary model: keep its columns.
 			projection = table_ref(model_name) + ".*"
 		string head = "SELECT " + projection + " FROM " + table_ref(model_name)
-		if join_clause.length() > 0
-			head = head + parse_join_clause(join_clause, model_name, q)
 		if link_clause.length() > 0
 			head = head + parse_link_clause(link_clause, model_name)
 		// __M_cols resolves `as "<column>"` field names (DAT-M017); the
 		// condition is resolved inside __M_where.
 		string expr = cols_expr(model_name, sql_lit(head))
 		string cond = query_where_expr(model_name, dsl_body, "sql")
-		if include_clause.length() > 0 and group_clause.length() > 0
-			// group: decides the row multiplicity: join the relations
-			// directly so aggregates and group keys can use their columns.
-			expr = cat_expr(expr, include_joins_expr(model_name, csv_of(include_clause)))
-			cond = clause_expr(model_name, dsl_body, "where:", "sql")
 		expr = cat_expr(expr, "__" + model_name + "_where(" + cond + ")")
-
-		if group_clause.length() > 0
-			expr = cat_expr(expr, cols_expr(model_name, sql_lit(" GROUP BY " + parse_group_clause(group_clause))))
-		// having: is a condition like where:, its values bound the same way.
-		if having_clause.length() > 0
-			expr = cat_expr(expr, cols_expr(model_name, cat_expr(clean_str(" HAVING "), clause_expr(model_name, dsl_body, "having:", "sql"))))
 		if order_clause.length() > 0
-			expr = cat_expr(expr, cols_expr(model_name, sql_lit(" ORDER BY " + parse_order_clause(resolve_model_refs(order_clause, model_name, join_clause)))))
+			expr = cat_expr(expr, cols_expr(model_name, sql_lit(" ORDER BY " + parse_order_clause(resolve_model_refs(order_clause, model_name)))))
 		if single_row
 			expr = cat_expr(expr, "\" LIMIT 1\"")
 		else if limit_clause.length() > 0
@@ -4096,24 +3304,22 @@ functions:
 		if verb == "exists"
 			return "__" + model_name + "_exists(" + query_where_expr(model_name, dsl_body, "sql") + ", " + where_params_arg(model_name, dsl_body) + ")"
 		if verb == "paginate"
-			string pclause = extract_subblock(dsl_body, "paginate:")
-			string page = extract_paginate_field(pclause, "page")
+			string page = top_clause_value(dsl_body, "page")
 			if page.length() == 0
 				page = "1"
-			string per_page = extract_paginate_field(pclause, "perPage")
+			string per_page = top_clause_value(dsl_body, "perPage")
 			if per_page.length() == 0
 				per_page = "20"
 			return "__paged_as_" + model_name + "(_db_paginate(__" + model_name + "_table(), " + where_json_expr(model_name, dsl_body) + ", " + page + ", " + per_page + "))"
 		// cursor
-		string cclause = extract_subblock(dsl_body, "cursor:")
-		string afterValue = extract_paginate_field(cclause, "after")
+		string afterValue = top_clause_value(dsl_body, "after")
 		if afterValue.length() == 0
 			afterValue = "\"\""
-		string per_page_c = extract_paginate_field(cclause, "perPage")
+		string per_page_c = top_clause_value(dsl_body, "perPage")
 		if per_page_c.length() == 0
 			per_page_c = "20"
 		// `by: <identifier>` names the cursor column; a quoted name is accepted too.
-		string by = extract_paginate_field(cclause, "by")
+		string by = top_clause_value(dsl_body, "by")
 		if by.length() == 0
 			by = "id"
 		if not by.startsWith("\"")
@@ -4165,11 +3371,13 @@ functions:
 			return 1
 		return 0
 
-	// "" when every top-level line of a query body is a clause of `verb`,
-	// else the error (cleen-framework-old #89, gaps DAT-13 / DAT-14):
-	// page: / perPage: belong in paginate:, after: / perPage: / by: in
-	// cursor:, and an unknown clause name would be ignored or fail only
-	// when the query runs.
+	// "" when the clauses of a query body follow the query rules, else the
+	// error (frame-data.ebnf §5; gaps DAT-13, DAT-14, DAT-17, DAT-18,
+	// DAT-38). One rule for every clause: a clause that takes one value is
+	// one line (`limit: 20`), a clause that takes a list is a block with one
+	// entry per line (`where:`, `order:`, `select:`, `include:`, `link:`).
+	// `page:` / `perPage:` sit directly under `paginate:` queries, `after:` /
+	// `perPage:` / `by:` directly under `cursor:` queries.
 	string query_clause_error(string model_name, string verb, string dsl_body)
 		string prefix = model_name + "." + verb + ": "
 		list<string> lines = dsl_body.split("\n")
@@ -4191,30 +3399,108 @@ functions:
 					name = t.substring(0, colon).trim()
 				if colon == -1 or not is_identifier_text(name)
 					return prefix + "`" + t + "` is not a query clause — write `<clause>:` (where:, order:, limit:, ...)"
+				string value = t.substring(colon + 1, t.length()).trim()
+				if name == "join" or name == "group" or name == "having"
+					return prefix + "`" + name + ":` was removed: a query that joins under an alias or groups rows returns rows that are not " + model_name + " — write it as a report class with db.queryAs (gap DAT-38)"
+				if name == "paginate"
+					return prefix + "the `paginate:` sub-block was removed: write `page:` and `perPage:` directly under " + model_name + ".paginate: (gap DAT-13)"
+				if name == "cursor"
+					return prefix + "the `cursor:` sub-block was removed: write `after:`, `perPage:` and `by:` directly under " + model_name + ".cursor: (gap DAT-14)"
+				boolean paged = verb == "paginate" and (name == "page" or name == "perPage")
+				boolean cursored = verb == "cursor" and (name == "after" or name == "perPage" or name == "by")
 				if name == "page" or name == "perPage" or name == "after" or name == "by"
-					if verb == "paginate" and (name == "page" or name == "perPage")
-						return prefix + "`" + name + ":` goes inside the paginate: clause"
-					if verb == "cursor"
-						return prefix + "`" + name + ":` goes inside the cursor: clause"
-					return prefix + "`" + name + ":` is a clause of paginate: / cursor: queries, not of " + verb + ":"
-				if name == "paginate" and verb != "paginate"
-					return prefix + "`paginate:` is only a clause of " + model_name + ".paginate:"
-				if name == "cursor" and verb != "cursor"
-					return prefix + "`cursor:` is only a clause of " + model_name + ".cursor:"
-				if not csv_contains("where,order,limit,offset,include,join,link,select,group,having,paginate,cursor", name)
-					return prefix + "unknown clause `" + name + ":` — use where:, order:, limit:, offset:, include:, join:, link:, select:, group:, having:, paginate: or cursor:"
+					if not paged and not cursored
+						return prefix + "`" + name + ":` is a clause of paginate: / cursor: queries, not of " + verb + ":"
+				else if not csv_contains("where,order,limit,offset,include,link,select", name)
+					return prefix + "unknown clause `" + name + ":` — use where:, order:, limit:, offset:, include:, link: or select:"
+				boolean list_clause = csv_contains("where,order,include,link,select", name)
+				if list_clause and value.length() > 0
+					return prefix + "`" + name + ":` takes a list: write each entry on its own line under `" + name + ":` (gap DAT-18)"
+				if not list_clause and value.length() == 0
+					return prefix + "`" + name + ":` takes one value: write it on the same line, `" + name + ": <value>` (gap DAT-18)"
+			i = i + 1
+		string path = json_path_condition(extract_subblock(dsl_body, "where:"), model_name, query_qualifiers(dsl_body) + "," + link_models(extract_subblock(dsl_body, "link:")))
+		if path.length() > 0
+			return prefix + "`" + path + "` reads inside a column: JSON-path conditions were removed — write the condition in SQL in a report class with db.queryAs (gap DAT-38)"
+		return ""
+
+	// The model names of a link: body (`UserRole roleId == id` -> UserRole).
+	string link_models(string link_body)
+		string out = ""
+		list<string> lines = link_body.split("\n")
+		integer i = 0
+		while i < lines.length()
+			string t = lines[i].trim()
+			integer sp = t.indexOf(" ")
+			if sp > 0
+				if out.length() > 0
+					out = out + ","
+				out = out + t.substring(0, sp)
+			i = i + 1
+		return out
+
+	// The first left-hand side of a where: condition that reads a path
+	// inside a column (`props.color`, `tags[0]`), or "". A name before the
+	// dot that is the model, an include: relation or a link: model is a
+	// qualified column, not a path.
+	string json_path_condition(string where_body, string model_name, string qualifiers)
+		list<string> lines = where_body.split("\n")
+		integer i = 0
+		while i < lines.length()
+			list<string> ors = split_outside_quotes(strip_parens(lines[i].trim()), " or ").split("\n")
+			integer j = 0
+			while j < ors.length()
+				list<string> ands = split_outside_quotes(strip_parens(ors[j]), " and ").split("\n")
+				integer k = 0
+				while k < ands.length()
+					string c = strip_parens(ands[k].trim())
+					if c.startsWith("not ")
+						c = c.substring(4, c.length()).trim()
+					integer n = 0
+					while n < c.length() and is_identifier_text(c.substring(0, n + 1))
+						n = n + 1
+					if n > 0 and n < c.length()
+						string next = c.substring(n, n + 1)
+						string head = c.substring(0, n)
+						if next == "[" or (next == "." and head != model_name and not csv_contains(qualifiers, head))
+							integer sp = c.indexOf(" ")
+							if sp == -1
+								sp = c.length()
+							return c.substring(0, sp)
+					k = k + 1
+				j = j + 1
+			i = i + 1
+		return ""
+
+	// The value of the one-line clause `name:` among the top-level lines of
+	// a query body, or "".
+	string top_clause_value(string dsl_body, string name)
+		list<string> lines = dsl_body.split("\n")
+		integer baseValue = -1
+		integer i = 0
+		while i < lines.length()
+			if lines[i].trim().length() > 0
+				integer lead = leading_ws(lines[i])
+				if baseValue == -1 or lead < baseValue
+					baseValue = lead
+			i = i + 1
+		i = 0
+		while i < lines.length()
+			string t = lines[i].trim()
+			if leading_ws(lines[i]) == baseValue and t.startsWith(name + ":")
+				return t.substring(name.length() + 1, t.length()).trim()
 			i = i + 1
 		return ""
 
 	// "" when every bare field name on the left of a where: condition and
 	// in order: is a field of `model_name`, else the error (DAT-23,
 	// cleen-framework-old #89). `known` is the model's field list recorded
-	// by its data block; qualified names (`Model.field`, `alias.field`) and
-	// JSON paths are left to the database, and so is a query with join:,
-	// link:, include:, select:, group: or having:, whose bare names may
-	// belong to another table or a select alias.
+	// by its data block; qualified names (`Model.field`, `relation.field`)
+	// are left to the database, and so is a query with link:, include: or
+	// select:, whose bare names may belong to another table or a select
+	// alias.
 	string query_field_error(string model_name, string known, string dsl_body)
-		list<string> other = "join:,link:,include:,select:,group:,having:".split(",")
+		list<string> other = "link:,include:,select:".split(",")
 		integer o = 0
 		while o < other.length()
 			if extract_subblock(dsl_body, other[o]).length() > 0
@@ -4321,9 +3607,9 @@ functions:
 			return plugin_error(ctx, code, scope_err)
 		return emit_binding_stmt(ctx, body, query_expr(model_name, verb, strip_binding_line(body)), code)
 
-	// A queries: method body `return [<Model>.]<verb>: <dsl>` (DAT-A004) as
-	// `return <expr>`. The model-less form binds to the enclosing data class.
-	// Returns "" when the body is not a query-DSL return.
+	// A queries: method body `return <Entity>.<verb>: <dsl>` (DAT-A004) as
+	// `return <expr>`. Returns "" when the body is not a query-DSL return,
+	// "ERR:<message>" when its clauses break the query rules.
 	string rewrite_query_method_body(string raw_body, string default_model_name)
 		string trimmed = raw_body.trim()
 		if not trimmed.startsWith("return ")
@@ -4345,6 +3631,9 @@ functions:
 			verb = after_return.substring(dot + 1, after_return.length()).trim()
 		if model_name.length() == 0 or not is_query_verb(verb)
 			return ""
+		string clause_err = query_clause_error(model_name, verb, dsl_body)
+		if clause_err.length() > 0
+			return "ERR:" + clause_err
 		return "return " + query_expr(model_name, verb, dsl_body) + "\n"
 
 // ============================================================================
@@ -4531,9 +3820,15 @@ functions:
 			return "data " + model_name + ": the key `" + pk + "` cannot be optional (`" + pk_type + " " + pk + "`); write `" + stored + " " + pk + "` — an unsaved model has 0 or \"\" there (gap DAT-03)"
 		return ""
 
+	// The one-class `data M:` form was removed (decision 4.3, gap DAT-01).
+	string one_class_form_error(string model_name)
+		return "data " + model_name + ": the one-class form was removed — declare the entity `class " + model_name + "` (app/entities/" + model_name + ".cln) and its data companion `data " + model_name + "Data:` (app/data/" + model_name + "Data.cln); `cln migrate` splits the block (decision 4.3)"
+
 	string validate_data_model(string model_name, string body)
 		if model_name.length() == 0
 			return "data: model name is required"
+		if not is_companion_name(model_name)
+			return one_class_form_error(model_name)
 		if body.trim().length() == 0
 			return "data " + model_name + ": at least one field is required"
 		string member_err = data_member_problem(model_name, body)
@@ -5256,7 +4551,6 @@ functions:
 			return plugin_error(ctx, "FRAME-DATA-E017", "expand_migrate_block failed for " + migration_name)
 		return 0
 
-
 // ============================================================================
 // CONTRACT 5 PHASE C — lint_project
 // ============================================================================
@@ -5507,7 +4801,6 @@ functions:
 
 		diagnostics = diagnostics + "]"
 		return diagnostics
-
 
 	integer indexFrom(string text, string search, integer position)
 		integer n = text.length()

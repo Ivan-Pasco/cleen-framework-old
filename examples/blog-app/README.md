@@ -86,7 +86,19 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 
 ```clean
 // app/data/models/Post.cln
-data Post:
+class Post
+	public:
+		integer? id
+		integer author_id = 0
+		string title = ""
+		string content = ""
+		string slug = ""
+		boolean published = false
+		integer views = 0
+		string created_at = ""
+		string updated_at = ""
+
+data PostData:
 	fields:
 		integer id primary generated
 		integer author_id required

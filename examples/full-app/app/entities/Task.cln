@@ -1,0 +1,8 @@
+class Task
+	public:
+		integer? id
+		string title = ""
+		string details = ""
+		string status = "pending"
+		integer project_id = 0
+		integer assignee_id = 0

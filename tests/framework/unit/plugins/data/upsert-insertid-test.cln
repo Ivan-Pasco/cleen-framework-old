@@ -9,9 +9,24 @@ libraries: server, data
 server:
 	port: 3400
 
+start:
+	print("[boot] data-upsert-insertid server ready")
+
+migrate "000_create_users":
+	up:
+		createTable("users", "integer id primary generated", "string email required", "string name required")
+	down:
+		dropTable("users")
+
 // Fixed: was a bare-field `data User:` block, frame-data.ebnf v2 requires the
 // `fields:` sub-block (DAT-M015).
-data User:
+class User
+	public:
+		integer? id
+		string email = ""
+		string name = ""
+
+data UserData:
 	fields:
 		integer id primary generated
 		string email required
@@ -19,8 +34,6 @@ data User:
 
 endpoints:
 	GET "/test":
-		// Table creation: `Model.migrate()` (DAT-C005).
-		User.migrate()
 
 		// Fixed: was `User.insert_id:`, frame-data.ebnf v2 requires
 		// `Database.save(entity)` then reading `entity.id`, which save mutates
@@ -29,7 +42,7 @@ endpoints:
 		alice.email = "alice@example.com"
 		alice.name = "Alice"
 		Database.save(alice)
-		integer id1 = alice.id
+		integer id1 = alice.id!
 		boolean ok_id = id1 > 0
 
 		// Fixed: was `User.upsert:` with match:/set:/on_insert:, frame-data.ebnf
@@ -81,6 +94,3 @@ endpoints:
 		else
 			print("FAIL: data-upsert-insertid")
 		return server.json({ok: true})
-
-start:
-	print("[boot] data-upsert-insertid server ready")

@@ -45,7 +45,15 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 
 ```clean
 // app/data/models/User.cln
-data User:
+class User
+	public:
+		integer? id
+		string name = ""
+		string email = ""
+		string role = ""
+		boolean active = false
+
+data UserData:
 	fields:
 		integer id primary generated
 		string name required
@@ -59,7 +67,8 @@ data User:
 endpoints:
 	GET "/api/users":
 		list<User> users = User.find:
-			order: name asc
+			order:
+				name asc
 		return server.json(json.textToData("\{\"ok\": true, \"users\": " + json.dataToText(users) + "\}"))
 
 	POST "/api/users":

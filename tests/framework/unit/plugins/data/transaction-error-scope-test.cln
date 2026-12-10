@@ -13,13 +13,18 @@ libraries: server, data
 server:
 	port: 3400
 
-data Entry:
+start:
+	print("[boot] data-transaction-error-scope server ready")
+
+class Entry
+	public:
+		integer? id
+		string label = ""
+
+data EntryData:
 	fields:
 		integer id primary generated
 		string label required
-
-start:
-	print("[boot] data-transaction-error-scope server ready")
 
 functions:
 	integer failing()
@@ -39,7 +44,6 @@ functions:
 
 endpoints:
 	GET "/test":
-		Entry.migrate()
 		integer r1 = failing() onError -1
 		boolean ok_raised = r1 == -1
 		integer r2 = working() onError -1
@@ -54,3 +58,9 @@ endpoints:
 		else
 			print("FAIL: data-transaction-error-scope raised=" + ok_raised.toString() + " next=" + ok_next.toString() + " kept=" + ok_kept.toString())
 		return server.json({ok: true})
+
+migrate "000_create_entries":
+	up:
+		createTable("entries", "integer id primary generated", "string label required")
+	down:
+		dropTable("entries")

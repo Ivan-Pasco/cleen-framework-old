@@ -1,6 +1,6 @@
 [plugin]
 name = "frame.mcp"
-version = "3.0.0"
+version = "3.0.1"
 description = "MCP server plugin — define AI-callable tools, resources, and prompts inside mcp: blocks. Handles the full MCP lifecycle: capability negotiation, JSON-RPC 2.0 dispatch (__mcp_handle), param validation and deserialization, and stdio/HTTP transports. Typed emission (plugin contracts v3): generated helpers are composed with _emit_stmt_from_source + batch.func2; user handler bodies pass through _emit_stmt_from_source. See foundation/spec/framework/contracts/typed-emission.md."
 author = "Clean Language Team"
 license = "MIT"
@@ -177,4 +177,4 @@ anti_pattern = "adding unnecessary database queries just to follow a pattern —
 example = "patterns/basic-tools.cln"
 
 [build]
-built_with_compiler = "0.33.225"
+built_with_compiler = "0.33.226"

@@ -23,25 +23,6 @@ roles:
 	author: ["posts.write"]
 	reader: ["posts.read"]
 
-// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
-// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
-// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
-// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
-// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
-data Post:
-	fields:
-		integer id primary generated
-		integer authorId required
-		string title required
-		string body required
-
-data Comment:
-	fields:
-		integer id primary generated
-		integer postId required
-		string author required
-		string body required
-
 start:
 	print("[boot] e2e-blog-app server ready")
 
@@ -50,15 +31,13 @@ endpoints:
 		auth.login(req, "1", roles: ["author"])
 		boolean ok_role = auth.can(req, "posts.write")
 
-		Post.migrate()
-		Comment.migrate()
 
 		Post post = Post()
 		post.authorId = auth.require(req).userId.toInteger()
 		post.title = "hello world"
 		post.body = "first post"
 		Database.save(post)
-		integer pid = post.id
+		integer pid = post.id!
 		boolean ok_post = pid > 0
 
 		Comment comment = Comment()
@@ -77,3 +56,48 @@ endpoints:
 		else
 			print("FAIL: e2e-blog-app")
 		return server.json({postId: pid, comments: comments.length()})
+
+migrate "000_create_posts":
+	up:
+		createTable("posts", "integer id primary generated", "integer authorId required", "string title required", "string body required")
+	down:
+		dropTable("posts")
+
+migrate "000_create_comments":
+	up:
+		createTable("comments", "integer id primary generated", "integer postId required", "string author required", "string body required")
+	down:
+		dropTable("comments")
+
+// Fixed: was bare-field `data` blocks and `Model.insert:` / `.insert_id:` /
+// `.update:` / `.delete:` block mutations, frame-data.ebnf v2 requires the
+// `fields:` sub-block (DAT-M015) and writes through `Database.save(entity)` /
+// `Database.delete(entity)`; the new id is read from `entity.id` (DAT-S001,
+// DAT-S003, DAT-Q014). Tables are created with `Model.migrate()` (DAT-C005).
+class Post
+	public:
+		integer? id
+		integer authorId = 0
+		string title = ""
+		string body = ""
+
+data PostData:
+	fields:
+		integer id primary generated
+		integer authorId required
+		string title required
+		string body required
+
+class Comment
+	public:
+		integer? id
+		integer postId = 0
+		string author = ""
+		string body = ""
+
+data CommentData:
+	fields:
+		integer id primary generated
+		integer postId required
+		string author required
+		string body required

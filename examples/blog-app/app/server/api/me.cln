@@ -1,5 +1,8 @@
 // Current user profile endpoints
 
+import:
+	app/entities/User
+
 endpoints:
 	GET "/api/me" [user, admin]:
 		Identity me = auth.require(req)
@@ -23,4 +26,4 @@ endpoints:
 		if data.bio isnt none
 			user.bio = data.bio.asString() onError ""
 		Database.save(user)
-		return server.json({ok: true, user: {id: user.id, email: user.email, name: user.name, bio: user.bio, role: user.role}})
+		return server.json({ok: true, user: {id: user.id!, email: user.email, name: user.name, bio: user.bio, role: user.role}})

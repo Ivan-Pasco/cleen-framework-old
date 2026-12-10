@@ -49,7 +49,19 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 `app/data/models/Article.cln`:
 
 ```clean
-data Article:
+class Article
+	public:
+		integer? id
+		string title = ""
+		string slug = ""
+		string excerpt = ""
+		string content = ""
+		string category = ""
+		string author = ""
+		integer read_time = 0
+		string created_at = ""
+
+data ArticleData:
 	fields:
 		integer id primary generated
 		string title required
@@ -75,7 +87,8 @@ From `app/server/api/articles.cln`:
 
 ```clean
 list<Article> articles = Article.find:
-	order: created_at desc
+	order:
+		created_at desc
 
 Article? article = Article.first:
 	where:

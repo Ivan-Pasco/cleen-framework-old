@@ -10,7 +10,13 @@
 
 libraries: ui, server, data
 
-data User:
+class User
+	public:
+		integer? id
+		string name = ""
+		string email = ""
+
+data UserData:
 	fields:
 		integer id primary generated
 		string name required
@@ -39,33 +45,33 @@ functions:
 			return User.paginate:
 				where:
 					name like pattern
-				order: email desc
-				paginate:
-					page: page
-					perPage: 20
+				order:
+					email desc
+				page: page
+				perPage: 20
 		if sort == "email"
 			return User.paginate:
 				where:
 					name like pattern
-				order: email asc
-				paginate:
-					page: page
-					perPage: 20
+				order:
+					email asc
+				page: page
+				perPage: 20
 		if dir == "desc"
 			return User.paginate:
 				where:
 					name like pattern
-				order: name desc
-				paginate:
-					page: page
-					perPage: 20
+				order:
+					name desc
+				page: page
+				perPage: 20
 		return User.paginate:
 			where:
 				name like pattern
-			order: name asc
-			paginate:
-				page: page
-				perPage: 20
+			order:
+				name asc
+			page: page
+			perPage: 20
 
 	// Clicking the active column flips the direction.
 	string flip(string column, string sort, string dir)
