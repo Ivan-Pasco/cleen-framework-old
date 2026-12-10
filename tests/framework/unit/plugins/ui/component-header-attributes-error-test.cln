@@ -1,0 +1,16 @@
+// Test: frame.ui — one component header form, `component Name:` (convergence
+// decisions lib-ui UI-07, UI-20). Settings after the colon
+// (`component Name: tag="..." client="..."`) are a compile error that says
+// to write each one as a line at the start of the body.
+// test-expect-compile-error: FRAME-UI-E035
+// test-expect-compile-error: component UserCard: settings are not written after the colon
+// test-expect-compile-error: `tag = "user-card"` `client = "on"`
+
+libraries: ui
+
+component UserCard: tag="user-card" client="on"
+	html:
+		<p>card</p>
+
+start:
+	print("unreachable")

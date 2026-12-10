@@ -1,26 +1,38 @@
-// Fixture for test_event_dispatch.mjs — the server half. A page block is
-// rendered in page mode, so its event attributes (UI-B006 / UI-B007) reach
-// the HTML as data-on-* markers. start prints the server-rendered markup;
-// the test injects it into the DOM as the page body, then loads the browser
-// half (event_dispatch.cln) through runtime/loader.js.
+// Fixture for test_event_dispatch.mjs — the server half. start prints the
+// server-rendered markup (an html: block keeps the event attributes as
+// written, onclick="..."); the test injects it into the DOM as the page
+// body, then loads the browser half (event_dispatch.cln) through
+// runtime/loader.js, which takes the attributes over as data-on-* markers.
+// Updated: convergence decision lib-ui UI-10 (no `page` block) and UI-40
+// (typed event parameters: the elements of the last group each send one
+// event type).
 
 libraries: ui
 
 start:
-	EventsPage page = EventsPage()
-	print(page.render())
+	print(eventsPage())
 
-page EventsPage:
-	<main>
-		<p id="log"></p>
-		<button id="b1" data-id="42" onclick="topClick">a</button>
-		<form id="f1" onsubmit.prevent="saveForm"><button id="b2">go</button></form>
-		<div id="outer" onclick="outerClick"><button id="b3" onclick.stop="innerClick">s</button></div>
-		<div id="outer2" onclick="outerClick"><button id="b4" onclick="innerClick">n</button></div>
-		<button id="b5" onclick.once="onceClick">o</button>
-		<input id="i1" onkeydown.enter="enterKey">
-		<div id="outer3" onclick="outerClick"><a id="b6" href="/x" onclick.stop.prevent="innerClick">m</a></div>
-		<button id="b7" onclick="doesNotExist">x</button>
-		<input id="i2" onfocus="focused">
-		<div id="screen-host" data-screen="Counter"></div>
-	</main>
+functions:
+	string eventsPage()
+		html:
+			<main>
+				<p id="log"></p>
+				<button id="b1" data-id="42" onclick="topClick">a</button>
+				<form id="f1" onsubmit.prevent="saveForm"><button id="b2">go</button></form>
+				<div id="outer" onclick="outerClick"><button id="b3" onclick.stop="innerClick">s</button></div>
+				<div id="outer2" onclick="outerClick"><button id="b4" onclick="innerClick">n</button></div>
+				<button id="b5" onclick.once="onceClick">o</button>
+				<input id="i1" onkeydown.enter="enterKey">
+				<div id="outer3" onclick="outerClick"><a id="b6" href="/x" onclick.stop.prevent="innerClick">m</a></div>
+				<button id="b7" onclick="doesNotExist">x</button>
+				<input id="i2" onfocus="focused">
+				<div id="screen-host" data-screen="Counter"></div>
+				<input id="t1" data-field="title" oninput="typed" value="">
+				<input id="c1" type="checkbox" onchange="toggled">
+				<div id="k1" tabindex="0" onkeydown="pressed"></div>
+				<div id="p1" data-shape="pen" onpointerdown="pointed"></div>
+				<div id="w1" onwheel.passive="wheeled"></div>
+				<div id="d1" draggable="true" ondragstart="dragged">drag me</div>
+				<div id="d2" ondrop="dropped" ondragover.prevent="">drop here</div>
+				<input id="s1" class="search" value="">
+			</main>

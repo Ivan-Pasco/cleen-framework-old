@@ -117,6 +117,8 @@ blocks = ["component", "page", "html", "styles", "tags"]
 expand = "expand_block_typed"
 version = 3
 
+# page Name: — removed (decision lib-ui UI-10): FRAME-UI-E048, pages are
+# .html files.
 [blocks.page]
 expand = "expand_block_typed"
 version = 3
@@ -134,9 +136,8 @@ attributes = ["var"]
 expand = "expand_block_typed"
 version = 3
 
-# tags: — frame-ui.ebnf §6 tags_block, the manual component tag registry in
-# /config/tags.cln (UI-S008). Registers tags in build_state["frame.ui:tags"]
-# and emits an alias class + render export per registered tag.
+# tags: — removed (decision lib-ui UI-39): FRAME-UI-E046, the tag comes from
+# the component (its name or its `tag = "..."` setting).
 [blocks.tags]
 expand = "expand_block_typed"
 version = 3
@@ -146,7 +147,7 @@ version = 3
 extensions = [".html"]
 
 # Directives recognized in HTML
-directives = ["cl-if", "cl-else", "cl-iterate", "cl-bind", "cl-client", "cl-slot", "cl-show", "cl-validate", "cl-preview", "cl-stream", "cl-transition", "cl-boundary"]
+directives = ["cl-if", "cl-else", "cl-iterate", "cl-bind", "cl-show", "cl-preview", "cl-stream", "cl-transition", "cl-boundary"]
 
 # Event attributes recognized (with modifiers like .prevent, .stop)
 # Extended in §FEXT-1: added drag, pointer, wheel, scroll, and additional mouse events
@@ -166,8 +167,6 @@ events = [
   "onwheel", "onscroll",
   # Context menu
   "oncontextmenu",
-  # Error boundary
-  "onerror"
 ]
 
 # Event modifiers
@@ -252,11 +251,8 @@ functions = [
   # Validation
   { name = "_ui_validate", params = ["string", "string"], returns = "string", description = "Validate value against rule: value, rule type - returns error or empty", expand_strings = true, signature = "_ui_validate(value, rule) -> string", hosts = ["browser", "server"] },
 
-  # Event Handler Context (available during event callbacks)
-  { name = "_ui_event_attr", params = ["string"], returns = "string", description = "Get attribute value from current event target element", expand_strings = true, signature = "_ui_event_attr(attr) -> string", hosts = ["browser", "server"] },
-  { name = "_ui_event_value", params = [], returns = "string", description = "Get value/textContent of current event target element", signature = "_ui_event_value() -> string", hosts = ["browser", "server"] },
-  { name = "_ui_event_closest_attr", params = ["string", "string"], returns = "string", description = "Find closest ancestor matching selector, return its attribute value", expand_strings = true, signature = "_ui_event_closest_attr(selector, attr) -> string", hosts = ["browser", "server"] },
-  { name = "_ui_event_type", params = [], returns = "string", description = "Get the type of the current event (click, input, etc.)", signature = "_ui_event_type() -> string", hosts = ["browser", "server"] },
+  # Event data reaches a handler as its typed parameter (Event, InputEvent,
+  # ... — decision lib-ui UI-40); there is no current-event accessor.
 
   # Clipboard
   { name = "_ui_clipboard_write", params = ["string"], returns = "integer", description = "Write text to clipboard (navigator.clipboard.writeText)", expand_strings = true, signature = "_ui_clipboard_write(text)", hosts = ["browser", "server"] },
@@ -273,7 +269,6 @@ functions = [
   { name = "_ui_add_class", params = ["string", "string"], returns = "integer", description = "Add CSS class to first element matching selector", expand_strings = true, signature = "_ui_add_class(selector, className)", hosts = ["browser", "server"] },
   { name = "_ui_remove_class", params = ["string", "string"], returns = "integer", description = "Remove CSS class from first element matching selector", expand_strings = true, signature = "_ui_remove_class(selector, className)", hosts = ["browser", "server"] },
   { name = "_ui_set_style", params = ["string", "string", "string"], returns = "integer", description = "Set inline style property on first element: selector, property, value", expand_strings = true, signature = "_ui_set_style(selector, property, value)", hosts = ["browser", "server"] },
-  { name = "_ui_update_element_self", params = ["string"], returns = "integer", description = "Update textContent of the current event target element", expand_strings = true, signature = "_ui_update_element_self(content)", hosts = ["browser", "server"] },
 
   # DOM Batch (querySelectorAll)
   { name = "_ui_query_set_style", params = ["string", "string", "string"], returns = "integer", description = "Set style property on ALL elements matching selector", expand_strings = true, signature = "_ui_query_set_style(selector, property, value)", hosts = ["browser", "server"] },
@@ -370,21 +365,18 @@ blocks = ["component", "page", "html", "styles", "tags"]
 keywords = [
   { name = "state", description = "Component state declaration", context = "block" },
   { name = "inputs", description = "Component inputs declaration", context = "block" },
-  { name = "render", description = "Component render function", context = "block" },
-  { name = "events", description = "Event handlers block", context = "block" },
-  { name = "computed", description = "Computed properties", context = "block" },
+  { name = "functions", description = "Component functions (handlers included)", context = "block" },
+  { name = "computed", description = "Computed values, inside state:", context = "block" },
+  { name = "fallback", description = "Component fallback template", context = "block" },
+  { name = "tag", description = "Component setting: the custom element tag (`tag = \"site-header\"`)", context = "setting" },
   { name = "var", description = "html block named variable attribute, written before the colon (html var=\"name\":)", context = "attribute" },
   { name = "if", description = "Conditional rendering directive", context = "directive" },
   { name = "else", description = "Else clause for conditional", context = "directive" },
   { name = "iterate", description = "Iterate rendering directive (cl-iterate)", context = "directive" },
   { name = "bind", description = "Two-way data binding", context = "directive" },
   { name = "client", description = "Hydration mode attribute", context = "attribute" },
-  { name = "slot", description = "Slot for content projection", context = "directive" },
   { name = "show", description = "Conditional visibility", context = "directive" },
-  { name = "validate", description = "Form validation directive", context = "directive" },
   { name = "layout", description = "Page layout name (used in <page layout='name'> attribute)", context = "page-attribute" },
-  { name = "auth", description = "Require authentication for page", context = "page-attribute" },
-  { name = "roles", description = "Required roles for page access", context = "page-attribute" },
   { name = "cache", description = "Page cache max-age in seconds", context = "page-attribute" },
 ]
 
@@ -393,17 +385,29 @@ types = [
   { name = "Component", description = "UI component type" },
   { name = "Inputs", description = "Component inputs type" },
   { name = "State", description = "Component state type" },
+  # The event a handler reads through its one parameter (decision lib-ui
+  # UI-40, events §6.8). The module helpers emit them as classes, with the
+  # builders _ui_event_of_<Type>(text) the browser runtime calls.
+  { name = "Event", description = "Any event not listed below (onclick, onfocus, onblur, onsubmit, onscroll, drag events other than ondrop): kind (the event name without on), targetId (the id of the element the handler is attached to), dataset (its data-* attributes, names without data-)", fields = [{ name = "kind", type = "string" }, { name = "targetId", type = "string" }, { name = "dataset", type = "pairs<string, string>" }] },
+  { name = "InputEvent", description = "oninput, onchange: the Event fields plus value (none when the control has no value) and checked (checkboxes and radio buttons, none otherwise)", fields = [{ name = "kind", type = "string" }, { name = "targetId", type = "string" }, { name = "dataset", type = "pairs<string, string>" }, { name = "value", type = "string?" }, { name = "checked", type = "boolean?" }] },
+  { name = "KeyEvent", description = "onkeydown, onkeyup, onkeypress: the Event fields plus key, code, repeat and the modifier keys ctrl, alt, shift, meta", fields = [{ name = "kind", type = "string" }, { name = "targetId", type = "string" }, { name = "dataset", type = "pairs<string, string>" }, { name = "key", type = "string" }, { name = "code", type = "string" }, { name = "repeat", type = "boolean" }, { name = "ctrl", type = "boolean" }, { name = "alt", type = "boolean" }, { name = "shift", type = "boolean" }, { name = "meta", type = "boolean" }] },
+  { name = "PointerEvent", description = "onpointer..., onmouse..., oncontextmenu: the Event fields plus x, y (viewport), offsetX, offsetY (element box), button (-1 when none changed), pressure, pointerType, pointerId and the modifier keys", fields = [{ name = "kind", type = "string" }, { name = "targetId", type = "string" }, { name = "dataset", type = "pairs<string, string>" }, { name = "x", type = "number" }, { name = "y", type = "number" }, { name = "offsetX", type = "number" }, { name = "offsetY", type = "number" }, { name = "button", type = "integer" }, { name = "pressure", type = "number" }, { name = "pointerType", type = "string" }, { name = "pointerId", type = "integer" }, { name = "ctrl", type = "boolean" }, { name = "alt", type = "boolean" }, { name = "shift", type = "boolean" }, { name = "meta", type = "boolean" }] },
+  { name = "WheelEvent", description = "onwheel: the Event fields plus deltaX, deltaY, deltaMode (pixel, line or page), x, y and the modifier keys", fields = [{ name = "kind", type = "string" }, { name = "targetId", type = "string" }, { name = "dataset", type = "pairs<string, string>" }, { name = "deltaX", type = "number" }, { name = "deltaY", type = "number" }, { name = "deltaMode", type = "string" }, { name = "x", type = "number" }, { name = "y", type = "number" }, { name = "ctrl", type = "boolean" }, { name = "alt", type = "boolean" }, { name = "shift", type = "boolean" }, { name = "meta", type = "boolean" }] },
+  { name = "DropEvent", description = "ondrop: the Event fields plus data, the drag data stored with ui.setDragData", fields = [{ name = "kind", type = "string" }, { name = "targetId", type = "string" }, { name = "dataset", type = "pairs<string, string>" }, { name = "data", type = "pairs<string, string>" }] },
+  { name = "ShortcutEvent", description = "A shortcut registered with ui.shortcut: the KeyEvent fields plus keys, the combination as registered", fields = [{ name = "kind", type = "string" }, { name = "targetId", type = "string" }, { name = "dataset", type = "pairs<string, string>" }, { name = "key", type = "string" }, { name = "code", type = "string" }, { name = "repeat", type = "boolean" }, { name = "ctrl", type = "boolean" }, { name = "alt", type = "boolean" }, { name = "shift", type = "boolean" }, { name = "meta", type = "boolean" }, { name = "keys", type = "string" }] },
 ]
 
 # Built-in functions/expressions
 functions = [
   # SSR response helpers — emitted by frame.ui's preamble. Moved from frame.server
   # in v2.10.138 because SSR is frame.ui's responsibility.
-  { name = "render", signature = "render(name)", description = "Render HTML page from app/ui/web/pages/<name>.html and return as 200 text/html response" },
-  { name = "renderWith", signature = "renderWith(name, data_json)", description = "Render HTML page from app/ui/web/pages/<name>.html with JSON data string for { key } template substitution" },
-  { name = "rawHtml", signature = "rawHtml(content)", description = "Render unescaped HTML (use with caution)" },
-  { name = "escape", signature = "escape(text)", description = "Escape HTML entities" },
-  { name = "slot", signature = "slot(name?)", description = "Render slot content" },
+  # Removed (decisions lib-ui UI-43, UI-45): a call is an error naming the
+  # form to write.
+  { name = "render", signature = "render", description = "Removed", removed = "a page is an .html file under app/ui/web/pages/, served at its URL with its companion's load() data (UI-43)" },
+  { name = "renderWith", signature = "renderWith", description = "Removed", removed = "a page is an .html file under app/ui/web/pages/; its data comes from the companion's load() (UI-43)" },
+  { name = "rawHtml", signature = "rawHtml", description = "Removed", removed = "{!name} in the template inserts trusted HTML (UI-45)" },
+  { name = "escape", signature = "escape", description = "Removed", removed = "{name} in the template escapes the value (UI-45)" },
+  { name = "slot", signature = "slot", description = "Removed", removed = "the <slot> element in the component template (UI-45)" },
   { name = "_html_escape", signature = "_html_escape(text)", description = "Escape HTML entities (auto-generated by {expr} interpolation in html: blocks)" },
   { name = "ui.inputValue", signature = "ui.inputValue(selector)", description = "Get value of input/textarea/select by CSS selector", maps_to = "_ui_input_value", params = ["string"], returns = "string" },
   { name = "ui.formJson", signature = "ui.formJson(selector)", description = "Collect all named form inputs as JSON object string", maps_to = "_ui_form_json", params = ["string"], returns = "string" },
@@ -423,9 +427,10 @@ functions = [
   { name = "ui.getState", signature = "ui.getState(id)", description = "Get component state by ID", maps_to = "_ui_get_state", params = ["string"], returns = "string" },
   { name = "ui.updateElement", signature = "ui.updateElement(selector, content)", description = "Update element innerHTML", maps_to = "_ui_update_element", params = ["string", "string"], returns = "integer" },
   { name = "ui.updateAttr", signature = "ui.updateAttr(selector, attr, value)", description = "Update element attribute", maps_to = "_ui_update_attr", params = ["string", "string", "string"], returns = "integer" },
-  { name = "ui.eventAttr", signature = "ui.eventAttr(attr)", description = "Get attribute from current event target", maps_to = "_ui_event_attr", params = ["string"], returns = "string" },
-  { name = "ui.eventValue", signature = "ui.eventValue()", description = "Get value/textContent of current event target", maps_to = "_ui_event_value", params = [], returns = "string" },
-  { name = "ui.eventClosestAttr", signature = "ui.eventClosestAttr(selector, attr)", description = "Get attribute from closest ancestor matching selector", maps_to = "_ui_event_closest_attr", params = ["string", "string"], returns = "string" },
+  { name = "ui.eventAttr", signature = "ui.eventAttr", description = "Removed", removed = "the handler's event parameter: `void h(Event e)` reads e.dataset[\"name\"] (data-* attributes) and e.targetId (UI-40)" },
+  { name = "ui.eventValue", signature = "ui.eventValue", description = "Removed", removed = "the handler's event parameter: `void h(InputEvent e)` reads e.value (UI-40)" },
+  { name = "ui.eventClosestAttr", signature = "ui.eventClosestAttr", description = "Removed", removed = "an event attribute on the element whose data the handler needs, read from its Event parameter: e.dataset and e.targetId (UI-40)" },
+  { name = "ui.eventType", signature = "ui.eventType", description = "Removed", removed = "the handler's event parameter: e.kind (UI-40)" },
   { name = "ui.clipboardWriteRaw", signature = "ui.clipboardWriteRaw(text)", description = "Write text to clipboard (fire-and-forget, no callbacks)", maps_to = "_ui_clipboard_write", params = ["string"], returns = "integer" },
   { name = "ui.locationHref", signature = "ui.locationHref(url)", description = "Navigate to URL", maps_to = "_ui_location_href", params = ["string"], returns = "integer" },
   { name = "ui.locationQuery", signature = "ui.locationQuery(param)", description = "Get URL query parameter", maps_to = "_ui_location_query", params = ["string"], returns = "string" },
@@ -439,9 +444,8 @@ functions = [
 
   # --- §FEXT-1: Drag data transfer ---
   { name = "_ui_set_drag_data", params = ["string", "string"], returns = "integer", description = "Set drag-and-drop transfer data: key, value", expand_strings = true, signature = "_ui_set_drag_data(key, value)", hosts = ["browser", "server"] },
-  { name = "_ui_get_drag_data", params = ["string"], returns = "string", description = "Get drag-and-drop transfer data by key", expand_strings = true, signature = "_ui_get_drag_data(key) -> string", hosts = ["browser", "server"] },
   { name = "ui.setDragData", signature = "ui.setDragData(key, value)", description = "Set drag transfer data", maps_to = "_ui_set_drag_data", params = ["string", "string"], returns = "integer" },
-  { name = "ui.getDragData", signature = "ui.getDragData(key) -> string", description = "Get drag transfer data by key", maps_to = "_ui_get_drag_data", params = ["string"], returns = "string" },
+  { name = "ui.getDragData", signature = "ui.getDragData", description = "Removed", removed = "the drop handler's event parameter: `void h(DropEvent e)` reads e.data[\"key\"] (UI-40)" },
 
   # --- §FEXT-2: DOM Query bridge functions (browser-only; server stubs return "") ---
   { name = "_ui_get_bounds", params = ["string"], returns = "string", description = "Get bounding box of element matching selector (JSON: x,y,width,height,top,left,right,bottom)", expand_strings = true, signature = "_ui_get_bounds(selector) -> string", hosts = ["browser", "server"] },
@@ -539,9 +543,8 @@ functions = [
 
 # Auto-completion suggestions
 completions = [
-  { trigger = "component ", insert = "component: tag=\"${1:my-tag}\"\n\tinputs:\n\t\t${2:string} ${3:name}\n\n\thtml:\n\t\t<div>\n\t\t\t${4:content}\n\t\t</div>" },
+  { trigger = "component ", insert = "component ${1:UserCard}:\n\tinputs:\n\t\t${2:string} ${3:name}\n\n\thtml:\n\t\t<div>\n\t\t\t${4:content}\n\t\t</div>" },
   { trigger = "state:", insert = "state:\n\t${1:field}: ${2:value}" },
-  { trigger = "render:", insert = "render:\n\t${1:// template}" },
   { trigger = "html:", insert = "html:\n\t<div>\n\t\t${1:content}\n\t</div>" },
   { trigger = "html var", insert = "html var=\"${1:name}\":\n\t<div>\n\t\t${2:content}\n\t</div>" },
 ]
@@ -551,7 +554,6 @@ completions = [
 # Render targets nest under app/ui/ so the "folder name = plugin name after the dot"
 # rule holds: frame.ui → app/ui/, with web/, mobile/, desktop/ as target subfolders
 # and shared/ for cross-platform code.
-# config/ holds the manual component tag registry config/tags.cln (UI-S008).
 owns = ["app/ui", "app/ui/shared", "app/ui/web", "app/ui/web/pages", "app/ui/web/components", "app/ui/web/layouts", "config"]
 
 # Automatically create folders when plugin is imported

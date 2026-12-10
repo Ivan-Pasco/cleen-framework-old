@@ -1,0 +1,56 @@
+// Test: frame.ui — the event types a handler reads (convergence decision
+// lib-ui UI-40; events §6.8): Event, InputEvent, KeyEvent, PointerEvent,
+// WheelEvent, DropEvent and ShortcutEvent, with their fields, and the
+// exported builders _ui_event_of_<Type>(text) the browser runtime calls with
+// the event's JSON. A component handler with one parameter is exported with
+// it and gets the event; a zero-parameter handler still works. A value
+// field (`value`, `checked`) is none when the browser has none.
+// The browser side runs in plugins/frame.ui/scripts/test_event_dispatch.mjs.
+
+libraries: ui
+
+component DrawPad:
+	client = "on"
+
+	state:
+		string log = ""
+
+	functions:
+		void clicked(Event e)
+			log = log + "click:" + e.targetId + ":" + (e.dataset["id"] default "?") + ";"
+		void typed(InputEvent e)
+			log = log + "input:" + (e.value default "none") + ";"
+		void pressed(KeyEvent e)
+			log = log + "key:" + e.key + ":" + e.ctrl.toString() + ";"
+		void moved(PointerEvent e)
+			log = log + "move:" + e.offsetX.toString() + ":" + e.pointerType + ";"
+		void wheeled(WheelEvent e)
+			log = log + "wheel:" + e.deltaY.toString() + ":" + e.deltaMode + ";"
+		void dropped(DropEvent e)
+			log = log + "drop:" + (e.data["tag"] default "?") + ";"
+		void saved(ShortcutEvent e)
+			log = log + "save:" + e.keys + ";"
+		void plain()
+			log = log + "plain;"
+		void onMount()
+			integer id = ui.shortcut("mod+s", "saved", "global")
+
+	html:
+		<div id="pad" data-id="7" onclick="clicked" oninput="typed" onkeydown="pressed" onpointermove="moved" onwheel="wheeled" ondrop="dropped" onmouseup="plain">{log}</div>
+
+start:
+	clicked(_ui_event_of_Event("\{\"kind\":\"click\",\"targetId\":\"pad\",\"dataset\":\{\"id\":\"7\"\}\}"))
+	typed(_ui_event_of_InputEvent("\{\"kind\":\"input\",\"targetId\":\"\",\"dataset\":\{\},\"value\":\"hi\",\"checked\":null\}"))
+	typed(_ui_event_of_InputEvent("\{\"kind\":\"input\",\"targetId\":\"\",\"dataset\":\{\},\"value\":null,\"checked\":null\}"))
+	pressed(_ui_event_of_KeyEvent("\{\"kind\":\"keydown\",\"targetId\":\"\",\"dataset\":\{\},\"key\":\"a\",\"code\":\"KeyA\",\"repeat\":false,\"ctrl\":true,\"alt\":false,\"shift\":false,\"meta\":false\}"))
+	moved(_ui_event_of_PointerEvent("\{\"kind\":\"pointermove\",\"targetId\":\"\",\"dataset\":\{\},\"x\":1,\"y\":2,\"offsetX\":3.5,\"offsetY\":4,\"button\":-1,\"pressure\":0,\"pointerType\":\"pen\",\"pointerId\":1,\"ctrl\":false,\"alt\":false,\"shift\":false,\"meta\":false\}"))
+	wheeled(_ui_event_of_WheelEvent("\{\"kind\":\"wheel\",\"targetId\":\"\",\"dataset\":\{\},\"deltaX\":0,\"deltaY\":-2.5,\"deltaMode\":\"line\",\"x\":0,\"y\":0,\"ctrl\":false,\"alt\":false,\"shift\":false,\"meta\":false\}"))
+	dropped(_ui_event_of_DropEvent("\{\"kind\":\"drop\",\"targetId\":\"\",\"dataset\":\{\},\"data\":\{\"tag\":\"nav-bar\"\}\}"))
+	saved(_ui_event_of_ShortcutEvent("\{\"kind\":\"keydown\",\"targetId\":\"\",\"dataset\":\{\},\"key\":\"s\",\"code\":\"KeyS\",\"repeat\":false,\"ctrl\":true,\"alt\":false,\"shift\":false,\"meta\":false,\"keys\":\"mod+s\"\}"))
+	plain()
+	string out = instance_draw_pad.render()
+	string want = "click:pad:7;input:hi;input:none;key:a:true;move:3.5:pen;wheel:-2.5:line;drop:nav-bar;save:mod+s;plain;"
+	if out.contains(want)
+		print("PASS: ui-event-typed-parameters")
+	else
+		print("FAIL: ui-event-typed-parameters " + out)

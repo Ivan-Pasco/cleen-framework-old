@@ -16,16 +16,18 @@ start:
 	test_page_companion_calls()
 	test_styles_block_css()
 	test_assemble_paths()
-	test_hydration_screens()
 	test_validate_block()
-	test_component_header_attrs()
-	test_event_handler_names()
+	test_component_form()
+	test_handler_refs()
 	test_html_and_page_headers()
 	test_attribute_lookup()
 	test_template_errors()
-	test_validate_rules()
+	test_placeholders()
+	test_page_template_check()
+	test_state_companion()
+	test_computed_entries()
+	test_template_text_kept()
 	test_routes_guards()
-	test_page_access()
 	test_head_links()
 	test_decode_json_string()
 	test_client_url_expr()
@@ -54,7 +56,7 @@ functions:
 		expectTrue(src.contains("__html = __html + \"<!DOCTYPE html>\"\n"))
 		expectTrue(src.contains("</!DOCTYPE") == false)
 
-	// {expr} is escaped (UI-P006), {!expr} is raw (UI-P007), \{ is a brace.
+	// {name} is escaped (UI-P006), {!name} is raw (UI-P007), \{ is a brace.
 	// Updated: convergence decision 02-types-functions-modules.md TYP-13
 	// (strict any: the value may be `any`, so it is shown through _ui_text).
 	void test_text_interpolation_escaped_and_raw()
@@ -68,35 +70,39 @@ functions:
 		expectTrue(helper.endsWith("return json.dataToText(v)\n"))
 		expectTrue(text_expr("a \\\{b\\\}", false, false) == "\"a \\\{b\\\}\"")
 
-	// Attribute values: quotes are escaped, {expr} closes and reopens the literal.
+	// Attribute values keep the quotes the author wrote (decision lib-ui
+	// UI-05); {name} closes and reopens the literal.
+	// Updated: convergence decision lib-ui UI-05 (before: every value was
+	// rewritten in single quotes) and UI-32 (`{a + b}` is FRAME-UI-E039).
 	void test_attribute_values()
-		expectTrue(html_attributes("a href=\"\{url\}\"", false) == "href='\" + _html_escape(_ui_text(url)) + \"'")
-		expectTrue(html_attributes("p title=\"Don't\"", false) == "title='Don&#39;t'")
-		expectTrue(html_attributes("p data-x='say \"hi\"'", false) == "data-x='say &quot;hi&quot;'")
-		expectTrue(html_attributes("input disabled class=\"c\"", false) == "disabled class='c'")
-		// `{name}` is `name={name}` (frame-ui.ebnf interpolation_attribute);
-		// a braced value may hold spaces.
-		expectTrue(html_attributes("p \{title\}", false) == "title='\" + _html_escape(_ui_text(title)) + \"'")
-		expectTrue(html_attributes("p data-n=\{a + b\} id=\"x\"", false) == "data-n='\" + _html_escape(_ui_text(a + b)) + \"' id='x'")
+		expectTrue(html_attributes("a href=\"\{url\}\"", false) == "href=\\\"\" + _html_escape(_ui_text(url)) + \"\\\"")
+		expectTrue(html_attributes("p title=\"Don't\"", false) == "title=\\\"Don't\\\"")
+		expectTrue(html_attributes("p data-x='say \"hi\"'", false) == "data-x='say \\\"hi\\\"'")
+		expectTrue(html_attributes("input disabled class=\"c\"", false) == "disabled class=\\\"c\\\"")
+		// `{name}` is `name={name}` (frame-ui.ebnf interpolation_attribute).
+		expectTrue(html_attributes("p \{title\}", false) == "title=\\\"\" + _html_escape(_ui_text(title)) + \"\\\"")
+		expectTrue(template_error_code(html_attributes("p data-n=\{a + b\} id=\"x\"", false)) == "E039")
 		// Raw HTML in attribute position is marked for FRAME-UI-E003.
 		expectTrue(template_error_code(html_attributes("option \{!sel\}", false)) == "E003")
 		expectTrue(template_error_code(expand_html_block("\{\}", "<option value=\"1\" \{!sel\}>1</option>")) == "E003")
 
 	// cl-if / cl-else / cl-iterate / cl-show nest the whole element (UI-B001..B004).
 	void test_structural_directives()
-		// The braced form is the expression itself.
-		string braced_if = html_to_stmts("<p cl-if=\{ok and n > 1\}>a</p>", "h", false, "\{\}", false)
-		expectTrue(braced_if.startsWith("if ok and n > 1\n"))
+		// Updated: convergence decision lib-ui UI-38 — a braced directive value
+		// is FRAME-UI-E045 (before: the braced form was the expression).
+		expectTrue(template_error_code(html_to_stmts("<p cl-if=\{ok and n > 1\}>a</p>", "h", false, "\{\}", false)) == "E045")
 		string if_src = html_to_stmts("<p cl-if=\"ok\">a</p><p cl-else>b</p>", "h", false, "\{\}", false)
 		expectTrue(if_src == "if ok\n\th = h + \"<p>\"\n\th = h + \"a\"\n\th = h + \"</p>\"\nelse\n\th = h + \"<p>\"\n\th = h + \"b\"\n\th = h + \"</p>\"\n")
 		string it_src = html_to_stmts("<li cl-iterate=\"x in xs\">\{x\}</li>", "h", false, "\{\}", false)
 		expectTrue(it_src.startsWith("iterate x in xs\n\th = h + \"<li>\"\n"))
 		string show_src = html_to_stmts("<p cl-show=\"ok\" style=\"color:red\">a</p>", "h", false, "\{\}", false)
-		expectTrue(show_src.contains("else\n\th = h + \"<p style='display:none;color:red'>\"\n"))
+		// Updated: convergence decision lib-ui UI-05 (the author's quotes stay).
+		expectTrue(show_src.contains("else\n\th = h + \"<p style=\\\"display:none;color:red\\\">\"\n"))
 
 	// Page mode: events become data-on-* markers, only non-GET forms get CSRF (UI-B011).
 	void test_page_mode_events_and_forms()
-		expectTrue(html_attributes("button onclick.stop=\"save\"", true) == "data-on-click='save' data-on-click-stop='true'")
+		// Updated: convergence decision lib-ui UI-05 (the author's quotes stay).
+		expectTrue(html_attributes("button onclick.stop=\"save\"", true) == "data-on-click=\\\"save\\\" data-on-click-stop='true'")
 		string get_form = html_to_stmts("<form action=\"/s\"></form>", "html", true, "\{\}", false)
 		expectTrue(get_form.contains("_csrf") == false)
 		// Fixed: asserted the old csrf_generate() call — a frame.auth-only
@@ -134,7 +140,7 @@ functions:
 		expectTrue(body.contains("if guard_result isnt none\n\treturn \"\"\n"))
 		expectTrue(body.contains("any data = pages_index_load(none)\n"))
 		// The request-time render function returns a guard's answer as text.
-		string fn = page_render_fn("pages_admin", "/admin", "app/ui/web/pages/admin.html", false, true, "", "<p>x</p>")
+		string fn = page_render_fn("pages_admin", "/admin", "app/ui/web/pages/admin.html", false, true, "", "<p>x</p>", "")
 		expectTrue(fn.contains("\tany __g = pages_admin_guard(__req)\n"))
 		expectTrue(fn.contains("\t\tif __g is string\n\t\t\treturn __g\n"))
 		expectTrue(fn.contains("\t\tif __g isnt none\n\t\t\treturn json.dataToText(__g)\n"))
@@ -157,59 +163,53 @@ functions:
 		expectTrue(derive_module_name("app/ui/web/pages/my-page.cln") == "pages_my_page")
 		expectTrue(derive_html_path("app/ui/web/pages/about.cln") == "app/ui/web/pages/about.html")
 
-	// <screen name="X" client="..."> entries; client defaults to off.
-	void test_hydration_screens()
-		string entries = collect_screens_from_html("<screen name=\"Counter\" client=\"on\"></screen><screen name=\"List\"></screen><screen name=\"Counter\"></screen>")
-		expectTrue(entries == "Counter=on\nList=off\nCounter=off\n")
-		expectTrue(entries_to_screens_json(entries) == "\{\"Counter\":\"on\",\"List\":\"off\"\}")
-
+	// Updated: convergence decisions lib-ui UI-07, UI-10, UI-20, UI-39 (no
+	// page / tags blocks; settings are body lines).
 	void test_validate_block()
-		expectTrue(validate_block("page", "\{\}", "") == "page: a class name (`page Name:`) is required")
-		expectTrue(validate_block("page", "\{\"model_name\":\"Home\"\}", "") == "")
-		expectTrue(validate_block("component", "\{\"tag\":\"x-y\"\}", "html:\n\t<p>x</p>") == "")
+		expectTrue(validate_block("page", "\{\"model_name\":\"Home\"\}", "").startsWith("FRAME-UI-E048"))
+		expectTrue(validate_block("tags", "", "").startsWith("FRAME-UI-E046"))
+		expectTrue(validate_block("component", "\{\"model_name\":\"XyWidget\"\}", "\ttag = \"x-y\"\n\thtml:\n\t\t<p>x</p>") == "")
+		expectTrue(validate_block("component", "\{\"model_name\":\"XyWidget\"\}", "\tclient = \"sometimes\"\n\thtml:\n\t\t<p>x</p>").startsWith("FRAME-UI-E055"))
 		// Updated: convergence decision 04-libraries 4.6 (one-word name needs a tag)
-		expectTrue(validate_block("component", "\{\"model_name\":\"XyWidget\",\"client\":\"sometimes\"\}", "html:") == "component: client must be one of off, on, visible, idle, only")
-		expectTrue(validate_block("component", "\{\"model_name\":\"Widget\"\}", "html:").startsWith("FRAME-UI-E022"))
+		expectTrue(validate_block("component", "\{\"model_name\":\"Widget\"\}", "\thtml:\n\t\t<p>x</p>").startsWith("FRAME-UI-E022"))
+		expectTrue(validate_block("component", "\{\"model_name\":\"Widget\"\}", "\ttag = \"widget\"\n\thtml:\n\t\t<p>x</p>").startsWith("FRAME-UI-E022"))
 
-	// `component: tag="x" client="on"` — the header-line attributes are read
-	// from the block text (frame-ui.ebnf component_tag_attr): an unindented
-	// first line made only of key="value" pairs. Anything else is body.
-	void test_component_header_attrs()
-		string body = "tag=\"site-header\" client=\"off\"\n\thtml:\n"
-		expectTrue(header_attr_members(body) == "\"tag\":\"site-header\",\"client\":\"off\"")
-		expectTrue(header_body(body) == "\thtml:\n")
-		expectTrue(header_attr_members("tag=\"site-header\", client=\"off\"\n\thtml:\n") == "\"tag\":\"site-header\",\"client\":\"off\"")
-		expectTrue(header_attr_members("tag=\"a\\\"b\\\\c\"\n\tbody") == "\"tag\":\"a\\\"b\\\\c\"")
-		// An indented first line is body, even when it looks like an attribute.
-		string indented = "\tname=\"x\"\n\tage=\"3\"\n"
-		expectTrue(header_attr_members(indented) == "")
-		expectTrue(header_body(indented) == indented)
-		list<string> not_attrs = ["tag=\"x\" stray", "tag=\"x\"other=\"y\"", "tag=\"x\",", "tag = \"x\"", "list<User> rows =", "tag=\"unterminated", "<div>", ""]
-		integer i = 0
-		while i < not_attrs.length()
-			string content = not_attrs[i] + "\n\tbody"
-			expectTrue(header_attr_members(content) == "")
-			expectTrue(header_body(content) == content)
-			i = i + 1
-		// Merged after the block attributes; validate_block reads them too.
-		expectTrue(header_attrs_json("", body) == "\{\"tag\":\"site-header\",\"client\":\"off\"\}")
-		expectTrue(header_attrs_json("\{\"name\":\"X\"\}", body) == "\{\"name\":\"X\",\"tag\":\"site-header\",\"client\":\"off\"\}")
-		expectTrue(header_attrs_json("\{\"tag\":\"x-y\"\}", "\thtml:\n") == "\{\"tag\":\"x-y\"\}")
-		expectTrue(validate_block("component", "", "tag=\"x-y\"\n\thtml:\n\t\t<p>x</p>") == "")
-		expectTrue(validate_block("component", "", "tag=\"x-y\" client=\"sometimes\"\n\thtml:") == "component: client must be one of off, on, visible, idle, only")
-		expectTrue(validate_block("component", "", "\n\thtml:") == "component: a class name (`component Name:`) or tag=\"...\" is required")
+	// One header form `component Name:`; settings are the first body lines;
+	// the sections follow one order (decisions lib-ui UI-07, UI-20, UI-23,
+	// UI-24).
+	void test_component_form()
+		string named = "\{\"model_name\":\"SiteHeader\"\}"
+		string body = "\ttag = \"top-bar\"\n\tclient = \"on\"\n\n\tinputs:\n\t\tstring t\n\tstate:\n\t\tinteger n\n\tfunctions:\n\t\tvoid f()\n\t\t\tn = 1\n\thtml:\n\t\t<p>x</p>\n\tfallback:\n\t\thtml:\n\t\t\t<p>e</p>\n"
+		expectTrue(component_form_error(named, body) == "")
+		expectTrue(component_settings_members(body) == "\"tag\":\"top-bar\",\"client\":\"on\"")
+		expectTrue(component_attrs_json(named, body) == "\{\"model_name\":\"SiteHeader\",\"tag\":\"top-bar\",\"client\":\"on\"\}")
+		expectTrue(component_body_without_settings(body).startsWith("\n\tinputs:\n"))
+		expectTrue(component_form_error(named, "tag=\"x-y\" client=\"on\"\n\thtml:\n\t\t<p>x</p>").startsWith("FRAME-UI-E035: component SiteHeader: settings are not written after the colon"))
+		expectTrue(component_form_error("", "\thtml:\n\t\t<p>x</p>").startsWith("FRAME-UI-E035"))
+		expectTrue(component_form_error(named, "\tevents:\n\t\tbump():\n\t\t\tx\n\thtml:\n\t\t<p/>").startsWith("FRAME-UI-E037"))
+		expectTrue(component_form_error(named, "\tcomputed:\n\t\ta = 1\n\thtml:\n\t\t<p/>").startsWith("FRAME-UI-E037"))
+		expectTrue(component_form_error(named, "\trender:\n\t\t<p/>\n").startsWith("FRAME-UI-E037"))
+		expectTrue(component_form_error(named, "\thtml:\n\t\t<p/>\n\tstate:\n\t\tinteger n\n").startsWith("FRAME-UI-E038"))
+		expectTrue(component_form_error(named, "\tstate:\n\t\tinteger n\n\tclient = \"on\"\n\thtml:\n\t\t<p/>\n").startsWith("FRAME-UI-E038"))
+		expectTrue(component_form_error(named, "\tload: \"/a\" as a\n\tstate:\n\t\tinteger n\n\tsend: \"/b\" as b\n\tfunctions:\n\t\tvoid f()\n\t\t\tn = 1\n\thtml:\n\t\t<p/>\n") == "")
+		expectTrue(component_form_error(named, "\tstyle:\n\t\tx\n\thtml:\n\t\t<p/>\n").startsWith("FRAME-UI-E055"))
 
-	// Parameterless events: handlers get a top-level export (UI-B006); a
-	// handler with parameters and the onMount() lifecycle hook do not.
-	void test_event_handler_names()
-		string text = "\tevents:\n\t\tonMount():\n\t\t\tn = 1\n\t\tbump():\n\t\t\tn = n + 1\n\t\tpick(i: integer):\n\t\t\tn = i\n\t\treset_all():\n\t\t\tn = 0\n"
-		expectTrue(component_event_handler_names(text) == "bump\nreset_all\n")
-		expectTrue(component_event_handler_names("\tstate:\n\t\tinteger n\n") == "")
+	// The handlers a component names: event attributes of its template and
+	// the literal handler of ui.onEvent / ui.shortcut / ui.setTimeout calls,
+	// with the event type each one receives (decisions lib-ui UI-40, UI-42).
+	void test_handler_refs()
+		expectTrue(template_handler_refs("<a onclick=\"go\" oninput.prevent='typed' data-onclick=\"x\">") == "go\tEvent\tonclick\ntyped\tInputEvent\toninput.prevent\n")
+		expectTrue(template_handler_refs("<p onwheel=\"z\" ondrop=\"d\" onkeyup=\"k\" onpointermove=\"m\" onmouseup=\"u\" oncontextmenu=\"c\">") == "z\tWheelEvent\tonwheel\nd\tDropEvent\tondrop\nk\tKeyEvent\tonkeyup\nm\tPointerEvent\tonpointermove\nu\tPointerEvent\tonmouseup\nc\tPointerEvent\toncontextmenu\n")
+		string code = "\t\t\tinteger a = ui.onEvent(\".s\", \"input\", \"search\")\n\t\t\tinteger b = ui.shortcut(\"mod+s\", \"save\", \"global\")\n\t\t\tinteger c = ui.setTimeout(\"tick\", 10)\n"
+		expectTrue(code_handler_refs(code) == "search\tInputEvent\tui.onEvent(...)\nsave\tShortcutEvent\tui.shortcut(...)\ntick\t\tui.setTimeout(...)\n")
+		string text = "\tfunctions:\n\t\tvoid a()\n\t\t\tx = 1\n\t\tvoid b(InputEvent e)\n\t\t\tx = 2\n"
+		expectTrue(component_function_params(text, "a") == "")
+		expectTrue(component_function_params(text, "b") == "InputEvent e")
+		expectTrue(component_function_params(text, "c") == "!")
 
 	// `html var="name":` puts var before the colon; the compiler passes it
 	// in the block attributes (frame-ui.ebnf html_block). key="value" text
-	// after the colon (`html: var="card"`) is FRAME-UI-E018; any header
-	// attribute on page: (page_block has none) is FRAME-UI-E017.
+	// after the colon (`html: var="card"`) is FRAME-UI-E018.
 	// Unindented text that is not key="value" pairs stays template text.
 	// Fixed: was accepting `html: var="card"`; the developer decision on
 	// cleen-framework-old#26 makes `html var="card":` the only form.
@@ -224,8 +224,6 @@ functions:
 		expectTrue(validate_block("html", "", "id=\"m\"\n\t<p></p>") == html_header_error())
 		expectTrue(validate_block("html", "", "<p>x</p>") == "")
 		expectTrue(html_header_error().contains("`html var=\"card\":`"))
-		expectTrue(validate_block("page", "\{\"model_name\":\"Home\"\}", "path=\"/\" layout=\"Main\"\n\t<p></p>") == page_header_error())
-		expectTrue(validate_block("page", "\{\"model_name\":\"Home\"\}", "\n\t<p></p>") == "")
 
 	// Attributes match by whole name, outside other attributes' values.
 	void test_attribute_lookup()
@@ -236,20 +234,98 @@ functions:
 		expectTrue(extract_attr_value("<p cl-if=\{a > b\} id='x'>", "id") == "x")
 		expectTrue(extract_attr_value("<a href=/x/y>", "href") == "/x/y")
 		expectTrue(extract_attr_value("<page auth=\"required\" />", "auth") == "required")
+		expectTrue(attr_quote("<p cl-if=\{a\} b='x' c=\"y\" d=z e>", "cl-if") == "\{")
+		expectTrue(attr_quote("<p cl-if=\{a\} b='x' c=\"y\" d=z e>", "b") == "'")
+		expectTrue(attr_quote("<p cl-if=\{a\} b='x' c=\"y\" d=z e>", "c") == "\"")
+		expectTrue(attr_quote("<p cl-if=\{a\} b='x' c=\"y\" d=z e>", "d") == "=")
+		expectTrue(attr_quote("<p cl-if=\{a\} b='x' c=\"y\" d=z e>", "e") == "+")
+		expectTrue(attr_quote("<p>", "e") == "")
 
-	// <script> (UI-C001) and an unknown cl-validate rule (UI-B012) are
-	// compile errors, not markup.
+	// <script> (UI-C001) and the removed template forms are compile errors,
+	// not markup.
+	// Updated: convergence decisions lib-ui UI-09, UI-17, UI-37, UI-38,
+	// UI-46, UI-52 (cl-validate, cl-client, cl-slot, braced directive
+	// values, <screen>, <page auth/roles>, onerror and <style scoped> are
+	// removed; before: cl-validate="zip" was E005 and required / email
+	// rendered an error span).
 	void test_template_errors()
 		expectTrue(template_error_code(html_to_stmts("<div><script>x()</script></div>", "h", true, "\{\}", false)) == "E004")
 		expectTrue(template_error_code(expand_html_block("\{\}", "<SCRIPT src=\"/a.js\"></SCRIPT>")) == "E004")
-		expectTrue(template_error_code(html_to_stmts("<input cl-validate=\"zip\" cl-bind=\"z\">", "h", true, "\{\}", false)) == "E005")
 		expectTrue(template_error_code(html_to_stmts("<p>ok</p>", "h", true, "\{\}", false)) == "")
+		expectTrue(removed_form_code("input cl-validate=\"required\" cl-bind=\"z\"") == "E044")
+		expectTrue(removed_form_code("span error-message=\"x\"") == "E044")
+		expectTrue(removed_form_code("section cl-client=\"on\"") == "E042")
+		expectTrue(removed_form_code("div cl-slot=\"a\"") == "E043")
+		expectTrue(removed_form_code("p cl-show=\{x\}") == "E045")
+		expectTrue(removed_form_code("screen name=\"X\"") == "E047")
+		expectTrue(removed_form_code("page auth=\"required\"") == "E049")
+		expectTrue(removed_form_code("page layout=\"main\"") == "")
+		expectTrue(removed_form_code("img onerror=\"x\"") == "E050")
+		expectTrue(removed_form_code("img onerror.stop=\"x\"") == "E050")
+		expectTrue(removed_form_code("style scoped") == "E051")
+		expectTrue(removed_form_code("p cl-if=\"x\" class=\"onerror\"") == "")
+		expectTrue(template_error_code(html_to_stmts("<div><p cl-slot=\"a\">x</p></div>", "h", false, "\{\}", false)) == "E043")
 
-	void test_validate_rules()
-		string req = html_to_stmts("<input cl-validate=\"required\" cl-bind=\"name\">", "h", true, "\{\}", false)
-		expectTrue(req.contains("if name.trim().length() == 0\n"))
-		string email = html_to_stmts("<input cl-validate=\"email\" cl-bind=\"mail\">", "h", true, "\{\}", false)
-		expectTrue(email.contains("if mail.indexOf(\"@\") == -1 or mail.indexOf(\".\") == -1\n"))
+	// A placeholder holds a name or a field path (decision lib-ui UI-32).
+	void test_placeholders()
+		expectTrue(template_error_code(text_expr("\{a.b.c\} \{!raw\}", false, false)) == "")
+		expectTrue(template_error_code(text_expr("\{a + 1\}", false, false)) == "E039")
+		expectTrue(template_error_code(text_expr("\{f()\}", false, false)) == "E039")
+		expectTrue(template_error_code(text_expr("\{\"x\"\}", false, false)) == "E039")
+		expectTrue(template_error_code(text_expr("\{\{ literal \}\}", false, false)) == "")
+		expectTrue(placeholders_check("a \{b\} \{\{c + 1\}\} \\\{d\}", ",b,", true) == "")
+		expectTrue(placeholders_check("\{x.y\}", ",b,", true) == "E040\tx")
+		expectTrue(placeholders_check("\{x.y\}", "", false) == "")
+		expectTrue(placeholders_check("\{count + 1\}", "", false) == "E039\tcount + 1")
+
+	// Page templates at build time: removed forms, placeholders and the
+	// names a page reads (decisions lib-ui UI-17, UI-32, UI-33, UI-37..UI-52).
+	void test_page_template_check()
+		expectTrue(template_check("<ul><li cl-iterate=\"p, i in posts\" cl-if=\"p.shown\">\{i\}: \{p.title\}</li></ul><p>\{user.name\}</p>", ",posts,user,", true) == "")
+		expectTrue(template_check("<p>\{other\}</p>", ",posts,", true) == "E040\tother")
+		expectTrue(template_check("<p cl-if=\"count > 0 and not hidden\">x</p>", ",count,", true) == "E040\thidden")
+		expectTrue(template_check("<li cl-iterate=\"p in items\">\{p\}</li>", ",posts,", true) == "E040\titems")
+		expectTrue(template_check("<a href=\"/p/\{slug\}\">x</a>", ",", true) == "E040\tslug")
+		expectTrue(template_check("<p>\{index + 1\}</p>", ",index,", true) == "E039\tindex + 1")
+		expectTrue(template_check("<page auth=\"required\"></page><p>x</p>", ",", true) == "E049\t")
+		expectTrue(template_check("<style>a \{ color: red \}</style><p>\{\{ x \}\}</p>", ",", true) == "")
+		expectTrue(template_check("<p cl-if=\"s == \\\"open\\\"\">x</p>", ",s,", true) == "")
+		// load() returns pairs literals: their keys are the data names.
+		string companion = "functions:\n\tany guard(Request request)\n\t\treturn none\n\n\tany load(Request request)\n\t\tif request.params.id == \"\"\n\t\t\treturn \{ user: none, error: \"missing\" \}\n\t\treturn \{ user: findUser(), posts: [] \}\n"
+		expectTrue(load_return_keys(companion) == ",user,error,posts,")
+		expectTrue(load_return_keys("functions:\n\tany load(Request request)\n\t\treturn data\n") == "!")
+		expectTrue(load_return_keys("functions:\n\tany load(Request request)\n\t\treturn none\n") == ",")
+
+	// A state companion (app/state/<page>.cln) gives its state values to the
+	// page with the same name (decision lib-ui UI-34).
+	void test_state_companion()
+		string state = "state:\n\tstring userName = \"\"\n\tboolean loading = true\n\n\tcomputed:\n\t\tstring displayName\n\t\t\tif userName == \"\"\n\t\t\t\treturn \"Guest\"\n\t\t\treturn userName\n\n\talways:\n\t\tuserName.length() < 99\n\nfunctions:\n\tvoid f()\n\t\tloading = false\n"
+		expectTrue(state_value_names(state) == ",userName,loading,displayName,")
+		expectTrue(state_value_names("state:\n\tpublic:\n\t\tinteger n = 0\n") == ",n,")
+		expectTrue(state_value_names("") == ",")
+		string added = with_function(state, "\tany pages_x_state_values()\n\t\treturn \{ n: n \}\n")
+		expectTrue(added.contains("functions:\n\tany pages_x_state_values()\n\t\treturn \{ n: n \}\n\tvoid f()\n"))
+		expectTrue(with_function("state:\n\tinteger n\n", "\tany g()\n\t\treturn 1\n").endsWith("\nfunctions:\n\tany g()\n\t\treturn 1\n"))
+		string data = page_data_stmts("pages_x", true, "pages_x_state_values")
+		expectTrue(data.contains("\tany __rd = pages_x_load(__req)\n"))
+		expectTrue(data.contains("\tstring __sd = json.dataToText(pages_x_state_values())\n"))
+		expectTrue(first_common_name(",a,b,", ",c,b,") == "b")
+		expectTrue(first_common_name(",a,", ",c,") == "")
+
+	// state: → computed: entries in the language's form (decision lib-ui UI-23).
+	void test_computed_entries()
+		string entries = computed_entries("\t\tinteger total\n\t\t\treturn a * b\n\t\tstring label\n\t\t\tif a > 1\n\t\t\t\treturn \"big\"\n\t\t\treturn \"small\"\n")
+		expectTrue(entries == "total\tinteger\treturn a * b\nlabel\tstring\tif a > 1\r\treturn \"big\"\rreturn \"small\"\n")
+		expectTrue(computed_entries("\t\ttotal = a * b\n") == "total = a * b\t\t\n")
+
+	// The template text is kept as written (decision lib-ui UI-05): the
+	// block's own indentation goes, line breaks and the whitespace between
+	// tags stay.
+	void test_template_text_kept()
+		expectTrue(strip_block_indent("\t\t<ul>\n\t\t\t<li>a</li>\n\n\t\t</ul>\n") == "<ul>\n\t<li>a</li>\n\n</ul>")
+		string src = expand_html_block("\{\}", "\t<p>a</p>\n\t<p cl-if=\"x\">b</p>\n\t<p cl-else>c</p>\n")
+		expectTrue(src.contains("__html = __html + \"<p>\"\n__html = __html + \"a\"\n__html = __html + \"</p>\"\n__html = __html + \"\\n\"\n"))
+		expectTrue(src.contains("else\n\t__html = __html + \"<p>\"\n\t__html = __html + \"c\"\n\t__html = __html + \"</p>\"\n__html = __html + \"\\n\"\n"))
 
 	// routes: guard: lines are read from decoded source (real tabs).
 	void test_routes_guards()
@@ -258,31 +334,11 @@ functions:
 		expectTrue(lookup_routes_guard("/admin/panel", table) == "admin,ops")
 		expectTrue(lookup_routes_guard("/admin", table) == "")
 		expectTrue(lookup_routes_guard("/a/b/c", table) == "x")
-		string fn = page_render_fn("pages_admin_panel", "/admin/panel", "app/ui/web/pages/admin/panel.html", false, false, table, "")
+		string fn = page_render_fn("pages_admin_panel", "/admin/panel", "app/ui/web/pages/admin/panel.html", false, false, table, "", "")
 		// Fixed: the auth bridges return boolean, so generated guards test the call itself (`== 1` / `== 0` is SEM001 since compiler 0.33.197, spec 06; cleen-framework-old #30)
 		expectTrue(fn.contains("\t\tif _auth_require_role(\"ops\")\n"))
 		// Updated: convergence decision 04-libraries 4.1 — generated guards answer with server.* helpers.
 		expectTrue(fn.contains("\t\t\treturn server.unauthorized()\n"))
-
-	// <page auth / roles> checks (UI-B015 / UI-B016) and their validation.
-	void test_page_access()
-		string required = emit_page_access_check("required", "")
-		expectTrue(required == "\tif not _auth_require_auth()\n\t\treturn server.redirect(\"/login\")\n")
-		string guest = emit_page_access_check("guest", "")
-		expectTrue(guest == "\tif _auth_require_auth()\n\t\treturn server.redirect(\"/\")\n")
-		string roles = emit_page_access_check("", "editor, admin")
-		expectTrue(roles.contains("\tif _auth_require_role(\"editor\")\n\t\t__page_role_ok = true\n"))
-		expectTrue(roles.contains("\tif _auth_require_role(\"admin\")\n"))
-		expectTrue(roles.endsWith("\tif __page_role_ok == false\n\t\treturn server.redirect(\"/forbidden\")\n"))
-		expectTrue(emit_page_access_check("none", "") == "")
-		string page = "<page auth=\"required\" roles=\"admin\" /><html><body>x</body></html>"
-		string fn = page_render_fn("pages_secret", "/secret", "app/ui/web/pages/secret.html", false, false, "", page)
-		expectTrue(fn.indexOf("server.redirect(\"/login\")") != -1 and fn.indexOf("server.redirect(\"/login\")") < fn.indexOf("_ui_render_page"))
-		expectTrue(page_access_error(page, true) == "")
-		expectTrue(page_access_error(page, false).contains("needs frame.server"))
-		expectTrue(page_access_error("<page auth=\"maybe\" />", true).contains("auth must be required, guest or none"))
-		expectTrue(page_access_error("<page roles=\"a\\\"b\" />", true).contains("each role must be a name"))
-		expectTrue(page_access_error("<p>no page tag</p>", false) == "")
 
 	// _ui_head_links: no theme link is added (the theme is a plain CSS file
 	// the layout links itself); with frame.client in the build,

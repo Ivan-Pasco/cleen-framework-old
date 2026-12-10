@@ -1,0 +1,19 @@
+// Test: frame.ui — onerror is removed from the event attributes
+// (convergence decision lib-ui UI-46): runtime errors are caught by an
+// error boundary. The attribute is a compile error that says so.
+// test-expect-compile-error: FRAME-UI-E050
+// test-expect-compile-error: onerror is removed
+// test-expect-compile-error: cl-boundary
+
+libraries: ui
+
+start:
+	print(picture())
+
+functions:
+	void broken()
+		print("x")
+
+	string picture()
+		html:
+			<img src="/a.png" onerror="broken">

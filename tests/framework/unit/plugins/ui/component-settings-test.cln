@@ -1,0 +1,40 @@
+// Test: frame.ui — component settings are the first lines of the body
+// (convergence decisions lib-ui UI-07, UI-20): `tag = "..."` overrides the
+// tag the name gives, and `client = "..."` is the component's hydration
+// mode — it gives the hydration exports (the per-element <n>_mount export
+// the browser runtime calls) and is the mode of a tag written without a
+// client attribute. Without settings the name gives the tag
+// (decision 4.6) and the component is not hydrated.
+// Regression: a `client = "on"` line in the body was ignored, so the
+// component never hydrated (gap UI-07).
+
+libraries: ui
+
+component SiteHeader:
+	tag = "top-bar"
+	client = "on"
+
+	state:
+		integer visits = 1
+
+	html:
+		<header>{visits}</header>
+
+component PlainNote:
+	html:
+		<p>note</p>
+
+start:
+	string out = layout()
+	string mounted = topbar_mount()
+	boolean ok_layout = out == "<div data-island='top-bar' data-client='on'><header>1</header></div><p>note</p>"
+	boolean ok_mount = mounted == "<header>1</header>"
+	if ok_layout and ok_mount
+		print("PASS: ui-component-settings")
+	else
+		print("FAIL: ui-component-settings " + out + " | " + mounted)
+
+functions:
+	string layout()
+		html:
+			<top-bar></top-bar><plain-note></plain-note>

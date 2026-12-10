@@ -1,12 +1,15 @@
-// Test: frame.ui — a POST form gets the CSRF hidden input without frame.auth
-// (frame-ui-semantics UI-B011).
-//
-// Regression: the hidden input's value came from csrf_generate(), a helper
-// only frame.auth emits, so a page with a POST form failed to build with
-// "csrf_generate not found" unless frame.auth was loaded. The input now
-// carries the CSRF token the host gives the page. Since clean-server 1.9.131
-// (clean-server-old #35, decision AUT-32) a page without a session gets a
-// cookie token too, so the input is never empty (cleen-framework-old #85).
+// Test: frame.ui — the `page Name:` block is removed (convergence decision
+// lib-ui UI-10): a page is an .html file under app/ui/web/pages/. The block
+// is a compile error that says so.
+// Updated: convergence decision lib-ui UI-10. Before, this test rendered a
+// `page SignupPage:` block holding a POST form and checked the CSRF hidden
+// input frame.ui added to it (frame-ui-semantics UI-B011, issue
+// cleen-framework-old #85). The page block was the only way a .cln test
+// rendered markup in page mode; served .html pages are rendered by
+// clean-server, which adds no CSRF input (security §12.2, gap UI-50: the
+// host's part). The CSRF input of HTML entry pages is unchanged.
+// test-expect-compile-error: FRAME-UI-E048
+// test-expect-compile-error: the `page Name:` block is removed
 
 libraries: ui
 
@@ -14,13 +17,4 @@ page SignupPage:
 	<form method="post" action="/signup"><input name="email"></form>
 
 start:
-	SignupPage page = SignupPage()
-	string out = page.render()
-	string beforeValue = "<form method='post' action='/signup'><input name='email'><input type='hidden' name='_csrf' value='"
-	string afterValue = "'></form>"
-	boolean shape = out.startsWith(beforeValue) and out.endsWith(afterValue)
-	boolean has_token = out.length() > beforeValue.length() + afterValue.length()
-	if shape and has_token
-		print("PASS: ui-post-form-csrf-input")
-	else
-		print("FAIL: ui-post-form-csrf-input " + out)
+	print("unreachable")

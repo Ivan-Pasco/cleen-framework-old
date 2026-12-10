@@ -1,27 +1,26 @@
-// Test: frame.ui — a `{expr}` interpolation ends at its own closing brace:
-// braces and escaped quotes inside a string literal of the expression do
-// not end it (frame-ui.ebnf interpolation; issue cleen-framework-old #54,
-// reported for frame.locale's `{t("key", "\{\"name\": \"Ana\"\}")}`).
-// Regression: the interpolation ended at the first `}`, inside the string,
+// Test: frame.ui — a `{...}` placeholder ends at its own closing brace:
+// braces and escaped quotes inside a string literal do not end it
+// (frame-ui.ebnf interpolation; issue cleen-framework-old #54, reported for
+// frame.locale's `{t("key", "\{\"name\": \"Ana\"\}")}`).
+// Regression: the placeholder ended at the first `}`, inside the string,
 // and the generated fragment failed with SYN001.
+// Updated: convergence decision lib-ui UI-32 — a placeholder holds a name or
+// a field path only, so this call is a compile error; the error names the
+// whole placeholder, up to its own closing brace (`+ name +` is past the
+// string's braces).
+// test-expect-compile-error: FRAME-UI-E039
+// test-expect-compile-error: + name +
+// test-expect-compile-error: holds a name or a field path only
 
 libraries: ui
 
 start:
-	string out = render("Ana")
-	string want = "<p>hi=\{&quot;name&quot;: &quot;Ana&quot;\}</p><b>brace</b>"
-	if out == want
-		print("PASS: ui-html-interpolation-string-braces")
-	else
-		print("FAIL: ui-html-interpolation-string-braces")
-		print("  Expected: " + want)
-		print("  Actual:   " + out)
+	print(render("Ana"))
 
 functions:
 	string pair(string key, string jsonValue)
 		return key + "=" + jsonValue
 
 	string render(string name)
-		string closer = "}"
 		html:
-			<p>{pair("hi", "\{\"name\": \"" + name + "\"\}")}</p><b cl-if={closer == "\}"}>brace</b>
+			<p>{pair("hi", "\{\"name\": \"" + name + "\"\}")}</p>

@@ -1,47 +1,48 @@
-// Test: frame.ui — component computed: section.
-// Spec: frame-ui.ebnf §1.5 computed_section / computed_field
-// (`identifier = expression`); a typed `type name = expression` line gives
-// the value a type. A computed value is derived from the component's state
-// and inputs and is re-evaluated when read, so each instance shows the value
+// Test: frame.ui — computed values of a component's state (state: →
+// computed:, the language's computed state; convergence decision lib-ui
+// UI-23). Each entry is `type name` with a body that gives the value with
+// `return`. A computed value is derived from the component's state and
+// inputs and is re-evaluated when read, so each instance shows the value
 // for its own inputs. Computed values read other computed values, are read
 // in the template ({...}, cl-if) and in functions: methods.
 // Regression: the computed: section was dropped, so reading a computed
 // field failed with SEM007.
+// Updated: convergence decision lib-ui UI-23 (before: a component-level
+// `computed:` section with `name = expression` lines; that section is now
+// FRAME-UI-E037), UI-24 (inputs: before state:), UI-32 (`{summary()}` is the
+// computed value `summary`), UI-10 (no `page` block) and UI-05.
 
 libraries: ui
 
-component: tag="ui-cart"
+component UiCart:
+	tag = "ui-cart"
+
+	inputs:
+		discount: integer = 0
 	state:
 		integer price = 3
 		integer qty = 2
 		string name = "tea"
-	inputs:
-		discount: integer = 0
-	// Updated: convergence decision 02-types-functions-modules.md TYP-13
-	// (strict any: an untyped computed value is `any`, which `-` and
-	// toString() do not take; `total` is typed, `label` stays untyped and
-	// is only shown in the template).
-	computed:
-		integer total = price * qty
-		integer net = total - discount
-		label = name + "!"
+
+		computed:
+			integer total
+				return price * qty
+			integer net
+				return total - discount
+			string label
+				return name + "!"
+			string summary
+				return describe()
 	functions:
-		string summary()
+		string describe()
 			// Fixed: was `this.total`; class members are read by their bare name.
 			return "net " + net.toString() + " of " + total.toString()
 
 	html:
-		<p>{label} {total}/{net} <b cl-if="net > 3">big</b>{summary()}</p>
-
-page CartPage:
-	<div>
-		<ui-cart></ui-cart>
-		<ui-cart discount="4"></ui-cart>
-	</div>
+		<p>{label} {total}/{net} <b cl-if="net > 3">big</b>{summary}</p>
 
 start:
-	CartPage page = CartPage()
-	string out = page.render()
+	string out = cartPage()
 	string want = "<div><p>tea! 6/6 <b>big</b>net 6 of 6</p><p>tea! 6/2 net 2 of 6</p></div>"
 	if out == want
 		print("PASS: ui-component-computed")
@@ -49,3 +50,8 @@ start:
 		print("FAIL: ui-component-computed")
 		print("  Expected: " + want)
 		print("  Actual:   " + out)
+
+functions:
+	string cartPage()
+		html:
+			<div><ui-cart></ui-cart><ui-cart discount="4"></ui-cart></div>

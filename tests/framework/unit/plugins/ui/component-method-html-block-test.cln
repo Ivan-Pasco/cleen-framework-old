@@ -3,12 +3,22 @@
 // section indentation (issue cleen-framework-old #27).
 // Regression: the method's html: was taken as the template, so the real
 // template became text after it.
+// Updated: convergence decision lib-ui UI-32 (a placeholder holds a name or
+// a field path: `{!badge()}` is prepared as the computed value badgeHtml)
+// and UI-07 / UI-20 (settings are body lines).
 
 libraries: ui
 
-component BadgeBox: tag="ui-x"
+component BadgeBox:
+	tag = "ui-x"
+
 	inputs:
 		string label = "L"
+
+	state:
+		computed:
+			string badgeHtml
+				return badge()
 
 	functions:
 		string badge()
@@ -16,7 +26,7 @@ component BadgeBox: tag="ui-x"
 				<em>{!label}</em>
 
 	html:
-		<div>{!badge()}</div>
+		<div>{!badgeHtml}</div>
 
 start:
 	BadgeBox box = BadgeBox()

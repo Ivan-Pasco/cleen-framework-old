@@ -1,15 +1,20 @@
-// Test: frame.ui — `css="..."` on a component is a compile error with
+// Test: frame.ui — a `css` setting on a component is a compile error with
 // guidance: frame.ui links no stylesheet by itself; component CSS is a
 // plain file linked with <link> in the page or layout (convergence
 // decision 04-libraries 4.5, gaps UI-52 / UI-53; issue
 // cleen-framework-old #84).
 // Regression: the attribute was accepted and silently ignored.
-// test-expect-compile-error: css="..."
+// Updated: convergence decision lib-ui UI-07 / UI-20 (settings are body
+// lines, `css = "..."`; the header takes no attributes).
+// test-expect-compile-error: FRAME-UI-E023
+// test-expect-compile-error: the css setting is not supported
 // test-expect-compile-error: <link rel="stylesheet"
 
 libraries: ui
 
-component: tag="other-card" css="/css/shared/cards.css"
+component OtherCard:
+	css = "/css/shared/cards.css"
+
 	html:
 		<div class="other-card">O</div>
 

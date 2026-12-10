@@ -1,0 +1,19 @@
+// Test: frame.ui — a component-level computed: section is removed
+// (convergence decision lib-ui UI-23): computed values are written inside
+// state:, as the language's computed state.
+// test-expect-compile-error: FRAME-UI-E037
+// test-expect-compile-error: a component-level computed: section is removed
+// test-expect-compile-error: write `computed:` inside state:
+
+libraries: ui
+
+component PriceTag:
+	state:
+		integer price = 3
+	computed:
+		integer double = price * 2
+	html:
+		<p>{double}</p>
+
+start:
+	print("unreachable")

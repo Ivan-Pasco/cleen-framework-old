@@ -1,0 +1,25 @@
+// Test: frame.ui — a handler takes no parameter or exactly one of its
+// event's type (convergence decision lib-ui UI-40; the new spec's UI002
+// HandlerEventTypeMismatch): an oninput handler reads an InputEvent, so
+// `void typed(KeyEvent e)` is a compile error that names the allowed forms.
+// test-expect-compile-error: FRAME-UI-E054
+// test-expect-compile-error: UI002 HandlerEventTypeMismatch
+// test-expect-compile-error: `void typed()` or `void typed(InputEvent e)`
+
+libraries: ui
+
+component SearchBox:
+	client = "on"
+
+	state:
+		string query = ""
+
+	functions:
+		void typed(KeyEvent e)
+			query = e.key
+
+	html:
+		<input oninput="typed">
+
+start:
+	print("unreachable")

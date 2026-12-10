@@ -10,22 +10,15 @@
 //     at its start.
 //   - A form without a method attribute (a GET form) got the CSRF input,
 //     which is for non-GET forms only.
+// Updated: convergence decision lib-ui UI-10 (no `page` block: the markup is
+// an html: block, which adds no CSRF input to any form) and UI-05 (attribute
+// quotes and whitespace stay as written).
 
 libraries: ui
 
-page DirectivePage:
-	<div>
-		<p cl-if="isOn()">on</p>
-		<p cl-else>off</p>
-		<p cl-show="isOn()" class="c" style="color:red">shown</p>
-		<span cl-show="isOn()">plain</span>
-		<form action="/search"><input name="q"></form>
-	</div>
-
 start:
-	DirectivePage page = DirectivePage()
-	string out = page.render()
-	string expected = "<div><p>off</p><p class='c' style='display:none;color:red'>shown</p><span style='display:none'>plain</span><form action='/search'><input name='q'></form></div>"
+	string out = directivePage()
+	string expected = "<div><p>off</p><p class=\"c\" style=\"display:none;color:red\">shown</p><span style='display:none'>plain</span><form action=\"/search\"><input name=\"q\"></form></div>"
 	if out == expected
 		print("PASS: ui-page-directives")
 	else
@@ -34,3 +27,7 @@ start:
 functions:
 	boolean isOn()
 		return false
+
+	string directivePage()
+		html:
+			<div><p cl-if="isOn()">on</p><p cl-else>off</p><p cl-show="isOn()" class="c" style="color:red">shown</p><span cl-show="isOn()">plain</span><form action="/search"><input name="q"></form></div>

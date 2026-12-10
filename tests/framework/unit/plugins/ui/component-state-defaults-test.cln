@@ -4,10 +4,19 @@
 // typed-emission.md Amendment 14 (class-spec field `default`).
 // `integer visits = 2` must start at 2; an input default holds until the
 // component tag sets the input. Fields without a default start empty.
+// Updated: convergence decision lib-ui UI-32 (a placeholder holds a name or
+// a field path: the sums are computed values of the state), UI-24 (section
+// order: inputs: before state:), UI-07 / UI-20 (settings are body lines),
+// UI-10 (no `page` block) and UI-05 (whitespace between tags is kept).
 
 libraries: ui
 
-component: tag="ui-visits"
+component UiVisits:
+	tag = "ui-visits"
+
+	inputs:
+		bump: integer = 5
+		title: string = "Visits"
 	state:
 		integer visits = 2
 		string mood = "calm, mostly"
@@ -16,26 +25,30 @@ component: tag="ui-visits"
 		total: 40
 		ratio: 0.5
 		string empty
-	inputs:
-		bump: integer = 5
-		title: string = "Visits"
+
+		computed:
+			integer sum
+				return total + bump
+			number doubled
+				return ratio * 2.0
 
 	html:
-		<p>{title}/{label}/{visits.toString()}/{(total + bump).toString()}/{(ratio * 2.0).toString()}/{shown.toString()}/{mood}/({empty})</p>
-
-page VisitsPage:
-	<div>
-		<ui-visits></ui-visits>
-		<ui-visits bump="1" title="Days"></ui-visits>
-	</div>
+		<p>{title}/{label}/{visits}/{sum}/{doubled}/{shown}/{mood}/({empty})</p>
 
 start:
-	VisitsPage page = VisitsPage()
-	string out = page.render()
-	string want = "<div><p>Visits/hits/2/45/1/true/calm, mostly/()</p><p>Days/hits/2/41/1/true/calm, mostly/()</p></div>"
+	string out = visitsPage()
+	string want = "<div>\n\t<p>Visits/hits/2/45/1/true/calm, mostly/()</p>\n\t<p>Days/hits/2/41/1/true/calm, mostly/()</p>\n</div>"
 	if out == want
 		print("PASS: ui-component-state-defaults")
 	else
 		print("FAIL: ui-component-state-defaults")
 		print("  Expected: " + want)
 		print("  Actual:   " + out)
+
+functions:
+	string visitsPage()
+		html:
+			<div>
+				<ui-visits></ui-visits>
+				<ui-visits bump="1" title="Days"></ui-visits>
+			</div>

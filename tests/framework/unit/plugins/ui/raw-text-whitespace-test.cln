@@ -6,23 +6,26 @@
 //   - Braces inside <style> were read as {expression} interpolation, so a
 //     CSS rule did not compile. <style> is a raw-text element: its content
 //     is copied as written.
+// Updated: convergence decision lib-ui UI-10 (no `page` block: an html:
+// block renders the markup) and UI-05 (whitespace between tags is kept).
 
 libraries: ui
 
-page TextPage:
-	<div>
-		<pre>a
-			b  c </pre>
-		<textarea> x
-		y</textarea>
-		<style>p > a { color: red }</style>
-	</div>
-
 start:
-	TextPage page = TextPage()
-	string out = page.render()
-	string expected = "<div><pre>a\n\t\tb  c </pre><textarea> x\n\ty</textarea><style>p > a \{ color: red \}</style></div>"
+	string out = textPage()
+	string expected = "<div>\n\t<pre>a\n\t\tb  c </pre>\n\t<textarea> x\n\ty</textarea>\n\t<style>p > a \{ color: red \}</style>\n</div>"
 	if out == expected
 		print("PASS: ui-raw-text-whitespace")
 	else
 		print("FAIL: ui-raw-text-whitespace " + out)
+
+functions:
+	string textPage()
+		html:
+			<div>
+				<pre>a
+					b  c </pre>
+				<textarea> x
+				y</textarea>
+				<style>p > a { color: red }</style>
+			</div>

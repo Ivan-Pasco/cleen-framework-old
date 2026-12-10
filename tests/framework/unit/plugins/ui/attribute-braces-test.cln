@@ -1,14 +1,14 @@
-// Test: frame.ui — braced attributes and braced directive values
-// (frame-ui.ebnf interpolation_attribute, standard_attribute `name={expr}`,
-// cl_if_directive `cl-if={expr}`).
+// Test: frame.ui — braced attributes (frame-ui.ebnf interpolation_attribute,
+// standard_attribute `name={name}`).
 //
-// `{name}` alone is the attribute `name` with the variable's value; a value
-// in braces may hold spaces; `cl-if={expression}` is the expression.
+// `{name}` alone is the attribute `name` with the variable's value.
 // Regressions (Studio task board, 2026-11-05):
 //   - `<option value="{v}" {!sel}>` was sent to the browser as the attribute
 //     `{!sel}` (no option was ever shown selected). It is now FRAME-UI-E003
 //     at compile time; `{sel}` is the grammar's shorthand.
-//   - `cl-if={sel}` expanded to `if {sel}` and did not compile.
+// Updated: convergence decision lib-ui UI-38 (directive values are quoted
+// only; `cl-if={...}` is FRAME-UI-E045, see directive-braced-value-error-test)
+// and UI-05 (attribute quotes stay as written).
 
 libraries: ui
 
@@ -16,9 +16,9 @@ start:
 	string a = option("1", true)
 	string b = option("2", false)
 	string c = shorthand("x")
-	boolean ok_a = a == "<option value='1' selected>1</option>"
-	boolean ok_b = b == "<option value='2'>2</option>"
-	boolean ok_c = c == "<p title='x'>t</p>"
+	boolean ok_a = a == "<option value=\"1\" selected>1</option>"
+	boolean ok_b = b == "<option value=\"2\">2</option>"
+	boolean ok_c = c == "<p title=\"x\">t</p>"
 	if ok_a and ok_b and ok_c
 		print("PASS: ui-attribute-braces")
 	else
@@ -27,8 +27,7 @@ start:
 functions:
 	string option(string value, boolean picked)
 		html:
-			<option value="{value}" selected cl-if={picked and value != ""}>{value}</option>
-			<option value="{value}" cl-else>{value}</option>
+			<option value="{value}" selected cl-if="picked">{value}</option><option value="{value}" cl-else>{value}</option>
 
 	string shorthand(string title)
 		html:

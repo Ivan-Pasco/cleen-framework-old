@@ -1,0 +1,17 @@
+// Test: frame.ui — settings are the first lines of a component body
+// (convergence decision lib-ui UI-24): a setting after a section is a
+// compile error.
+// test-expect-compile-error: FRAME-UI-E038
+// test-expect-compile-error: the setting `client = "on"` comes after a section
+
+libraries: ui
+
+component PriceTag:
+	state:
+		integer price = 3
+	client = "on"
+	html:
+		<p>{price}</p>
+
+start:
+	print("unreachable")

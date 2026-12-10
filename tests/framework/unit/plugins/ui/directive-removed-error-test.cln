@@ -1,0 +1,18 @@
+// Test: frame.ui — cl-client is removed (convergence decision lib-ui UI-37):
+// the hydration mode is the `client` attribute of a component tag or the
+// component's `client` setting. The directive is a compile error that says
+// so (before: cl-client="mode" set the mode of an element's subtree,
+// UI-B013).
+// test-expect-compile-error: FRAME-UI-E042
+// test-expect-compile-error: cl-client is removed
+// test-expect-compile-error: client attribute
+
+libraries: ui
+
+start:
+	print(panel())
+
+functions:
+	string panel()
+		html:
+			<section cl-client="on"><p>x</p></section>

@@ -1,43 +1,18 @@
-// Test: frame.ui — `<screen name="X">` places the core `screen X:` block.
-//
-// A screen is a core block (grammar.ebnf §6.10) with one copy of its
-// screen-scoped state. frame.ui only provides the <screen> placement tag:
-// it renders the screen's own scoped `X.render()` inside a wrapper element.
-// Two screens may both declare render() — each tag renders its own screen.
+// Test: frame.ui — the `<screen name="X">` placement tag is removed
+// (convergence decision lib-ui UI-09): screens are not in the new language;
+// a component is placed with its tag. The tag is a compile error that says
+// so.
+// Updated: convergence decision lib-ui UI-09 (before: <screen name="X">
+// rendered the core `screen X:` block's X.render() in a wrapper element).
+// test-expect-compile-error: FRAME-UI-E047
+// test-expect-compile-error: the <screen> tag is removed
 
 libraries: ui
 
-page ScreensPage:
-	<main>
-		<screen name="Counter" client="on"></screen>
-		<screen name="Greeter"></screen>
-	</main>
-
 start:
-	Counter.increment()
-	ScreensPage page = ScreensPage()
-	string out = page.render()
-	boolean ok_counter = out.contains("<div id='screen-Counter' data-screen='Counter' data-client='on'><p class='count'>Count: 4</p></div>")
-	boolean ok_greeter = out.contains("<div id='screen-Greeter' data-screen='Greeter' data-client='off'><p class='greet'>Hello from Greeter</p></div>")
-	if ok_counter and ok_greeter
-		print("PASS: ui-screen-placement")
-	else
-		print("FAIL: ui-screen-placement " + out)
+	print(screensPage())
 
-screen Counter:
-	state:
-		integer count = 3
-
-	functions:
-		string render()
-			html:
-				<p class="count">Count: {count.toString()}</p>
-
-		void increment()
-			count = count + 1
-
-screen Greeter:
-	functions:
-		string render()
-			html:
-				<p class="greet">Hello from Greeter</p>
+functions:
+	string screensPage()
+		html:
+			<main><screen name="Counter" client="on"></screen></main>

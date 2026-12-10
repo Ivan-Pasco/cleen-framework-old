@@ -69,34 +69,26 @@ external:
 // ============================================================================
 // LIFECYCLE SLOTS (typed-emission.md §7)
 // ============================================================================
-//   - emit_ui_helpers_typed: SSR helpers (render, renderWith) and the small
-//     runtime helpers the emitted page/component code calls.
+//   - emit_ui_helpers_typed: the event types (Event, InputEvent, ...) with
+//     their builders, and the small runtime helpers the emitted
+//     page/component code calls.
 //   - emit_ui_client_init_typed: for each component with client != "off",
 //     emits the hydration statements into the synthetic client _start body.
 
 functions:
-	// module_helpers lifecycle slot: emits the SSR response helpers (render,
-	// renderWith) and the runtime helpers emitted page/component code calls,
-	// each as a top-level function via _emit_function.
+	// module_helpers lifecycle slot: emits the event types and the runtime
+	// helpers emitted page/component code calls, each helper as a top-level
+	// function via _emit_function.
 	integer:32 emit_ui_helpers_typed(integer:32 ctx, string ctx_json)
 		_ctx_set_error_context(ctx, "PLUGIN_UI_HELPERS", "emit_ui_helpers")
 		// Type handles are single-consumption per typed-emission.md §4 clause 2:
 		// each _emit_function consumes one handle per parameter plus one for the
 		// return type, so every use-site allocates fresh handles.
 		//
-		// render(name: string) -> string
-		integer render_p_str = _type_string(ctx)
-		integer render_r_str = _type_string(ctx)
-		string render_params = "[{\"name\":\"name\",\"type_handle\":" + render_p_str.toString() + "}]"
-		string render_body = "return _ui_head_links(_ui_render_page(\"app/ui/web/pages/\" + name + \".html\", \"\\\{\\\}\"))\n"
-		ui_helper_function(ctx, "render", render_params, render_r_str, render_body, 1)
-		// renderWith(name: string, data: string) -> string
-		integer rw_p_name = _type_string(ctx)
-		integer rw_p_data = _type_string(ctx)
-		integer rw_r_str = _type_string(ctx)
-		string rw_params = "[{\"name\":\"name\",\"type_handle\":" + rw_p_name.toString() + "},{\"name\":\"data\",\"type_handle\":" + rw_p_data.toString() + "}]"
-		string rw_body = "return _ui_head_links(_ui_render_page(\"app/ui/web/pages/\" + name + \".html\", data))\n"
-		ui_helper_function(ctx, "renderWith", rw_params, rw_r_str, rw_body, 1)
+		// The event types and their builders (decision lib-ui UI-40).
+		integer events_status = emit_event_types(ctx)
+		if events_status != 0
+			return events_status.toInteger()
 		// _ui_add_root_class(markup: string, cls: string) -> string
 		// Adds `cls` to the class list of the first element in `markup` — the
 		// outer element of a rendered component (UI-C009, `class=` on a
@@ -156,6 +148,34 @@ functions:
 		_emit_helpers_batch(ctx, _batch_spec(ctx, txt_fns.toInteger()), 0)
 		_ctx_clear_error(ctx)
 		return 0
+
+	// The event types a handler receives (decision lib-ui UI-40; the new
+	// spec's events §6.8) and, per type, the exported builder
+	// `<Type> _ui_event_of_<Type>(string text)` the browser runtime calls with
+	// the event as JSON. Every field has a starting value, so the automatic
+	// constructor takes no argument.
+	integer emit_event_types(integer:32 ctx)
+		string common = event_field("kind", "string", "\"\"") + "," + event_field("targetId", "string", "\"\"") + "," + event_field("dataset", "pairs<string, string>", "\{\}")
+		string mods = event_field("ctrl", "boolean", "false") + "," + event_field("alt", "boolean", "false") + "," + event_field("shift", "boolean", "false") + "," + event_field("meta", "boolean", "false")
+		string key_fields = event_field("key", "string", "\"\"") + "," + event_field("code", "string", "\"\"") + "," + event_field("repeat", "boolean", "false") + "," + mods
+		list<string> types = ["Event", "InputEvent", "KeyEvent", "PointerEvent", "WheelEvent", "DropEvent", "ShortcutEvent"]
+		list<string> own = ["", event_field("value", "string?", "none") + "," + event_field("checked", "boolean?", "none"), key_fields, event_field("x", "number", "0.0") + "," + event_field("y", "number", "0.0") + "," + event_field("offsetX", "number", "0.0") + "," + event_field("offsetY", "number", "0.0") + "," + event_field("button", "integer", "-1") + "," + event_field("pressure", "number", "0.0") + "," + event_field("pointerType", "string", "\"\"") + "," + event_field("pointerId", "integer", "0") + "," + mods, event_field("deltaX", "number", "0.0") + "," + event_field("deltaY", "number", "0.0") + "," + event_field("deltaMode", "string", "\"\"") + "," + event_field("x", "number", "0.0") + "," + event_field("y", "number", "0.0") + "," + mods, event_field("data", "pairs<string, string>", "\{\}"), key_fields + "," + event_field("keys", "string", "\"\"")]
+		integer i = 0
+		while i < types.length()
+			string fields = common
+			if own[i] != ""
+				fields = fields + "," + own[i]
+			ui_component_class(ctx, "\{\"name\":\"" + types[i] + "\",\"parent\":null,\"fields\":[" + fields + "],\"methods\":[]\}")
+			integer p_text = _type_string(ctx)
+			integer r_type = _type_class_ref(ctx, types[i])
+			string params = "[{\"name\":\"text\",\"type_handle\":" + p_text.toString() + "}]"
+			ui_helper_function(ctx, "_ui_event_of_" + types[i], params, r_type, "return " + types[i] + ".fromData(json.textToData(text))\n", 3)
+			i = i + 1
+		return 0
+
+	// One public field of an event type with its starting value (source).
+	string event_field(string name, string type_name, string default_src)
+		return "\{\"name\":\"" + name + "\",\"type\":\"" + spec_esc_json(type_name) + "\",\"visibility\":\"public\",\"default\":\"" + spec_esc_json(default_src) + "\"\}"
 
 	// Body source of the _ui_text helper (see emit_ui_helpers_typed).
 	string ui_text_body()
@@ -265,7 +285,10 @@ functions:
 	// frame.ui renders option attributes single-quoted (`value='x'`), with
 	// the value HTML-escaped.
 	string select_value_body()
+		// The option's value attribute in either quote style (the template
+		// keeps the quotes the author wrote, decision lib-ui UI-05).
 		string b = "string wanted = \"value='\" + _html_escape(value) + \"'\"\n"
+		b = b + "string wanted_dq = \"value=\\\"\" + _html_escape(value) + \"\\\"\"\n"
 		b = b + "string out = \"\"\n"
 		b = b + "string rest = options\n"
 		b = b + "integer at = rest.indexOf(\"<option\")\n"
@@ -278,7 +301,7 @@ functions:
 		b = b + "\telse\n"
 		b = b + "\t\tstring open_tag = rest.substring(at, close)\n"
 		b = b + "\t\tout = out + rest.substring(0, at) + open_tag\n"
-		b = b + "\t\tif open_tag.indexOf(\" \" + wanted) != -1 and open_tag.indexOf(\" selected\") == -1\n"
+		b = b + "\t\tif (open_tag.indexOf(\" \" + wanted) != -1 or open_tag.indexOf(\" \" + wanted_dq) != -1) and open_tag.indexOf(\" selected\") == -1\n"
 		b = b + "\t\t\tout = out + \" selected\"\n"
 		b = b + "\t\trest = rest.substring(close, rest.length())\n"
 		b = b + "\t\tat = rest.indexOf(\"<option\")\n"
@@ -338,14 +361,14 @@ functions:
 		// Its header line may carry tag="..." / client="..." (frame-ui.ebnf
 		// component_tag_attr), read here from the block text.
 		if block_name == "component"
-			return expand_component_stub(ctx, header_attrs_json(attrs_json, body), header_body(body)).toInteger()
+			string component_problem = component_error(attrs_json, body)
+			if component_problem != ""
+				return coded_error(ctx, component_problem).toInteger()
+			return expand_component_stub(ctx, component_attrs_json(attrs_json, body), component_body_without_settings(body)).toInteger()
 
-		// page <Name>: block — a Clean class whose render() returns the page.
-		// frame-ui.ebnf page_block has no header attributes.
+		// page <Name>: block — removed (gap UI-10): pages are .html files.
 		if block_name == "page"
-			if header_attr_keys(body) != ""
-				return plugin_error(ctx, "FRAME-UI-E017", page_header_error()).toInteger()
-			return expand_page_stub(ctx, attrs_json, body).toInteger()
+			return plugin_error(ctx, "FRAME-UI-E048", page_block_error()).toInteger()
 
 		// html: block — statements that build the markup in `__html` (or the
 		// var= variable) and, without var=, return it (UI-P004 / UI-P005).
@@ -361,195 +384,18 @@ functions:
 		if block_name == "styles"
 			return expand_styles_typed(ctx, attrs_json, body).toInteger()
 
-		// tags: block — frame-ui.ebnf §6 tags_block, the manual component tag
-		// registry in /config/tags.cln (UI-S008).
+		// tags: block — removed (gap UI-39).
 		if block_name == "tags"
-			return expand_tags_typed(ctx, body).toInteger()
+			return plugin_error(ctx, "FRAME-UI-E046", tags_block_error()).toInteger()
 
 		return 0
 
-// ============================================================================
-// TAGS REGISTRY BLOCK — frame-ui.ebnf §6 (tags_block), UI-S008
-// ============================================================================
-// /config/tags.cln maps custom tags to component files:
-//     tags:
-//         "app-header": "app/ui/web/components/Header"
-// The component is the class the file names (Header). A registered tag
-// renders that component wherever a component tag renders (UI-C010), in
-// addition to the tags derived from component names, and the registration
-// wins over the derived name for the same tag. assemble reads the registry
-// from the project files before any block is expanded and keeps it in
-// build_state["frame.ui:tags"] ({"tag":"Class",...}), so every template sees
-// it whatever order the files are compiled in. The tags: block itself
-// validates its entries, adds them to the registry (a single-file build has
-// no assemble step), emits each tag's request-time render export
-// <tag without hyphens>_render(attrs) (bridge-host-classes.md §4.1) and, when
-// the class derived from the tag differs from the registered class, that
-// class as a subclass of it (for HTML entry pages, compiled before assemble).
-
-functions:
-	integer expand_tags_typed(integer:32 ctx, string body)
-		_ctx_set_error_context(ctx, "PLUGIN_UI_TAGS", "expand_tags")
-		string entries = tags_registry_entries(body)
-		if entries.startsWith("!")
-			return plugin_error(ctx, "FRAME-UI-E014", "a tags: entry must be \"tag-name\": \"path/to/Component\" with a lowercase tag that contains a hyphen (frame-ui.ebnf tags_entry, UI-C002); got: " + entries.substring(1, entries.length()))
-		register_tags(entries)
-		string remaining = entries
-		while remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string entry = remaining.substring(0, nl)
-			remaining = remaining.substring(nl + 1, remaining.length())
-			integer sp = entry.indexOf(" ")
-			string tag = entry.substring(0, sp)
-			string class_name = entry.substring(sp + 1, entry.length())
-			integer rx_p_attrs = _type_string(ctx)
-			integer rx_r_str = _type_string(ctx)
-			string rx_params = "[{\"name\":\"attrs\",\"type_handle\":" + rx_p_attrs.toString() + "}]"
-			ui_helper_function(ctx, component_render_export(tag), rx_params, rx_r_str, tag_render_export_body(class_name), 3)
-			// HTML entry pages are compiled before assemble runs, so they
-			// cannot read the registry: they build the class named after the
-			// tag (app-header → AppHeader), which is the registered class or
-			// a subclass of it.
-			string alias = tag_to_class_name(tag)
-			if alias != class_name
-				ui_component_class(ctx, "{\"name\":\"" + spec_esc_json(alias) + "\",\"parent\":\"" + spec_esc_json(class_name) + "\",\"fields\":[],\"methods\":[]}")
-		_ctx_clear_error(ctx)
-		return 0
-
-	// The entries of a tags: block body as "tag Class\n" lines, or "!" and
-	// the first malformed line.
-	string tags_registry_entries(string body)
-		string result = ""
-		string remaining = body
-		while remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string line = remaining
-			if nl == -1
-				remaining = ""
-			else
-				line = remaining.substring(0, nl)
-				remaining = remaining.substring(nl + 1, remaining.length())
-			string t = line.trim()
-			if t.length() > 0 and t.startsWith("//") == false
-				string tag = tags_entry_part(t, 0)
-				string class_name = path_component_class(tags_entry_part(t, 1))
-				if tag == "" or tag.indexOf("-") == -1 or tag != tag.toLowerCase() or tag.indexOf(" ") != -1 or is_plain_identifier(class_name) == false
-					return "!" + t
-				result = result + tag + " " + class_name + "\n"
-		return result
-
-	// Add "tag Class" entries to build_state["frame.ui:tags"]; a tag that is
-	// already registered keeps its entry.
-	void register_tags(string entries)
-		string registry = _build_state_get("frame.ui:tags")
-		if registry == ""
-			registry = "\{\}"
-		string remaining = entries
-		while remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string entry = remaining.substring(0, nl)
-			remaining = remaining.substring(nl + 1, remaining.length())
-			integer sp = entry.indexOf(" ")
-			string tag = entry.substring(0, sp)
-			if lookup_component(tag, registry) == ""
-				string item = "\"" + tag + "\":\"" + entry.substring(sp + 1, entry.length()) + "\""
-				if registry == "\{\}"
-					registry = "\{" + item + "}"
-				else
-					registry = registry.substring(0, registry.length() - 1) + "," + item + "}"
-		_build_state_set("frame.ui:tags", registry)
-
-	// The body of the top-level `tags:` block in a Clean source file, ""
-	// when it has none.
-	string source_tags_body(string content)
-		integer pos = -1
-		if content.startsWith("tags:")
-			pos = 0
-		else
-			integer found = content.indexOf("\ntags:")
-			if found != -1
-				pos = found + 1
-		if pos == -1
-			return ""
-		integer header_end = indexFrom(content, "\n", pos)
-		if header_end == -1
-			return ""
-		string header = content.substring(pos, header_end).trim()
-		if header != "tags:"
-			return ""
-		string result = ""
-		string remaining = content.substring(header_end + 1, content.length())
-		boolean in_block = true
-		while in_block and remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string line = remaining
-			if nl == -1
-				remaining = ""
-			else
-				line = remaining.substring(0, nl)
-				remaining = remaining.substring(nl + 1, remaining.length())
-			if line.trim().length() > 0 and leading_tabs(line) == 0 and line.startsWith(" ") == false
-				in_block = false
-			else
-				result = result + line + "\n"
-		return result
-
-	// The component class a tag renders: the registered class
-	// (build_state["frame.ui:tags"], UI-S008) or "" when it is not registered.
-	string registered_tag_class(string tag_name)
-		string registry = _build_state_get("frame.ui:tags")
-		if registry == ""
-			return ""
-		return lookup_component(tag_name, registry)
-
-	// Part 0 (the tag) or 1 (the path) of a `"tag": "path"` entry; "" when
-	// the entry is not two string literals separated by a colon.
-	string tags_entry_part(string entry, integer index)
-		if entry.startsWith("\"") == false
-			return ""
-		integer tag_end = indexFrom(entry, "\"", 1)
-		if tag_end == -1
-			return ""
-		if index == 0
-			return entry.substring(1, tag_end)
-		string rest = entry.substring(tag_end + 1, entry.length()).trim()
-		if rest.startsWith(":") == false
-			return ""
-		rest = rest.substring(1, rest.length()).trim()
-		if rest.startsWith("\"") == false or rest.endsWith("\"") == false or rest.length() < 2
-			return ""
-		return rest.substring(1, rest.length() - 1)
-
-	// The component class a registry path names: its last segment without
-	// `.cln` (`app/ui/web/components/Header` → Header, `.../user-card` →
-	// UserCard).
-	string path_component_class(string path)
-		string seg = path
-		integer slash = seg.lastIndexOf("/")
-		if slash != -1
-			seg = seg.substring(slash + 1, seg.length())
-		if seg.endsWith(".cln")
-			seg = seg.substring(0, seg.length() - 4)
-		if seg.indexOf("-") != -1
-			return tag_to_class_name(seg)
-		if seg.length() == 0
-			return ""
-		return seg.substring(0, 1).toUpperCase() + seg.substring(1, seg.length())
-
-	// Body of a registered tag's request-time render export: build the
-	// component, pass every attribute to setInput (which ignores names that
-	// are not scalar inputs) and add `class` to its outer element (UI-C009).
-	string tag_render_export_body(string class_name)
-		string body = class_name + " __comp = " + class_name + "()\n"
-		body = body + "string __names = _ui_attr_names(attrs)\n"
-		body = body + "while __names.length() > 0\n"
-		body = body + "\tinteger __nl = __names.indexOf(\"\\n\")\n"
-		body = body + "\tstring __key = __names.substring(0, __nl)\n"
-		body = body + "\t__names = __names.substring(__nl + 1, __names.length())\n"
-		body = body + "\tif __key != \"class\"\n"
-		body = body + "\t\t__comp.setInput(__key, _ui_attr_get(attrs, __key))\n"
-		body = body + "return _ui_add_root_class(__comp.render(), _ui_attr_get(attrs, \"class\"))\n"
-		return body
+	// plugin_error for a "FRAME-UI-Ennn: message" text.
+	integer coded_error(integer:32 ctx, string coded)
+		integer colon = coded.indexOf(": ")
+		if colon == -1
+			return plugin_error(ctx, "FRAME-UI-E055", coded)
+		return plugin_error(ctx, coded.substring(0, colon), coded.substring(colon + 2, coded.length()))
 
 // ============================================================================
 // STYLES BLOCK — removed (convergence decision 04-libraries 4.5, gap UI-53)
@@ -588,8 +434,8 @@ functions:
 		string registry_json = decode_json_string(extract_json_field_escaped(ctx_json, "registry_json"))
 		string companion_json = decode_json_string(extract_json_field_escaped(ctx_json, "companion_json"))
 		string layout = extract_page_attr(html, "layout")
-		string auth = extract_page_attr(html, "auth")
-		string roles = extract_page_attr(html, "roles")
+		if extract_page_attr_present(html, "auth") or extract_page_attr_present(html, "roles")
+			return plugin_error(ctx, "FRAME-UI-E049", removed_form_message("E049")).toInteger()
 		string body_html = extract_body(html)
 		boolean has_data = false
 		if companion_json != ""
@@ -609,7 +455,7 @@ functions:
 		if _build_state_get("frame.canvas.loaded") == "1" and html.indexOf("data-scene=") != -1
 			render_code = render_code + append_stmt("html", "\"" + canvas_runtime_scripts() + "\"")
 		string page_name = path_to_class_name(path)
-		expand_page_typed(ctx, page_name, path, layout, auth, roles, render_code, companion_json)
+		expand_page_typed(ctx, page_name, path, layout, render_code, companion_json)
 		_ctx_clear_error(ctx)
 		return 0
 
@@ -626,19 +472,6 @@ functions:
 		_build_state_set("frame.ui.loaded", "1")
 		boolean has_server = ctx_json.indexOf("\"has_frame_server\":true") != -1
 		list<string> source_files = parse_source_files(ctx_json)
-
-		// UI-S008: the component tag registry (/config/tags.cln `tags:`),
-		// recorded before any template is expanded.
-		integer tgi = 0
-		while tgi < source_files.length()
-			string tgf = source_files[tgi]
-			if extract_json_field(tgf, "path").endsWith(".cln")
-				string tgb = source_tags_body(decode_json_string(extract_json_field_escaped(tgf, "content")))
-				if tgb != ""
-					string tge = tags_registry_entries(tgb)
-					if tge.startsWith("!") == false
-						register_tags(tge)
-			tgi = tgi + 1
 
 		// -------- Phase 1: build routes-guard table --------
 		string routes_guard_table = ""
@@ -675,22 +508,12 @@ functions:
 				routed_modules = routed_modules + derive_module_name(rmp) + ","
 			rmi = rmi + 1
 
-		// -------- Phase 1c: <page auth / roles> (UI-B014..B016) --------
-		// The checks are emitted into the page's route render function and
-		// read the session through frame.server's auth bridges, so a page that
-		// declares them needs frame.server — without it nothing would enforce
-		// the declaration.
-		integer pai = 0
-		while pai < source_files.length()
-			string paf = source_files[pai]
-			string pap = extract_json_field(paf, "path")
-			if pap.endsWith(".html") and pap.indexOf("pages/") != -1
-				string pa_err = page_access_error(decode_json_string(extract_json_field_escaped(paf, "content")), has_server)
-				if pa_err != ""
-					plugin_error(ctx, "FRAME-UI-E006", pap + ": " + pa_err)
-					_ctx_clear_error(ctx)
-					return 0
-			pai = pai + 1
+		// -------- Phase 1c: page templates (gaps UI-17, UI-32, UI-33, UI-34, UI-37..UI-52) --------
+		string page_problem = check_page_templates(source_files)
+		if page_problem != ""
+			coded_error(ctx, page_problem)
+			_ctx_clear_error(ctx)
+			return 0
 
 		// -------- Phase 2: walk pages, accumulate per-kind pieces --------
 		// route_registrations: source string of `_http_route(...)` statements,
@@ -701,12 +524,10 @@ functions:
 		//   fingerprint d9f480ae).
 		string route_registrations = ""
 		string route_fn_defs = ""
-		string hydration_entries = ""
 		integer page_candidates = 0
 		integer pages_with_markers = 0
 		integer pages_emitted = 0
 		integer html_candidates = 0
-		integer html_with_screen = 0
 		integer fi = 0
 		while fi < source_files.length()
 			string file_obj = source_files[fi]
@@ -721,17 +542,12 @@ functions:
 					html_candidates = html_candidates + 1
 				boolean raw_has_load = false
 				boolean raw_has_guard = false
-				boolean raw_has_screen = false
 				if in_pages
 					raw_has_load = file_obj.indexOf("any load(") != -1
 					raw_has_guard = file_obj.indexOf("any guard(") != -1
-				if is_html
-					raw_has_screen = file_obj.indexOf("<screen") != -1
 				if in_pages and (raw_has_load or raw_has_guard)
 					pages_with_markers = pages_with_markers + 1
-				if is_html and raw_has_screen
-					html_with_screen = html_with_screen + 1
-				if (in_pages or is_html) and (raw_has_load or raw_has_guard or raw_has_screen)
+				if in_pages and (raw_has_load or raw_has_guard)
 					// Escape-aware extraction: the page source may contain
 					// `\"` (quoted strings inside load/guard bodies). The plain
 					// extract_json_field truncates at the first `"` regardless
@@ -740,8 +556,6 @@ functions:
 					string file_content = extract_json_field_escaped(file_obj, "content")
 					boolean has_load = raw_has_load
 					boolean has_guard = raw_has_guard
-					if is_html and raw_has_screen
-						hydration_entries = hydration_entries + collect_screens_from_html(decode_json_string(file_content))
 					if in_pages and (has_load or has_guard)
 						string module_name = derive_module_name(file_path)
 						// Rename the page's `any load(...)` / `any guard(...)` to
@@ -776,7 +590,8 @@ functions:
 							if explicit_gets.indexOf("|" + normalize_route(url) + "|") == -1
 								string page_html_path = derive_html_path(file_path)
 								string page_html = page_source(source_files, page_html_path)
-								route_fn_defs = route_fn_defs + page_render_fn(module_name, url, page_html_path, has_load, has_guard, routes_guard_table, page_html)
+								string state_fn = state_companion_fn(ctx, source_files, file_path, module_name)
+								route_fn_defs = route_fn_defs + page_render_fn(module_name, url, page_html_path, has_load, has_guard, routes_guard_table, page_html, state_fn)
 								route_registrations = route_registrations + "\t_http_route(\"GET\", \"" + url + "\", \"" + module_name + "_render\")\n"
 								pages_emitted = pages_emitted + 1
 			fi = fi + 1
@@ -797,7 +612,8 @@ functions:
 				if routed_modules.indexOf("," + h_module + ",") == -1 and route_registrations.indexOf("\"" + h_module + "_render\"") == -1
 					string h_url = derive_url_path(h_path)
 					if explicit_gets.indexOf("|" + normalize_route(h_url) + "|") == -1
-						route_fn_defs = route_fn_defs + page_render_fn(h_module, h_url, derive_html_path(h_path), false, false, routes_guard_table, decode_json_string(extract_json_field_escaped(h_obj, "content")))
+						string h_state_fn = state_companion_fn(ctx, source_files, h_path, h_module)
+						route_fn_defs = route_fn_defs + page_render_fn(h_module, h_url, derive_html_path(h_path), false, false, routes_guard_table, decode_json_string(extract_json_field_escaped(h_obj, "content")), h_state_fn)
 						route_registrations = route_registrations + "\t_http_route(\"GET\", \"" + h_url + "\", \"" + h_module + "_render\")\n"
 						pages_emitted = pages_emitted + 1
 			hi = hi + 1
@@ -858,7 +674,8 @@ functions:
 					boolean w_load = w_cln.indexOf("any load(") != -1
 					boolean w_guard = w_cln.indexOf("any guard(") != -1
 					string w_fn = w_module + "_rewrite" + rewrite_index.toString()
-					route_fn_defs = route_fn_defs + rewrite_render_fn(w_fn, w_module, wf[1], w_html_path, w_load, w_guard, routes_guard_table, page_source(source_files, w_html_path), resolvers, not_found_module)
+					string w_state_fn = state_companion_fn(ctx, source_files, w_path, w_module)
+					route_fn_defs = route_fn_defs + rewrite_render_fn(w_fn, w_module, wf[1], w_html_path, w_load, w_guard, routes_guard_table, page_source(source_files, w_html_path), resolvers, not_found_module, w_state_fn)
 					route_registrations = route_registrations + "\t_http_route(\"GET\", \"" + wf[1] + "\", \"" + w_fn + "_render\")\n"
 					rewrite_index = rewrite_index + 1
 				rli = rli + 1
@@ -879,13 +696,6 @@ functions:
 		module_src = module_src + "functions:\n"
 		module_src = module_src + route_fn_defs
 
-		// Hydration manifest function.
-		if hydration_entries.length() > 0
-			string screens_json = entries_to_screens_json(hydration_entries)
-			module_src = module_src + "\tstring _ui_hydration_manifest()\n"
-			module_src = module_src + "\t\treturn \"\{\\\"screens\\\":" + screens_json.replace("\"", "\\\"") + "}\"\n"
-			module_src = module_src + "\n"
-
 		// Diagnostic function.
 		string has_server_str = "false"
 		if has_server
@@ -893,7 +703,6 @@ functions:
 		string counts = "files=" + source_files.length().toString() + " has_server=" + has_server_str
 		counts = counts + " page_candidates=" + page_candidates.toString() + " pages_with_markers=" + pages_with_markers.toString()
 		counts = counts + " pages_emitted=" + pages_emitted.toString() + " html_candidates=" + html_candidates.toString()
-		counts = counts + " html_with_screen=" + html_with_screen.toString()
 		module_src = module_src + "\tstring _frame_ui_assemble_diagnostics()\n"
 		module_src = module_src + "\t\treturn \"frame.ui assemble: " + counts + "\"\n"
 
@@ -936,46 +745,238 @@ functions:
 	// Block-level validation (returns an error message or ""), following
 	// frame-ui.ebnf component_block / page_block.
 	string validate_block(string block_name, string attrs_in, string body_in)
-		string attributes = attrs_in
-		string body = body_in
-		if block_name == "component"
-			attributes = header_attrs_json(attrs_in, body_in)
-			body = header_body(body_in)
-		string class_name = extract_json_field(attributes, "name")
-		if class_name == ""
-			class_name = extract_json_field(attributes, "model_name")
 		if block_name == "styles"
 			return "FRAME-UI-E020: " + styles_removed_error()
 		if block_name == "component"
-			string tag = extract_json_field(attributes, "tag")
-			if class_name == "" and tag == ""
-				return "component: a class name (`component Name:`) or tag=\"...\" is required"
-			// Decision 4.6 (gap UI-21): the tag comes from a name of two or
-			// more words (ClockTicker → clock-ticker); a one-word name has no
-			// hyphen to give, and there is no hidden prefix.
-			if tag == "" and derived_component_tag(class_name) == "" and tag_registered_for_class(class_name) == false
-				return "FRAME-UI-E022: component " + class_name + ": a one-word component name gives no custom element tag (a tag needs a hyphen); use two words or set a tag: `component Profile" + class_name + ":` renders <profile-" + class_name.toLowerCase() + ">, or write `component " + class_name + ": tag=\"app-" + class_name.toLowerCase() + "\"` (decision 4.6)."
-			// Decision 4.5 (gaps UI-52, UI-53): frame.ui links no stylesheet.
-			if extract_json_field(attributes, "css") != ""
-				return "FRAME-UI-E023: component: css=\"...\" is not supported; frame.ui links no stylesheet by itself. Link the component's CSS file in the page or layout <head>, e.g. <link rel=\"stylesheet\" href=\"" + extract_json_field(attributes, "css") + "\"> (decision 4.5)."
-			string client = extract_json_field(attributes, "client")
-			string modes = ",off,on,visible,idle,only,"
-			if client != "" and modes.indexOf("," + client + ",") == -1
-				return "component: client must be one of off, on, visible, idle, only"
-			if body.indexOf("html:") == -1 and body.indexOf("render") == -1
-				return "component: an html: template or render: section is required"
-			return ""
+			return component_error(attrs_in, body_in)
 		if block_name == "html"
 			if header_attr_keys(body_in) != ""
 				return html_header_error()
 			return ""
 		if block_name == "page"
-			if header_attr_keys(body_in) != ""
-				return page_header_error()
-			if class_name == "" and extract_json_field(attributes, "path") == ""
-				return "page: a class name (`page Name:`) is required"
-			return ""
+			return "FRAME-UI-E048: " + page_block_error()
+		if block_name == "tags"
+			return "FRAME-UI-E046: " + tags_block_error()
 		return ""
+
+	// "" for a valid component block, else "FRAME-UI-Ennn: message".
+	string component_error(string attrs_in, string body_in)
+		string form_error = component_form_error(attrs_in, body_in)
+		if form_error != ""
+			return form_error
+		string attributes = component_attrs_json(attrs_in, body_in)
+		string body = component_body_without_settings(body_in)
+		string class_name = extract_json_field(attributes, "model_name")
+		string tag = extract_json_field(attributes, "tag")
+		if tag != "" and (tag.indexOf("-") == -1 or tag != tag.toLowerCase() or tag.indexOf(" ") != -1)
+			return "FRAME-UI-E022: component " + class_name + ": tag = \"" + tag + "\" is not a custom element tag; a tag is lowercase and contains a hyphen, like \"site-header\"."
+		// Decision 4.6 (gap UI-21): the tag comes from a name of two or
+		// more words (ClockTicker → clock-ticker); a one-word name has no
+		// hyphen to give, and there is no hidden prefix.
+		if tag == "" and derived_component_tag(class_name) == ""
+			return "FRAME-UI-E022: component " + class_name + ": a one-word component name gives no custom element tag (a tag needs a hyphen); use two words or set a tag: `component Profile" + class_name + ":` renders <profile-" + class_name.toLowerCase() + ">, or write `tag = \"app-" + class_name.toLowerCase() + "\"` on the first line of the body (decision 4.6)."
+		// Decision 4.5 (gaps UI-52, UI-53): frame.ui links no stylesheet.
+		if extract_json_field(attributes, "css") != ""
+			return "FRAME-UI-E023: component " + class_name + ": the css setting is not supported; frame.ui links no stylesheet by itself. Link the component's CSS file in the page or layout <head>, e.g. <link rel=\"stylesheet\" href=\"" + extract_json_field(attributes, "css") + "\"> (decision 4.5)."
+		string client = extract_json_field(attributes, "client")
+		string modes = ",off,on,visible,idle,only,"
+		if client != "" and modes.indexOf("," + client + ",") == -1
+			return "FRAME-UI-E055: component " + class_name + ": client = \"" + client + "\" — client is one of off, on, visible, idle, only."
+		if body.indexOf("html:") == -1
+			return "FRAME-UI-E055: component " + class_name + ": an html: section (the template) is required."
+		return ""
+
+	// FRAME-UI-E048 (gap UI-10).
+	string page_block_error()
+		return "the `page Name:` block is removed; a page is an .html file under app/ui/web/pages/ (its URL comes from the file path), with an optional companion .cln next to it for load() and guard() (decision lib-ui UI-10)."
+
+	// FRAME-UI-E046 (gap UI-39).
+	string tags_block_error()
+		return "the tags: block is removed; a component's tag comes from the component itself — its two-word name (UserCard → <user-card>) or a `tag = \"...\"` setting on the first line of its body (decision lib-ui UI-39)."
+
+	// ------------------------------------------------------------------
+	// The component form (decisions lib-ui UI-07, UI-20, UI-23, UI-24).
+	// ------------------------------------------------------------------
+	// One header form, `component Name:`. Settings are the first lines of
+	// the body, one `key = "value"` per line (`tag`, `client`), then the
+	// sections in a fixed order:
+	//     settings, inputs:, state: (with load: / form: / send: of
+	//     frame.client next to it), functions:, html:, fallback:
+	// The block text the compiler passes starts with the rest of the
+	// header line and holds the body lines dedented to the section
+	// indentation.
+
+	// "" when the component block is well formed, else "FRAME-UI-Ennn: message".
+	string component_form_error(string attrs_json, string body)
+		string name = extract_json_field(attrs_json, "model_name")
+		if name == ""
+			name = extract_json_field(attrs_json, "name")
+		string old_attrs = header_attr_members(body)
+		if name == ""
+			return "FRAME-UI-E035: `component:` without a name is removed. Write `component Name:` — a name of two or more words gives the tag (UserCard → <user-card>) — and put any setting on its own line at the start of the body, for example `tag = \"site-header\"` or `client = \"on\"` (decisions lib-ui UI-07, UI-20)." + old_header_hint(old_attrs)
+		if old_attrs != ""
+			return "FRAME-UI-E035: component " + name + ": settings are not written after the colon. Write `component " + name + ":` and put each setting on its own line at the start of the body, written `key = \"value\"`:" + old_header_hint(old_attrs) + " (decisions lib-ui UI-07, UI-20)."
+		integer si = first_line_indent(body)
+		boolean in_settings = true
+		integer rank = 0
+		string seen = ","
+		list<string> lines = body.split("\n")
+		integer i = 0
+		while i < lines.length()
+			string line = lines[i]
+			i = i + 1
+			string t = line.trim()
+			if t == "" or t.startsWith("//")
+				continue
+			if leading_tabs(line) > si
+				continue
+			if leading_tabs(line) < si
+				return "FRAME-UI-E055: component " + name + ": `" + t + "` is not indented as a part of the component body."
+			string section = component_section_name(t)
+			if section == ""
+				if is_component_setting(t)
+					if in_settings
+						string setting_error = component_setting_error(name, t)
+						if setting_error != ""
+							return setting_error
+						continue
+					return "FRAME-UI-E038: component " + name + ": the setting `" + t + "` comes after a section; settings are the first lines of the body, before inputs:, state:, functions:, html: and fallback: (decision lib-ui UI-24)."
+				return "FRAME-UI-E055: component " + name + ": `" + t + "` is not a component setting or section. The body holds settings (`tag = \"...\"`, `client = \"...\"`), then inputs:, state:, functions:, html: and fallback: (decisions lib-ui UI-20, UI-23)."
+			in_settings = false
+			if section == "events"
+				return "FRAME-UI-E037: component " + name + ": the events: section is removed; event handlers are functions. Move each handler into functions: as `void name()`, or `void name(InputEvent e)` (one parameter of the event's type) to read the event (decision lib-ui UI-23)."
+			if section == "computed"
+				return "FRAME-UI-E037: component " + name + ": a component-level computed: section is removed; computed values belong to the state, as in the language: write `computed:` inside state:, each entry `type name` with its body (`return ...`) on the lines below (decision lib-ui UI-23)."
+			if section == "render"
+				return "FRAME-UI-E037: component " + name + ": the render: section is removed; the template is the html: section (decision lib-ui UI-23)."
+			integer r = component_section_rank(section)
+			if r == 0
+				return "FRAME-UI-E055: component " + name + ": `" + t + "` is not a component section. A component has inputs:, state:, functions:, html: and fallback: (and frame.client's load:, form:, send:) (decision lib-ui UI-23)."
+			boolean client_section = section == "load" or section == "form" or section == "send"
+			if r < rank or (r == rank and not client_section and seen.indexOf("," + section + ",") != -1)
+				return "FRAME-UI-E038: component " + name + ": `" + section + ":` is out of order. The body is written in this order: settings, inputs:, state: (load: / form: / send: next to it), functions:, html:, fallback: (decision lib-ui UI-24)."
+			rank = r
+			seen = seen + section + ","
+		return ""
+
+	// " `tag = \"x\"`, `client = \"on\"`" for the old header attributes
+	// (JSON members `"tag":"x","client":"on"`), "" for none.
+	string old_header_hint(string members)
+		if members == ""
+			return ""
+		string hint = ""
+		list<string> pairs_list = members.split("\",\"")
+		integer i = 0
+		while i < pairs_list.length()
+			string p = pairs_list[i].replace("\"", "")
+			integer colon = p.indexOf(":")
+			if colon != -1
+				hint = hint + " `" + p.substring(0, colon) + " = \"" + p.substring(colon + 1, p.length()) + "\"`"
+			i = i + 1
+		return hint
+
+	// The section a body line at section indentation opens ("state",
+	// "load", ...), "" when the line is not a section header.
+	string component_section_name(string t)
+		if is_client_section(t)
+			return t.substring(0, 4)
+		if t.endsWith(":") == false
+			return ""
+		string head = t.substring(0, t.length() - 1).trim()
+		if is_name(head)
+			return head
+		return ""
+
+	// Position of a section in the fixed body order (0: not a section).
+	integer component_section_rank(string section)
+		if section == "inputs"
+			return 1
+		if section == "state" or section == "load" or section == "form" or section == "send"
+			return 2
+		if section == "functions"
+			return 3
+		if section == "html"
+			return 4
+		if section == "fallback"
+			return 5
+		return 0
+
+	// True for a `key = value` line (a setting).
+	boolean is_component_setting(string t)
+		integer eq = t.indexOf("=")
+		if eq <= 0
+			return false
+		if t.substring(eq, t.length()).startsWith("==")
+			return false
+		return is_name(t.substring(0, eq).trim())
+
+	// "" for a valid setting line, else the error.
+	string component_setting_error(string name, string t)
+		integer eq = t.indexOf("=")
+		string key = t.substring(0, eq).trim()
+		string value = t.substring(eq + 1, t.length()).trim()
+		if key != "tag" and key != "client" and key != "css"
+			return "FRAME-UI-E055: component " + name + ": `" + key + "` is not a component setting; the settings are tag and client (decision lib-ui UI-20)."
+		if value.length() < 2 or value.startsWith("\"") == false or value.endsWith("\"") == false or value.substring(1, value.length() - 1).indexOf("\"") != -1
+			return "FRAME-UI-E055: component " + name + ": the setting " + key + " takes a text value: `" + key + " = \"...\"`."
+		return ""
+
+	// The settings of a component body as JSON object members
+	// (`"tag":"x","client":"on"`), "" for none.
+	string component_settings_members(string body)
+		integer si = first_line_indent(body)
+		string members = ""
+		list<string> lines = body.split("\n")
+		integer i = 0
+		boolean scanning = true
+		while scanning and i < lines.length()
+			string line = lines[i]
+			i = i + 1
+			string t = line.trim()
+			if t == "" or t.startsWith("//") or leading_tabs(line) != si
+				continue
+			if component_section_name(t) != "" or is_component_setting(t) == false
+				scanning = false
+			else
+				integer eq = t.indexOf("=")
+				string value = t.substring(eq + 1, t.length()).trim()
+				if value.length() >= 2
+					value = value.substring(1, value.length() - 1)
+				if members != ""
+					members = members + ","
+				members = members + "\"" + t.substring(0, eq).trim() + "\":\"" + spec_esc_json(value) + "\""
+		return members
+
+	// The component body without its settings lines.
+	string component_body_without_settings(string body)
+		integer si = first_line_indent(body)
+		string result = ""
+		list<string> lines = body.split("\n")
+		integer i = 0
+		boolean in_settings = true
+		while i < lines.length()
+			string line = lines[i]
+			i = i + 1
+			string t = line.trim()
+			if in_settings and t != "" and t.startsWith("//") == false and leading_tabs(line) == si
+				if component_section_name(t) != "" or is_component_setting(t) == false
+					in_settings = false
+			if in_settings and is_component_setting(t) and leading_tabs(line) == si
+				continue
+			result = result + line
+			if i < lines.length()
+				result = result + "\n"
+		return result
+
+	// The component attributes: block attrs plus the body settings.
+	string component_attrs_json(string attrs, string body)
+		string members = component_settings_members(body)
+		if members == ""
+			return attrs
+		string a = attrs.trim()
+		if a == "" or a == "\{\}"
+			return "\{" + members + "\}"
+		return a.substring(0, a.length() - 1) + "," + members + "\}"
 
 	// The custom element tag a component name gives (decision 4.6, gap
 	// UI-21): its PascalCase words in kebab case (ClockTicker →
@@ -985,11 +986,6 @@ functions:
 		if kebab.indexOf("-") == -1
 			return ""
 		return kebab
-
-	// True when the tags: registry (UI-S008) maps some tag to this class.
-	boolean tag_registered_for_class(string class_name)
-		string registry = _build_state_get("frame.ui:tags")
-		return registry.indexOf(":\"" + class_name + "\"") != -1
 
 	// The inline attributes on a component: header line (frame-ui.ebnf
 	// component_tag_attr: `component: tag="site-header" client="off"`), as
@@ -1110,40 +1106,15 @@ functions:
 				return ""
 		return members
 
-	// FRAME-UI-E017: `page: name="..." path="..."` is not a frame-ui.ebnf
-	// form; page_block is `page Name:` or `page Name at "/path":`.
-	string page_header_error()
-		return "page: the header takes no key=\"value\" attributes (frame-ui.ebnf page_block). Write `page Name:` (the URL comes from the file path under app/ui/web/pages/) or `page Name at \"/path\":`."
-
 	// FRAME-UI-E018: key="value" text after the html: colon. The only
 	// header attribute is var, written before the colon (frame-ui.ebnf
 	// html_block / html_var_attribute).
 	string html_header_error()
 		return "html: attributes go before the colon. Write `html var=\"card\":` (frame-ui.ebnf html_var_attribute); `html: var=\"card\"` is not valid, and var is the only html attribute."
 
-	// The block attributes `attrs` (a JSON object, or "") plus the attributes
-	// on the component header line of `body`.
-	string header_attrs_json(string attrs, string body)
-		string members = header_attr_members(body)
-		if members == ""
-			return attrs
-		string a = attrs.trim()
-		if a == "" or a == "\{\}"
-			return "\{" + members + "\}"
-		return a.substring(0, a.length() - 1) + "," + members + "\}"
-
-	// The component body without its header attribute line.
-	string header_body(string body)
-		if header_attr_members(body) == ""
-			return body
-		integer nl = body.indexOf("\n")
-		if nl == -1
-			return ""
-		return body.substring(nl + 1, body.length())
-
 	// IDE keyword support.
 	string get_keywords()
-		return "[\"component\", \"inputs\", \"state\", \"render\", \"tag\", \"client\", \"if\", \"else\", \"each\", \"bind\", \"slot\", \"html\", \"styles\", \"variables\", \"global\"]"
+		return "[\"component\", \"inputs\", \"state\", \"computed\", \"functions\", \"fallback\", \"tag\", \"client\", \"html\"]"
 
 // ============================================================================
 // JSON / HTML ATTRIBUTE UTILITIES
@@ -1255,6 +1226,19 @@ functions:
 	// an attribute without a value). Values may be "double-quoted",
 	// 'single-quoted', {braced} (the expression, trimmed) or unquoted.
 	string attr_lookup(string tag_text, string attr_name)
+		return attr_scan(tag_text, attr_name, false)
+
+	// How the value of attr_name is written: "\"", "'", "{" (braced),
+	// "=" (unquoted), "+" (no value) or "" (no such attribute).
+	string attr_quote(string tag_text, string attr_name)
+		string found = attr_scan(tag_text, attr_name, true)
+		if found.length() < 2
+			return found
+		return found.substring(1, 2)
+
+	// attr_lookup; with_quote puts the quoting ("\"", "'", "{" or "=")
+	// between the "+" and the value.
+	string attr_scan(string tag_text, string attr_name, boolean with_quote)
 		integer n = tag_text.length()
 		integer i = 0
 		if tag_text.startsWith("<")
@@ -1295,8 +1279,11 @@ functions:
 					while j < n and is_tag_space(tag_text.substring(j, j + 1))
 						j = j + 1
 					string value = ""
+					string how = "="
 					if j < n
 						string q = tag_text.substring(j, j + 1)
+						if q == "\"" or q == "'" or q == "\{"
+							how = q
 						if q == "\"" or q == "'"
 							integer qe = indexFrom(tag_text, q, j + 1)
 							if qe == -1
@@ -1327,6 +1314,8 @@ functions:
 									j = j + 1
 							value = tag_text.substring(vs, j)
 					if name == attr_name
+						if with_quote
+							return "+" + how + value
 						return "+" + value
 					i = j
 				else
@@ -1334,6 +1323,16 @@ functions:
 						return "+"
 					i = j
 		return ""
+
+	// True when the <page> tag of an HTML document carries attr_name.
+	boolean extract_page_attr_present(string html, string attr_name)
+		integer page_start = html.indexOf("<page")
+		if page_start == -1
+			return false
+		integer page_end = indexFrom(html, ">", page_start)
+		if page_end == -1
+			return false
+		return has_attr(html.substring(page_start, page_end + 1), attr_name)
 
 	// Extract an attribute value from a <page> tag inside an HTML document.
 	string extract_page_attr(string html, string attr_name)
@@ -1677,67 +1676,212 @@ functions:
 				entries = entries + last_entry
 		return entries
 
-	// Names of the handlers declared in a component's events: section that
-	// take no parameters, one per line. Header forms follow
-	// component_method_entry (`name():` or `ret name()`). onMount() is left
-	// out: it is the lifecycle hook client_init calls on the instance
-	// (lifecycle.md §3.3), not a handler the browser looks up by name, and
-	// every hydrated component may declare it.
-	string component_event_handler_names(string text)
-		string lines = component_section_lines(text, "events")
-		string names = ""
-		integer header_indent = -1
-		string remaining = lines
-		while remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string line = ""
-			if nl == -1
-				line = remaining
-				remaining = ""
-			else
-				line = remaining.substring(0, nl)
-				remaining = remaining.substring(nl + 1, remaining.length())
-			string trimmed = line.trim()
-			if trimmed.length() > 0
-				integer ind = leading_tabs(line)
-				if trimmed == "public:" or trimmed == "private:"
-					header_indent = -1
-				else if header_indent == -1 or ind <= header_indent
-					header_indent = ind
-					string h = trimmed
-					if h.endsWith(":")
-						h = h.substring(0, h.length() - 1).trim()
-					integer open = h.indexOf("(")
-					integer close = h.indexOf(")")
-					if open > 0 and close > open
-						if h.substring(open + 1, close).trim() == ""
-							string head = h.substring(0, open).trim()
-							integer sp = head.lastIndexOf(" ")
-							if sp != -1
-								head = head.substring(sp + 1, head.length()).trim()
-							if head != "onMount" and head != "onUnmount"
-								names = names + head + "\n"
-		return names
+	// ------------------------------------------------------------------
+	// Event handlers of a component (decisions lib-ui UI-40, UI-42).
+	// ------------------------------------------------------------------
+	// A handler is a function of the component's functions: section. It
+	// takes no parameter, or exactly one of the type of its event:
+	//   Event          every event not listed below
+	//   InputEvent     oninput, onchange
+	//   KeyEvent       onkeydown, onkeyup, onkeypress
+	//   PointerEvent   onpointer…, onmouse…, oncontextmenu
+	//   WheelEvent     onwheel
+	//   DropEvent      ondrop
+	//   ShortcutEvent  ui.shortcut(keys, "handler", scope)
+	// The handlers are the names in the template's event attributes and the
+	// string literals naming a handler in ui.onEvent(selector, "event",
+	// "handler"), ui.shortcut(keys, "handler", scope) and
+	// ui.setTimeout("handler", ms) calls of the component (a timer handler
+	// takes no parameter). A name that is no function of the component is
+	// FRAME-UI-E053; a parameter of another type FRAME-UI-E054 (the new
+	// spec's UI002 HandlerEventTypeMismatch).
 
-	// Event handler exports (frame-ui-semantics UI-B006). The browser runtime
-	// dispatches an event to `instance.exports[handlerName]()`: a top-level
-	// function with no parameters. For each parameterless events: handler of
-	// a hydrated component, emit `void <handler>()` that calls the handler on
-	// the component's current instance (`instance_<tag>`, which the runtime
-	// sets to the instance of the element the event came from). Functions a
-	// block emits are kept by dead-code removal like user functions.
-	//
-	// The export is found by its bare name, so a handler name must be unique
-	// across components: a second component declaring the same handler is
-	// FRAME-UI-E016 instead of sending one component's events to the other.
-	// build_state "frame.ui:event_handlers" maps each handler to its
-	// instance (";name=instance;...").
-	integer emit_event_handler_exports(integer:32 ctx, string instance_var, string text)
-		string remaining = component_event_handler_names(text)
-		while remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string handler = remaining.substring(0, nl)
-			remaining = remaining.substring(nl + 1, remaining.length())
+	// The event type of a DOM event name (without `on`).
+	string event_type_for(string kind)
+		if kind == "input" or kind == "change"
+			return "InputEvent"
+		if kind == "keydown" or kind == "keyup" or kind == "keypress"
+			return "KeyEvent"
+		if kind.startsWith("pointer") or kind.startsWith("mouse") or kind == "contextmenu"
+			return "PointerEvent"
+		if kind == "wheel"
+			return "WheelEvent"
+		if kind == "drop"
+			return "DropEvent"
+		return "Event"
+
+	// The event attributes of the template: "handler\ttype\tattribute\n"
+	// for every `on<event>[.modifiers]="handler"`.
+	string template_handler_refs(string markup)
+		string events = template_event_names()
+		string result = ""
+		integer pos = indexFrom(markup, "on", 0)
+		while pos != -1
+			boolean starts = pos > 0 and is_tag_space(markup.substring(pos - 1, pos))
+			integer j = pos + 2
+			while j < markup.length() and (is_ident_char(markup.substring(j, j + 1)) or markup.substring(j, j + 1) == ".")
+				j = j + 1
+			if starts and j < markup.length() - 1 and markup.substring(j, j + 1) == "="
+				string attr = markup.substring(pos, j)
+				string base_name = attr
+				integer dot = attr.indexOf(".")
+				if dot != -1
+					base_name = attr.substring(0, dot)
+				string q = markup.substring(j + 1, j + 2)
+				if events.indexOf("," + base_name + ",") != -1 and (q == "\"" or q == "'")
+					integer close = indexFrom(markup, q, j + 2)
+					if close != -1
+						string handler = markup.substring(j + 2, close).trim()
+						if handler != ""
+							result = result + handler + "\t" + event_type_for(base_name.substring(2, base_name.length())) + "\t" + attr + "\n"
+			pos = indexFrom(markup, "on", pos + 2)
+		return result
+
+	// ",onclick,oninput,...," — the event attributes frame.ui handles.
+	string template_event_names()
+		return ",onclick,oninput,onchange,onsubmit,onfocus,onblur,onkeydown,onkeyup,onkeypress,onmouseover,onmouseenter,onmouseleave,onmousedown,onmouseup,onmousemove,oncontextmenu,ondragstart,ondragend,ondragenter,ondragover,ondragleave,ondrop,onpointerdown,onpointermove,onpointerup,onpointercancel,onpointerenter,onpointerleave,onwheel,onscroll,"
+
+	// The handlers named by string literals in the component's ui.onEvent,
+	// ui.shortcut and ui.setTimeout calls, as "handler\ttype\tcall\n" (type
+	// "" for a timer: no parameter).
+	string code_handler_refs(string code)
+		string result = ""
+		result = result + call_handler_refs(code, "ui.onEvent(", 2, 1)
+		result = result + call_handler_refs(code, "ui.shortcut(", 1, -1)
+		result = result + call_handler_refs(code, "ui.setTimeout(", 0, -2)
+		return result
+
+	// The literal argument `handler_index` of every `callee` call;
+	// `event_index` >= 0 names the argument holding the event name, -1
+	// means ShortcutEvent, -2 no parameter.
+	string call_handler_refs(string code, string callee, integer handler_index, integer event_index)
+		string result = ""
+		integer pos = code.indexOf(callee)
+		while pos != -1
+			integer open_at = pos + callee.length() - 1
+			integer close_at = matching_paren(code, open_at)
+			if close_at != -1
+				list<string> args = split_args(code.substring(open_at + 1, close_at))
+				if handler_index < args.length()
+					string handler = unquote(args[handler_index].trim())
+					string type_name = ""
+					if event_index == -1
+						type_name = "ShortcutEvent"
+					else if event_index >= 0 and event_index < args.length()
+						string kind = unquote(args[event_index].trim())
+						if kind.endsWith(":passive")
+							kind = kind.substring(0, kind.length() - 8)
+						type_name = event_type_for(kind)
+					if is_name(handler) and args[handler_index].trim().startsWith("\"")
+						result = result + handler + "\t" + type_name + "\t" + callee + "...)\n"
+			pos = indexFrom(code, callee, pos + 1)
+		return result
+
+	// Index of the `)` closing the `(` at open_pos ("..." literals skipped).
+	integer matching_paren(string s, integer open_pos)
+		integer depth = 0
+		boolean in_string = false
+		integer i = open_pos
+		while i < s.length()
+			string ch = s.substring(i, i + 1)
+			if in_string and ch == "\\"
+				i = i + 1
+			else if ch == "\""
+				in_string = in_string == false
+			else if not in_string and ch == "("
+				depth = depth + 1
+			else if not in_string and ch == ")"
+				depth = depth - 1
+				if depth == 0
+					return i
+			i = i + 1
+		return -1
+
+	// Top-level comma-separated arguments of an argument list.
+	list<string> split_args(string text)
+		list<string> args = []
+		integer depth = 0
+		boolean in_string = false
+		integer start_at = 0
+		integer i = 0
+		while i < text.length()
+			string ch = text.substring(i, i + 1)
+			if in_string and ch == "\\"
+				i = i + 1
+			else if ch == "\""
+				in_string = in_string == false
+			else if not in_string and (ch == "(" or ch == "[" or ch == "\{")
+				depth = depth + 1
+			else if not in_string and (ch == ")" or ch == "]" or ch == "}")
+				depth = depth - 1
+			else if not in_string and depth == 0 and ch == ","
+				args.add(text.substring(start_at, i))
+				start_at = i + 1
+			i = i + 1
+		if text.trim() != ""
+			args.add(text.substring(start_at, text.length()))
+		return args
+
+	// The parameter list (text between the parentheses) of the function
+	// `name` in the functions: section of `text`, "!" when there is none.
+	string component_function_params(string text, string name)
+		list<string> lines = component_section_lines(text, "functions").split("\n")
+		integer head_indent = first_line_indent(component_section_lines(text, "functions"))
+		integer i = 0
+		while i < lines.length()
+			string line = lines[i]
+			i = i + 1
+			string t = line.trim()
+			if leading_tabs(line) == head_indent and t.endsWith(")")
+				integer open = t.indexOf("(")
+				if open > 0
+					string head = t.substring(0, open).trim()
+					integer sp = head.lastIndexOf(" ")
+					if sp != -1 and head.substring(sp + 1, head.length()) == name
+						return t.substring(open + 1, t.length() - 1).trim()
+		return "!"
+
+	// Check every handler of a hydrated component and emit its export
+	// `void <handler>([<Type> e])`, which runs the handler on the
+	// component's current instance (`instance_<tag>`, which the runtime
+	// sets to the instance of the element the event came from). The export
+	// is found by its bare name, so a handler name must be unique across
+	// components: a second component declaring the same handler is
+	// FRAME-UI-E016. build_state "frame.ui:event_handlers" maps each
+	// handler to its instance (";name=instance;...").
+	integer emit_handler_exports(integer:32 ctx, string component, string instance_var, string markup, string text, boolean hydrated)
+		string refs = template_handler_refs(markup) + code_handler_refs(text)
+		string done = "|"
+		list<string> entries = refs.split("\n")
+		integer i = 0
+		while i < entries.length()
+			string entry = entries[i]
+			i = i + 1
+			if entry == ""
+				continue
+			list<string> f = entry.split("\t")
+			string handler = f[0]
+			string want = f[1]
+			string params = component_function_params(text, handler)
+			if params == "!"
+				return plugin_error(ctx, "FRAME-UI-E053", "component " + component + ": " + f[2] + " names `" + handler + "`, which is no function of the component. A handler is a function in its functions: section, for example `void " + handler + "()` (decision lib-ui UI-42).")
+			string got = ""
+			if params != ""
+				list<string> plist = params.split(",")
+				string first = plist[0].trim()
+				integer sp = first.indexOf(" ")
+				if plist.length() == 1 and sp != -1
+					got = first.substring(0, sp).trim()
+				else
+					got = "!"
+			if got != "" and got != want
+				string allowed = "`void " + handler + "()`"
+				if want != ""
+					allowed = allowed + " or `void " + handler + "(" + want + " e)`"
+				return plugin_error(ctx, "FRAME-UI-E054", "UI002 HandlerEventTypeMismatch: component " + component + ": " + f[2] + " runs `" + handler + "(" + params + ")`; a handler of that event is " + allowed + " (decision lib-ui UI-40).")
+			if not hydrated or handler == "onMount" or handler == "onUnmount" or done.indexOf("|" + handler + "|") != -1
+				continue
+			done = done + handler + "|"
 			string registered = _build_state_get("frame.ui:event_handlers")
 			string key = ";" + handler + "="
 			integer at = registered.indexOf(key)
@@ -1750,8 +1894,13 @@ functions:
 				_build_state_set("frame.ui:event_handlers", key + instance_var + ";")
 			else
 				_build_state_set("frame.ui:event_handlers", registered + handler + "=" + instance_var + ";")
-			integer body_h = _emit_stmt_from_source(ctx, instance_var + "." + handler + "()\n", 0)
-			_emit_function(ctx, handler, "[]", 0, body_h.toInteger(), 1)
+			if got == ""
+				integer body_h = _emit_stmt_from_source(ctx, instance_var + "." + handler + "()\n", 0)
+				_emit_function(ctx, handler, "[]", 0, body_h.toInteger(), 1)
+			else
+				integer th = _type_class_ref(ctx, got)
+				string p_json = "[{\"name\":\"__event\",\"type_handle\":" + th.toString() + "}]"
+				ui_helper_function(ctx, handler, p_json, 0, instance_var + "." + handler + "(__event)\n", 1)
 		return 0
 
 	// Exports for the component methods named as frame.client connection
@@ -2049,7 +2198,6 @@ functions:
 		string kept = ""
 		string state_add = ""
 		string functions_add = ""
-		string events_add = ""
 		string mount_calls = ""
 		integer section_indent = -1
 		// The generated sections go where the first client section was, or
@@ -2211,7 +2359,7 @@ functions:
 				else
 					fn = fn + t2 + "return\n"
 				fn = fn + t1 + "else\n" + t2 + name + "FormError = " + response + ".error\n" + client_handler_call(t2, on_error, response + ".error")
-				events_add = events_add + fn
+				functions_add = functions_add + fn
 			else
 				state_add = state_add + head + "boolean " + name + "Pending = false\n" + head + "boolean " + name + "Success = false\n" + head + "string " + name + "Error = \"\"\n"
 				string body_expr = "\"\{}\""
@@ -2225,7 +2373,7 @@ functions:
 				fn = fn + t1 + name + "Pending = false\n"
 				fn = fn + t1 + "if " + response + ".ok\n" + t2 + name + "Success = true\n" + client_handler_call(t2, on_success, response + ".text")
 				fn = fn + t1 + "else\n" + t2 + name + "Error = " + response + ".error\n" + client_handler_call(t2, on_error, response + ".error")
-				events_add = events_add + fn
+				functions_add = functions_add + fn
 
 		// onMount() starts every load: the user's, or one written here.
 		if mount_calls != ""
@@ -2264,8 +2412,6 @@ functions:
 			added = added + si + "state:\n" + state_add
 		if functions_add != ""
 			added = added + si + "functions:\n" + functions_add
-		if events_add != ""
-			added = added + si + "events:\n" + events_add
 		return kept.replace(marker + "\n", added)
 
 // ============================================================================
@@ -2294,6 +2440,22 @@ functions:
 		// name is FRAME-UI-E022 (validate_block).
 		if tag == ""
 			tag = derived_component_tag(name)
+
+		// Two components with one tag (gap UI-22, the new spec's UI001
+		// DuplicateComponentTag). build_state["frame.ui:tag_owners"] holds
+		// "\ttag\tClass\tfile\n" records; the same component expanded again
+		// (another build of the same program) is not a duplicate.
+		if tag != ""
+			string source_path = extract_json_field(attrs_json, "__file")
+			string owners = _build_state_get("frame.ui:tag_owners")
+			integer at = owners.indexOf("\t" + tag + "\t")
+			if at != -1
+				integer rec_end = indexFrom(owners, "\n", at)
+				list<string> rec = owners.substring(at + 1, rec_end).split("\t")
+				if rec[1] != name or rec[2] != source_path
+					return plugin_error(ctx, "FRAME-UI-E036", "UI001 DuplicateComponentTag: two components have the tag <" + tag + ">: " + rec[1] + where_file(rec[2]) + " and " + name + where_file(source_path) + ". A tag names one component; set `tag = \"...\"` with another tag on the first line of one of them (decision lib-ui UI-22).")
+			else
+				_build_state_set("frame.ui:tag_owners", owners + "\t" + tag + "\t" + name + "\t" + source_path + "\n")
 
 		// build_state: the components registry (client_init) and the
 		// components.json manifest.
@@ -2341,9 +2503,10 @@ functions:
 				fallback_html = strip_block_indent(fallback_html.substring(fb_nl + 1, fallback_html.length())).trim()
 		// Sections that become methods (events:, functions:).
 		string section_text = remove_state_dot(before_html + "\n" + after_html)
-		// computed: fields become methods; their reads in the template and
-		// the handlers become calls (frame-ui.ebnf computed_section).
-		string computed = computed_entries(component_section_lines(section_text, "computed"))
+		// The computed values of the state (state: → computed:, the
+		// language's computed state; decision lib-ui UI-23) become methods;
+		// their reads in the template and the functions become calls.
+		string computed = computed_entries(component_section_lines(component_section_lines(section_text, "state"), "computed"))
 		string computed_names = computed_name_list(computed)
 		section_text = call_computed(remove_section(section_text, "computed"), computed_names)
 		if template_error_code(section_text) != ""
@@ -2351,7 +2514,7 @@ functions:
 		// state: and inputs: entries both become class fields, so the render
 		// body and handlers can reference them by bare name.
 		string input_lines = component_section_lines(before_html, "inputs")
-		string state_fields = component_section_lines(before_html, "state") + input_lines
+		string state_fields = remove_section(component_section_lines(before_html, "state"), "computed") + input_lines
 
 		// -------- Build the class-spec `fields` array --------
 		string fields_json = "["
@@ -2394,8 +2557,17 @@ functions:
 			if fallback_html != ""
 				string escaped_fb = escape_attr_text(fallback_html)
 				render_body_source = render_body_source + append_stmt("__html", "\"<div data-component='" + name + "' data-fallback='" + escaped_fb + "'>\"")
-			string markup = template_call_computed(template_strip_state(strip_block_indent(html_content)), computed_names)
+			string raw_markup = template_strip_state(strip_block_indent(html_content))
+			string markup_problem = template_check(raw_markup, "", false)
+			if markup_problem != ""
+				list<string> mp = markup_problem.split("\t")
+				if mp[0] == "E039"
+					return plugin_error(ctx, "FRAME-UI-E039", "component " + name + ": " + placeholder_error_message(mp[1]))
+				return template_error(ctx, mp[0])
+			string markup = template_call_computed(raw_markup, computed_names)
+			_build_state_set("frame.ui:computed_names", computed_names)
 			render_body_source = render_body_source + html_to_stmts(markup, "__html", false, component_template_context(name, markup, bind_types, computed_names), false)
+			_build_state_set("frame.ui:computed_names", "")
 			if fallback_html != ""
 				render_body_source = render_body_source + append_stmt("__html", "\"</div>\"")
 		render_body_source = render_body_source + "return __html\n"
@@ -2432,10 +2604,7 @@ functions:
 		methods_json = methods_json + "," + spec_method_inline_bh("setInput", "[{\"name\":\"__attr\",\"type\":\"string\"},{\"name\":\"__value\",\"type\":\"string\"}]", "void", setinput_bh)
 		if has_bind
 			methods_json = methods_json + "," + spec_method_inline_bh("setBound", "[{\"name\":\"__field\",\"type\":\"string\"},{\"name\":\"__value\",\"type\":\"string\"}]", "void", setbound_bh)
-		// User-declared events: handlers and functions: methods.
-		string event_methods = component_section_methods(ctx, section_text, "events")
-		if event_methods != ""
-			methods_json = methods_json + "," + event_methods
+		// The functions: methods.
 		string function_methods = component_section_methods(ctx, section_text, "functions")
 		if function_methods != ""
 			methods_json = methods_json + "," + function_methods
@@ -2477,12 +2646,20 @@ functions:
 
 		// -------- Emit the class via _emit_class_full --------
 		ui_component_class(ctx, class_spec)
+		// A template places a component by its tag and builds the class the
+		// tag names (top-bar → TopBar). When a `tag` setting differs from the
+		// name, that class is a subclass of the component, so the tag works
+		// in every template whatever the order the files are compiled in.
+		if tag != "" and tag_to_class_name(tag) != name
+			ui_component_class(ctx, "\{\"name\":\"" + spec_esc_json(tag_to_class_name(tag)) + "\",\"parent\":\"" + spec_esc_json(name) + "\",\"fields\":[],\"methods\":[]\}")
 
 		// -------- Event handler exports (UI-B006) --------
+		// Every component checks its handlers (UI-40, UI-42); a hydrated
+		// one exports them.
+		integer handlers_status = emit_handler_exports(ctx, name, "instance_" + tag.replace("-", "_"), html_content, section_text, tag != "" and client != "off")
+		if handlers_status != 0
+			return handlers_status
 		if tag != "" and client != "off"
-			integer handlers_status = emit_event_handler_exports(ctx, "instance_" + tag.replace("-", "_"), section_text)
-			if handlers_status != 0
-				return handlers_status
 			integer client_status = emit_client_handler_exports(ctx, "instance_" + tag.replace("-", "_"), section_text)
 			if client_status != 0
 				return client_status
@@ -2493,7 +2670,7 @@ functions:
 		// attributes (bridge-host-classes.md §4.1).
 		// A tag registered in tags: (UI-S008) gets its export from the
 		// registry, which wins over the component's own tag.
-		if tag != "" and registered_tag_class(tag) == ""
+		if tag != ""
 			integer rx_p_attrs = _type_string(ctx)
 			integer rx_r_str = _type_string(ctx)
 			string rx_params = "[{\"name\":\"attrs\",\"type_handle\":" + rx_p_attrs.toString() + "}]"
@@ -2516,6 +2693,12 @@ functions:
 		if tag != "" and client != "off"
 			island_exports(ctx, tag, name, methods_json.indexOf("\"name\":\"onUnmount\"") != -1)
 		return 0
+
+	// " (in <file>)" for a known file, "" otherwise.
+	string where_file(string source_path)
+		if source_path == ""
+			return ""
+		return " (in " + source_path + ")"
 
 	// The class holding the hydrated instances of component `name`.
 	string islands_class(string name)
@@ -2697,19 +2880,15 @@ functions:
 		_ctx_clear_error(ctx)
 		return 0
 
-	// The page class: fields _path / _layout / _auth / _roles and a render()
+	// The page class: fields _path / _layout and a render()
 	// that runs render_code (statements appending to `html`), wraps the result
 	// in the layout when one is set, and — for an HTML entry page with a
 	// companion — calls the companion's guard and load first.
-	integer expand_page_typed(integer:32 ctx, string page_name, string path, string layout, string auth, string roles, string render_code, string companion_json)
+	integer expand_page_typed(integer:32 ctx, string page_name, string path, string layout, string render_code, string companion_json)
 		// -------- Build the class-spec `fields` array --------
 		string fields_json = "[" + spec_text_field("_path")
 		if layout != ""
 			fields_json = fields_json + "," + spec_text_field("_layout")
-		if auth != ""
-			fields_json = fields_json + "," + spec_text_field("_auth")
-		if roles != ""
-			fields_json = fields_json + "," + spec_text_field("_roles")
 		fields_json = fields_json + "]"
 
 		string render_body_source = page_render_body(layout, render_code, companion_json)
@@ -2789,26 +2968,6 @@ functions:
 			b = b + "\t\thtml = __layout_html\n"
 		b = b + "return html\n"
 		return b
-
-	// page: dispatcher arm. Attrs carry path/layout/auth/roles; the body is
-	// the page HTML.
-	integer expand_page_stub(integer:32 ctx, string attrs_json, string body)
-		_ctx_set_error_context(ctx, "PLUGIN_UI_PAGE", "expand_page")
-		string path = get_attr(attrs_json, "path", "/")
-		string layout = get_attr(attrs_json, "layout", "")
-		string auth = get_attr(attrs_json, "auth", "")
-		string roles = get_attr(attrs_json, "roles", "")
-		string render_code = html_to_stmts(body, "html", true, "\{\}", false)
-		if template_error_code(render_code) != ""
-			return template_error(ctx, template_error_code(render_code))
-		// frame-ui.ebnf page_block: `page <ClassName>:` names the page class;
-		// the path-derived name is the fallback for header-less forms.
-		string page_name = extract_json_field(attrs_json, "model_name")
-		if page_name == ""
-			page_name = path_to_class_name(path)
-		expand_page_typed(ctx, page_name, path, layout, auth, roles, render_code, "")
-		_ctx_clear_error(ctx)
-		return 0
 
 	// html: dispatcher arm. expand_html_block returns the statements, which
 	// are emitted inline where the block stands.
@@ -3127,44 +3286,57 @@ functions:
 // ============================================================================
 // COMPUTED FIELDS
 // ============================================================================
-// A component's `computed:` section (frame-ui.ebnf computed_section) declares
-// derived values: `name = expression`, or `type name = expression` to give the
-// value a type (`any` otherwise). Each one becomes a method of the component
-// class that returns the expression, and every read of the name in the
-// template and in the events: / functions: handlers becomes a call of that
+// The computed values of a component's state (state: → computed:, the
+// language's computed state, decision lib-ui UI-23): each entry is a
+// `type name` line and a body that gives the value with `return`. Each one
+// becomes a method of the component class with that body, and every read of
+// the name in the template and in the functions becomes a call of that
 // method — so a read always sees the current state. A computed value is
 // read-only: assigning it is FRAME-UI-E010; computed values that depend on
-// each other in a cycle are FRAME-UI-E011.
+// each other in a cycle are FRAME-UI-E011; a malformed entry FRAME-UI-E012.
 
 functions:
-	// The computed: lines as "name\ttype\texpression\n" entries. A line
-	// without `= expression` gives an entry with an empty expression.
+	// The entries of a state's computed: section (the language's computed
+	// state, docs/language/state.md): each is a `type name` line with its
+	// body on the lines below it (`return ...`). Returned as
+	// "name\ttype\tbody\n" entries, the body's lines dedented and joined
+	// with \r. A malformed entry gives an entry with an empty body (E012).
 	string computed_entries(string lines)
 		string result = ""
-		string remaining = lines
-		while remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string line = remaining
-			if nl == -1
-				remaining = ""
-			else
-				line = remaining.substring(0, nl)
-				remaining = remaining.substring(nl + 1, remaining.length())
+		integer head_indent = first_line_indent(lines)
+		string name = ""
+		string type_name = ""
+		string body = ""
+		boolean open_entry = false
+		list<string> all = lines.replace("\r", "").split("\n")
+		integer i = 0
+		while i <= all.length()
+			string line = ""
+			if i < all.length()
+				line = all[i]
+			i = i + 1
 			string t = line.trim()
-			if t.length() > 0
-				string left = t
-				string expr = ""
-				integer eq = t.indexOf("=")
-				if eq != -1
-					left = t.substring(0, eq).trim()
-					expr = t.substring(eq + 1, t.length()).trim()
-				string name = left
-				string type_name = "any"
-				integer sp = left.lastIndexOf(" ")
-				if sp != -1
-					type_name = left.substring(0, sp).trim()
-					name = left.substring(sp + 1, left.length()).trim()
-				result = result + name + "\t" + type_name + "\t" + expr + "\n"
+			boolean at_end = i > all.length()
+			if not at_end and (t == "" or t.startsWith("//"))
+				continue
+			if at_end or leading_tabs(line) <= head_indent
+				if open_entry
+					result = result + name + "\t" + type_name + "\t" + body + "\n"
+				open_entry = false
+				if not at_end
+					name = t
+					type_name = ""
+					body = ""
+					open_entry = true
+					integer sp = t.lastIndexOf(" ")
+					if sp != -1 and t.indexOf("=") == -1
+						type_name = t.substring(0, sp).trim()
+						name = t.substring(sp + 1, t.length()).trim()
+			else if open_entry
+				string dedented = line.substring(head_indent + 1, line.length())
+				if body != ""
+					body = body + "\r"
+				body = body + dedented
 		return result
 
 	// ",a,b," — the names of the computed entries.
@@ -3418,14 +3590,14 @@ functions:
 			string entry = remaining.substring(0, nl)
 			remaining = remaining.substring(nl + 1, remaining.length())
 			string name = computed_part(entry, 0)
-			string expr = call_computed(remove_state_dot(computed_part(entry, 2)), names)
-			if expr.trim() == "" or is_plain_identifier(name) == false
+			string body = call_computed(remove_state_dot(computed_part(entry, 2)), names)
+			if body.trim() == "" or is_plain_identifier(name) == false or computed_part(entry, 1) == ""
 				return template_error_marker("E012")
-			if template_error_code(expr) != ""
-				return expr
+			if template_error_code(body) != ""
+				return body
 			if computed_in_cycle(entries, names, name)
 				return template_error_marker("E011")
-			integer bh = _emit_stmt_from_source(ctx, "return " + expr + "\n", 0)
+			integer bh = _emit_stmt_from_source(ctx, body.replace("\r", "\n") + "\n", 0)
 			if result != ""
 				result = result + ","
 			result = result + spec_method_inline_bh(name, "[]", computed_part(entry, 1), bh)
@@ -3490,7 +3662,17 @@ functions:
 
 	// The Clean expression for one `{expr}` (escaped, UI-P006) or `{!expr}`
 	// (raw, UI-P007) interpolation, given the text between the braces.
+	// A placeholder holds a name or a field path only (decision lib-ui
+	// UI-32); anything else is FRAME-UI-E039.
 	string interp_expr(string inner, boolean has_data)
+		string held = inner.trim()
+		if held.startsWith("!")
+			held = held.substring(1, held.length()).trim()
+		// A computed value of the component being expanded reads as a call
+		// of its method (template_call_computed).
+		boolean computed_read = held.endsWith("()") and _build_state_get("frame.ui:computed_names").indexOf("," + held.substring(0, held.length() - 2) + ",") != -1
+		if not is_name_path(held) and not computed_read
+			return bad_placeholder_marker(inner.trim())
 		if inner.startsWith("!")
 			string raw = inner.substring(1, inner.length()).trim()
 			if has_data
@@ -3545,9 +3727,10 @@ functions:
 						remaining = remaining.substring(brace_end + 1, remaining.length())
 		return result + "\""
 
-	// Attribute value → the text that goes between the single quotes of the
-	// attribute, inside a Clean string literal. `{expr}` / `{!expr}` parts
-	// close the literal, add the expression and reopen it.
+	// Attribute value → the text that goes between the attribute's quotes,
+	// inside a Clean string literal, kept as written (decision lib-ui
+	// UI-05). `{name}` / `{!name}` parts close the literal, add the value
+	// and reopen it; `{{ ... }}` is literal text.
 	string attr_value_fragment(string value)
 		string result = ""
 		string remaining = value
@@ -3555,12 +3738,18 @@ functions:
 			integer brace_start = remaining.indexOf("\{")
 			integer brace_end = -1
 			if brace_start != -1
+				if remaining.substring(brace_start, remaining.length()).startsWith("\{\{")
+					integer dbrace_end = indexFrom(remaining, "}}", brace_start + 2)
+					if dbrace_end != -1
+						result = result + clean_literal(remaining.substring(0, dbrace_end + 2))
+						remaining = remaining.substring(dbrace_end + 2, remaining.length())
+						continue
 				brace_end = matching_brace(remaining, brace_start)
 			if brace_start == -1 or brace_end == -1
-				result = result + escape_attr_text(remaining)
+				result = result + clean_literal(remaining)
 				remaining = ""
 			else
-				result = result + escape_attr_text(remaining.substring(0, brace_start))
+				result = result + clean_literal(remaining.substring(0, brace_start))
 				result = result + "\" + " + interp_expr(remaining.substring(brace_start + 1, brace_end), false) + " + \""
 				remaining = remaining.substring(brace_end + 1, remaining.length())
 		return result
@@ -3585,14 +3774,17 @@ functions:
 				result = result + "\t" + line + "\n"
 		return result
 
+	// Text between tags is kept as written, whitespace included (decision
+	// lib-ui UI-05).
 	string html_to_stmts(string html, string target, boolean page_mode, string registry_json, boolean has_data)
-		return html_nodes(html, target, page_mode, registry_json, has_data, false)
+		return html_nodes(html, target, page_mode, registry_json, has_data, true)
 
 	// html_to_stmts with whitespace preservation: inside <pre> / <textarea>
 	// (preserve = true) text nodes keep their line breaks, tabs and
 	// surrounding whitespace.
 	string html_nodes(string html, string target, boolean page_mode, string registry_json, boolean has_data, boolean preserve)
 		string result = ""
+		string pending_space = ""
 		string remaining = html
 		while remaining.length() > 0
 			integer tag_start = remaining.indexOf("<")
@@ -3605,9 +3797,18 @@ functions:
 				remaining = ""
 			else if tag_start > 0
 				string text = remaining.substring(0, tag_start)
-				if preserve or text.trim().length() > 0
-					result = result + append_stmt(target, text_expr(text, has_data, preserve))
 				remaining = remaining.substring(tag_start, remaining.length())
+				// Whitespace between a cl-if element and its cl-else twin
+				// goes after the pair: the else branch follows the if.
+				integer next_end = find_tag_end(remaining)
+				boolean before_else = false
+				if text.trim().length() == 0 and next_end != -1
+					string next_tag = "<" + remaining.substring(1, next_end) + ">"
+					before_else = has_attr(next_tag, "cl-else") and has_attr(next_tag, "cl-if") == false
+				if before_else
+					pending_space = pending_space + text
+				else if preserve or text.trim().length() > 0
+					result = result + append_stmt(target, text_expr(text, has_data, preserve))
 			else if remaining.startsWith("<!--")
 				// HTML comment: source annotation, not rendered output.
 				integer comment_end = remaining.indexOf("-->")
@@ -3643,6 +3844,9 @@ functions:
 								inner = remaining.substring(tag_end + 1, close_pos)
 								consumed = close_pos + tag_name.length() + 3
 						result = result + element_stmts(tag_content, inner, target, page_mode, registry_json, has_data, preserve)
+						if pending_space != "" and has_attr("<" + tag_content + ">", "cl-else")
+							result = result + append_stmt(target, text_expr(pending_space, has_data, true))
+							pending_space = ""
 						remaining = remaining.substring(consumed, remaining.length())
 		return result
 
@@ -3668,6 +3872,9 @@ functions:
 	// item).
 	string element_stmts(string tag_content, string inner, string target, boolean page_mode, string registry_json, boolean has_data, boolean preserve)
 		string open_tag = "<" + tag_content + ">"
+		string removed = removed_form_code(tag_content)
+		if removed != ""
+			return template_error_marker(removed) + "\n"
 		if has_attr(open_tag, "cl-else") and has_attr(open_tag, "cl-if") == false
 			return "else\n" + indent_lines(iterate_stmts(tag_content, inner, target, page_mode, registry_json, has_data, preserve))
 		return iterate_stmts(tag_content, inner, target, page_mode, registry_json, has_data, preserve)
@@ -3696,7 +3903,7 @@ functions:
 		loop = loop + indent_lines(body)
 		return "if true\n" + indent_lines(loop)
 
-	// cl-if / cl-show / cl-slot / cl-validate of one element.
+	// cl-if / cl-show of one element.
 	string conditional_stmts(string tag_content, string inner, string target, boolean page_mode, string registry_json, boolean has_data, boolean preserve)
 		string open_tag = "<" + tag_content + ">"
 		string if_attr = extract_attr_value(open_tag, "cl-if")
@@ -3708,34 +3915,12 @@ functions:
 			string shown = render_element(tag_content, inner, target, page_mode, registry_json, has_data, "", preserve)
 			string hidden = render_element(tag_content, inner, target, page_mode, registry_json, has_data, "hidden", preserve)
 			return "if " + directive_condition(show_attr, has_data) + "\n" + indent_lines(shown) + "else\n" + indent_lines(hidden)
-		// An unknown cl-validate rule is FRAME-UI-E005 wherever the element
-		// is written: pages, components and html: blocks (UI-B012).
-		if page_mode == false and has_attr(open_tag, "cl-validate")
-			string rule = extract_attr_value(open_tag, "cl-validate").trim()
-			if rule != "required" and rule != "email"
-				return template_error_marker("E005") + "\n"
-		if page_mode
-			string slot_attr = extract_attr_value(open_tag, "cl-slot")
-			if slot_attr != ""
-				string slot = append_stmt(target, "\"<div data-slot='" + escape_attr_text(slot_attr) + "'>\"")
-				slot = slot + html_nodes(inner, target, page_mode, registry_json, has_data, preserve)
-				return slot + append_stmt(target, "\"</div>\"")
-			string validate_attr = extract_attr_value(open_tag, "cl-validate")
-			if validate_attr != ""
-				string error_msg = extract_attr_value(open_tag, "error-message")
-				if error_msg == ""
-					error_msg = "Invalid value"
-				string bind_attr = extract_attr_value(open_tag, "cl-bind")
-				string field = render_element(tag_content, inner, target, page_mode, registry_json, has_data, "", preserve)
-				return field + validation_error_stmts(bind_attr, validate_attr, error_msg, target, has_data)
 		return render_element(tag_content, inner, target, page_mode, registry_json, has_data, "", preserve)
 
 	// Statements for one element without its structural directive. variant
 	// is "" or "hidden" (the cl-show false branch: display:none).
 	string render_element(string tag_content, string inner, string target, boolean page_mode, string registry_json, boolean has_data, string variant, boolean preserve)
 		string tag_name = extract_tag_name(tag_content)
-		if page_mode and tag_name == "screen"
-			return render_screen_island(tag_content, target)
 		if tag_name.indexOf("-") != -1
 			return render_component(tag_name, tag_content, inner, target, page_mode, registry_json, has_data)
 		string lower_name = tag_name.toLowerCase()
@@ -3774,21 +3959,7 @@ functions:
 			else
 				bind_kind = "value"
 				tag_content = drop_attr(tag_content, "value")
-		// cl-client (UI-B013): hydration mode of the element's subtree.
-		string client_mode = ""
-		if has_attr("<" + tag_content + ">", "cl-client")
-			client_mode = extract_attr_value("<" + tag_content + ">", "cl-client").trim()
-			if ",off,on,visible,idle,only,".indexOf("," + client_mode + ",") == -1 or client_mode == ""
-				return template_error_marker("E015") + "\n"
-			tag_content = drop_attr(tag_content, "cl-client")
-			if client_mode == "off"
-				client_mode = ""
-			else
-				// The page loads the browser runtime and frontend.wasm.
-				_build_state_set("frame.ui:hydrated", "1")
 		string attrs = html_attributes(tag_content, page_mode)
-		if client_mode != ""
-			attrs = join_attrs(attrs, "data-client='" + client_mode + "'")
 		if bind_field != ""
 			attrs = join_attrs(attrs, "data-cl-bind='" + bind_field + "'")
 			if bind_kind == "value"
@@ -3804,15 +3975,6 @@ functions:
 			attrs = join_attrs(attrs, "data-cl-stream='" + attr_value_fragment(stream_url) + "'")
 		if variant == "hidden"
 			attrs = hide_attrs(attrs)
-		// <style scoped> in a component template (UI-B017): every element of
-		// the template carries the component's scope attribute, and the
-		// style's selectors are narrowed to it.
-		string scope = lookup_component("__scope", registry_json)
-		boolean scoped_style = lower_name == "style" and scope != "" and has_attr("<" + tag_content + ">", "scoped")
-		if scoped_style
-			attrs = html_attributes(drop_bool_attr(tag_content, "scoped"), page_mode)
-		else if scope != "" and lower_name != "style"
-			attrs = join_attrs(attrs, scope_attr(scope))
 		string result = append_stmt(target, "\"<" + join_attrs(tag_name, attrs) + ">\"")
 		if bind_kind == "checked"
 			result = append_stmt(target, "\"<" + join_attrs(tag_name, attrs) + "\"")
@@ -3827,12 +3989,9 @@ functions:
 			result = result + "\t" + append_stmt(target, "_ui_select_value(__cl_options, (" + bind_field + ").toString())")
 		else if lower_name == "style"
 			// Raw text element: CSS braces are not interpolation, the content
-			// is copied as written (scoped: with its selectors narrowed).
-			string css = inner
-			if scoped_style
-				css = css_scope(inner, "[" + scope_attr(scope) + "]")
-			if css.length() > 0
-				result = result + append_stmt(target, "\"" + clean_literal(css) + "\"")
+			// is copied as written.
+			if inner.length() > 0
+				result = result + append_stmt(target, "\"" + clean_literal(inner) + "\"")
 		else
 			boolean inner_preserve = preserve or lower_name == "pre" or lower_name == "textarea"
 			if inner_preserve or inner.trim().length() > 0
@@ -3904,12 +4063,12 @@ functions:
 	// text to the browser.
 	//   E003  an attribute frame-ui.ebnf does not allow
 	//   E004  a <script> element (UI-C001)
-	//   E005  an unknown cl-validate rule (UI-B012)
 	//   E010  an assignment to (or cl-bind of) a computed value
 	//   E011  computed values that depend on each other in a cycle
-	//   E012  a malformed computed: line
+	//   E012  a malformed computed entry
 	//   E013  cl-bind naming no state / inputs field of the component
-	//   E015  a cl-client value that is not a hydration mode
+	//   E039  a placeholder that holds more than a name or field path (UI-32)
+	//   E042..E051  removed template forms (removed_form_code)
 	string template_error_marker(string code)
 		return "__FRAME_UI_" + code + "__"
 
@@ -3917,11 +4076,13 @@ functions:
 		return template_error_marker("E003")
 
 	string bad_attribute_message()
-		return "an attribute written in braces must be a variable name: \{name\} sets name to its value (frame-ui.ebnf interpolation_attribute). Raw HTML \{!...\} cannot stand for an attribute. To add a boolean attribute such as selected or checked only when a condition holds, put it on an element with cl-if=\{condition\} and follow it with a cl-else twin without it."
+		return "an attribute written in braces must be a variable name: \{name\} sets name to its value (frame-ui.ebnf interpolation_attribute). Raw HTML \{!...\} cannot stand for an attribute. To add a boolean attribute such as selected or checked only when a condition holds, put it on an element with cl-if=\"condition\" and follow it with a cl-else twin without it."
 
 	// The code of the first template error marker in source, "" when none.
 	string template_error_code(string source)
-		list<string> codes = ["E003", "E004", "E005", "E010", "E011", "E012", "E013", "E015"]
+		if source.indexOf("__FRAME_UI_E") == -1
+			return ""
+		list<string> codes = ["E003", "E004", "E010", "E011", "E012", "E013", "E039", "E042", "E043", "E044", "E045", "E047", "E049", "E050", "E051"]
 		integer i = 0
 		while i < codes.length()
 			if source.indexOf(template_error_marker(codes[i])) != -1
@@ -3929,79 +4090,104 @@ functions:
 			i = i + 1
 		return ""
 
+	// The code of a template form that is removed, "" for none (decisions
+	// lib-ui UI-09, UI-17, UI-37, UI-38, UI-46, UI-52).
+	string removed_form_code(string tag_content)
+		string tag_name = extract_tag_name(tag_content).toLowerCase()
+		string open_tag = "<" + tag_content + ">"
+		if tag_name == "screen"
+			return "E047"
+		if tag_name == "page" and (has_attr(open_tag, "auth") or has_attr(open_tag, "roles"))
+			return "E049"
+		if has_attr(open_tag, "cl-client")
+			return "E042"
+		if has_attr(open_tag, "cl-slot")
+			return "E043"
+		if has_attr(open_tag, "cl-validate") or has_attr(open_tag, "error-message")
+			return "E044"
+		list<string> directives = ["cl-if", "cl-show", "cl-iterate", "cl-bind", "cl-stream", "cl-transition", "cl-else", "cl-boundary", "cl-preview"]
+		integer i = 0
+		while i < directives.length()
+			if attr_quote(open_tag, directives[i]) == "\{"
+				_build_state_set("frame.ui:bad_directive", directives[i])
+				return "E045"
+			i = i + 1
+		if has_attr(open_tag, "onerror") or (" " + tag_content.replace("\t", " ")).indexOf(" onerror.") != -1
+			return "E050"
+		if tag_name == "style" and has_attr(open_tag, "scoped")
+			return "E051"
+		return ""
+
+	// The message of a removed template form.
+	string removed_form_message(string code)
+		if code == "E042"
+			return "cl-client is removed; set the hydration mode with the client attribute on the component tag (`<user-card client=\"on\">`) or the component's `client = \"...\"` setting (decision lib-ui UI-37)."
+		if code == "E043"
+			return "cl-slot is removed; a component places its child content with the <slot> element, and a page fills a named slot with <slot name=\"...\"> (decision lib-ui UI-37)."
+		if code == "E044"
+			return "cl-validate and error-message are removed; validate a form with a validator rule set through frame.client's form: section (`rules = SignupRules`), which gives <name>Errors to show (decision lib-ui UI-37)."
+		if code == "E045"
+			return _build_state_get("frame.ui:bad_directive") + "=\{...\}: a directive value is written in quotes only, like cl-if=\"isOpen\"; braces are not a directive value (decision lib-ui UI-38)."
+		if code == "E047"
+			return "the <screen> tag is removed; place a component with its tag instead, like <user-panel client=\"on\"></user-panel> (decision lib-ui UI-09)."
+		if code == "E049"
+			return "<page auth=...> and <page roles=...> are removed; a page declares no access rules. Guard its URL in app/server/routes.cln (`guard: \"/admin/*\" [admin]`) and check resource ownership in the companion's guard() (decision lib-ui UI-17)."
+		if code == "E050"
+			return "onerror is removed from the event attributes; runtime errors are caught by an error boundary (cl-boundary) and shown with the component's fallback: (decision lib-ui UI-46)."
+		if code == "E051"
+			return "<style scoped> is removed; component CSS lives in a CSS file under public/css/ that the page or layout links with <link rel=\"stylesheet\"> (decision lib-ui UI-52)."
+		return ""
+
+	// FRAME-UI-E039 for the placeholder text (between the braces).
+	string placeholder_error_message(string placeholder)
+		return "the placeholder \{" + placeholder + "\} holds an expression; a placeholder holds a name or a field path only, like \{count\} or \{user.name\}. Prepare the value in load() (pages) or as a computed value of the state (state: → computed:) and write its name (decision lib-ui UI-32)."
+
+	// The marker for a placeholder that is not a name or field path; the
+	// placeholder is kept for the message.
+	string bad_placeholder_marker(string placeholder)
+		_build_state_set("frame.ui:bad_placeholder", placeholder)
+		return template_error_marker("E039")
+
 	integer template_error(integer:32 ctx, string code)
 		if code == "E004"
 			return plugin_error(ctx, "FRAME-UI-E004", "<script> is not allowed in frame.ui templates (frame-ui-semantics UI-C001). Page logic goes in Clean: a companion load() for data, functions: handlers wired with onclick=\"name\" and the ui.* bridges for DOM updates.")
-		if code == "E005"
-			return plugin_error(ctx, "FRAME-UI-E005", "unknown cl-validate rule (frame-ui-semantics UI-B012). Supported rules: required, email.")
 		if code == "E010"
-			return plugin_error(ctx, "FRAME-UI-E010", "a computed value is read-only: it cannot be assigned or bound with cl-bind (frame-ui.ebnf computed_section). Change the state it is computed from instead.")
+			return plugin_error(ctx, "FRAME-UI-E010", "a computed value is read-only: it cannot be assigned or bound with cl-bind. Change the state it is computed from instead.")
 		if code == "E011"
-			return plugin_error(ctx, "FRAME-UI-E011", "computed values depend on each other in a cycle (frame-ui.ebnf computed_section). A computed value may read other computed values only when none of them reads it back.")
+			return plugin_error(ctx, "FRAME-UI-E011", "computed values depend on each other in a cycle. A computed value may read other computed values only when none of them reads it back.")
 		if code == "E012"
-			return plugin_error(ctx, "FRAME-UI-E012", "a computed: line must be `name = expression` or `type name = expression` (frame-ui.ebnf computed_field).")
+			return plugin_error(ctx, "FRAME-UI-E012", "a computed value is written inside state: as `computed:` with one entry per value: a `type name` line and its body below it, which gives the value with `return` (the language's computed state), for example `integer total` followed by `return price * qty`.")
 		if code == "E013"
 			return plugin_error(ctx, "FRAME-UI-E013", "cl-bind must name a state: or inputs: field of the component (frame-ui-semantics UI-B005), for example cl-bind=\"name\" for `string name = \"\"`.")
-		if code == "E015"
-			return plugin_error(ctx, "FRAME-UI-E015", "cl-client takes a hydration mode: off, on, visible, idle or only (frame-ui.ebnf cl_client_directive, UI-B013).")
+		if code == "E039"
+			return plugin_error(ctx, "FRAME-UI-E039", placeholder_error_message(_build_state_get("frame.ui:bad_placeholder")))
+		string removed = removed_form_message(code)
+		if removed != ""
+			return plugin_error(ctx, "FRAME-UI-" + code, removed)
 		return plugin_error(ctx, "FRAME-UI-E003", bad_attribute_message())
 
 	// Add display:none to an attribute fragment, inside an existing style
 	// attribute when there is one.
 	string hide_attrs(string attrs)
-		integer style_pos = -1
-		if attrs.startsWith("style='")
-			style_pos = 0
-		else
-			integer found = attrs.indexOf(" style='")
-			if found != -1
-				style_pos = found + 1
-		if style_pos == -1
+		string padded = " " + attrs
+		integer found = padded.indexOf(" style='")
+		integer value_start = found + 7
+		if found == -1
+			found = padded.indexOf(" style=\\\"")
+			value_start = found + 8
+		if found == -1
 			return join_attrs(attrs, "style='display:none'")
-		integer value_start = style_pos + 7
 		return attrs.substring(0, value_start) + "display:none;" + attrs.substring(value_start, attrs.length())
-
-	// cl-validate (UI-B012): the error span shown when the bound field
-	// fails its rule. `required`: the field is empty; `email`: it has no
-	// `@` or no `.`. Any other rule is FRAME-UI-E005 — an unknown rule must
-	// not silently validate as something else.
-	string validation_error_stmts(string field_name, string validate_type, string error_msg, string target, boolean has_data)
-		string rule = validate_type.trim()
-		if rule != "required" and rule != "email"
-			return template_error_marker("E005") + "\n"
-		if field_name == ""
-			return ""
-		string field_ref = directive_expr(field_name, has_data)
-		string condition = field_ref + ".trim().length() == 0"
-		if rule == "email"
-			condition = field_ref + ".indexOf(\"@\") == -1 or " + field_ref + ".indexOf(\".\") == -1"
-		return "if " + condition + "\n\t" + append_stmt(target, "\"<span class='cl-validation-error'>" + escape_string(error_msg) + "</span>\"")
-
-	// `<screen name="X" client="...">` places the core `screen X:` block on
-	// the page: it calls the screen's own scoped render function `X.render()`.
-	// A screen holds one copy of its screen-scoped state (spec §23 "State in
-	// Screens"), so the tag carries no state of its own — `name` and `client`
-	// are its only attributes (UI-B018).
-	string render_screen_island(string tag_content, string target)
-		string screen_name = extract_attr_value("<" + tag_content + ">", "name")
-		string client = extract_attr_value("<" + tag_content + ">", "client")
-		if client == ""
-			client = "off"
-		string result = append_stmt(target, "\"<div id='screen-" + screen_name + "' data-screen='" + screen_name + "' data-client='" + client + "'>\"")
-		result = result + append_stmt(target, screen_name + ".render()")
-		return result + append_stmt(target, "\"</div>\"")
 
 	// A component tag (UI-C010): build the component, set its inputs from the
 	// tag attributes, pass the children as slot content and append render().
 	string render_component(string tag_name, string tag_content, string inner, string target, boolean page_mode, string registry_json, boolean has_data)
 		string class_name = lookup_component(tag_name, registry_json)
 		if class_name == ""
-			class_name = registered_tag_class(tag_name)
-		if class_name == ""
 			class_name = tag_to_class_name(tag_name)
 		string client = extract_attr_value("<" + tag_content + ">", "client")
 		if client == ""
-			client = "off"
+			client = component_default_client(tag_name)
 		string result = ""
 		if client != "off"
 			result = result + append_stmt(target, "\"<div data-island='" + tag_name + "' data-client='" + client + "'>\"")
@@ -4025,12 +4211,27 @@ functions:
 			string class_expr = "\"" + clean_literal(class_attr) + "\""
 			if class_attr.startsWith("\{") and class_attr.endsWith("}") and class_attr.length() >= 2
 				class_expr = class_attr.substring(1, class_attr.length() - 1).trim()
+				if not is_name_path(class_expr)
+					return bad_placeholder_marker(class_expr) + "\n"
 			result = result + "\t" + append_stmt(target, "_ui_add_root_class(_comp.render(), " + class_expr + ")")
 		else
 			result = result + "\t" + append_stmt(target, "_comp.render()")
 		if client != "off"
 			result = result + append_stmt(target, "\"</div>\"")
 		return result
+
+	// The `client` setting of the component with tag `tag` (decision lib-ui
+	// UI-07), "off" when it has none or is not known yet (a component
+	// declared later in the build).
+	string component_default_client(string tag)
+		list<string> entries = _build_state_get("frame.ui:components").split(";")
+		integer i = 0
+		while i < entries.length()
+			list<string> parts = entries[i].split(",")
+			if parts.length() == 3 and parts[0] == tag
+				return parts[2]
+			i = i + 1
+		return "off"
 
 	// Attributes of an element as a fragment for the inside of a Clean string
 	// literal: `name='value'` pairs separated by spaces. In page mode the
@@ -4075,7 +4276,7 @@ functions:
 				if braced.length() >= 2
 					bare = braced.substring(1, braced.length() - 1).trim()
 				if brace_close != -1 and is_plain_identifier(bare)
-					result = join_attrs(result, attr_fragment(bare, "\{" + bare + "}", page_mode))
+					result = join_attrs(result, attr_fragment(bare, "\{" + bare + "}", page_mode, "\""))
 				else
 					result = join_attrs(result, bad_attribute_marker())
 			else if not has_value
@@ -4119,13 +4320,16 @@ functions:
 						attr_value = after_eq.substring(0, value_end)
 						remaining = after_eq.substring(value_end, after_eq.length()).trim()
 				if attr_name.length() > 0 and dropped.indexOf("," + attr_name + ",") == -1
-					result = join_attrs(result, attr_fragment(attr_name, attr_value, page_mode))
+					result = join_attrs(result, attr_fragment(attr_name, attr_value, page_mode, quote))
 		return result
 
 	// One `name='value'` attribute. In page mode an event attribute
 	// (`onclick.stop="save"`) becomes `data-on-click='save'` plus one
 	// `data-on-click-stop='true'` marker per modifier.
-	string attr_fragment(string attr_name, string attr_value, boolean page_mode)
+	// The value keeps the quotes the author wrote (decision lib-ui UI-05):
+	// `quote` is "\"", "'", "\{" (a braced value, written in double
+	// quotes) or "" (unquoted).
+	string attr_fragment(string attr_name, string attr_value, boolean page_mode, string quote)
 		string events = ",onclick,oninput,onchange,onsubmit,onfocus,onblur,onkeydown,onkeyup,onkeypress,onmouseover,onmouseenter,onmouseleave,onmousedown,onmouseup,onmousemove,oncontextmenu,ondragstart,ondragend,ondragenter,ondragover,ondragleave,ondrop,onpointerdown,onpointermove,onpointerup,onpointercancel,onpointerenter,onpointerleave,onwheel,onscroll,"
 		string base_event = attr_name
 		string modifier = ""
@@ -4133,10 +4337,15 @@ functions:
 		if dot_pos != -1
 			base_event = attr_name.substring(0, dot_pos)
 			modifier = attr_name.substring(dot_pos + 1, attr_name.length())
+		string q = "\\\""
+		if quote == "'"
+			q = "'"
+		else if quote != "\"" and quote != "\{"
+			q = ""
 		if page_mode == false or events.indexOf("," + base_event + ",") == -1
-			return attr_name + "='" + attr_value_fragment(attr_value) + "'"
+			return attr_name + "=" + q + attr_value_fragment(attr_value) + q
 		string event_name = base_event.substring(2, base_event.length())
-		string fragment = "data-on-" + event_name + "='" + escape_attr_text(attr_value) + "'"
+		string fragment = "data-on-" + event_name + "=" + q + clean_literal(attr_value) + q
 		if modifier != ""
 			list<string> modifiers = modifier.split(".")
 			integer mi = 0
@@ -4181,6 +4390,8 @@ functions:
 						if not_props.indexOf("," + attr_name + ",") == -1
 							if attr_value.startsWith("\{") and attr_value.endsWith("}") and attr_value.length() >= 2
 								string expr = attr_value.substring(1, attr_value.length() - 1).trim()
+								if not is_name_path(expr)
+									return bad_placeholder_marker(expr) + "\n"
 								result = result + "\t_comp." + kebab_to_camel(attr_name) + " = " + expr + "\n"
 							else
 								result = result + "\t_comp.setInput(\"" + attr_name + "\", \"" + clean_literal(attr_value) + "\")\n"
@@ -4191,13 +4402,9 @@ functions:
 					remaining = ""
 		return result
 
-	// The registry_json a component's template is rendered with: no tags,
-	// plus "__scope" (the component class) when the template holds a
-	// <style scoped> (UI-B017).
+	// The registry_json a component's template is rendered with: no tags.
 	string component_template_context(string class_name, string markup, string bind_types, string computed_names)
 		string ctx = ""
-		if markup.indexOf("<style") != -1 and markup.indexOf("scoped") != -1
-			ctx = "\"__scope\":\"" + class_name + "\""
 		// cl-bind (UI-B005): the bindable fields as "|name:type|..." and the
 		// computed names (read-only).
 		if markup.indexOf("cl-bind") != -1
@@ -4284,152 +4491,6 @@ functions:
 					return (tag_content.substring(0, name_start).trimEnd() + " " + tag_content.substring(attr_end, n).trimStart()).trimEnd()
 				i = attr_end
 		return tag_content
-
-	// The attribute that marks an element of a scoped component (UI-B017).
-	string scope_attr(string scope)
-		return "data-cl-scope='" + scope + "'"
-
-	// Tag text without the boolean attribute `name` (`style scoped` →
-	// `style`); quoted values are left alone.
-	string drop_bool_attr(string tag_content, string name)
-		string result = ""
-		integer i = 0
-		integer n = tag_content.length()
-		while i < n
-			string c = tag_content.substring(i, i + 1)
-			if c == "\"" or c == "'"
-				integer q = indexFrom(tag_content, c, i + 1)
-				if q == -1
-					q = n - 1
-				result = result + tag_content.substring(i, q + 1)
-				i = q + 1
-			else if is_tag_space(c) and tag_content.substring(i + 1, n).startsWith(name)
-				integer afterValue = i + 1 + name.length()
-				string next = ""
-				if afterValue < n
-					next = tag_content.substring(afterValue, afterValue + 1)
-				if next == "" or is_tag_space(next) or next == "/"
-					i = afterValue
-				else
-					result = result + c
-					i = i + 1
-			else
-				result = result + c
-				i = i + 1
-		return result
-
-	// CSS with every rule's selectors narrowed to elements carrying `attr`
-	// (UI-B017): the attribute selector is added to the last compound of
-	// each selector, before its pseudo-classes (`.a .b:hover` →
-	// `.a .b[attr]:hover`). Rules inside @media / @supports / @container /
-	// @layer blocks are scoped too; other at-rules (@keyframes, @font-face,
-	// @import, ...) and comments are copied as written.
-	string css_scope(string css, string attr)
-		string result = ""
-		integer i = 0
-		integer n = css.length()
-		while i < n
-			string c = css.substring(i, i + 1)
-			if c == "/" and i + 1 < n and css.substring(i + 1, i + 2) == "*"
-				integer end_comment = indexFrom(css, "*/", i + 2)
-				if end_comment == -1
-					end_comment = n - 2
-				result = result + css.substring(i, end_comment + 2)
-				i = end_comment + 2
-			else if is_tag_space(c) or c == "}"
-				result = result + c
-				i = i + 1
-			else
-				// A prelude up to `{` or `;`.
-				integer j = i
-				boolean scanning = true
-				while scanning and j < n
-					string pc = css.substring(j, j + 1)
-					if pc == "\{" or pc == ";"
-						scanning = false
-					else
-						j = j + 1
-				string prelude = css.substring(i, j)
-				if j >= n
-					result = result + prelude
-					i = n
-				else if css.substring(j, j + 1) == ";"
-					result = result + prelude + ";"
-					i = j + 1
-				else
-					integer close = matching_brace(css, j)
-					if close == -1
-						close = n - 1
-					string block = css.substring(j + 1, close)
-					string head = prelude.trim()
-					if head.startsWith("@")
-						string at_name = head.toLowerCase()
-						if at_name.startsWith("@media") or at_name.startsWith("@supports") or at_name.startsWith("@container") or at_name.startsWith("@layer")
-							result = result + prelude + "\{" + css_scope(block, attr) + "}"
-						else
-							result = result + prelude + "\{" + block + "}"
-					else
-						result = result + css_scope_selectors(prelude, attr) + "\{" + block + "}"
-					i = close + 1
-		return result
-
-	// A comma-separated selector list with each selector scoped.
-	string css_scope_selectors(string prelude, string attr)
-		string result = ""
-		integer depth = 0
-		integer part_start = 0
-		integer i = 0
-		while i <= prelude.length()
-			string c = ""
-			if i < prelude.length()
-				c = prelude.substring(i, i + 1)
-			if c == "(" or c == "["
-				depth = depth + 1
-			else if c == ")" or c == "]"
-				depth = depth - 1
-			if i == prelude.length() or (c == "," and depth == 0)
-				string part = prelude.substring(part_start, i)
-				if result != ""
-					result = result + ","
-				string lead = part.substring(0, part.length() - part.trimStart().length())
-				string tail = part.substring(part.trimEnd().length(), part.length())
-				result = result + lead + css_scope_selector(part.trim(), attr) + tail
-				part_start = i + 1
-			i = i + 1
-		return result
-
-	// One selector with `attr` added to its last compound.
-	string css_scope_selector(string selector, string attr)
-		if selector == ""
-			return selector
-		integer depth = 0
-		integer compound_start = 0
-		integer i = 0
-		while i < selector.length()
-			string c = selector.substring(i, i + 1)
-			if c == "(" or c == "["
-				depth = depth + 1
-			else if c == ")" or c == "]"
-				depth = depth - 1
-			else if depth == 0 and (c == " " or c == ">" or c == "+" or c == "~")
-				compound_start = i + 1
-			i = i + 1
-		// Before the first pseudo-class / pseudo-element of that compound.
-		integer insert_at = selector.length()
-		depth = 0
-		i = compound_start
-		boolean searching = true
-		while searching and i < selector.length()
-			string c = selector.substring(i, i + 1)
-			if c == "(" or c == "["
-				depth = depth + 1
-			else if c == ")" or c == "]"
-				depth = depth - 1
-			else if c == ":" and depth == 0
-				insert_at = i
-				searching = false
-			i = i + 1
-		return selector.substring(0, insert_at) + attr + selector.substring(insert_at, selector.length())
 
 	string lookup_component(string tag_name, string registry_json)
 		string pattern = "\"" + tag_name + "\":\""
@@ -4681,87 +4742,43 @@ functions:
 					fallback_content = body.substring(fallback_content_start, fallback_end).trim()
 		return "{\"before\":\"" + spec_esc_json(beforeValue) + "\",\"html\":\"" + spec_esc_json(html_content) + "\",\"after\":\"" + spec_esc_json(afterValue) + "\",\"fallback\":\"" + spec_esc_json(fallback_content) + "\"}"
 
+	// The text of a template block as written (decision lib-ui UI-05):
+	// every line without the block's indentation (the tabs all its lines
+	// share, which belong to the Clean source), lines kept apart with line
+	// breaks, so whitespace between tags reaches the output. Blank lines
+	// at the start and end of the block are not part of the template.
 	string strip_block_indent(string content)
+		list<string> lines = content.replace("\r", "").split("\n")
 		integer min_indent = 999
-		string remaining = content
-		while remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string line = ""
-			if nl == -1
-				line = remaining
-				remaining = ""
-			else
-				line = remaining.substring(0, nl)
-				remaining = remaining.substring(nl + 1, remaining.length())
-			if line.trim().length() > 0
-				integer indent = 0
-				boolean count_indent_b = true
-				while count_indent_b and indent < line.length()
-					string ci_b_ch = line.substring(indent, indent + 1)
-					if ci_b_ch != "\t"
-						count_indent_b = false
-					else
-						indent = indent + 1
+		integer i = 0
+		while i < lines.length()
+			if lines[i].trim().length() > 0
+				integer indent = leading_tabs(lines[i])
 				if indent < min_indent
 					min_indent = indent
+			i = i + 1
 		if min_indent == 999
-			min_indent = 0
-		string result = ""
-		remaining = content
-		boolean first = true
-		while remaining.length() > 0
-			integer nl = remaining.indexOf("\n")
-			string line = ""
-			if nl == -1
-				line = remaining
-				remaining = ""
+			return ""
+		list<string> kept = []
+		i = 0
+		while i < lines.length()
+			string line = lines[i]
+			if line.trim().length() == 0
+				kept.add("")
 			else
-				line = remaining.substring(0, nl)
-				remaining = remaining.substring(nl + 1, remaining.length())
-			if line.trim().length() > 0
-				if first == false
-					result = result + " "
-				first = false
-				// FRAME-UI-HTML-INTERP-CORRUPTION-AND-WS-DROP (fp 95bdb1bb4b890c7a):
-				// Do NOT .trim() the content-side substring — that drops legitimate
-				// spaces between an `{ident}` at end-of-line and following literal
-				// text when lines are joined with a single space separator. The
-				// indent-stripped substring is already free of leading tabs; any
-				// remaining whitespace is intentional inter-fragment spacing.
-				if line.length() > min_indent
-					result = result + line.substring(min_indent, line.length())
-				else
-					result = result + line.trim()
-		return result
+				kept.add(line.substring(min_indent, line.length()))
+			i = i + 1
+		return kept.join("\n").trim()
 
+	// True when an HTML entry page holds a hydrated component tag (a
+	// client attribute other than off), so it loads the browser runtime.
 	boolean needs_client_runtime(string html)
-		string remaining = html
-		while remaining.indexOf("<screen") != -1
-			integer screen_start = remaining.indexOf("<screen")
-			integer screen_end = indexFrom(remaining, ">", screen_start)
-			if screen_end == -1
-				return false
-			string screen_tag = remaining.substring(screen_start, screen_end + 1)
-			string client = extract_attr_value(screen_tag, "client")
-			if client == "on" or client == "visible" or client == "idle"
+		list<string> modes = ["on", "visible", "idle", "only"]
+		integer i = 0
+		while i < modes.length()
+			if html.indexOf("client=\"" + modes[i] + "\"") != -1 or html.indexOf("client='" + modes[i] + "'") != -1
 				return true
-			remaining = remaining.substring(screen_end + 1, remaining.length())
-		if html.indexOf("client=\"on\"") != -1
-			return true
-		if html.indexOf("client=\"visible\"") != -1
-			return true
-		if html.indexOf("client=\"idle\"") != -1
-			return true
-		// cl-client on an element (UI-B013), any active mode.
-		integer cl_at = html.indexOf("cl-client")
-		while cl_at != -1
-			integer tag_open = lastIndexFrom(html, "<", cl_at)
-			integer tag_close = indexFrom(html, ">", cl_at)
-			if tag_open != -1 and tag_close != -1
-				string mode = extract_attr_value(html.substring(tag_open, tag_close + 1), "cl-client").trim()
-				if mode == "on" or mode == "visible" or mode == "idle" or mode == "only"
-					return true
-			cl_at = indexFrom(html, "cl-client", cl_at + 9)
+			i = i + 1
 		return false
 
 // ============================================================================
@@ -4780,58 +4797,6 @@ functions:
 	// makes the compiler build frontend.wasm. Returns "" (no statements).
 	string emit_ui_client_init_source(string context_json)
 		return ""
-
-// ============================================================================
-// SCREEN COLLECTION + HYDRATION MANIFEST
-// ============================================================================
-
-functions:
-	string collect_screens_from_html(string html)
-		string entries = ""
-		string remaining = html
-		integer safety = 0
-		while remaining.indexOf("<screen") != -1 and safety < 1000
-			safety = safety + 1
-			integer screen_start = remaining.indexOf("<screen")
-			integer screen_end = indexFrom(remaining, ">", screen_start)
-			if screen_end == -1
-				return entries
-			string screen_tag = remaining.substring(screen_start, screen_end + 1)
-			string name = extract_attr_value(screen_tag, "name")
-			string mode = extract_attr_value(screen_tag, "client")
-			if name.length() > 0
-				if mode.length() == 0
-					mode = "off"
-				entries = entries + name + "=" + mode + "\n"
-			remaining = remaining.substring(screen_end + 1, remaining.length())
-		return entries
-
-	string entries_to_screens_json(string entries)
-		string result = "\{"
-		string seen = ""
-		boolean first = true
-		string lines = entries
-		integer line_start = 0
-		while line_start < lines.length()
-			integer line_end = indexFrom(lines, "\n", line_start)
-			if line_end == -1
-				line_end = lines.length()
-			string line = lines.substring(line_start, line_end).trim()
-			if line.length() > 0
-				integer eq_pos = line.indexOf("=")
-				if eq_pos != -1
-					string name = line.substring(0, eq_pos)
-					string mode = line.substring(eq_pos + 1, line.length())
-					string seen_key = "|" + name + "|"
-					if seen.indexOf(seen_key) == -1
-						seen = seen + seen_key
-						if not first
-							result = result + ","
-						first = false
-						result = result + "\"" + name + "\":\"" + mode + "\""
-			line_start = line_end + 1
-		result = result + "}"
-		return result
 
 // ============================================================================
 // ASSEMBLE SUPPORT
@@ -5172,12 +5137,11 @@ functions:
 	// (resolver_function_name); a resolved value of none answers 404 — the
 	// 404 error page when one is declared — and otherwise the value takes
 	// the segment's place in req.params of the page's guard()/load().
-	string rewrite_render_fn(string fn_name, string module_name, string url, string html_path, boolean has_load, boolean has_guard, string guard_table, string page_html, string resolvers, string not_found_module)
+	string rewrite_render_fn(string fn_name, string module_name, string url, string html_path, boolean has_load, boolean has_guard, string guard_table, string page_html, string resolvers, string not_found_module, string state_fn)
 		string body = ""
 		string roles = lookup_routes_guard(url, guard_table)
 		if roles.length() > 0
 			body = body + emit_routes_guard_check(roles)
-		body = body + emit_page_access_check(extract_page_attr(page_html, "auth"), extract_page_attr(page_html, "roles"))
 		string resolved = ","
 		list<string> rlines = resolvers.split("\n")
 		integer i = 0
@@ -5201,12 +5165,8 @@ functions:
 			body = body + "\t\treturn __g\n"
 			body = body + "\tif __g isnt none\n"
 			body = body + "\t\treturn json.dataToText(__g)\n"
-		if has_load
-			body = body + "\tany __rd = " + module_name + "_load(__req)\n"
-			body = body + "\tstring __d = json.dataToText(__rd)\n"
-			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", __d))\n"
-		else
-			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", \"\\\{\\\}\"))\n"
+		body = body + page_data_stmts(module_name, has_load, state_fn)
+		body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", __d))\n"
 		return "\tstring " + fn_name + "_render()\n" + indent_lines(body) + "\n"
 
 	// One page render function (functions:-block indent): routes-guard role
@@ -5214,12 +5174,11 @@ functions:
 	// companion guard(request) / load(request), then the page rendered
 	// with the load result as its data. The companion receives the current
 	// request (frame-ui.ebnf companion_load_fn; frame-ui-semantics UI-C007).
-	string page_render_fn(string module_name, string url, string html_path, boolean has_load, boolean has_guard, string guard_table, string page_html)
+	string page_render_fn(string module_name, string url, string html_path, boolean has_load, boolean has_guard, string guard_table, string page_html, string state_fn)
 		string body = ""
 		string roles = lookup_routes_guard(url, guard_table)
 		if roles.length() > 0
 			body = body + emit_routes_guard_check(roles)
-		body = body + emit_page_access_check(extract_page_attr(page_html, "auth"), extract_page_attr(page_html, "roles"))
 		if has_load or has_guard
 			body = body + emit_page_request(url)
 		if has_guard
@@ -5230,13 +5189,80 @@ functions:
 			body = body + "\t\treturn __g\n"
 			body = body + "\tif __g isnt none\n"
 			body = body + "\t\treturn json.dataToText(__g)\n"
-		if has_load
-			body = body + "\tany __rd = " + module_name + "_load(__req)\n"
-			body = body + "\tstring __d = json.dataToText(__rd)\n"
-			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", __d))\n"
-		else
-			body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", \"\\\{\\\}\"))\n"
+		body = body + page_data_stmts(module_name, has_load, state_fn)
+		body = body + "\treturn _ui_head_links(_ui_render_page(\"" + html_path + "\", __d))\n"
 		return "\tstring " + module_name + "_render()\n" + indent_lines(body) + "\n"
+
+	// Statements (function-body indent) that set `__d`, the page data as
+	// JSON text: what load() returns, plus the state companion's values
+	// (gap UI-34).
+	string page_data_stmts(string module_name, boolean has_load, string state_fn)
+		string b = "\tstring __d = \"\\\{\\\}\"\n"
+		if has_load
+			b = b + "\tany __rd = " + module_name + "_load(__req)\n"
+			b = b + "\t__d = json.dataToText(__rd)\n"
+		if state_fn != ""
+			b = b + "\tstring __sd = json.dataToText(" + state_fn + "())\n"
+			b = b + "\tif __d.startsWith(\"\\\{\") and __d.length() > 2 and __sd.length() > 2\n"
+			b = b + "\t\t__d = __d.substring(0, __d.length() - 1) + \",\" + __sd.substring(1, __sd.length())\n"
+			b = b + "\telse if __sd.length() > 2\n"
+			b = b + "\t\t__d = __sd\n"
+		return b
+
+	// The page's state companion (gap UI-34): app/state/<page>.cln, whose
+	// top-level state: values (fields and computed values) become template
+	// variables of the page. The file gets a function
+	// `any <module>_state_values()` returning those values as a pairs
+	// literal; its name is returned ("" when the page has no state
+	// companion or it declares no values).
+	string state_companion_fn(integer:32 ctx, list<string> source_files, string page_path, string module_name)
+		string wanted = "app/state/" + page_rel(page_path) + ".cln"
+		integer i = 0
+		while i < source_files.length()
+			string f = source_files[i]
+			i = i + 1
+			string path = extract_json_field(f, "path")
+			if path.endsWith(wanted)
+				string content = decode_json_string(extract_json_field_escaped(f, "content"))
+				string names = state_value_names(content)
+				if names == ","
+					return ""
+				string fn_name = module_name + "_state_values"
+				string pairs_src = ""
+				list<string> items = names.split(",")
+				integer k = 0
+				while k < items.length()
+					if items[k] != ""
+						if pairs_src != ""
+							pairs_src = pairs_src + ", "
+						pairs_src = pairs_src + items[k] + ": " + items[k]
+					k = k + 1
+				string fn_src = "\tany " + fn_name + "()\n\t\treturn \{ " + pairs_src + " \}\n"
+				_transform_source_file(ctx, path, with_function(content, fn_src))
+				return fn_name
+		return ""
+
+	// Source `content` with the function source `fn_src` (functions:-block
+	// indent) added: into its functions: block, or as a new functions:
+	// block before watch / tests: (or at the end).
+	string with_function(string content, string fn_src)
+		list<string> lines = content.replace("\r", "").split("\n")
+		string result = ""
+		boolean placed = false
+		integer i = 0
+		while i < lines.length()
+			string line = lines[i]
+			i = i + 1
+			if not placed and (line.startsWith("watch") or line.trim() == "tests:") and leading_tabs(line) == 0
+				result = result + "functions:\n" + fn_src + "\n"
+				placed = true
+			result = result + line + "\n"
+			if not placed and line.trim() == "functions:" and leading_tabs(line) == 0
+				result = result + fn_src
+				placed = true
+		if not placed
+			result = result + "\nfunctions:\n" + fn_src
+		return result
 
 	// Statements (function-body indent) that build `__req`, the Request a
 	// companion guard()/load() receives: params (one entry per ":name"
@@ -5276,6 +5302,333 @@ functions:
 		b = b + "\tany __req = \{ params: __rp, path: _req_path(), method: _req_method(), headers: __rh, ip: _req_ip(), body: _req_body(), auth: __ra \}\n"
 		return b
 
+	// ------------------------------------------------------------------
+	// Page templates at build time (decisions lib-ui UI-17, UI-32, UI-33,
+	// UI-34, UI-37..UI-52). clean-server renders a page's .html at request
+	// time; its template is checked here, where every page is available.
+	// ------------------------------------------------------------------
+	// For every .html under pages/ and layouts/:
+	//   - the removed forms (<page auth/roles>, <screen>, cl-client, cl-slot,
+	//     cl-validate / error-message, braced directive values, onerror,
+	//     <style scoped>) are errors;
+	//   - a placeholder ({x}, {!x}, in text and attribute values) holds a
+	//     name or a field path only (UI-32);
+	//   - for a page (not a layout) whose data names are known, the first
+	//     name of each placeholder and each name a cl-if / cl-show /
+	//     cl-iterate expression reads is a data name or a cl-iterate
+	//     variable of an enclosing element (UI-33). The data names are the
+	//     keys of the pairs literals its companion's load() returns plus the
+	//     state values of its state companion (UI-34). They are known when
+	//     the page has no load() (then only state values are data), or when
+	//     every `return` of load() gives a pairs literal or none; a load()
+	//     that returns anything else is not checked.
+	// "" when every page is fine, else "FRAME-UI-Ennn: <path>: message".
+	string check_page_templates(list<string> source_files)
+		integer i = 0
+		while i < source_files.length()
+			string f = source_files[i]
+			i = i + 1
+			string path = extract_json_field(f, "path")
+			boolean is_page = path.indexOf("pages/") != -1
+			boolean is_layout = path.indexOf("layouts/") != -1
+			if not path.endsWith(".html") or not (is_page or is_layout)
+				continue
+			string html = decode_json_string(extract_json_field_escaped(f, "content"))
+			string names = ""
+			boolean check_names = false
+			if is_page
+				string rel = page_rel(path)
+				string companion = page_source(source_files, "app/ui/web/pages/" + rel + ".cln")
+				string state_file = page_source(source_files, "app/state/" + rel + ".cln")
+				string state_names = state_value_names(state_file)
+				string load_keys = ","
+				check_names = true
+				if companion.indexOf("any load(") != -1
+					load_keys = load_return_keys(companion)
+					if load_keys == "!"
+						check_names = false
+				if check_names
+					string both = first_common_name(load_keys, state_names)
+					if both != ""
+						return "FRAME-UI-E041: " + path + ": `" + both + "` is both returned by the companion's load() and a state value of app/state/" + rel + ".cln; a template name has one source. Rename one of them (decision lib-ui UI-34)."
+					names = load_keys + state_names.substring(1, state_names.length())
+			string problem = template_check(html, names, check_names)
+			if problem != ""
+				list<string> pf = problem.split("\t")
+				string code = pf[0]
+				if code == "E039"
+					return "FRAME-UI-E039: " + path + ": " + placeholder_error_message(pf[1])
+				if code == "E040"
+					return "FRAME-UI-E040: " + path + ": " + page_name_error(pf[1], names, path)
+				return "FRAME-UI-" + code + ": " + path + ": " + removed_form_message(code)
+		return ""
+
+	// The page path under pages/ without its extension (`blog/[slug]`).
+	string page_rel(string path)
+		string rel = path.substring(path.indexOf("pages/") + 6, path.length())
+		integer dot = rel.lastIndexOf(".")
+		if dot != -1
+			rel = rel.substring(0, dot)
+		return rel
+
+	// FRAME-UI-E040 (gap UI-33).
+	string page_name_error(string name, string names, string path)
+		string known = names.substring(1, names.length())
+		if known.endsWith(",")
+			known = known.substring(0, known.length() - 1)
+		string source = "the data names are: " + known.replace(",", ", ")
+		if known == ""
+			source = "the page has no data: no companion load() returns any and no state companion (app/state/" + page_rel(path) + ".cln) declares any"
+		return "the template reads `" + name + "`, which is no data of the page; " + source + ". Return it from the companion's load() (`return \{ " + name + ": ... \}`), declare it in the page's state companion, or use a cl-iterate variable (decision lib-ui UI-33)."
+
+	// The first name of ",a,b," list `a` that is also in list `b`.
+	string first_common_name(string a, string b)
+		list<string> items = a.split(",")
+		integer i = 0
+		while i < items.length()
+			if items[i] != "" and b.indexOf("," + items[i] + ",") != -1
+				return items[i]
+			i = i + 1
+		return ""
+
+	// ",k1,k2," — the keys of the pairs literals the companion's load()
+	// returns; "!" when a `return` of load() gives anything else (other
+	// than none), so the names cannot be known.
+	string load_return_keys(string companion)
+		list<string> lines = companion.replace("\r", "").split("\n")
+		integer i = 0
+		integer load_indent = -1
+		string body = ""
+		while i < lines.length()
+			string line = lines[i]
+			i = i + 1
+			if load_indent == -1
+				if line.trim().startsWith("any load(")
+					load_indent = leading_tabs(line)
+			else if line.trim() != "" and leading_tabs(line) <= load_indent
+				i = lines.length()
+			else
+				body = body + line + "\n"
+		string keys = ","
+		integer pos = body.indexOf("return")
+		while pos != -1
+			boolean word = (pos == 0 or is_ident_char(body.substring(pos - 1, pos)) == false) and (pos + 6 >= body.length() or is_ident_char(body.substring(pos + 6, pos + 7)) == false)
+			if word
+				integer v = next_code_index(body, pos + 6)
+				string rest = body.substring(v, body.length())
+				if rest.startsWith("\{")
+					integer close = matching_brace(body, v)
+					if close == -1
+						return "!"
+					list<string> entries = split_args(body.substring(v + 1, close))
+					integer e = 0
+					while e < entries.length()
+						string entry = entries[e].trim()
+						integer colon = entry.indexOf(":")
+						if colon > 0
+							string key = unquote(entry.substring(0, colon).trim())
+							if keys.indexOf("," + key + ",") == -1
+								keys = keys + key + ","
+						e = e + 1
+				else if not (rest.startsWith("none") and (rest.length() == 4 or is_ident_char(rest.substring(4, 5)) == false))
+					return "!"
+			pos = indexFrom(body, "return", pos + 6)
+		return keys
+
+	// ",a,b," — the state values (fields and computed values) of a state
+	// companion's top-level state: block; "," for none.
+	string state_value_names(string content)
+		string names = ","
+		if content == ""
+			return names
+		list<string> lines = content.replace("\r", "").split("\n")
+		integer i = 0
+		boolean in_state = false
+		integer field_indent = 1
+		integer computed_indent = -1
+		boolean skipping = false
+		while i < lines.length()
+			string line = lines[i]
+			i = i + 1
+			string t = line.trim()
+			if t == "" or t.startsWith("//")
+				continue
+			integer ind = leading_tabs(line)
+			if ind == 0
+				in_state = t == "state:"
+				field_indent = 1
+				computed_indent = -1
+				skipping = false
+				continue
+			if not in_state
+				continue
+			if computed_indent != -1 and ind <= computed_indent
+				computed_indent = -1
+			if skipping and ind <= field_indent - 1
+				skipping = false
+			if t == "public:" or t == "private:"
+				field_indent = ind + 1
+				continue
+			if t == "always:"
+				skipping = true
+				field_indent = ind + 1
+				continue
+			if t == "computed:"
+				computed_indent = ind
+				continue
+			boolean entry_line = (computed_indent != -1 and ind == computed_indent + 1) or (computed_indent == -1 and not skipping and ind == field_indent)
+			if not entry_line
+				continue
+			string decl = t
+			integer eq = decl.indexOf("=")
+			if eq != -1
+				decl = decl.substring(0, eq).trim()
+			integer sp = decl.lastIndexOf(" ")
+			if sp != -1
+				string name = decl.substring(sp + 1, decl.length())
+				if is_name(name) and names.indexOf("," + name + ",") == -1
+					names = names + name + ","
+		return names
+
+	// The page template check: "" or "<code>\t<detail>" for the first
+	// problem. `names` (",a,b,") are the data names, read only when
+	// check_names is true; cl-iterate adds its variables for its element.
+	string template_check(string html, string names, boolean check_names)
+		string remaining = html
+		while remaining.length() > 0
+			integer tag_start = remaining.indexOf("<")
+			string text = remaining
+			if tag_start != -1
+				text = remaining.substring(0, tag_start)
+			string text_problem = placeholders_check(text, names, check_names)
+			if text_problem != ""
+				return text_problem
+			if tag_start == -1
+				return ""
+			remaining = remaining.substring(tag_start, remaining.length())
+			if remaining.startsWith("<!--")
+				integer comment_end = remaining.indexOf("-->")
+				if comment_end == -1
+					return ""
+				remaining = remaining.substring(comment_end + 3, remaining.length())
+				continue
+			integer tag_end = find_tag_end(remaining)
+			if tag_end == -1
+				return ""
+			string tag_content = remaining.substring(1, tag_end).replace("\n", " ").replace("\t", " ")
+			string tag_name = extract_tag_name(tag_content).toLowerCase()
+			if tag_content.startsWith("/") or tag_name.startsWith("!")
+				remaining = remaining.substring(tag_end + 1, remaining.length())
+				continue
+			string removed = removed_form_code(tag_content)
+			if removed != ""
+				return removed + "\t"
+			string inner = ""
+			integer consumed = tag_end + 1
+			if not (tag_content.endsWith("/") or is_void_element(tag_name))
+				integer close_pos = find_matching_close(remaining, extract_tag_name(tag_content))
+				if close_pos != -1
+					inner = remaining.substring(tag_end + 1, close_pos)
+					consumed = close_pos + extract_tag_name(tag_content).length() + 3
+			remaining = remaining.substring(consumed, remaining.length())
+			string scope = names
+			string open_tag = "<" + tag_content + ">"
+			string iterate_attr = extract_attr_value(open_tag, "cl-iterate")
+			integer in_pos = iterate_attr.indexOf(" in ")
+			if in_pos != -1
+				string collection_problem = expression_names_check(iterate_attr.substring(in_pos + 4, iterate_attr.length()), names, check_names)
+				if collection_problem != ""
+					return collection_problem
+				list<string> vars = iterate_attr.substring(0, in_pos).split(",")
+				integer v = 0
+				while v < vars.length()
+					if vars[v].trim() != ""
+						scope = scope + vars[v].trim() + ","
+					v = v + 1
+				if scope.startsWith(",") == false
+					scope = "," + scope
+			list<string> conditions = ["cl-if", "cl-show"]
+			integer c = 0
+			while c < conditions.length()
+				string condition_problem = expression_names_check(extract_attr_value(open_tag, conditions[c]), scope, check_names)
+				if condition_problem != ""
+					return condition_problem
+				c = c + 1
+			string attr_problem = placeholders_check(tag_content, scope, check_names)
+			if attr_problem != ""
+				return attr_problem
+			if tag_name != "script" and tag_name != "style"
+				string inner_problem = template_check(inner, scope, check_names)
+				if inner_problem != ""
+					return inner_problem
+		return ""
+
+	// The `{...}` placeholders of a text or a tag: each holds a name or a
+	// field path (E039) whose first name is a data name (E040). `{{ ... }}`
+	// and `\{` are literal braces.
+	string placeholders_check(string text, string names, boolean check_names)
+		integer pos = 0
+		while pos < text.length()
+			integer open = indexFrom(text, "\{", pos)
+			if open == -1
+				return ""
+			if open > 0 and text.substring(open - 1, open) == "\\"
+				pos = open + 1
+				continue
+			if text.substring(open, text.length()).startsWith("\{\{")
+				integer dclose = indexFrom(text, "}}", open + 2)
+				if dclose == -1
+					return ""
+				pos = dclose + 2
+				continue
+			integer close = matching_brace(text, open)
+			if close == -1
+				return ""
+			string inner = text.substring(open + 1, close).trim()
+			string held = inner
+			if held.startsWith("!")
+				held = held.substring(1, held.length()).trim()
+			if not is_name_path(held)
+				return "E039\t" + inner
+			string root = held
+			integer dot = root.indexOf(".")
+			if dot != -1
+				root = root.substring(0, dot)
+			if check_names and names.indexOf("," + root + ",") == -1
+				return "E040\t" + root
+			pos = close + 1
+		return ""
+
+	// The names a directive expression reads (identifiers that are not a
+	// member after a dot, a keyword or a literal) are data names (E040).
+	string expression_names_check(string expr, string names, boolean check_names)
+		if not check_names or expr.trim() == ""
+			return ""
+		string keywords = ",and,or,not,true,false,none,is,isnt,in,"
+		integer i = 0
+		integer n = expr.length()
+		while i < n
+			string c = expr.substring(i, i + 1)
+			if c == "\"" or c == "'"
+				integer q = indexFrom(expr, c, i + 1)
+				if q == -1
+					return ""
+				i = q + 1
+			else if c >= "0" and c <= "9"
+				while i < n and (is_ident_char(expr.substring(i, i + 1)) or expr.substring(i, i + 1) == ".")
+					i = i + 1
+			else if is_ident_char(c)
+				integer start_at = i
+				while i < n and is_ident_char(expr.substring(i, i + 1))
+					i = i + 1
+				string word = expr.substring(start_at, i)
+				boolean member = start_at > 0 and expr.substring(start_at - 1, start_at) == "."
+				if not member and keywords.indexOf("," + word + ",") == -1 and names.indexOf("," + word + ",") == -1
+					return "E040\t" + word
+			else
+				i = i + 1
+		return ""
+
 	// Decoded content of the project file at rel_path (a path relative to
 	// the project, e.g. app/ui/web/pages/a.html); "" when there is none.
 	string page_source(list<string> source_files, string rel_path)
@@ -5286,54 +5639,6 @@ functions:
 				return decode_json_string(extract_json_field_escaped(f, "content"))
 			i = i + 1
 		return ""
-
-	// Why a page's <page auth / roles> declaration cannot be compiled, ""
-	// when it can (or the page declares neither).
-	string page_access_error(string html, boolean has_server)
-		string auth = extract_page_attr(html, "auth")
-		string roles = extract_page_attr(html, "roles")
-		if auth != "" and auth != "required" and auth != "guest" and auth != "none"
-			return "<page auth=\"" + auth + "\"> — auth must be required, guest or none (frame-ui-semantics UI-B014)"
-		list<string> role_list = roles.split(",")
-		integer i = 0
-		while i < role_list.length()
-			string role = role_list[i].trim()
-			if role.length() > 0 and is_plain_identifier(role.replace("-", "_")) == false
-				return "<page roles=\"" + roles + "\"> — each role must be a name (letters, digits, _ or -)"
-			i = i + 1
-		boolean enforced = auth == "required" or auth == "guest" or roles.trim().length() > 0
-		if enforced and has_server == false
-			return "<page auth / roles> needs frame.server, whose session bridges enforce it before the page is served (frame-ui-semantics UI-B015 / UI-B016); add frame.server to the plugins"
-		return ""
-
-	// <page auth / roles> checks at the top of a page's route render function
-	// (function-body indent), before the companion guard() / load():
-	//   auth="required" — no session: redirect to /login (UI-B015)
-	//   auth="guest"    — a session: redirect to / (UI-B015)
-	//   roles="a,b"     — the user holds none of the roles: redirect to
-	//                     /forbidden (UI-B016)
-	string emit_page_access_check(string auth, string roles)
-		string b = ""
-		if auth == "required"
-			b = b + "\tif not _auth_require_auth()\n"
-			b = b + "\t\treturn server.redirect(\"/login\")\n"
-		if auth == "guest"
-			b = b + "\tif _auth_require_auth()\n"
-			b = b + "\t\treturn server.redirect(\"/\")\n"
-		string role_checks = ""
-		list<string> role_list = roles.split(",")
-		integer i = 0
-		while i < role_list.length()
-			string role = role_list[i].trim()
-			if role.length() > 0
-				role_checks = role_checks + "\tif _auth_require_role(\"" + role + "\")\n"
-				role_checks = role_checks + "\t\t__page_role_ok = true\n"
-			i = i + 1
-		if role_checks.length() > 0
-			b = b + "\tboolean __page_role_ok = false\n" + role_checks
-			b = b + "\tif __page_role_ok == false\n"
-			b = b + "\t\treturn server.redirect(\"/forbidden\")\n"
-		return b
 
 	string lookup_routes_guard(string url, string table)
 		if table.length() == 0

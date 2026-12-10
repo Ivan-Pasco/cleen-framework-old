@@ -5,29 +5,31 @@
 // theme keeps exactly that one link.
 // Before: a project with a `styles` block got <link rel="stylesheet"
 // href="/theme.css"> before every page's </head>.
+// Updated: convergence decision lib-ui UI-10 (no `page` block: the page
+// markup is an html: block) and UI-05 (whitespace between tags is kept).
 
 libraries: ui
-
-page ThemedPage:
-	<html>
-		<head><title>Themed</title></head>
-		<body><p>page</p></body>
-	</html>
 
 start:
 	string doc = renderDoc()
 	boolean ok_block = doc.contains("/theme.css") == false and doc.contains("<head><title>Doc</title></head>")
-	ThemedPage page = ThemedPage()
-	string paged = page.render()
+	string paged = renderThemed()
 	boolean ok_page = paged.contains("/theme.css") == false
 	string linked = renderLinked()
-	boolean ok_once = linked.indexOf("/css/theme.css") != -1 and linked.indexOf("/css/theme.css") == linked.lastIndexOf("/css/theme.css") and linked.contains("href='/theme.css'") == false
+	boolean ok_once = linked.indexOf("/css/theme.css") != -1 and linked.indexOf("/css/theme.css") == linked.lastIndexOf("/css/theme.css") and linked.contains("href=\"/theme.css\"") == false
 	if ok_block and ok_page and ok_once
 		print("PASS: ui-theme-css-autolink")
 	else
 		print("FAIL: ui-theme-css-autolink " + doc + " | " + paged + " | " + linked)
 
 functions:
+	string renderThemed()
+		html:
+			<html>
+				<head><title>Themed</title></head>
+				<body><p>page</p></body>
+			</html>
+
 	string renderDoc()
 		html:
 			<html>

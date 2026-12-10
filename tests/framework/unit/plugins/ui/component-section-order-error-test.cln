@@ -1,0 +1,21 @@
+// Test: frame.ui — the parts of a component body follow one order
+// (convergence decision lib-ui UI-24): settings, inputs:, state:,
+// functions:, html:, fallback:. html: before functions: is a compile error
+// that gives the order.
+// test-expect-compile-error: FRAME-UI-E038
+// test-expect-compile-error: `functions:` is out of order
+// test-expect-compile-error: settings, inputs:, state:
+
+libraries: ui
+
+component PriceTag:
+	state:
+		integer price = 3
+	html:
+		<p>{price}</p>
+	functions:
+		void reset()
+			price = 0
+
+start:
+	print("unreachable")

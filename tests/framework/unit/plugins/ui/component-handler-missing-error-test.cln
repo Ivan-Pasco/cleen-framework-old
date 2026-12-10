@@ -1,0 +1,23 @@
+// Test: frame.ui — every handler name in a component's event attributes
+// names a function of the component (convergence decision lib-ui UI-42):
+// a misspelled handler is a compile error, not a console error in the
+// browser.
+// Regression: the name was looked up at run time (instance.exports[name]);
+// the misspelling compiled.
+// test-expect-compile-error: FRAME-UI-E053
+// test-expect-compile-error: onclick names `sav`, which is no function of the component
+
+libraries: ui
+
+component SaveButton:
+	client = "on"
+
+	functions:
+		void save()
+			print("saved")
+
+	html:
+		<button onclick="sav">Save</button>
+
+start:
+	print("unreachable")

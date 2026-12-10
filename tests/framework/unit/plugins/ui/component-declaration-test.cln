@@ -11,6 +11,10 @@
 //     on every hydrated component). Regression: the client build failed with
 //     "Method 'onMount' not found", and _html_escape was declared server-only
 //     although the browser loader provides it (BRIDGE-HOST-MISMATCH).
+// Updated: convergence decision lib-ui UI-07 / UI-20 (one header form,
+// `component Name:`, settings as body lines), UI-10 (no `page` block: the
+// component is placed from an html: block), UI-32 (a placeholder holds a
+// name or field path) and UI-05 (attribute quotes stay as written).
 
 libraries: ui
 
@@ -22,24 +26,27 @@ component UserCard:
 	html:
 		<p>Real estate. {state.label}: {name}</p>
 
-component: tag="live-badge" client="on"
+component LiveBadge:
+	client = "on"
+
 	state:
 		integer count
 	html:
-		<b>{state.count.toString()}</b>
-
-page BadgePage:
-	<live-badge client="on"></live-badge>
+		<b>{state.count}</b>
 
 start:
 	UserCard card = UserCard(label: "", name: "")
 	card.name = "ann"
 	string card_out = card.render()
-	BadgePage page = BadgePage()
-	string page_out = page.render()
+	string page_out = badgePage()
 	boolean ok_card = card_out == "<p>Real estate. : ann</p>"
 	boolean ok_page = page_out == "<div data-island='live-badge' data-client='on'><b>0</b></div>"
 	if ok_card and ok_page
 		print("PASS: ui-component-declaration")
 	else
 		print("FAIL: ui-component-declaration " + card_out + " | " + page_out)
+
+functions:
+	string badgePage()
+		html:
+			<live-badge client="on"></live-badge>

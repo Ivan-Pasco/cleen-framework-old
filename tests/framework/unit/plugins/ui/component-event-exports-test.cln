@@ -1,42 +1,56 @@
-// Test: frame.ui — events: handlers of a hydrated component are exported as
-// top-level functions with no parameters (frame-ui-semantics UI-B006).
+// Test: frame.ui — the handlers of a hydrated component are exported as
+// top-level functions (frame-ui-semantics UI-B006; convergence decisions
+// lib-ui UI-23, UI-40, UI-42).
 //
-//   The browser runtime dispatches an event to instance.exports[handlerName]()
-//   and refuses an export that takes parameters. frame.ui emits, for each
-//   parameterless events: handler of a component with a tag and client != off,
-//   `void <handler>()` that runs the handler on the component's module-scope
-//   instance (instance_<tag>). Calling bump() twice and reset_all() once must
-//   change that instance's state the same way the handlers do.
+//   A handler is a function of the component's functions: section named in
+//   an event attribute of its template (or in a ui.onEvent / ui.shortcut /
+//   ui.setTimeout call of the component). frame.ui emits, for each handler of
+//   a component with client != off, `void <handler>()` — or
+//   `void <handler>(<Type> e)` for a handler that reads its event — that
+//   runs it on the component's current instance (instance_<tag>). Calling
+//   bump() twice and reset_all() once must change that instance's state the
+//   same way the handlers do; add(e) receives the event value.
 //   Regression: the only `bump` export was the class method, which takes the
 //   instance as a parameter, so no component event handler ever ran in the
 //   browser.
-//   onMount() in events: is the lifecycle hook client_init calls on each
-//   instance, not a browser handler, so it gets no export: two hydrated
-//   components that both declare it build (no FRAME-UI-E016).
+//   onMount() is the lifecycle hook client_init calls on each instance, not
+//   a browser handler, so it gets no export: two hydrated components that
+//   both declare it build (no FRAME-UI-E016). A function no event names
+//   (helper) is not exported.
+// Updated: convergence decision lib-ui UI-23 (no events: section; handlers
+// are functions), UI-07 / UI-20 (settings are body lines), UI-32 and UI-05.
 
 libraries: ui
 
-component: tag="click-counter" client="on"
+component ClickCounter:
+	client = "on"
+
 	state:
 		integer count
-	events:
-		onMount():
+	functions:
+		void onMount()
 			count = 0
-		bump():
+		void bump()
 			count = count + 1
-		reset_all():
+		void reset_all()
 			count = 0
+		void add(InputEvent e)
+			count = count + helper(e.value default "")
+		integer helper(string text)
+			return text.length()
 	html:
-		<button onclick="bump">{count.toString()}</button>
+		<button onclick="bump">{count}</button><input oninput="add"><a onclick="reset_all">r</a>
 
-component: tag="other-box" client="on"
+component OtherBox:
+	client = "on"
+
 	state:
 		integer n
-	events:
-		onMount():
+	functions:
+		void onMount()
 			n = 1
 	html:
-		<p>{n.toString()}</p>
+		<p>{n}</p>
 
 start:
 	bump()
@@ -44,9 +58,14 @@ start:
 	string after_bumps = instance_click_counter.render()
 	reset_all()
 	string after_reset = instance_click_counter.render()
-	boolean ok_bumps = after_bumps == "<button onclick='bump'>2</button>"
-	boolean ok_reset = after_reset == "<button onclick='bump'>0</button>"
-	if ok_bumps and ok_reset
+	InputEvent typed = InputEvent()
+	typed.value = "abc"
+	add(typed)
+	string after_add = instance_click_counter.render()
+	boolean ok_bumps = after_bumps.startsWith("<button onclick=\"bump\">2</button>")
+	boolean ok_reset = after_reset.startsWith("<button onclick=\"bump\">0</button>")
+	boolean ok_add = after_add.startsWith("<button onclick=\"bump\">3</button>")
+	if ok_bumps and ok_reset and ok_add
 		print("PASS: ui-component-event-exports")
 	else
-		print("FAIL: ui-component-event-exports " + after_bumps + " | " + after_reset)
+		print("FAIL: ui-component-event-exports " + after_bumps + " | " + after_reset + " | " + after_add)

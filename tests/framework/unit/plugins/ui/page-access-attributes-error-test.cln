@@ -1,0 +1,18 @@
+// Test: frame.ui — `<page auth=...>` / `<page roles=...>` are removed
+// (convergence decision lib-ui UI-17): a page declares no access rules;
+// routes.cln guards and the companion's guard() do. The attributes are a
+// compile error that says so (in .html pages the same check runs at build
+// time, see scripts/test_page_checks.mjs).
+// test-expect-compile-error: FRAME-UI-E049
+// test-expect-compile-error: <page auth=...> and <page roles=...> are removed
+// test-expect-compile-error: routes.cln
+
+libraries: ui
+
+start:
+	print(view())
+
+functions:
+	string view()
+		html:
+			<page auth="required" roles="admin"></page><p>x</p>

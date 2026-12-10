@@ -3,11 +3,16 @@
 // `count="3"`, `ratio="1.5"` and `open="true"` set an integer, a number and a
 // boolean input. Regression: every literal attribute was assigned as a string,
 // so a component with a non-string input failed to compile (SEM001).
-// `{expr}` values keep their expression type.
+// `{name}` values keep their type.
+// Updated: convergence decision lib-ui UI-32 (a placeholder holds a name or
+// a field path: `{7}` is the variable seven, the derived values are computed
+// values of the state), UI-07 / UI-20 and UI-10 (no `page` block).
 
 libraries: ui
 
-component: tag="ui-meter"
+component UiMeter:
+	tag = "ui-meter"
+
 	inputs:
 		string label
 		integer count
@@ -15,17 +20,18 @@ component: tag="ui-meter"
 		boolean open
 		string userName
 
-	html:
-		<p>{label}:{(count + 1).toString()}:{(ratio > 1.0).toString()}:{open.toString()}:{userName}</p>
+	state:
+		computed:
+			integer next
+				return count + 1
+			boolean big
+				return ratio > 1.0
 
-page MeterPage:
-	<div>
-		<ui-meter label="cups" count="3" ratio="1.5" open="true" user-name="ann" id="ignored"></ui-meter>
-	</div>
+	html:
+		<p>{label}:{next}:{big}:{open}:{userName}</p>
 
 start:
-	MeterPage page = MeterPage()
-	string page_out = page.render()
+	string page_out = meterPage()
 	string block_out = meterInBlock()
 	boolean ok_page = page_out == "<div><p>cups:4:true:true:ann</p></div>"
 	boolean ok_block = block_out == "<p>dots:8:false:false:</p>"
@@ -35,6 +41,11 @@ start:
 		print("FAIL: ui-component-typed-props " + page_out + " / " + block_out)
 
 functions:
-	string meterInBlock()
+	string meterPage()
 		html:
-			<ui-meter label="dots" count="{7}" ratio="0.5" open="false"></ui-meter>
+			<div><ui-meter label="cups" count="3" ratio="1.5" open="true" user-name="ann" id="ignored"></ui-meter></div>
+
+	string meterInBlock()
+		integer seven = 7
+		html:
+			<ui-meter label="dots" count="{seven}" ratio="0.5" open="false"></ui-meter>

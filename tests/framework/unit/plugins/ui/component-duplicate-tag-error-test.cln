@@ -1,0 +1,25 @@
+// Test: frame.ui — two components with the same tag are a compile error
+// that names the tag and both components (convergence decision lib-ui
+// UI-22; the new spec's UI001 DuplicateComponentTag). `AppCard` gives
+// <app-card>, and `Card` sets the same tag.
+// Regression: the build failed later with SEM003 or a duplicate render
+// export, naming neither tag nor component.
+// test-expect-compile-error: FRAME-UI-E036
+// test-expect-compile-error: UI001 DuplicateComponentTag
+// test-expect-compile-error: <app-card>: AppCard
+// test-expect-compile-error: and Card
+
+libraries: ui
+
+component AppCard:
+	html:
+		<div>a</div>
+
+component Card:
+	tag = "app-card"
+
+	html:
+		<div>b</div>
+
+start:
+	print("unreachable")

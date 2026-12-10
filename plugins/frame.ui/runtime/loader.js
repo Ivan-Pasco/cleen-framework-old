@@ -85,8 +85,6 @@
 	// bridge registration below and prompt 8ac2c282-7bbe-11f1 for the
 	// contract.
 	const scopeMarks = [];
-	let currentEvent = null;
-	let currentEventTarget = null;
 	// The hydrated component element (data-island) whose instance the module
 	// is working with; see "Component islands" below.
 	let activeIsland = null;
@@ -743,6 +741,98 @@
 		return t.parentElement || null;
 	}
 
+	// --- Typed event parameters (decisions lib-ui UI-40, UI-42) ---
+	// A handler takes no parameter or one of its event's type (Event,
+	// InputEvent, KeyEvent, PointerEvent, WheelEvent, DropEvent,
+	// ShortcutEvent). frame.ui exports one builder per type,
+	// _ui_event_of_<Type>(text), which turns the event's JSON into the Clean
+	// value; a handler export that takes a parameter (its wasm .length) gets
+	// that value. The type follows the event's kind (events §6.8).
+	function eventTypeFor(kind) {
+		if (kind === 'input' || kind === 'change') return 'InputEvent';
+		if (kind === 'keydown' || kind === 'keyup' || kind === 'keypress') return 'KeyEvent';
+		if (kind.startsWith('pointer') || kind.startsWith('mouse') || kind === 'contextmenu') return 'PointerEvent';
+		if (kind === 'wheel') return 'WheelEvent';
+		if (kind === 'drop') return 'DropEvent';
+		return 'Event';
+	}
+
+	function num(v) {
+		return typeof v === 'number' && isFinite(v) ? v : 0;
+	}
+
+	// The event as the JSON of its Clean type. `el` is the element the
+	// handler is attached to: targetId and dataset come from it.
+	function eventData(e, el, typeName, extra) {
+		const dataset = {};
+		if (el && el.attributes) {
+			for (const attr of Array.from(el.attributes)) {
+				if (attr.name.startsWith('data-')) dataset[attr.name.slice(5)] = attr.value;
+			}
+		}
+		const data = { kind: e.type || '', targetId: (el && el.id) || '', dataset };
+		const mods = () => {
+			data.ctrl = !!e.ctrlKey; data.alt = !!e.altKey; data.shift = !!e.shiftKey; data.meta = !!e.metaKey;
+		};
+		if (typeName === 'InputEvent') {
+			const tag = el && el.tagName ? el.tagName.toUpperCase() : '';
+			const hasValue = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+			data.value = hasValue ? String(el.value === undefined || el.value === null ? '' : el.value) : null;
+			const type = el && el.getAttribute ? (el.getAttribute('type') || '').toLowerCase() : '';
+			data.checked = tag === 'INPUT' && (type === 'checkbox' || type === 'radio') ? !!el.checked : null;
+		} else if (typeName === 'KeyEvent' || typeName === 'ShortcutEvent') {
+			data.key = e.key || ''; data.code = e.code || ''; data.repeat = !!e.repeat;
+			mods();
+		} else if (typeName === 'PointerEvent') {
+			data.x = num(e.clientX); data.y = num(e.clientY);
+			data.offsetX = num(e.offsetX); data.offsetY = num(e.offsetY);
+			data.button = typeof e.button === 'number' ? e.button : -1;
+			data.pressure = num(e.pressure);
+			data.pointerType = e.pointerType || 'mouse';
+			data.pointerId = typeof e.pointerId === 'number' ? e.pointerId : 1;
+			mods();
+		} else if (typeName === 'WheelEvent') {
+			data.deltaX = num(e.deltaX); data.deltaY = num(e.deltaY);
+			data.deltaMode = ['pixel', 'line', 'page'][e.deltaMode || 0] || 'pixel';
+			data.x = num(e.clientX); data.y = num(e.clientY);
+			mods();
+		} else if (typeName === 'DropEvent') {
+			data.data = Object.assign({}, window.__cleanDragData || {});
+		}
+		if (extra) Object.assign(data, extra);
+		return data;
+	}
+
+	// Run handler export `fn` for event e: with no argument when it takes
+	// none, else with the event value of `typeName`.
+	function callHandler(fn, name, e, el, typeName, extra) {
+		if (fn.length === 0) return fn();
+		const build = instance.exports['_ui_event_of_' + typeName];
+		if (fn.length !== 1 || typeof build !== 'function') {
+			throw new Error('handler "' + name + '" takes ' + fn.length + ' parameters; a handler takes none or one ' + typeName);
+		}
+		return fn(build(writeString(JSON.stringify(eventData(e, el, typeName, extra)))));
+	}
+
+	// The handler export `name` called for event e (context names the
+	// source in console errors), on the instance of island.
+	function invokeEventHandler(island, name, context, e, el, typeName, extra) {
+		return runInIsland(island, () => {
+			const fn = instance && instance.exports[name];
+			if (typeof fn !== 'function') {
+				console.error('[frame.ui] ' + context + ' handler export "' + name + '" not found. Declare it as a top-level function in your Clean source.');
+				return false;
+			}
+			try {
+				callHandler(fn, name, e, el, typeName, extra);
+				return true;
+			} catch (err) {
+				console.error('[frame.ui] ' + context + ' handler "' + name + '" failed: ' + (err && err.message ? err.message : String(err)));
+				return false;
+			}
+		});
+	}
+
 	// One document listener per (event type, passive). eventHandlers keys are
 	// "selector\0type\0passive" and each listener runs only the handlers
 	// registered with its own passive flag, so a type registered both ways
@@ -765,14 +855,7 @@
 				const target = origin.closest(selector);
 				if (target) {
 					handlers.forEach(handlerName => {
-						currentEvent = e;
-						currentEventTarget = target;
-						try {
-							invokeExportIn(islandOf(target), handlerName, 'Event');
-						} finally {
-							currentEvent = null;
-							currentEventTarget = null;
-						}
+						invokeEventHandler(islandOf(target), handlerName, 'Event', e, target, eventTypeFor(eventType));
 					});
 				}
 			}
@@ -918,19 +1001,8 @@
 			);
 			return;
 		}
-		if (fn.length > 0) {
-			console.error(
-				'[frame.ui] Event handler "' + name + '" takes parameters. Event handlers take none — ' +
-				'read event data with ui.eventValue() / ui.eventAttr() inside the handler.'
-			);
-			return;
-		}
-		const prevEvent = currentEvent;
-		const prevTarget = currentEventTarget;
-		currentEvent = e;
-		currentEventTarget = el;
 		try {
-			runInIsland(islandOf(el), fn);
+			runInIsland(islandOf(el), () => callHandler(fn, name, e, el, eventTypeFor(e.type)));
 		} catch (err) {
 			const boundary = findBoundary(el);
 			if (boundary) {
@@ -938,9 +1010,6 @@
 			} else {
 				console.error('[frame.ui] Event handler "' + name + '" failed: ' + (err.message || String(err)));
 			}
-		} finally {
-			currentEvent = prevEvent;
-			currentEventTarget = prevTarget;
 		}
 		checkMemoryGrowth();
 	}
@@ -974,6 +1043,9 @@
 	// so far and keep later markup (any insertion path) normalized.
 	function initDeclarativeEvents() {
 		declarativeReady = true;
+		// A drag starts with no drag data; its dragstart handlers store it
+		// with ui.setDragData and the drop handler's DropEvent carries it.
+		document.addEventListener('dragstart', () => { window.__cleanDragData = {}; }, true);
 		normalizeEventAttributes(document);
 		for (const type of declarativeTypesSeen) listenDeclarative(type);
 		if (typeof MutationObserver === 'undefined') return;
@@ -2011,33 +2083,6 @@
 				return writeString(error);
 			},
 
-			// ========== Event Handler Context ==========
-
-			_ui_event_attr: (attrPtr, attrLen) => {
-				if (!currentEventTarget) return writeString('');
-				return writeString(currentEventTarget.getAttribute(readString(attrPtr, attrLen)) || '');
-			},
-
-			_ui_event_value: () => {
-				if (!currentEventTarget) return writeString('');
-				if (currentEventTarget.tagName === 'INPUT' || currentEventTarget.tagName === 'TEXTAREA' || currentEventTarget.tagName === 'SELECT') {
-					return writeString(currentEventTarget.value || '');
-				}
-				return writeString(currentEventTarget.textContent || '');
-			},
-
-			_ui_event_closest_attr: (selectorPtr, selectorLen, attrPtr, attrLen) => {
-				if (!currentEvent) return writeString('');
-				const el = currentEvent.target.closest(readString(selectorPtr, selectorLen));
-				if (!el) return writeString('');
-				return writeString(el.getAttribute(readString(attrPtr, attrLen)) || '');
-			},
-
-			_ui_event_type: () => {
-				if (!currentEvent) return writeString('');
-				return writeString(currentEvent.type);
-			},
-
 			// ========== Clipboard ==========
 
 			_ui_clipboard_write: (textPtr, textLen) => {
@@ -2094,12 +2139,6 @@
 			_ui_set_style: (selectorPtr, selectorLen, propPtr, propLen, valPtr, valLen) => {
 				const el = document.querySelector(readString(selectorPtr, selectorLen));
 				if (el) el.style[readString(propPtr, propLen)] = readString(valPtr, valLen);
-				return 0;
-			},
-
-			_ui_update_element_self: (contentPtr, contentLen) => {
-				if (!currentEventTarget) return -1;
-				currentEventTarget.textContent = readString(contentPtr, contentLen);
 				return 0;
 			},
 
@@ -2193,8 +2232,6 @@
 				const handlerName = readString(handlerPtr, handlerLen);
 				const island = activeIsland;
 				setTimeout(() => {
-					currentEvent = null;
-					currentEventTarget = null;
 					invokeExportIn(island, handlerName, 'setTimeout');
 				}, Number(delayMs));
 				return 0;
@@ -2640,66 +2677,6 @@
 				return 0;
 			},
 
-			_ui_get_drag_data: (keyPtr, keyLen) => {
-				const data = window.__cleanDragData || {};
-				return writeString(data[readString(keyPtr, keyLen)] || '');
-			},
-
-			// ========== §FEXT-1: Extended Event Data Accessor ==========
-			// Returns a JSON string with all fields for the current event.
-			// Covers drag, pointer, wheel, and scroll event families.
-			// Handlers read event fields from json.textToData(ui.eventDataJson()).
-
-			_ui_event_data_json: () => {
-				if (!currentEvent) return writeString('{}');
-				const e = currentEvent;
-				const type = e.type;
-				if (type === 'contextmenu') {
-					return writeString(JSON.stringify({
-						clientX: e.clientX || 0, clientY: e.clientY || 0,
-						offsetX: e.offsetX || 0, offsetY: e.offsetY || 0,
-						targetId: (e.target && e.target.id) || '',
-						ctrlKey: e.ctrlKey || false,
-						shiftKey: e.shiftKey || false,
-						altKey: e.altKey || false
-					}));
-				}
-				if (type.startsWith('drag') || type === 'drop') {
-					return writeString(JSON.stringify({
-						clientX: e.clientX || 0, clientY: e.clientY || 0,
-						offsetX: e.offsetX || 0, offsetY: e.offsetY || 0,
-						targetId: (e.target && e.target.id) || '',
-						dataKey: '', dataValue: ''
-					}));
-				}
-				if (type.startsWith('pointer')) {
-					return writeString(JSON.stringify({
-						clientX: e.clientX || 0, clientY: e.clientY || 0,
-						offsetX: e.offsetX || 0, offsetY: e.offsetY || 0,
-						pointerId: e.pointerId || 0,
-						pressure: e.pressure || 0,
-						pointerType: e.pointerType || 'mouse'
-					}));
-				}
-				if (type === 'wheel') {
-					return writeString(JSON.stringify({
-						deltaX: e.deltaX || 0, deltaY: e.deltaY || 0,
-						deltaMode: e.deltaMode || 0,
-						clientX: e.clientX || 0, clientY: e.clientY || 0,
-						ctrlKey: e.ctrlKey || false
-					}));
-				}
-				if (type === 'scroll') {
-					const el = e.target;
-					return writeString(JSON.stringify({
-						scrollX: el ? el.scrollLeft : 0,
-						scrollY: el ? el.scrollTop : 0,
-						targetId: (el && el.id) || ''
-					}));
-				}
-				return writeString('{}');
-			},
-
 			// ========== §FEXT-2: DOM Query Functions (browser-only) ==========
 			// Server stubs return "" for these functions (see cross-component prompt).
 
@@ -2878,14 +2855,8 @@
 							}
 
 							e.preventDefault();
-							currentEvent = e;
-							currentEventTarget = e.target;
-							try {
-								invokeExportIn(reg.island, reg.handlerName, 'shortcut');
-							} finally {
-								currentEvent = null;
-								currentEventTarget = null;
-							}
+							const target = e.target && e.target.nodeType === 1 ? e.target : null;
+							invokeEventHandler(reg.island, reg.handlerName, 'shortcut', e, target, 'ShortcutEvent', { keys: reg.keys });
 						}
 					});
 				}
@@ -2894,7 +2865,7 @@
 				window.__cleanShortcuts.set(id, {
 					resolvedKey,
 					needsCtrl, needsMeta, needsMod, needsShift, needsAlt,
-					handlerName, scope, island: activeIsland
+					handlerName, scope, island: activeIsland, keys
 				});
 
 				return id;

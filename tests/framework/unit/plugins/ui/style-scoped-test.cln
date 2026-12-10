@@ -1,38 +1,20 @@
-// Test: frame.ui — <style scoped> in a component template.
-// Spec: frame-ui-semantics UI-B017 — a <style scoped> block inside a
-// component applies its rules only to that component's rendered elements:
-// the framework adds a component attribute to each element and narrows the
-// rule selectors to it. A plain <style> stays global.
-// Regression: the scoped style was copied verbatim, so its rules applied to
-// the whole page.
+// Test: frame.ui — <style scoped> is removed (convergence decision lib-ui
+// UI-52): component CSS lives in a CSS file under public/css/ that the page
+// or layout links. The element is a compile error that says so; a plain
+// <style> stays raw text (raw-text-whitespace-test).
+// Updated: convergence decision lib-ui UI-52 (before: the rules were
+// narrowed to the component's elements with a data-cl-scope attribute).
+// test-expect-compile-error: FRAME-UI-E051
+// test-expect-compile-error: <style scoped> is removed
+// test-expect-compile-error: public/css/
 
 libraries: ui
 
-component: tag="ui-note"
-	html:
-		<div class="note"><style scoped>.note p, a:hover { color: red; } @media (min-width: 4px) { .note > p::first-line { x: y; } } @keyframes k { from { top: 0; } }</style><p>hi</p></div>
+component UiNote:
+	tag = "ui-note"
 
-component: tag="ui-plain"
 	html:
-		<div class="plain"><style>.plain { color: blue; }</style><p>yo</p></div>
-
-page NotePage:
-	<main>
-		<ui-note></ui-note>
-		<ui-plain></ui-plain>
-	</main>
+		<div class="note"><style scoped>.note p { color: red; }</style><p>hi</p></div>
 
 start:
-	NotePage page = NotePage()
-	string out = page.render()
-	string s = "[data-cl-scope='UiNote']"
-	string css = ".note p" + s + ", a" + s + ":hover \{ color: red; \} @media (min-width: 4px) \{ .note > p" + s + "::first-line \{ x: y; \} \} @keyframes k \{ from \{ top: 0; \} \}"
-	string note = "<div class='note' data-cl-scope='UiNote'><style>" + css + "</style><p data-cl-scope='UiNote'>hi</p></div>"
-	string plain = "<div class='plain'><style>.plain \{ color: blue; \}</style><p>yo</p></div>"
-	string want = "<main>" + note + plain + "</main>"
-	if out == want
-		print("PASS: ui-style-scoped")
-	else
-		print("FAIL: ui-style-scoped")
-		print("  Expected: " + want)
-		print("  Actual:   " + out)
+	print("unreachable")

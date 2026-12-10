@@ -2,27 +2,35 @@
 // cleen-framework-old #82). The template renders the empty island wrapper;
 // the browser runtime fills it with the client render when it hydrates the
 // element (covered by plugins/frame.ui/scripts/test_loader_runtime.mjs).
-// client="on" keeps the server render inside the wrapper.
+// client="on" keeps the server render inside the wrapper, and a tag without
+// a client attribute takes the component's own `client` setting
+// (convergence decision lib-ui UI-07).
 // Regression: every mode rendered the component on the server.
+// Updated: convergence decision lib-ui UI-07 (the client setting is a body
+// line and is the default at the usage site), UI-10 (no `page` block) and
+// UI-05 (the component's own quotes stay as written).
 
 libraries: ui
 
-component LiveChat: client="on"
+component LiveChat:
+	client = "on"
+
 	state:
 		integer unread = 0
 	html:
 		<p class="chat">{unread}</p>
 
-page ChatPage:
-	<div><live-chat client="only"></live-chat><live-chat client="on"></live-chat></div>
-
 start:
-	ChatPage page = ChatPage()
-	string out = page.render()
-	string want = "<div><div data-island='live-chat' data-client='only'></div><div data-island='live-chat' data-client='on'><p class='chat'>0</p></div></div>"
+	string out = chatPage()
+	string want = "<div><div data-island='live-chat' data-client='only'></div><div data-island='live-chat' data-client='on'><p class=\"chat\">0</p></div><div data-island='live-chat' data-client='on'><p class=\"chat\">0</p></div><p class=\"chat\">0</p></div>"
 	if out == want
 		print("PASS: ui-component-client-only")
 	else
 		print("FAIL: ui-component-client-only")
 		print("  Expected: " + want)
 		print("  Actual:   " + out)
+
+functions:
+	string chatPage()
+		html:
+			<div><live-chat client="only"></live-chat><live-chat client="on"></live-chat><live-chat></live-chat><live-chat client="off"></live-chat></div>

@@ -1,9 +1,13 @@
-// Test: frame.ui — an unknown cl-validate rule inside a function's html:
-// block is FRAME-UI-E005, as it is in pages (frame-ui-semantics UI-B012;
-// issue cleen-framework-old #86).
-// Regression: outside a page the rule was not checked and compiled.
-// test-expect-compile-error: FRAME-UI-E005
-// test-expect-compile-error: unknown cl-validate rule
+// Test: frame.ui — cl-validate (and error-message) is removed (convergence
+// decision lib-ui UI-37): a form is validated with a validator rule set
+// through frame.client's form: section. The directive is a compile error
+// that says so, in html: blocks as everywhere (issue cleen-framework-old
+// #86 was about this directive going unchecked outside pages).
+// Updated: convergence decision lib-ui UI-37 (before: an unknown rule was
+// FRAME-UI-E005 and required / email were supported).
+// test-expect-compile-error: FRAME-UI-E044
+// test-expect-compile-error: cl-validate and error-message are removed
+// test-expect-compile-error: rules = SignupRules
 
 libraries: ui
 
@@ -14,4 +18,4 @@ functions:
 	string f()
 		string name = "x"
 		html:
-			<input name="n" cl-bind="name" cl-validate="min">
+			<input name="n" cl-bind="name" cl-validate="required">

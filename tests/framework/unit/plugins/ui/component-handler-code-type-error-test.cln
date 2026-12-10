@@ -1,0 +1,24 @@
+// Test: frame.ui — a handler a component registers from code is checked
+// like one in its template (convergence decisions lib-ui UI-40, UI-42):
+// ui.shortcut's handler takes a ShortcutEvent, so a PointerEvent parameter
+// is a compile error.
+// test-expect-compile-error: FRAME-UI-E054
+// test-expect-compile-error: `void save()` or `void save(ShortcutEvent e)`
+
+libraries: ui
+
+component EditorShell:
+	client = "on"
+
+	functions:
+		void onMount()
+			integer id = ui.shortcut("mod+s", "save", "global")
+
+		void save(PointerEvent e)
+			print("saved")
+
+	html:
+		<main>editor</main>
+
+start:
+	print("unreachable")

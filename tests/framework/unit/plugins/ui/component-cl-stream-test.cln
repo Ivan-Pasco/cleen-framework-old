@@ -3,10 +3,14 @@
 // UI-29; issue cleen-framework-old #80).
 // Regression: in a component the attributes stayed as written
 // (cl-stream='/api/feed/u1'), so the loader never connected.
+// Updated: convergence decision lib-ui UI-07 / UI-20 (settings are body
+// lines).
 
 libraries: ui
 
-component FeedBox: tag="feed-box"
+component FeedBox:
+	tag = "feed-box"
+
 	inputs:
 		string userId = "u1"
 	html:

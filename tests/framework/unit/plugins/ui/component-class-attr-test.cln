@@ -4,31 +4,39 @@
 // input: it goes on the component's outer HTML element and is merged with
 // the class that element already has. A component whose outer element has
 // no class gets one.
+// Updated: convergence decision lib-ui UI-07 / UI-20 (settings are body
+// lines), UI-10 (no `page` block) and UI-05 (the component's own quotes
+// stay as written).
 
 libraries: ui
 
-component: tag="ui-badge"
+component UiBadge:
+	tag = "ui-badge"
+
 	html:
 		<span class="badge">new</span>
 
-component: tag="ui-plain"
+component UiPlain:
+	tag = "ui-plain"
+
 	html:
 		<em>plain</em>
 
-page ClassAttrPage:
-	<div class="wrap">
-		<ui-badge class="big"></ui-badge>
-		<ui-plain class="note"></ui-plain>
-		<ui-badge></ui-badge>
-	</div>
-
 start:
-	ClassAttrPage page = ClassAttrPage()
-	string out = page.render()
-	boolean ok_merged = out.contains("<span class='big badge'>new</span>")
+	string out = classAttrPage()
+	boolean ok_merged = out.contains("<span class=\"big badge\">new</span>")
 	boolean ok_added = out.contains("<em class=\"note\">plain</em>")
-	boolean ok_untouched = out.contains("<span class='badge'>new</span>")
+	boolean ok_untouched = out.contains("<span class=\"badge\">new</span>")
 	if ok_merged and ok_added and ok_untouched
 		print("PASS: ui-component-class-attr")
 	else
 		print("FAIL: ui-component-class-attr " + out)
+
+functions:
+	string classAttrPage()
+		html:
+			<div class="wrap">
+				<ui-badge class="big"></ui-badge>
+				<ui-plain class="note"></ui-plain>
+				<ui-badge></ui-badge>
+			</div>

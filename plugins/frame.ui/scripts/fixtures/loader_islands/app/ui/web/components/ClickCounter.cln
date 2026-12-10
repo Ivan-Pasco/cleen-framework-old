@@ -4,23 +4,26 @@
 // hydrated element gets its own instance: onMount() adds 5 and starts a
 // timer whose tick() runs on that element's instance; bump(), tick() and
 // onUnmount() append "b<count>;", "t<ticks>;" and "u<count>;" to #log.
+// Updated: convergence decision lib-ui UI-07 / UI-20 (settings are body
+// lines), UI-23 (handlers are functions; no events: section) and UI-32.
 
-component ClickCounter: client="on"
+component ClickCounter:
+	client = "on"
+
 	state:
 		integer count
 		integer ticks
-	events:
-		bump():
+	functions:
+		void bump()
 			count = count + 1
 			integer s = ui.updateElement("#log", ui.getText("#log") + "b" + count.toString() + ";")
-		tick():
+		void tick()
 			ticks = ticks + 1
 			integer s = ui.updateElement("#log", ui.getText("#log") + "t" + ticks.toString() + ";")
-	functions:
 		void onMount()
 			count = count + 5
 			integer s = ui.setTimeout("tick", 0)
 		void onUnmount()
 			integer s = ui.updateElement("#log", ui.getText("#log") + "u" + count.toString() + ";")
 	html:
-		<button class="b" onclick="bump">{count.toString()}</button>
+		<button class="b" onclick="bump">{count}</button>

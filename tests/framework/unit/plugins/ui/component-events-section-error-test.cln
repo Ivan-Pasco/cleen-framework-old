@@ -1,0 +1,19 @@
+// Test: frame.ui — the events: section is removed (convergence decision
+// lib-ui UI-23): event handlers are functions of the functions: section.
+// test-expect-compile-error: FRAME-UI-E037
+// test-expect-compile-error: the events: section is removed
+// test-expect-compile-error: void name(InputEvent e)
+
+libraries: ui
+
+component ClickBox:
+	state:
+		integer n
+	events:
+		bump():
+			n = n + 1
+	html:
+		<button onclick="bump">{n}</button>
+
+start:
+	print("unreachable")

@@ -7,12 +7,16 @@
  * loader itself.
  *
  *   1. fixtures/event_dispatch_page.cln is compiled for the server and run
- *      with a print-only harness: its stdout is the page markup frame.ui
- *      renders in page mode (event attributes → data-on-* markers).
+ *      with a print-only harness: its stdout is the markup frame.ui renders
+ *      from an html: block (event attributes kept as written).
  *   2. That markup becomes the document body; fixtures/event_dispatch.cln
  *      (browser target, the handlers + a screen rendered through an html:
  *      block that keeps `onclick="..."` as written) is loaded by loader.js.
  *   3. DOM events are dispatched and the handlers' effects read back.
+ *      Handlers that read their event get one typed parameter (Event,
+ *      InputEvent, KeyEvent, PointerEvent, WheelEvent, DropEvent,
+ *      ShortcutEvent — convergence decision lib-ui UI-40), built by the
+ *      module's _ui_event_of_<Type> export from the DOM event.
  *
  * examples/browser-counter is loaded the same way as a regression check of
  * the ui.onEvent registration path.
@@ -48,16 +52,32 @@ function compile(src, out, target) {
 	return fs.readFileSync(path.join(WORK, out));
 }
 
-// Run a server-target module whose start: prints markup. Only print/printl
-// do anything; every other import is inert. Returns the printed text.
+// Run a server-target module whose start: prints markup. print/printl and
+// string.concat (an html: block returns `__html + ""`, a run-time
+// concatenation of length-prefixed strings) do what the host does; every
+// other import is inert. Returns the printed text.
 function runPrinter(bytes) {
 	const mod = new WebAssembly.Module(bytes);
 	let inst;
 	let out = '';
 	const imports = {};
+	const concat = (a, b) => {
+		const mem = inst.exports.memory;
+		const dv = new DataView(mem.buffer);
+		const la = dv.getUint32(a, true);
+		const lb = dv.getUint32(b, true);
+		const at = mem.buffer.byteLength;
+		mem.grow(Math.ceil((la + lb + 8) / 65536));
+		const view = new Uint8Array(mem.buffer);
+		new DataView(mem.buffer).setUint32(at, la + lb, true);
+		view.copyWithin(at + 4, a + 4, a + 4 + la);
+		view.copyWithin(at + 4 + la, b + 4, b + 4 + lb);
+		return at;
+	};
 	for (const imp of WebAssembly.Module.imports(mod)) {
 		imports[imp.module] = imports[imp.module] || {};
 		imports[imp.module][imp.name] = (...a) => {
+			if (imp.name === 'string.concat') return concat(a[0], a[1]);
 			if (imp.name === 'print' || imp.name === 'printl') {
 				out += new TextDecoder().decode(new Uint8Array(inst.exports.memory.buffer, a[0], a[1]));
 				if (imp.name === 'printl') out += '\n';
@@ -153,17 +173,17 @@ async function main() {
 
 	console.log('event dispatch (UI-B006 / UI-B007):');
 
-	await test('page-mode markup carries data-on-* markers', async () => {
-		if (!pageHtml.includes("data-on-click='topClick'")) throw new Error('unexpected page markup: ' + pageHtml);
+	await test('the server markup keeps the event attributes as written', async () => {
+		if (!pageHtml.includes('onclick="topClick"')) throw new Error('unexpected page markup: ' + pageHtml);
 	});
 
 	const { doc, logs } = await boot('<div id="app">' + pageHtml + '</div>', frontend);
 	const log = () => doc.querySelector('#log').textContent;
 	const reset = () => { logs.error.length = 0; };
 
-	await test('data-on-click dispatches the exported handler; ui.eventAttr reads the element', async () => {
+	await test('onclick dispatches the exported handler with an Event of the element (dataset, kind, targetId)', async () => {
 		click(doc.querySelector('#b1'));
-		eq(log(), 'topClick:42;', '#log');
+		eq(log(), 'topClick:42:click:b1;', '#log');
 	});
 
 	await test('.prevent cancels the default action of submit', async () => {
@@ -254,7 +274,71 @@ async function main() {
 		const before = log();
 		click(doc.querySelector('#dyn'));
 		click(doc.querySelector('#dyn2'));
-		eq(log(), before + 'topClick:7;topClick:8;', '#log');
+		eq(log(), before + 'topClick:7:click:dyn;topClick:8:click:dyn2;', '#log');
+	});
+
+	console.log('typed event parameters (UI-40):');
+
+	await test('oninput: InputEvent with the control value and dataset; checked is none for a text input', async () => {
+		const before = log();
+		const input = doc.querySelector('#t1');
+		input.value = 'hello';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		eq(log(), before + 'typed:hello:title:true;', '#log');
+	});
+
+	await test('onchange on a checkbox: InputEvent.checked', async () => {
+		const before = log();
+		const box = doc.querySelector('#c1');
+		box.checked = true;
+		box.dispatchEvent(new Event('change', { bubbles: true }));
+		eq(log(), before + 'toggled:true;', '#log');
+	});
+
+	await test('onkeydown: KeyEvent key, code, modifier keys and repeat', async () => {
+		const before = log();
+		doc.querySelector('#k1').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'a', code: 'KeyA', ctrlKey: true, repeat: true }));
+		eq(log(), before + 'pressed:a:KeyA:true:false:true;', '#log');
+	});
+
+	await test('onpointerdown: PointerEvent position, button, pointer type, id, pressure', async () => {
+		const before = log();
+		doc.querySelector('#p1').dispatchEvent(new Event('pointerdown', { bubbles: true, clientX: 10, clientY: 20, offsetX: 3, offsetY: 4.5, button: 0, pointerType: 'pen', pointerId: 7, pressure: 0.25 }));
+		eq(log(), before + 'pointed:10:4.5:0:pen:7:0.25:pen;', '#log');
+	});
+
+	await test('onwheel.passive: WheelEvent deltas, unit and modifier keys', async () => {
+		const before = log();
+		doc.querySelector('#w1').dispatchEvent(new Event('wheel', { bubbles: true, deltaY: -3, deltaMode: 1, altKey: true }));
+		eq(log(), before + 'wheeled:-3:line:true;', '#log');
+	});
+
+	await test('ondragstart stores drag data with ui.setDragData; ondrop gets it in DropEvent.data', async () => {
+		const before = log();
+		doc.querySelector('#d1').dispatchEvent(new Event('dragstart', { bubbles: true }));
+		doc.querySelector('#d2').dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
+		eq(log(), before + 'dragged;dropped:d1:d2;', '#log');
+	});
+
+	await test('ui.onEvent(selector, "input", "search"): a handler registered from code gets its InputEvent', async () => {
+		const before = log();
+		const input = doc.querySelector('#s1');
+		input.value = 'cards';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		eq(log(), before + 'search:cards;', '#log');
+	});
+
+	await test('ui.shortcut(keys, "palette", scope): the handler gets a ShortcutEvent with the registered keys', async () => {
+		const before = log();
+		doc.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'k', code: 'KeyK', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }));
+		eq(log(), before + 'palette:mod+k:k;', '#log');
+	});
+
+	await test('the removed current-event accessors are gone from the runtime', async () => {
+		const src = fs.readFileSync(LOADER, 'utf8');
+		for (const name of ['_ui_event_attr', '_ui_event_value', '_ui_event_closest_attr', '_ui_event_type', '_ui_get_drag_data', '_ui_event_data_json']) {
+			if (src.includes(name + ':')) throw new Error(name + ' is still provided');
+		}
 	});
 
 	console.log('examples/browser-counter (ui.onEvent):');

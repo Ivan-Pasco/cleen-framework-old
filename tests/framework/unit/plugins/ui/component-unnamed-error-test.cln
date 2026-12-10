@@ -1,0 +1,15 @@
+// Test: frame.ui — `component:` without a name is removed (convergence
+// decisions lib-ui UI-07, UI-20): the header is `component Name:` and the
+// tag comes from the name or a `tag` setting in the body.
+// test-expect-compile-error: FRAME-UI-E035
+// test-expect-compile-error: `component:` without a name is removed
+// test-expect-compile-error: `tag = "site-header"`
+
+libraries: ui
+
+component: tag="site-header"
+	html:
+		<header>x</header>
+
+start:
+	print("unreachable")

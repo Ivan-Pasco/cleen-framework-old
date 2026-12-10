@@ -1,0 +1,16 @@
+// Test: frame.ui — cl-slot is removed (convergence decision lib-ui UI-37):
+// child content is placed with the <slot> element. The directive is a
+// compile error that says so.
+// test-expect-compile-error: FRAME-UI-E043
+// test-expect-compile-error: cl-slot is removed
+// test-expect-compile-error: <slot>
+
+libraries: ui
+
+start:
+	print(panel())
+
+functions:
+	string panel()
+		html:
+			<div cl-slot="header"><p>x</p></div>

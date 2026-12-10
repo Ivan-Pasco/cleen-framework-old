@@ -2,16 +2,20 @@
 // tag derived from its name (convergence decision 04-libraries 4.6, gap
 // UI-21; issue cleen-framework-old #78).
 //
-// `component ClockTicker:` gives the tag <clock-ticker>: a page that writes
-// the tag renders the component, and the request-time render export
+// `component ClockTicker:` gives the tag <clock-ticker>: a template that
+// writes the tag renders the component, and the request-time render export
 // clockticker_render(attrs) that clean-server calls for the tag in an
 // .html page exists and applies the attributes.
 // Regression: a component without `tag` was a class only — no render
 // export, no components.json entry — and its tag passed through unrendered.
+// Updated: convergence decision lib-ui UI-07 (the `client` setting is a body
+// line), UI-10 (no `page` block) and UI-05 (attribute quotes as written).
 
 libraries: ui
 
-component ClockTicker: client="on"
+component ClockTicker:
+	client = "on"
+
 	inputs:
 		string label = "Time"
 	state:
@@ -19,18 +23,19 @@ component ClockTicker: client="on"
 	html:
 		<span class="clock">{label}: {seconds} s</span>
 
-page ClockPage:
-	<div><clock-ticker label="Now"></clock-ticker></div>
-
 start:
-	ClockPage page = ClockPage()
-	string out = page.render()
-	string want = "<div><span class='clock'>Now: 0 s</span></div>"
+	string out = clockPage()
+	string want = "<div><div data-island='clock-ticker' data-client='on'><span class=\"clock\">Now: 0 s</span></div></div>"
 	string req = clockticker_render("\{\"label\":\"Up\"\}")
-	string want_req = "<span class='clock'>Up: 0 s</span>"
+	string want_req = "<span class=\"clock\">Up: 0 s</span>"
 	if out == want and req == want_req
 		print("PASS: ui-component-derived-tag")
 	else
 		print("FAIL: ui-component-derived-tag")
 		print("  Expected: " + want + " | " + want_req)
 		print("  Actual:   " + out + " | " + req)
+
+functions:
+	string clockPage()
+		html:
+			<div><clock-ticker label="Now"></clock-ticker></div>

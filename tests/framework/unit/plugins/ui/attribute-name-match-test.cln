@@ -2,24 +2,17 @@
 //
 // Regression: an attribute was found by searching the tag text for
 // `name=`, which also matched inside another attribute's name or value:
-//   - <screen data-name="Wrong" name="Right"> placed the screen Wrong;
-//   - <form data-method="post"> was taken for a POST form and got a CSRF
-//     input (UI-B011);
+//   - <form data-method="post"> was taken for a POST form;
 //   - <p title="cl-if=hidden()"> was rendered only when hidden() held.
+// Updated: convergence decision lib-ui UI-09 (the <screen> part is gone:
+// the tag is removed), UI-10 (no `page` block: an html: block renders the
+// markup) and UI-05 (attribute quotes and whitespace stay as written).
 
 libraries: ui
 
-page AttrPage:
-	<div>
-		<screen data-name="Wrong" name="Right"></screen>
-		<form data-method="post" action="/x"><input name="q"></form>
-		<p title="cl-if=hidden()">t</p>
-	</div>
-
 start:
-	AttrPage page = AttrPage()
-	string out = page.render()
-	string expected = "<div><div id='screen-Right' data-screen='Right' data-client='off'>R</div><form data-method='post' action='/x'><input name='q'></form><p title='cl-if=hidden()'>t</p></div>"
+	string out = attrPage()
+	string expected = "<div><form data-method=\"post\" action=\"/x\"><input name=\"q\"></form><p title=\"cl-if=hidden()\">t</p></div>"
 	if out == expected
 		print("PASS: ui-attribute-name-match")
 	else
@@ -29,12 +22,6 @@ functions:
 	boolean hidden()
 		return false
 
-screen Right:
-	functions:
-		string render()
-			return "R"
-
-screen Wrong:
-	functions:
-		string render()
-			return "W"
+	string attrPage()
+		html:
+			<div><form data-method="post" action="/x"><input name="q"></form><p title="cl-if=hidden()">t</p></div>

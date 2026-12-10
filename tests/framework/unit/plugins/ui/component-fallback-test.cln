@@ -2,10 +2,14 @@
 // fallback_section) is stored in data-fallback as the HTML only (issue
 // cleen-framework-old #79).
 // Regression: the stored text started with the literal `html:` line.
+// Updated: convergence decision lib-ui UI-07 / UI-20 (settings are body
+// lines).
 
 libraries: ui
 
-component UserWidget: tag="user-widget"
+component UserWidget:
+	tag = "user-widget"
+
 	inputs:
 		string userId = "u1"
 	html:

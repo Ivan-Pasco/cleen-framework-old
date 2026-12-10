@@ -3,11 +3,18 @@
 // renders the Counter screen through an html: block, whose event attributes
 // reach the DOM as written (onclick="increment"). Every top-level handler
 // appends its name to `log` and writes it to #log; the test reads it back.
+// Handlers that read their event take one parameter of the event's type
+// (convergence decision lib-ui UI-40): the runtime builds it from the DOM
+// event and the element the handler is attached to.
+// Updated: convergence decision lib-ui UI-40 (ui.eventAttr is removed;
+// topClick reads e.dataset).
 
 libraries: ui
 
 start:
 	integer s = ui.updateElement("#screen-host", Counter.render())
+	integer h = ui.onEvent(".search", "input", "search")
+	integer k = ui.shortcut("mod+k", "palette", "global")
 
 state:
 	string log = ""
@@ -37,8 +44,8 @@ functions:
 		log = log + name + ";"
 		integer s = ui.updateElement("#log", log)
 
-	void topClick()
-		record("topClick:" + ui.eventAttr("data-id"))
+	void topClick(Event e)
+		record("topClick:" + (e.dataset["id"] default "") + ":" + e.kind + ":" + e.targetId)
 
 	void saveForm()
 		record("saveForm")
@@ -57,3 +64,32 @@ functions:
 
 	void focused()
 		record("focused")
+
+	void typed(InputEvent e)
+		record("typed:" + (e.value default "none") + ":" + (e.dataset["field"] default "") + ":" + (e.checked is none).toString())
+
+	void toggled(InputEvent e)
+		boolean on = e.checked default false
+		record("toggled:" + on.toString())
+
+	void pressed(KeyEvent e)
+		record("pressed:" + e.key + ":" + e.code + ":" + e.ctrl.toString() + ":" + e.shift.toString() + ":" + e.repeat.toString())
+
+	void pointed(PointerEvent e)
+		record("pointed:" + e.x.toString() + ":" + e.offsetY.toString() + ":" + e.button.toString() + ":" + e.pointerType + ":" + e.pointerId.toString() + ":" + e.pressure.toString() + ":" + (e.dataset["shape"] default ""))
+
+	void wheeled(WheelEvent e)
+		record("wheeled:" + e.deltaY.toString() + ":" + e.deltaMode + ":" + e.alt.toString())
+
+	void dragged(Event e)
+		integer s = ui.setDragData("component-tag", e.targetId)
+		record("dragged")
+
+	void dropped(DropEvent e)
+		record("dropped:" + (e.data["component-tag"] default "?") + ":" + e.targetId)
+
+	void search(InputEvent e)
+		record("search:" + (e.value default ""))
+
+	void palette(ShortcutEvent e)
+		record("palette:" + e.keys + ":" + e.key)

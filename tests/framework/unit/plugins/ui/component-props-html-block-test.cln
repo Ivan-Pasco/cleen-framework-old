@@ -5,17 +5,23 @@
 // block — in a function or in another component's template — copied the tag
 // through as raw markup, so the browser showed an empty element and the
 // `label` prop never reached the component.
+// Updated: convergence decision lib-ui UI-07 / UI-20 (`component Name:` with
+// a `tag` setting) and UI-05 (attribute quotes stay as written).
 
 libraries: ui
 
-component: tag="ui-card"
+component UiCard:
+	tag = "ui-card"
+
 	inputs:
 		string label
 
 	html:
 		<div class="card">{label}</div>
 
-component: tag="ui-list"
+component UiList:
+	tag = "ui-list"
+
 	inputs:
 		string title
 
@@ -24,10 +30,10 @@ component: tag="ui-list"
 
 start:
 	string fn_out = cardsFromFunction()
-	boolean ok_fn = fn_out == "<section><div class='card'>new</div></section>"
+	boolean ok_fn = fn_out == "<section><div class=\"card\">new</div></section>"
 	boolean ok_nested = fn_out.contains("<ui-card") == false
 	string list_out = listFromFunction()
-	boolean ok_list = list_out == "<ul><div class='card'>fixed</div><div class='card'>from-prop</div></ul>"
+	boolean ok_list = list_out == "<ul><div class=\"card\">fixed</div><div class=\"card\">from-prop</div></ul>"
 	if ok_fn and ok_nested and ok_list
 		print("PASS: ui-component-props-html-block")
 	else

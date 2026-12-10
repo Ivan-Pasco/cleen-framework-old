@@ -1,0 +1,16 @@
+// Test: frame.ui — a directive value is written in quotes only (convergence
+// decision lib-ui UI-38): `cl-if={...}` is a compile error that says to
+// quote the value.
+// test-expect-compile-error: FRAME-UI-E045
+// test-expect-compile-error: cl-if
+// test-expect-compile-error: in quotes only
+
+libraries: ui
+
+start:
+	print(badge(true))
+
+functions:
+	string badge(boolean shown)
+		html:
+			<b cl-if={shown}>new</b>
