@@ -269,7 +269,7 @@ async function main() {
 		const idle = [];
 		const body = '<section id="a">' + ssr('on') + '</section>' + ssr('on') + ssr('visible') + ssr('idle') +
 			"<div data-island='click-counter' data-client='only'></div>" + ssr('off') + '<p id="log"></p>';
-		const { doc, logs } = await boot(body, islandsWasm, {
+		const { win, doc, logs } = await boot(body, islandsWasm, {
 			globals: { IntersectionObserver: FakeIntersectionObserver, requestIdleCallback: (fn) => idle.push(fn) },
 		});
 		const islands = doc.querySelectorAll('[data-island]');
@@ -302,10 +302,18 @@ async function main() {
 		eq(islands[3].__clIndex, 4, 'idle island mounted when idle');
 		click(3);
 		eq(log(), 't1;t1;t1;b6;b7;b6;t1;t1;b6;', 'visible / idle islands run their own instances');
-		// Removing an element calls onUnmount() on its instance only.
+		// Every mounted element registered one shortcut from onMount().
+		const shortcutsOf = (el) => [...win.__cleanShortcuts.values()].filter((reg) => reg.island === el).length;
+		eq(win.__cleanShortcuts.size, 5, 'one shortcut per mounted element');
+		eq(shortcutsOf(islands[0]), 1, 'the first element has its shortcut');
+		// Removing an element calls onUnmount() on its instance only, and
+		// removes the shortcuts that instance registered.
+		const removed = islands[0];
 		islands[0].parentNode.removeChild(islands[0]);
 		await wait(5);
 		eq(log(), 't1;t1;t1;b6;b7;b6;t1;t1;b6;u7;', 'onUnmount on removal');
+		eq(shortcutsOf(removed), 0, 'the removed element\'s shortcut is gone');
+		eq(win.__cleanShortcuts.size, 4, 'the other elements keep their shortcuts');
 		click(1);
 		eq(log(), 't1;t1;t1;b6;b7;b6;t1;t1;b6;u7;b7;', 'other elements keep their state');
 		eq(logs.error.length, 0, 'console errors: ' + logs.error.join(' | '));

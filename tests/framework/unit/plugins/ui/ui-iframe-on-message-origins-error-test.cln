@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — ui.iframeOnMessage takes the exact origins allowed to send
 // messages (convergence decision lib-ui UI-61); the one-argument form is a
 // compile error.

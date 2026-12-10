@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — the render: section is removed (convergence decision
 // lib-ui UI-23): the template is the html: section.
 // test-expect-compile-error: FRAME-UI-E037

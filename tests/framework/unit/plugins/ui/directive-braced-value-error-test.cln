@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — a directive value is written in quotes only (convergence
 // decision lib-ui UI-38): `cl-if={...}` is a compile error that says to
 // quote the value.

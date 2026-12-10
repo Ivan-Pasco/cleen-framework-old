@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — the tags: registry block is removed (convergence decision
 // lib-ui UI-39): a component's tag comes from the component itself (its
 // two-word name, or its `tag = "..."` setting). The block is a compile

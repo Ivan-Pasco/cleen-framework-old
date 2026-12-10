@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — a `{...}` interpolation ends at its own closing brace:
 // braces and escaped quotes inside a string literal do not end it
 // (frame-ui.ebnf interpolation; issue cleen-framework-old #54, reported for

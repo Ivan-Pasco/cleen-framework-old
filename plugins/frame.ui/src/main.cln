@@ -2738,7 +2738,7 @@ functions:
 				string escaped_fb = escape_attr_text(fallback_html)
 				render_body_source = render_body_source + append_stmt("__html", "\"<div data-component='" + name + "' data-fallback='" + escaped_fb + "'>\"")
 			string raw_markup = template_strip_state(strip_block_indent(html_content))
-			string markup_problem = template_check(raw_markup, "", false)
+			string markup_problem = template_check(raw_markup, "", false, ",")
 			if markup_problem != ""
 				list<string> mp = markup_problem.split("\t")
 				if mp[0] == "E039"
@@ -3758,7 +3758,8 @@ functions:
 		return html.substring(i + 1, name_end)
 
 	// call_computed applied where a template holds code: `{...}`
-	// interpolations and the values of cl-if, cl-show and cl-iterate.
+	// interpolations (in text and in attribute values) and the values of
+	// cl-if, cl-show and cl-iterate.
 	string template_call_computed(string html, string names)
 		if names == ","
 			return html
@@ -3786,6 +3787,10 @@ functions:
 					string attr = attr_name_before(html, i)
 					if attr == "cl-if" or attr == "cl-show" or attr == "cl-iterate"
 						value = call_computed(value, names)
+					else
+						// Any other attribute value is text with `{...}`
+						// interpolations (src="{avatarUrl}", issue #96).
+						value = template_call_computed(value, names)
 					result = result + c + value + c
 					i = end_quote + 1
 			else
@@ -5629,6 +5634,7 @@ functions:
 				continue
 			string html = decode_json_string(extract_json_field_escaped(f, "content"))
 			string names = ""
+			string types = ","
 			boolean check_names = false
 			if is_page
 				string rel = page_rel(path)
@@ -5637,19 +5643,27 @@ functions:
 				string state_names = state_value_names(state_file)
 				string load_keys = ","
 				check_names = true
+				types = state_value_types(state_file)
 				if companion.indexOf("any load(") != -1
 					load_keys = load_return_keys(companion)
 					if load_keys == "!"
 						check_names = false
+					else
+						string load_types = load_return_types(companion)
+						types = types + load_types.substring(1, load_types.length())
 				if check_names
 					string both = first_common_name(load_keys, state_names)
 					if both != ""
 						return "FRAME-UI-E041: " + path + ": `" + both + "` is both returned by the companion's load() and a state value of app/state/" + rel + ".cln; a template name has one source. Rename one of them (decision lib-ui UI-34)."
 					names = load_keys + state_names.substring(1, state_names.length())
-			string problem = template_check(html, names, check_names)
+			if not check_names
+				types = ","
+			string problem = template_check(html, names, check_names, types)
 			if problem != ""
 				list<string> pf = problem.split("\t")
 				string code = pf[0]
+				if code == "E056"
+					return "FRAME-UI-E056: " + path + ": " + pf[1]
 				if code == "E039"
 					return "FRAME-UI-E039: " + path + ": " + placeholder_error_message(pf[1])
 				if code == "E040"
@@ -5689,20 +5703,7 @@ functions:
 	// returns; "!" when a `return` of load() gives anything else (other
 	// than none), so the names cannot be known.
 	string load_return_keys(string companion)
-		list<string> lines = companion.replace("\r", "").split("\n")
-		integer i = 0
-		integer load_indent = -1
-		string body = ""
-		while i < lines.length()
-			string line = lines[i]
-			i = i + 1
-			if load_indent == -1
-				if line.trim().startsWith("any load(")
-					load_indent = leading_tabs(line)
-			else if line.trim() != "" and leading_tabs(line) <= load_indent
-				i = lines.length()
-			else
-				body = body + line + "\n"
+		string body = load_body(companion)
 		string keys = ","
 		integer pos = body.indexOf("return")
 		while pos != -1
@@ -5729,9 +5730,123 @@ functions:
 			pos = indexFrom(body, "return", pos + 6)
 		return keys
 
+	// The body lines of the companion's load().
+	string load_body(string companion)
+		list<string> lines = companion.replace("\r", "").split("\n")
+		integer i = 0
+		integer load_indent = -1
+		string body = ""
+		while i < lines.length()
+			string line = lines[i]
+			i = i + 1
+			if load_indent == -1
+				if line.trim().startsWith("any load(")
+					load_indent = leading_tabs(line)
+			else if line.trim() != "" and leading_tabs(line) <= load_indent
+				i = lines.length()
+			else
+				body = body + line + "\n"
+		return body
+
+	// ",k=type," — the keys of the pairs literals load() returns whose value
+	// has a known type: a literal, or a local variable of load() declared
+	// with its type. A key whose returns disagree on the type is left out.
+	string load_return_types(string companion)
+		string body = load_body(companion)
+		string types = ","
+		string conflicting = ","
+		integer pos = body.indexOf("return")
+		while pos != -1
+			integer v = next_code_index(body, pos + 6)
+			if v < body.length() and body.substring(v, v + 1) == "\{"
+				integer close = matching_brace(body, v)
+				if close != -1
+					list<string> entries = split_args(body.substring(v + 1, close))
+					integer e = 0
+					while e < entries.length()
+						string entry = entries[e].trim()
+						integer colon = entry.indexOf(":")
+						if colon > 0
+							string key = unquote(entry.substring(0, colon).trim())
+							string value_type = literal_or_local_type(entry.substring(colon + 1, entry.length()).trim(), body)
+							string known = data_type(types, key)
+							if types.indexOf("," + key + "=") != -1 and known != value_type
+								conflicting = conflicting + key + ","
+							else if value_type != "" and types.indexOf("," + key + "=") == -1
+								types = types + key + "=" + value_type + ","
+						e = e + 1
+			pos = indexFrom(body, "return", pos + 6)
+		list<string> bad = conflicting.split(",")
+		integer b = 0
+		while b < bad.length()
+			if bad[b] != ""
+				types = without_type(types, bad[b])
+			b = b + 1
+		return types
+
+	// The type of a value written in load(): a text, number, boolean, list
+	// or pairs literal, or a local variable declared `type name = ...` in
+	// the body; "" when it is not known.
+	string literal_or_local_type(string value, string body)
+		if value == ""
+			return ""
+		string first = value.substring(0, 1)
+		if first == "\""
+			return "string"
+		if value == "true" or value == "false"
+			return "boolean"
+		if first == "["
+			return "list"
+		if first == "\{"
+			return "pairs"
+		if (first >= "0" and first <= "9") or (first == "-" and value.length() > 1)
+			integer k = 1
+			boolean dotted = false
+			while k < value.length()
+				string ch = value.substring(k, k + 1)
+				if ch == "."
+					dotted = true
+				else if not (ch >= "0" and ch <= "9") and ch != "_"
+					return ""
+				k = k + 1
+			if dotted
+				return "number"
+			return "integer"
+		if not is_name(value)
+			return ""
+		list<string> lines = body.split("\n")
+		integer i = 0
+		while i < lines.length()
+			string line = lines[i].trim()
+			i = i + 1
+			integer eq = line.indexOf(" = ")
+			if eq > 0
+				string decl = line.substring(0, eq).trim()
+				integer sp = decl.lastIndexOf(" ")
+				if sp > 0 and decl.substring(sp + 1, decl.length()) == value
+					string declared = decl.substring(0, sp).trim()
+					integer generic = declared.indexOf("<")
+					integer space = declared.indexOf(" ")
+					if is_ident_char(declared.substring(0, 1)) and declared.indexOf("(") == -1 and (space == -1 or (generic != -1 and generic < space))
+						return declared
+		return ""
+
 	// ",a,b," — the state values (fields and computed values) of a state
 	// companion's top-level state: block; "," for none.
 	string state_value_names(string content)
+		string names = ","
+		list<string> entries = state_value_types(content).split(",")
+		integer e = 0
+		while e < entries.length()
+			integer eq = entries[e].indexOf("=")
+			if eq > 0
+				names = names + entries[e].substring(0, eq) + ","
+			e = e + 1
+		return names
+
+	// ",a=string,b=boolean," — the state values of a state companion's
+	// top-level state: block with their declared types; "," for none.
+	string state_value_types(string content)
 		string names = ","
 		if content == ""
 			return names
@@ -5780,21 +5895,23 @@ functions:
 			integer sp = decl.lastIndexOf(" ")
 			if sp != -1
 				string name = decl.substring(sp + 1, decl.length())
-				if is_name(name) and names.indexOf("," + name + ",") == -1
-					names = names + name + ","
+				if is_name(name) and names.indexOf("," + name + "=") == -1
+					names = names + name + "=" + decl.substring(0, sp).trim() + ","
 		return names
 
 	// The page template check: "" or "<code>\t<detail>" for the first
 	// problem. `names` (",a,b,") are the data names, read only when
 	// check_names is true; cl-iterate adds its variables for its element.
-	string template_check(string html, string names, boolean check_names)
+	// `types` (",a=string,b=list<any>,") are the known types of data names
+	// (decision lib-ui UI-33): where one is known it must fit its use.
+	string template_check(string html, string names, boolean check_names, string types)
 		string remaining = html
 		while remaining.length() > 0
 			integer tag_start = remaining.indexOf("<")
 			string text = remaining
 			if tag_start != -1
 				text = remaining.substring(0, tag_start)
-			string text_problem = placeholders_check(text, names, check_names)
+			string text_problem = placeholders_check(text, names, check_names, types)
 			if text_problem != ""
 				return text_problem
 			if tag_start == -1
@@ -5826,6 +5943,7 @@ functions:
 					consumed = close_pos + extract_tag_name(tag_content).length() + 3
 			remaining = remaining.substring(consumed, remaining.length())
 			string scope = names
+			string scope_types = types
 			string open_tag = "<" + tag_content + ">"
 			string iterate_attr = extract_attr_value(open_tag, "cl-iterate")
 			integer in_pos = iterate_attr.indexOf(" in ")
@@ -5833,26 +5951,38 @@ functions:
 				string collection_problem = expression_names_check(iterate_attr.substring(in_pos + 4, iterate_attr.length()), names, check_names)
 				if collection_problem != ""
 					return collection_problem
+				string collection = iterate_attr.substring(in_pos + 4, iterate_attr.length()).trim()
+				string collection_type = data_type(types, collection)
+				if collection_type != "" and not is_list_type(collection_type)
+					return "E056\tcl-iterate goes through `" + collection + "`, which is " + collection_type + ", not a list. Give the page a list under that name (decision lib-ui UI-33)."
 				list<string> vars = iterate_attr.substring(0, in_pos).split(",")
 				integer v = 0
 				while v < vars.length()
 					if vars[v].trim() != ""
 						scope = scope + vars[v].trim() + ","
+						scope_types = without_type(scope_types, vars[v].trim())
 					v = v + 1
 				if scope.startsWith(",") == false
 					scope = "," + scope
 			list<string> conditions = ["cl-if", "cl-show"]
 			integer c = 0
 			while c < conditions.length()
-				string condition_problem = expression_names_check(extract_attr_value(open_tag, conditions[c]), scope, check_names)
+				string condition = extract_attr_value(open_tag, conditions[c])
+				string condition_problem = expression_names_check(condition, scope, check_names)
 				if condition_problem != ""
 					return condition_problem
+				string tested = condition.trim()
+				if tested.startsWith("not ")
+					tested = tested.substring(4, tested.length()).trim()
+				string tested_type = data_type(scope_types, tested)
+				if tested_type != "" and tested_type != "boolean" and tested_type != "boolean?"
+					return "E056\t" + conditions[c] + " reads `" + tested + "`, which is " + tested_type + ", but a condition is boolean. Compare the value, or give the page a boolean (decision lib-ui UI-33)."
 				c = c + 1
-			string attr_problem = placeholders_check(tag_content, scope, check_names)
+			string attr_problem = placeholders_check(tag_content, scope, check_names, scope_types)
 			if attr_problem != ""
 				return attr_problem
 			if tag_name != "script" and tag_name != "style"
-				string inner_problem = template_check(inner, scope, check_names)
+				string inner_problem = template_check(inner, scope, check_names, scope_types)
 				if inner_problem != ""
 					return inner_problem
 		return ""
@@ -5860,7 +5990,9 @@ functions:
 	// The `{...}` placeholders of a text or a tag: each holds a name or a
 	// field path (E039) whose first name is a data name (E040). `{{ ... }}`
 	// and `\{` are literal braces.
-	string placeholders_check(string text, string names, boolean check_names)
+	// Where the type of the name is known (`types`), a field path starts at
+	// a value with fields and a whole value is no list or pairs (E056).
+	string placeholders_check(string text, string names, boolean check_names, string types)
 		integer pos = 0
 		while pos < text.length()
 			integer open = indexFrom(text, "\{", pos)
@@ -5890,8 +6022,53 @@ functions:
 				root = root.substring(0, dot)
 			if check_names and names.indexOf("," + root + ",") == -1
 				return "E040\t" + root
+			string root_type = data_type(types, root)
+			if root_type != ""
+				if dot != -1 and is_primitive_type(root_type)
+					return "E056\tthe placeholder \{" + held + "} reads a field of `" + root + "`, which is " + root_type + " and has no fields (decision lib-ui UI-33)."
+				if dot == -1 and (is_list_type(root_type) or root_type.startsWith("pairs"))
+					return "E056\tthe placeholder \{" + held + "} holds `" + root + "`, which is " + root_type + "; a list or pairs is not text. Go through it with cl-iterate, or read one of its fields (decision lib-ui UI-33)."
 			pos = close + 1
 		return ""
+
+	// The known type of data name `name` in `types` (",a=string,"); "" when
+	// it is not known or is `any`.
+	string data_type(string types, string name)
+		if not is_name(name)
+			return ""
+		integer at = types.indexOf("," + name + "=")
+		if at == -1
+			return ""
+		integer start_at = at + name.length() + 2
+		integer end_at = indexFrom(types, ",", start_at)
+		while end_at != -1 and types.substring(start_at, end_at).split("<").length() != types.substring(start_at, end_at).split(">").length()
+			end_at = indexFrom(types, ",", end_at + 1)
+		if end_at == -1
+			return ""
+		string found = types.substring(start_at, end_at)
+		if found == "any" or found == "any?"
+			return ""
+		return found
+
+	// `types` without the entry of `name` (a cl-iterate variable hides it).
+	string without_type(string types, string name)
+		string found = data_type(types, name)
+		if types.indexOf("," + name + "=") == -1
+			return types
+		integer at = types.indexOf("," + name + "=")
+		integer end_at = at + name.length() + 2 + found.length()
+		if found == ""
+			end_at = indexFrom(types, ",", at + 1)
+		return types.substring(0, at) + types.substring(end_at, types.length())
+
+	boolean is_list_type(string type_name)
+		return type_name.startsWith("list<") or type_name == "list"
+
+	boolean is_primitive_type(string type_name)
+		string plain = type_name
+		if plain.endsWith("?")
+			plain = plain.substring(0, plain.length() - 1)
+		return plain == "string" or plain == "integer" or plain == "number" or plain == "boolean"
 
 	// The names a directive expression reads (identifiers that are not a
 	// member after a dot, a keyword or a literal) are data names (E040).

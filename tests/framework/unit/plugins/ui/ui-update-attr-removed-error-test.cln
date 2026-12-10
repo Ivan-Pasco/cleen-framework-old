@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — ui.updateAttr is removed (convergence decision lib-ui
 // UI-59): the error names ui.setAttr / ui.removeAttr.
 // test-expect-compile-error: `ui.updateAttr` was removed

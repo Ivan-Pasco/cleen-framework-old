@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — onerror is removed from the event attributes
 // (convergence decision lib-ui UI-46): runtime errors are caught by an
 // error boundary. The attribute is a compile error that says so.

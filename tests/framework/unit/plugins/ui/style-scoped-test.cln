@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — <style scoped> is removed (convergence decision lib-ui
 // UI-52): component CSS lives in a CSS file under public/css/ that the page
 // or layout links. The element is a compile error that says so; a plain

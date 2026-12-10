@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — the `<screen name="X">` placement tag is removed
 // (convergence decision lib-ui UI-09): screens are not in the new language;
 // a component is placed with its tag. The tag is a compile error that says

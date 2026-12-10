@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — `<page auth=...>` / `<page roles=...>` are removed
 // (convergence decision lib-ui UI-17): a page declares no access rules;
 // routes.cln guards and the companion's guard() do. The attributes are a

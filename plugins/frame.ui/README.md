@@ -48,7 +48,8 @@ There is no `page` block (FRAME-UI-E048). A page is an `.html` file under
 `app/ui/web/pages/` (its URL comes from the file path) with an optional
 companion `.cln` next to it (`load()` / `guard()`) and an optional state
 companion `app/state/<page>.cln`. The names a page reads are checked when the
-program is built (FRAME-UI-E039, E040, E041). Layouts are `.html` files in
+program is built (FRAME-UI-E039, E040, E041, and E056 where a data name's
+type does not fit its use). Layouts are `.html` files in
 `app/ui/web/layouts/` with a `<slot></slot>`.
 
 ## Hydration Modes

@@ -49,8 +49,19 @@ package: TodoApp
 ```
 
 ```clean
-// app/data/models/Todo.cln
-data Todo:
+// app/entities/Todo.cln
+class Todo
+	public:
+		integer? id
+		string title = ""
+		integer completed = 0
+```
+
+```clean
+// app/data/TodoData.cln
+libraries: data
+
+data TodoData:
 	fields:
 		integer id primary generated
 		string title required
@@ -59,12 +70,16 @@ data Todo:
 
 ```clean
 // app/server/api/todos/index.cln
+import:
+	app/entities/Todo
+
 endpoints:
 	GET "/api/todos":
 		list<Todo> results = Todo.find:
-			order: id desc
+			order:
+				id desc
 
-		return json(results)
+		return server.json(results)
 ```
 
 ```bash

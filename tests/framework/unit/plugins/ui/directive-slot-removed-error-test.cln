@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — cl-slot is removed (convergence decision lib-ui UI-37):
 // child content is placed with the <slot> element. The directive is a
 // compile error that says so.

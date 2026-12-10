@@ -25,6 +25,7 @@ start:
 	test_placeholders()
 	test_page_template_check()
 	test_state_companion()
+	test_page_data_types()
 	test_computed_entries()
 	test_template_text_kept()
 	test_routes_guards()
@@ -273,23 +274,23 @@ functions:
 		expectTrue(template_error_code(text_expr("\{f()\}", false, false)) == "E039")
 		expectTrue(template_error_code(text_expr("\{\"x\"\}", false, false)) == "E039")
 		expectTrue(template_error_code(text_expr("\{\{ literal \}\}", false, false)) == "")
-		expectTrue(placeholders_check("a \{b\} \{\{c + 1\}\} \\\{d\}", ",b,", true) == "")
-		expectTrue(placeholders_check("\{x.y\}", ",b,", true) == "E040\tx")
-		expectTrue(placeholders_check("\{x.y\}", "", false) == "")
-		expectTrue(placeholders_check("\{count + 1\}", "", false) == "E039\tcount + 1")
+		expectTrue(placeholders_check("a \{b\} \{\{c + 1\}\} \\\{d\}", ",b,", true, ",") == "")
+		expectTrue(placeholders_check("\{x.y\}", ",b,", true, ",") == "E040\tx")
+		expectTrue(placeholders_check("\{x.y\}", "", false, ",") == "")
+		expectTrue(placeholders_check("\{count + 1\}", "", false, ",") == "E039\tcount + 1")
 
 	// Page templates at build time: removed forms, placeholders and the
 	// names a page reads (decisions lib-ui UI-17, UI-32, UI-33, UI-37..UI-52).
 	void test_page_template_check()
-		expectTrue(template_check("<ul><li cl-iterate=\"p, i in posts\" cl-if=\"p.shown\">\{i\}: \{p.title\}</li></ul><p>\{user.name\}</p>", ",posts,user,", true) == "")
-		expectTrue(template_check("<p>\{other\}</p>", ",posts,", true) == "E040\tother")
-		expectTrue(template_check("<p cl-if=\"count > 0 and not hidden\">x</p>", ",count,", true) == "E040\thidden")
-		expectTrue(template_check("<li cl-iterate=\"p in items\">\{p\}</li>", ",posts,", true) == "E040\titems")
-		expectTrue(template_check("<a href=\"/p/\{slug\}\">x</a>", ",", true) == "E040\tslug")
-		expectTrue(template_check("<p>\{index + 1\}</p>", ",index,", true) == "E039\tindex + 1")
-		expectTrue(template_check("<page auth=\"required\"></page><p>x</p>", ",", true) == "E049\t")
-		expectTrue(template_check("<style>a \{ color: red \}</style><p>\{\{ x \}\}</p>", ",", true) == "")
-		expectTrue(template_check("<p cl-if=\"s == \\\"open\\\"\">x</p>", ",s,", true) == "")
+		expectTrue(template_check("<ul><li cl-iterate=\"p, i in posts\" cl-if=\"p.shown\">\{i\}: \{p.title\}</li></ul><p>\{user.name\}</p>", ",posts,user,", true, ",") == "")
+		expectTrue(template_check("<p>\{other\}</p>", ",posts,", true, ",") == "E040\tother")
+		expectTrue(template_check("<p cl-if=\"count > 0 and not hidden\">x</p>", ",count,", true, ",") == "E040\thidden")
+		expectTrue(template_check("<li cl-iterate=\"p in items\">\{p\}</li>", ",posts,", true, ",") == "E040\titems")
+		expectTrue(template_check("<a href=\"/p/\{slug\}\">x</a>", ",", true, ",") == "E040\tslug")
+		expectTrue(template_check("<p>\{index + 1\}</p>", ",index,", true, ",") == "E039\tindex + 1")
+		expectTrue(template_check("<page auth=\"required\"></page><p>x</p>", ",", true, ",") == "E049\t")
+		expectTrue(template_check("<style>a \{ color: red \}</style><p>\{\{ x \}\}</p>", ",", true, ",") == "")
+		expectTrue(template_check("<p cl-if=\"s == \\\"open\\\"\">x</p>", ",s,", true, ",") == "")
 		// load() returns pairs literals: their keys are the data names.
 		string companion = "functions:\n\tany guard(Request request)\n\t\treturn none\n\n\tany load(Request request)\n\t\tif request.params.id == \"\"\n\t\t\treturn \{ user: none, error: \"missing\" \}\n\t\treturn \{ user: findUser(), posts: [] \}\n"
 		expectTrue(load_return_keys(companion) == ",user,error,posts,")
@@ -299,11 +300,13 @@ functions:
 	// A state companion (app/state/<page>.cln) gives its state values to the
 	// page with the same name (decision lib-ui UI-34).
 	void test_state_companion()
-		string state = "state:\n\tstring userName = \"\"\n\tboolean loading = true\n\n\tcomputed:\n\t\tstring displayName\n\t\t\tif userName == \"\"\n\t\t\t\treturn \"Guest\"\n\t\t\treturn userName\n\n\talways:\n\t\tuserName.length() < 99\n\nfunctions:\n\tvoid f()\n\t\tloading = false\n"
-		expectTrue(state_value_names(state) == ",userName,loading,displayName,")
+		string stateSource = "state:\n\tstring userName = \"\"\n\tboolean loading = true\n\n\tcomputed:\n\t\tstring displayName\n\t\t\tif userName == \"\"\n\t\t\t\treturn \"Guest\"\n\t\t\treturn userName\n\n\talways:\n\t\tuserName.length() < 99\n\nfunctions:\n\tvoid f()\n\t\tloading = false\n"
+		expectTrue(state_value_names(stateSource) == ",userName,loading,displayName,")
 		expectTrue(state_value_names("state:\n\tpublic:\n\t\tinteger n = 0\n") == ",n,")
 		expectTrue(state_value_names("") == ",")
-		string added = with_function(state, "\tany pages_x_state_values()\n\t\treturn \{ n: n \}\n")
+		// The declared types of the state values (decision lib-ui UI-33).
+		expectTrue(state_value_types(stateSource) == ",userName=string,loading=boolean,displayName=string,")
+		string added = with_function(stateSource, "\tany pages_x_state_values()\n\t\treturn \{ n: n \}\n")
 		expectTrue(added.contains("functions:\n\tany pages_x_state_values()\n\t\treturn \{ n: n \}\n\tvoid f()\n"))
 		expectTrue(with_function("state:\n\tinteger n\n", "\tany g()\n\t\treturn 1\n").endsWith("\nfunctions:\n\tany g()\n\t\treturn 1\n"))
 		string data = page_data_stmts("pages_x", true, "pages_x_state_values")
@@ -311,6 +314,25 @@ functions:
 		expectTrue(data.contains("\tstring __sd = json.dataToText(pages_x_state_values())\n"))
 		expectTrue(first_common_name(",a,b,", ",c,b,") == "b")
 		expectTrue(first_common_name(",a,", ",c,") == "")
+
+	// The known types of a page's data and where the template uses them
+	// (decision lib-ui UI-33, FRAME-UI-E056).
+	void test_page_data_types()
+		string companion = "functions:\n\tany load(Request request)\n\t\tlist<pairs<string, any>> posts = []\n\t\tany user = none\n\t\treturn \{ title: \"T\", count: 3, ratio: 0.5, open: true, posts: posts, user: user, tags: [] \}\n"
+		string types = load_return_types(companion)
+		expectTrue(types == ",title=string,count=integer,ratio=number,open=boolean,posts=list<pairs<string, any>>,user=any,tags=list,")
+		expectTrue(data_type(types, "posts") == "list<pairs<string, any>>")
+		expectTrue(data_type(types, "user") == "")
+		expectTrue(data_type(without_type(types, "posts"), "posts") == "")
+		expectTrue(data_type(without_type(types, "posts"), "open") == "boolean")
+		expectTrue(load_return_types("functions:\n\tany load(Request request)\n\t\tif true\n\t\t\treturn \{ a: 1 \}\n\t\treturn \{ a: \"x\" \}\n") == ",")
+		expectTrue(template_check("<li cl-iterate=\"p in title\">\{p}</li>", ",title,", true, types).startsWith("E056\t"))
+		expectTrue(template_check("<li cl-iterate=\"p in posts\">\{p.name}</li>", ",posts,", true, types) == "")
+		expectTrue(template_check("<p cl-if=\"count\">x</p>", ",count,", true, types).startsWith("E056\t"))
+		expectTrue(template_check("<p cl-if=\"not open\">x</p>", ",open,", true, types) == "")
+		expectTrue(template_check("<p>\{title.size}</p>", ",title,", true, types).startsWith("E056\t"))
+		expectTrue(template_check("<p>\{posts}</p>", ",posts,", true, types).startsWith("E056\t"))
+		expectTrue(template_check("<p>\{user.name}</p>", ",user,", true, types) == "")
 
 	// state: → computed: entries in the language's form (decision lib-ui UI-23).
 	void test_computed_entries()

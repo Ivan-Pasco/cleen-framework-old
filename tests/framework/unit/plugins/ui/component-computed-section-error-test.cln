@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — a component-level computed: section is removed
 // (convergence decision lib-ui UI-23): computed values are written inside
 // state:, as the language's computed state.

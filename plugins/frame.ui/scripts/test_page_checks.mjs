@@ -9,6 +9,11 @@
  *     companion's load() returns, the values of its state companion
  *     (app/state/<page>.cln) or cl-iterate variables (FRAME-UI-E040); a
  *     name in both load() and the state companion is FRAME-UI-E041;
+ *   - where the type of a data name is known (a state value's declared type,
+ *     a literal or a typed local variable returned by load()), it fits its
+ *     use: cl-iterate goes through a list, cl-if / cl-show read a boolean,
+ *     a field path starts at a value with fields and a text placeholder
+ *     holds no list or pairs (FRAME-UI-E056);
  *   - the removed forms are errors (<page auth/roles> FRAME-UI-E049, ...).
  *
  * fixtures/page_checks is built as written (every page valid; the pages are
@@ -124,6 +129,19 @@ async function main() {
 	await test('a name in a directive is checked: cl-if, cl-iterate collections', async () => {
 		fails(build('e040-if', { 'app/ui/web/pages/home.html': '<p cl-if="hidden">x</p>\n' }), 'FRAME-UI-E040', 'reads `hidden`');
 		fails(build('e040-iter', { 'app/ui/web/pages/home.html': '<li cl-iterate="p in items">{p}</li>\n' }), 'FRAME-UI-E040', 'reads `items`');
+	});
+
+	await test('the types of the page\'s data are checked where the template uses them (FRAME-UI-E056)', async () => {
+		fails(build('e056-iter', { 'app/ui/web/pages/home.html': '<li cl-iterate="t in title">{t}</li>\n' }),
+			'FRAME-UI-E056', 'home.html', '`title`', 'string', 'not a list');
+		fails(build('e056-field', { 'app/ui/web/pages/home.html': '<p>{title.name}</p>\n' }),
+			'FRAME-UI-E056', 'home.html', '{title.name}', 'string', 'has no fields');
+		fails(build('e056-if', { 'app/ui/web/pages/home.html': '<p cl-if="title">x</p>\n' }),
+			'FRAME-UI-E056', 'home.html', 'cl-if', '`title`', 'string', 'boolean');
+		fails(build('e056-text', { 'app/ui/web/pages/home.html': '<p>{posts}</p>\n' }),
+			'FRAME-UI-E056', 'home.html', '{posts}', 'list<any>', 'cl-iterate');
+		fails(build('e056-state', { 'app/ui/web/pages/dash.html': '<p cl-show="userName">x</p>\n' }),
+			'FRAME-UI-E056', 'dash.html', 'cl-show', '`userName`', 'string');
 	});
 
 	await test('a page without load() may not read data names', async () => {

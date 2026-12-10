@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — ui.fetch is removed (convergence decision lib-ui UI-44):
 // HTTP belongs to the client library, and the error says so.
 // test-expect-compile-error: `ui.fetch` was removed

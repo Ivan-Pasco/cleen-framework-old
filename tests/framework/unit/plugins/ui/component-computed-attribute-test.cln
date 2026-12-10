@@ -1,0 +1,33 @@
+// Test: frame.ui — a computed value of a component's state is read in an
+// attribute value as it is in text (issue #96; decision lib-ui UI-23, UI-32):
+// `<img src="{avatarUrl}">` renders the computed value.
+// Regression: the attribute interpolation kept the bare name, which is no
+// field of the component class, so the build failed with SEM002.
+
+libraries: ui
+
+component UserAvatar:
+	state:
+		string userId = "7"
+
+		computed:
+			string avatarUrl
+				return "/avatars/" + userId + ".png"
+
+	html:
+		<img src="{avatarUrl}" alt="{userId}"><p>{avatarUrl}</p>
+
+start:
+	string out = avatarPage()
+	string want = "<div><img src=\"/avatars/7.png\" alt=\"7\"><p>/avatars/7.png</p></div>"
+	if out == want
+		print("PASS: ui-component-computed-attribute")
+	else
+		print("FAIL: ui-component-computed-attribute")
+		print("  Expected: " + want)
+		print("  Actual:   " + out)
+
+functions:
+	string avatarPage()
+		html:
+			<div><user-avatar></user-avatar></div>

@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — cl-validate (and error-message) is removed (convergence
 // decision lib-ui UI-37): a form is validated with a validator rule set
 // through frame.client's form: section. The directive is a compile error

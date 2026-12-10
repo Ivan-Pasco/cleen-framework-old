@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — the `page Name:` block is removed (convergence decision
 // lib-ui UI-10): a page is an .html file under app/ui/web/pages/. The block
 // is a compile error that says so.

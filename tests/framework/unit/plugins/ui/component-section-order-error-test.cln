@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — the parts of a component body follow one order
 // (convergence decision lib-ui UI-24): settings, inputs:, state:,
 // functions:, html:, fallback:. html: before functions: is a compile error

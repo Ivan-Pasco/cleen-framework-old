@@ -1384,11 +1384,24 @@
 		el.__clUnmounted = true;
 		if (el.__clObserver) el.__clObserver.disconnect();
 		const unmount = instance && instance.exports[islandExportName(el, 'unmount')];
-		if (typeof unmount !== 'function') return;
-		try {
-			runInIsland(el, () => unmount());
-		} catch (err) {
-			console.error('[frame.ui] onUnmount of <' + el.getAttribute('data-island') + '> failed: ' + (err && err.message ? err.message : String(err)));
+		if (typeof unmount === 'function') {
+			try {
+				runInIsland(el, () => unmount());
+			} catch (err) {
+				console.error('[frame.ui] onUnmount of <' + el.getAttribute('data-island') + '> failed: ' + (err && err.message ? err.message : String(err)));
+			}
+		}
+		removeIslandShortcuts(el);
+	}
+
+	// The keyboard shortcuts an element's instance registered with
+	// ui.shortcut end with the element: after its onUnmount() ran, the ones
+	// it did not remove itself are removed.
+	function removeIslandShortcuts(el) {
+		const shortcuts = typeof window !== 'undefined' ? window.__cleanShortcuts : null;
+		if (!shortcuts) return;
+		for (const [id, reg] of shortcuts) {
+			if (reg.island === el) shortcuts.delete(id);
 		}
 	}
 

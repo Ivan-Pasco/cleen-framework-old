@@ -23,6 +23,9 @@ component ClickCounter:
 		void onMount()
 			count = count + 5
 			integer timer = ui.setTimeout("tick", 0)
+			// A shortcut the instance never removes: the runtime removes it
+			// when the element unmounts.
+			integer key = ui.shortcut("mod+k", "bump", "global")
 		void onUnmount()
 			ui.updateElement("#log", ui.getText("#log") + "u" + count.toString() + ";")
 	html:

@@ -1,3 +1,4 @@
+// cln migrate: keep
 // Test: frame.ui — cl-client is removed (convergence decision lib-ui UI-37):
 // the hydration mode is the `client` attribute of a component tag or the
 // component's `client` setting. The directive is a compile error that says
