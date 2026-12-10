@@ -10,6 +10,11 @@
 // form's POST.
 // Updated: convergence decision 04-libraries AUT-32 — auth.setSession /
 //   auth.csrf.generate() became auth.login(req, ...) / auth.csrf.rotate(req).
+// Updated: convergence decision lib-ui UI-10 — the `page Name:` block is
+//   removed; a form built in an html: block embeds the token itself
+//   (auth.csrf.token(req), as frame.auth's csrf-protection pattern shows),
+//   and rendering both forms keeps one valid token. UI-05: the template's
+//   own quotes stay as written.
 
 libraries: server, auth, ui
 
@@ -21,12 +26,6 @@ auth:
 		cookie = "test.sid"
 		timeoutMinutes = 5
 
-page TwoForms:
-	<div>
-		<form method="post" action="/a"><input name="x"></form>
-		<form method="post" action="/b"><input name="y"></form>
-	</div>
-
 endpoints:
 	GET "/test":
 		// auth.login gives the client a new token.
@@ -34,11 +33,10 @@ endpoints:
 		string token = auth.csrf.token(req)
 		boolean ok_token = token.length() > 0
 
-		TwoForms page = TwoForms()
-		string html = page.render()
-		string input = "<input type='hidden' name='_csrf' value='" + token + "'>"
+		string html = twoForms(auth.csrf.token(req)) + twoForms(auth.csrf.token(req))
+		string input = "<input type=\"hidden\" name=\"_csrf\" value=\"" + token + "\">"
 		// Both forms carry the token, and rendering did not replace it.
-		boolean ok_both = html.contains("<input name='x'>" + input) and html.contains("<input name='y'>" + input)
+		boolean ok_both = html.contains("<input name=\"x\">" + input) and html.contains("<input name=\"y\">" + input)
 		boolean ok_still_valid = auth.csrf.validate(req, token)
 
 		if ok_token and ok_both and ok_still_valid
@@ -49,3 +47,8 @@ endpoints:
 
 start:
 	print("[boot] csrf-form-token server ready")
+
+functions:
+	string twoForms(string csrfToken)
+		html:
+			<div><form method="post" action="/a"><input name="x"><input type="hidden" name="_csrf" value="{csrfToken}"></form><form method="post" action="/b"><input name="y"><input type="hidden" name="_csrf" value="{csrfToken}"></form></div>

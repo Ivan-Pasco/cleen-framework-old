@@ -19,9 +19,10 @@ state:
 
 functions:
 	// Step 1: the Delete button only remembers the target and opens the modal.
-	void askDelete()
-		targetId = ui.eventAttr("data-id")
-		targetName = ui.eventAttr("data-name")
+	// Its Event parameter carries the button's data-* attributes.
+	void askDelete(Event e)
+		targetId = e.dataset["id"] default ""
+		targetName = e.dataset["name"] default ""
 		integer s = ui.updateElement("#confirm-modal", renderModal(targetName))
 		ui.focus("#confirm-cancel")
 

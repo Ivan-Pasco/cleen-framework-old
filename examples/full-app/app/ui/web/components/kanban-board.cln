@@ -1,6 +1,6 @@
 // Kanban Board Component
 
-component: tag="kanban-board"
+component KanbanBoard:
 	html:
 		<div class="kanban-board">
 			<div class="kanban-column">

@@ -9,7 +9,7 @@
 #   3. request its routes and check the answers:
 #      - every page under app/ui/web/pages/ without a [param] segment is
 #        served (200) at its file-based URL (frame-ui-semantics UI-R001..R003),
-#        except pages a <page auth="required"> / roles= declaration or a
+#        except pages a companion guard() or a
 #        routes: guard protects (their example flow checks them);
 #      - every GET endpoint without a :param answers 200, or 401/403 when
 #        it is role-guarded;
@@ -124,12 +124,13 @@ print(head + "." + body + "." + sig)
 PY
 }
 
-# True when a page is protected by its <page auth="required"> / roles=
-# declaration or by a routes: guard pattern (the generic page check skips
-# it; the example's flow checks it).
+# True when a page is protected by its companion's guard() or by a routes:
+# guard pattern (the generic page check skips it; the example's flow checks
+# it). A page declares no access rules itself (decision lib-ui UI-17).
 page_is_protected() {
     local dir="$1" file="$2" url="$3"
-    grep -qE '<page[^>]*(auth="required"|roles=)' "$dir/$file" && return 0
+    local companion="${file%.html}.cln"
+    [ -f "$dir/$companion" ] && grep -qE 'any guard\(' "$dir/$companion" && return 0
     local pattern prefix
     while IFS= read -r pattern; do
         prefix="${pattern%%\**}"

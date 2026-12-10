@@ -1,7 +1,7 @@
 // Navbar component
 // Tag: <app-navbar>
 
-component: tag="app-navbar"
+component AppNavbar:
 	html:
 		<nav class="navbar">
 			<a href="/">Home</a>

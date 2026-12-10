@@ -1,6 +1,6 @@
 // Header component
 // Tag: <app-header>
 
-component: tag="app-header"
+component AppHeader:
 	html:
 		<header><nav><a href="/">My App</a></nav></header>

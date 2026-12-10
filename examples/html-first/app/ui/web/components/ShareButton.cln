@@ -1,7 +1,7 @@
 // ShareButton Component
 // Social media share buttons
 
-component: tag="share-button"
+component ShareButton:
 	html:
 		<div class="share-buttons">
 			<a href="#" class="share-btn share-btn-twitter" aria-label="Share on Twitter">

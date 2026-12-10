@@ -27,8 +27,9 @@ functions:
 
 	// Debounce: every keystroke starts a 300ms timer and counts it. Only the
 	// timer of the last keystroke finds the count back at zero and searches.
-	void queryChanged()
-		query = ui.eventValue()
+	// The handler reads the typed text from its InputEvent parameter.
+	void queryChanged(InputEvent e)
+		query = e.value default ""
 		pendingTimers = pendingTimers + 1
 		integer t = ui.setTimeout("runSearch", 300)
 

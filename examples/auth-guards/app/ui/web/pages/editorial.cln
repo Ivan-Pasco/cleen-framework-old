@@ -1,0 +1,12 @@
+// Companion of editorial.html: editors and admins only; anyone else is
+// sent to /forbidden (decision lib-ui UI-17).
+
+functions:
+	any guard(Request req)
+		Identity? who = auth.user(req)
+		if who is none
+			return server.redirect("/forbidden")
+		list<string> roles = who!.roles
+		if roles.contains("editor") or roles.contains("admin")
+			return none
+		return server.redirect("/forbidden")

@@ -1,0 +1,8 @@
+// Companion of login.html: visitors only; a signed-in user is sent to /
+// (decision lib-ui UI-17).
+
+functions:
+	any guard(Request req)
+		if auth.user(req) isnt none
+			return server.redirect("/")
+		return none

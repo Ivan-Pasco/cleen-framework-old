@@ -1,101 +1,66 @@
-# Clean UI Screens Example
+# Clean UI Components Example
 
-This example places screens on an HTML page. A screen is a core `screen Name:`
-block: a view with its own screen-scoped state and functions. frame.ui provides
-the `<screen>` tag that places a screen on a page.
-
-## Overview
-
-1. **Define screens** - `screen Name:` blocks with screen-scoped state and functions
-2. **Place them on a page** - Use `<screen name="Name">` tags in HTML pages
-3. **Choose hydration** - SSR-only, immediate, on-visible, or on-idle hydration
+This example places hydrated components on an HTML page. A component is a
+`component Name:` block in `app/ui/web/components/`: its state, its
+functions (the event handlers among them) and its `html:` template. The page
+places it with its tag. (The folder keeps its old name: before the
+convergence decisions lib-ui UI-09 and UI-23 it showed core `screen` blocks
+placed with a `<screen>` tag, which are removed.)
 
 ## Project Structure
 
 ```
 screens/
-├── main.cln                      # Package manifest (target: server)
+├── main.cln                          # Package manifest (target: server)
 ├── app/
 │   └── ui/
 │       └── web/
 │           ├── pages/
-│           │   └── index.html    # HTML page with embedded screens
-│           └── screens/
-│               ├── Counter.cln   # Counter screen definition
-│               └── TodoList.cln  # TodoList screen definition
+│           │   └── index.html        # HTML page that places the components
+│           └── components/
+│               ├── CounterPanel.cln  # <counter-panel>
+│               └── TodoPanel.cln     # <todo-panel>
 ├── public/css/style.css
 └── README.md
 ```
 
-## Screen Syntax
+## Component Syntax
 
-Screens are `screen Name:` blocks with screen-scoped state and functions.
-`render()` returns the screen markup through an `html:` block, and event
-attributes name the screen function to call (UI-B006):
+The header is `component Name:`; the tag comes from the name
+(`CounterPanel` → `<counter-panel>`). Settings are the first lines of the
+body (`client = "on"` hydrates every element of the component), then
+`state:`, `functions:` and `html:`, in that order. An event attribute names a
+function of the component; a handler that reads its event takes one
+parameter of the event's type:
 
 ```clean
-// app/ui/web/screens/Counter.cln (excerpt)
-screen Counter:
+// app/ui/web/components/TodoPanel.cln (excerpt)
+component TodoPanel:
+	client = "on"
+
 	state:
-		integer count = 0
-		string label = "Count"
+		string draft = ""
 
 	functions:
-		string render()
-			html:
-				<div class="counter-container">
-					<p class="counter-label" id="counter-display">{label}: {count.toString()}</p>
-					<div class="counter-buttons">
-						<button class="btn-decrement" onclick="decrement">-</button>
-						<button class="btn-increment" onclick="increment">+</button>
-						<button class="btn-reset" onclick="resetCount">Reset</button>
-					</div>
-				</div>
+		void typed(InputEvent e)
+			draft = e.value default ""
 
-		void increment()
-			count = count + 1
-			integer s = ui.updateElement("#counter-display", label + ": " + count.toString())
-
-		// decrement() and resetCount() follow the same pattern
+	html:
+		<input type="text" oninput="typed">
 ```
 
-### State Block
+A `{...}` placeholder in the template holds a name or a field path
+(`{count}`, `{user.name}`); a value that needs more is prepared in the state
+(`state:` → `computed:`).
 
-Screen state is declared inside the screen and lives as long as the screen.
-There is one copy of a screen's state, and only the screen's own functions can
-read or change it (SCOPE005):
-
-```clean
-state:
-	integer count = 0
-	string name = ""
-	boolean active = true
-```
-
-### Screen Functions
-
-A screen's functions are scoped under the screen's name, so two screens can
-both declare `render()`. Inside the screen they are called by their plain name;
-from outside they are called as `Screen.function()`:
-
-```clean
-start:
-	Counter.increment()
-	string markup = Counter.render()
-```
-
-## Placing Screens
-
-Use the `<screen>` tag in HTML pages. `name` selects the screen and `client`
-selects the hydration mode; the tag has no other attributes:
+## Placing Components
 
 ```html
-<!-- Server-rendered only -->
-<screen name="Counter"></screen>
-
-<!-- Immediate hydration -->
-<screen name="Counter" client="on"></screen>
+<counter-panel></counter-panel>
+<todo-panel client="visible"></todo-panel>
 ```
+
+A `client` attribute on the tag overrides the component's own setting.
 
 ### Hydration Modes
 
@@ -105,6 +70,7 @@ selects the hydration mode; the tag has no other attributes:
 | `on` | Immediate hydration on page load |
 | `visible` | Hydrate when element scrolls into viewport |
 | `idle` | Hydrate when browser is idle |
+| `only` | No server render; the browser renders it |
 
 ## Running the Example
 
@@ -124,13 +90,11 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 
 ## Generated Output
 
-Each `<screen name="Counter" client="on">` tag renders as:
+Each hydrated component tag renders as its markup inside an island
+wrapper, which the browser runtime hydrates with its own instance:
 
 ```html
-<div id='screen-Counter' data-screen='Counter' data-client='on'>
-	<!-- markup returned by Counter.render() -->
+<div data-island='counter-panel' data-client='on'>
+	<!-- the component's html: markup -->
 </div>
 ```
-
-When any screen on the page uses a `client` mode other than `off`, the page's
-hydration manifest lists it.

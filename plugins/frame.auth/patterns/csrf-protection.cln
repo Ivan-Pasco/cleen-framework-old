@@ -8,9 +8,9 @@
 // How it works (frame-auth-semantics AUTH-S006 / AUTH-S007, decisions AUT-14,
 // AUT-32):
 //   - Every client has one CSRF token, kept in its HttpOnly cl_csrf cookie,
-//     with or without a session. frame.ui adds <input type="hidden"
-//     name="_csrf"> with that token to every non-GET form it renders. A form
-//     you build yourself embeds auth.csrf.token(req) the same way.
+//     with or without a session. A form embeds it as
+//     <input type="hidden" name="_csrf" value="{csrfToken}">, the value from
+//     auth.csrf.token(req).
 //   - clean-server checks every POST / PUT / PATCH / DELETE request before the
 //     handler runs — anonymous forms such as login too: the token must come in
 //     the _csrf form field or the X-CSRF-Token header, or the answer is
@@ -25,19 +25,12 @@ auth:
 		cookie = "app.sid"
 		timeoutMinutes = 60
 
-page SettingsPage:
-	<form method="post" action="/settings">
-		<input type="text" name="display_name" placeholder="Display name">
-		<button type="submit">Save</button>
-	</form>
-
 endpoints:
-	// GET: render the form. frame.ui adds the hidden _csrf input.
+	// GET: render the form with the client's CSRF token.
 	GET "/settings":
 		if auth.user(req) is none
 			return server.redirect("/login")
-		SettingsPage page = SettingsPage()
-		return server.html(page.render())
+		return server.html(settingsForm(auth.csrf.token(req)))
 
 	// POST: runs only when the request carried the client's CSRF token.
 	POST "/settings":
@@ -53,3 +46,12 @@ endpoints:
 	// checks the provider's own signature instead.
 	POST "/hooks/payments" csrf("exempt"):
 		return server.json({received: true})
+
+functions:
+	string settingsForm(string csrfToken)
+		html:
+			<form method="post" action="/settings">
+				<input type="hidden" name="_csrf" value="{csrfToken}">
+				<input type="text" name="display_name" placeholder="Display name">
+				<button type="submit">Save</button>
+			</form>

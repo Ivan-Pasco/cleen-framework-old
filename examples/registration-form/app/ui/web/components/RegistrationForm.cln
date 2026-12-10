@@ -1,7 +1,9 @@
 // Registration Form Component
 // Renders the account creation form with art deco styling
 
-component: tag="registration-form", client="off"
+component RegistrationForm:
+	client = "off"
+
 
 	html:
 		<div class="page-container">

@@ -1,6 +1,6 @@
 // Header Component
 
-component: tag="site-header"
+component SiteHeader:
 	html:
 		<header class="site-header">
 			<nav class="container">

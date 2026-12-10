@@ -1,7 +1,7 @@
 // PostCard component
 // Tag: <post-card title="..." excerpt="..." author="..." date="...">
 
-component: tag="post-card"
+component PostCard:
 	inputs:
 		title: string = ""
 		excerpt: string = ""

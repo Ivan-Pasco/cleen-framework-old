@@ -1,18 +1,18 @@
 // Pattern: form-with-validation
 // Use when: any user input form that must show per-field errors before submission
-// Anti-pattern: validating only on submit and showing one generic error — put
-//   cl-validate on each field so every invalid field gets its own inline error
-//   next to it, and users know exactly what to fix.
+// Anti-pattern: validating only on submit and showing one generic error — check
+//   the submission against one validator rule set and show each field's error
+//   next to it, so users know exactly what to fix.
 //
-// cl-validate="required" | "email" (the only rules) reads the field's value
-// through cl-bind and, when the rule fails, renders
-// <span class="cl-validation-error">{error-message}</span> right after the field.
-// The check runs when the page renders on the server, so the POST handler
-// re-renders the form with the submitted values. The handler checks the same
-// rules again before saving: the server is always the authority.
-// A POST form in a page gets a hidden _csrf input with the client's CSRF
-// token, which the server checks on the POST (frame.auth); the auth: block
-// turns the check on.
+// The rules are written once, as a `validator` block. The POST handler
+// checks the submitted values against it and, when a field fails, renders
+// the form again with the values and each field's first problem. The server
+// is always the authority; a hydrated component can check the same rule set
+// before it sends anything with frame.client's form: section
+// (`rules = RegisterRules`). There is no cl-validate directive (decision
+// lib-ui UI-37).
+// A form embeds the client's CSRF token (auth.csrf.token(req)) as the
+// hidden _csrf input, which the server checks on the POST (frame.auth).
 
 libraries: ui, server, auth
 
@@ -21,41 +21,46 @@ auth:
 		cookie = "app.sid"
 		timeoutMinutes = 60
 
-// Server state is per request: these hold the values of the request being handled.
-state:
-	string name = ""
-	string email = ""
-	boolean submitted = false
-
-// The validated fields render only after a submit, so a fresh form shows no errors.
-page RegisterPage:
-	<main>
-		<form method="post" action="/register" class="register-form">
-			<div cl-if="submitted">
-				<input name="name" value="{name}" placeholder="Name" cl-bind="name" cl-validate="required" error-message="Enter your name">
-				<input name="email" type="email" value="{email}" placeholder="Email" cl-bind="email" cl-validate="email" error-message="Enter a valid email address">
-			</div>
-			<div cl-else>
-				<input name="name" placeholder="Name">
-				<input name="email" type="email" placeholder="Email">
-			</div>
-			<button type="submit">Create account</button>
-		</form>
-	</main>
+validator RegisterRules:
+	field name:
+		required: true
+	field email:
+		required: true
+		match: "email"
 
 endpoints:
 	GET "/register":
-		RegisterPage page = RegisterPage()
-		return server.html(page.render())
+		return server.html(registerForm(auth.csrf.token(req), "", "", {}))
 
 	POST "/register":
 		pairs<string, string> form = req.form
-		name = (form["name"] default "").trim()
-		email = (form["email"] default "").trim()
-		boolean emailOk = email.indexOf("@") > 0 and email.indexOf(".") != -1
-		if name.length() == 0 or emailOk == false
-			submitted = true
-			RegisterPage page = RegisterPage()
-			return server.html(page.render(), 422)
+		string name = (form["name"] default "").trim()
+		string email = (form["email"] default "").trim()
+		ValidationResult result = RegisterRules.check({name: name, email: email})
+		if not result.ok
+			pairs<string, string> errors = {}
+			iterate problem in result.errors
+				if not errors.has(problem.field)
+					errors[problem.field] = problem.message
+			return server.html(registerForm(auth.csrf.token(req), name, email, errors), 422)
 		// Valid: create the account here, then leave the form.
 		return server.redirect("/welcome")
+
+functions:
+	// A placeholder holds a name: each field's error is prepared first.
+	string registerForm(string csrfToken, string name, string email, pairs<string, string> errors)
+		string nameError = errors["name"] default ""
+		string emailError = errors["email"] default ""
+		boolean hasNameError = nameError != ""
+		boolean hasEmailError = emailError != ""
+		html:
+			<main>
+				<form method="post" action="/register" class="register-form">
+					<input type="hidden" name="_csrf" value="{csrfToken}">
+					<input name="name" value="{name}" placeholder="Name">
+					<span class="field-error" cl-if="hasNameError">{nameError}</span>
+					<input name="email" type="email" value="{email}" placeholder="Email">
+					<span class="field-error" cl-if="hasEmailError">{emailError}</span>
+					<button type="submit">Create account</button>
+				</form>
+			</main>

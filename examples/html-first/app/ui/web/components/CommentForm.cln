@@ -1,7 +1,7 @@
 // CommentForm Component
 // Simple comment form (static SSR)
 
-component: tag="comment-form"
+component CommentForm:
 	html:
 		<form class="comment-form" action="/api/comments" method="POST">
 			<textarea name="content" placeholder="Write a comment..." rows="4" required></textarea>

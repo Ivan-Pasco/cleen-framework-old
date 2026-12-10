@@ -1,7 +1,7 @@
 // NewsletterForm Component
 // Simple newsletter form (static SSR)
 
-component: tag="newsletter-form"
+component NewsletterForm:
 	html:
 		<form class="newsletter-form" action="/api/subscribe" method="POST">
 			<div class="form-row">

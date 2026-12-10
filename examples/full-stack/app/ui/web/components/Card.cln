@@ -1,7 +1,7 @@
 // Card component
 // Tag: <ui-card title="..." content="...">
 
-component: tag="ui-card"
+component UiCard:
 	inputs:
 		title: string = ""
 		content: string = ""

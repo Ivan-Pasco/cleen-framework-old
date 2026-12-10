@@ -1,0 +1,42 @@
+// TodoPanel - interactive todo list component
+// Component state with text input and list rendering. The input's handler
+// reads the typed text from its InputEvent (decision lib-ui UI-40).
+
+component TodoPanel:
+	client = "on"
+
+	state:
+		string items = ""
+		integer itemCount = 0
+		string draft = ""
+
+	functions:
+		void typed(InputEvent e)
+			draft = e.value default ""
+
+		void addItem()
+			if draft != ""
+				items = items + draft + "\n"
+				itemCount = itemCount + 1
+				draft = ""
+				integer s = ui.updateElement("#todo-title", "Todo List (" + itemCount.toString() + " items)")
+				s = ui.updateElement("#todo-list", "<pre>" + items + "</pre>")
+
+		void clearAll()
+			items = ""
+			itemCount = 0
+			integer s = ui.updateElement("#todo-title", "Todo List (0 items)")
+			s = ui.updateElement("#todo-list", "<pre></pre>")
+
+	html:
+		<div class="todo-container">
+			<h2 id="todo-title">Todo List ({itemCount} items)</h2>
+			<div class="todo-input">
+				<input type="text" class="todo-input-field" placeholder="Add new item..." oninput="typed">
+				<button class="btn-add" onclick="addItem">Add</button>
+			</div>
+			<div class="todo-items" id="todo-list">
+				<pre>{items}</pre>
+			</div>
+			<button class="btn-clear" onclick="clearAll">Clear All</button>
+		</div>

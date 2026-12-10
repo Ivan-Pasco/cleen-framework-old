@@ -1,7 +1,7 @@
 // Header component
 // Tag: <blog-header>
 
-component: tag="blog-header"
+component BlogHeader:
 	html:
 		<header class="site-header">
 			<nav>

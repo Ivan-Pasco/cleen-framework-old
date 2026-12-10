@@ -1,0 +1,8 @@
+// Companion of [slug].html: the slug from the URL is the page's data
+// (a page reads only what its companion's load() returns, decision
+// lib-ui UI-33).
+
+functions:
+	any load(Request request)
+		string slug = request.params.slug.asString() onError ""
+		return { slug: slug }

@@ -10,7 +10,9 @@
 
 libraries: ui, client
 
-component UserForm: client="on"
+component UserForm:
+	client = "on"
+
 	// fields = [name, email] declares one text state per field (cl-bind keeps
 	// them in sync with the inputs); submitUser() posts {"name":..,"email":..}.
 	form: "/api/users" as user

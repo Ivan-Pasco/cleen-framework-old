@@ -1,6 +1,6 @@
 // Stats Card Component
 
-component: tag="stats-card"
+component StatsCard:
 	html:
 		<div class="stats-card">
 			<span class="stats-value">--</span>

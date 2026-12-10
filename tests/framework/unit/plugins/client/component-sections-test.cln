@@ -10,6 +10,8 @@
 // Updated: convergence decision lib-client CLI-09, CLI-12 — replaces
 // form-parser-test and form-submit-state-test (top-level form: with
 // `required` words and unprefixed state).
+// Updated: convergence decision lib-ui UI-07 / UI-20 (`component Name:` with
+// settings as body lines).
 
 libraries: ui, client
 
@@ -18,7 +20,9 @@ validator TaskRules:
 		required: true
 		minLength: 3
 
-component TaskPanel: client="on"
+component TaskPanel:
+	client = "on"
+
 	load: "/api/tasks" as tasks
 
 	load: "/api/stats" as stats

@@ -141,7 +141,7 @@ endpoints:
 
 ```clean
 // app/ui/web/components/PostCard.cln
-component: tag="post-card"
+component PostCard:
 	inputs:
 		title: string = ""
 		excerpt: string = ""

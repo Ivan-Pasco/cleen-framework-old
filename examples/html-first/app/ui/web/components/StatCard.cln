@@ -1,7 +1,7 @@
 // StatCard Component
 // Displays a statistic placeholder
 
-component: tag="stat-card"
+component StatCard:
 	html:
 		<div class="stat-card">
 			<span class="stat-value">--</span>

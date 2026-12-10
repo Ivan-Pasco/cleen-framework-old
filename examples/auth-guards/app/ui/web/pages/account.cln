@@ -1,0 +1,8 @@
+// Companion of account.html: only a signed-in user sees the page (the
+// page itself declares no access rules, decision lib-ui UI-17).
+
+functions:
+	any guard(Request req)
+		if auth.user(req) is none
+			return server.redirect("/login")
+		return none

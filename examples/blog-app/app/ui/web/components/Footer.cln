@@ -1,7 +1,7 @@
 // Footer component
 // Tag: <app-footer>
 
-component: tag="app-footer"
+component AppFooter:
 	html:
 		<footer>
 			<p>Blog App - Built with Frame Framework</p>

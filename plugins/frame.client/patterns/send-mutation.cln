@@ -10,7 +10,9 @@
 
 libraries: ui, client
 
-component TaskActions: client="on"
+component TaskActions:
+	client = "on"
+
 	inputs:
 		string taskId
 

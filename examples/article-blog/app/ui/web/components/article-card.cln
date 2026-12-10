@@ -1,6 +1,6 @@
 // Article Card Component
 
-component: tag="article-card"
+component ArticleCard:
 	html:
 		<article class="article-card">
 			<div class="card-image">

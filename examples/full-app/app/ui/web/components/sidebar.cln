@@ -1,6 +1,6 @@
 // Sidebar Component - Project Navigation
 
-component: tag="app-sidebar"
+component AppSidebar:
 	html:
 		<aside class="sidebar">
 			<div class="sidebar-header">

@@ -1,0 +1,37 @@
+// CounterPanel - interactive counter component
+// Component state and event handlers; the buttons name the component's
+// functions (decisions lib-ui UI-09, UI-23: components replace screens,
+// handlers are functions).
+
+component CounterPanel:
+	client = "on"
+
+	state:
+		integer count = 0
+		string label = "Count"
+
+	functions:
+		void increment()
+			count = count + 1
+			show()
+
+		void decrement()
+			count = count - 1
+			show()
+
+		void resetCount()
+			count = 0
+			show()
+
+		void show()
+			integer s = ui.updateElement("#counter-display", label + ": " + count.toString())
+
+	html:
+		<div class="counter-container">
+			<p class="counter-label" id="counter-display">{label}: {count}</p>
+			<div class="counter-buttons">
+				<button class="btn-decrement" onclick="decrement">-</button>
+				<button class="btn-increment" onclick="increment">+</button>
+				<button class="btn-reset" onclick="resetCount">Reset</button>
+			</div>
+		</div>

@@ -5,7 +5,9 @@
 
 libraries: ui, client
 
-component PostsPanel: client="on"
+component PostsPanel:
+	client = "on"
+
 	state:
 		string postId = "a/b"
 		string title = "T \"q\""

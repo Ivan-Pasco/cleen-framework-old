@@ -1,6 +1,6 @@
 // Header Component - Navigation Bar
 
-component: tag="app-header"
+component AppHeader:
 	html:
 		<header class="app-header">
 			<div class="header-left">

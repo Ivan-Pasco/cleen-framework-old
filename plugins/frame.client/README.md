@@ -59,7 +59,9 @@ Any HTTP status is a response. No response at all (network, DNS, CORS, an `api.u
 ## Component Sections
 
 ```clean
-component TaskPanel: client="on"
+component TaskPanel:
+	client = "on"
+
 	load: "/api/tasks" as tasks
 		onSuccess = tasksLoaded
 

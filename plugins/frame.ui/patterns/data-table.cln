@@ -80,6 +80,9 @@ functions:
 		string baseValue = "/users?q=" + qs + "&sort=" + sort + "&dir=" + dir + "&page="
 		string prevUrl = baseValue + (result.currentPage - 1).toString()
 		string nextUrl = baseValue + (result.currentPage + 1).toString()
+		// A placeholder holds a name or a field path: prepare text first.
+		string pageText = result.currentPage.toString()
+		string pagesText = result.totalPages.toString()
 		html:
 			<section class="data-table">
 				<form method="get" action="/users">
@@ -102,7 +105,7 @@ functions:
 				</table>
 				<nav class="pagination">
 					<a cl-if="result.hasPrev" href="{prevUrl}">Previous</a>
-					<span>Page {result.currentPage.toString()} of {result.totalPages.toString()}</span>
+					<span>Page {pageText} of {pagesText}</span>
 					<a cl-if="result.hasNext" href="{nextUrl}">Next</a>
 				</nav>
 			</section>

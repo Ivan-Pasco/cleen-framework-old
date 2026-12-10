@@ -1,6 +1,6 @@
 // Task Form Component
 
-component: tag="task-form"
+component TaskForm:
 	html:
 		<form class="task-form" action="/api/tasks" method="POST">
 			<h2>Create Task</h2>

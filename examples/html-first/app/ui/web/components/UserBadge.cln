@@ -1,7 +1,7 @@
 // UserBadge Component
 // Displays a user avatar and name
 
-component: tag="user-badge"
+component UserBadge:
 	html:
 		<div class="user-badge">
 			<img src="/images/default-avatar.png" alt="" class="avatar">

@@ -1,13 +1,8 @@
-// Page routes and the registration form handler.
-// /dashboard is registered by frame.ui from the dashboard.cln page companion.
+// The registration form handler. The pages (/, /register, /dashboard)
+// are routed by frame.ui from app/ui/web/pages/ (render() is removed,
+// decision lib-ui UI-43).
 
 endpoints:
-	GET "/":
-		return render("index")
-
-	GET "/register":
-		return render("register")
-
 	// Form post from register.html (application/x-www-form-urlencoded).
 	POST "/register":
 		pairs<string, string> form = req.form

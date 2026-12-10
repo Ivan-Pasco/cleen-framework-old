@@ -1,6 +1,6 @@
 // Task Card Component
 
-component: tag="task-card"
+component TaskCard:
 	html:
 		<div class="task-card">
 			<h4>Sample Task</h4>

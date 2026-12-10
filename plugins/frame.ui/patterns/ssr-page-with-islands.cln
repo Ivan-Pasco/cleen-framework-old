@@ -15,7 +15,7 @@
 //    <head><title>{category}</title><link rel="stylesheet" href="/public/css/app.css"></head>
 //    <body>
 //        <site-header></site-header>
-//        <screen name="StockFilter" client="on"></screen>
+//        <stock-filter client="on"></stock-filter>
 //        <main class="product-grid">
 //            <h1>{category} ({count})</h1>
 //            <p cl-if="count == 0">No products in this category.</p>
@@ -26,12 +26,12 @@
 //
 // 2. app/ui/web/pages/products/[category].cln — companion: load() (and an
 //    optional guard()) run on the server for every request. Below.
-// 3. app/ui/web/components/*.cln and screens — the tags used by the shell. Below.
+// 3. app/ui/web/components/*.cln — the components the shell's tags place. Below.
 //
-// Hydration (client= on the tag): off (default) = server HTML only, no JS;
-// on = hydrate at load; visible = when scrolled into view; idle = when the
-// browser is idle. frame.ui adds the browser runtime only to pages with a
-// hydrated island.
+// Hydration (the component's `client = "..."` setting, or client= on the tag):
+// off (default) = server HTML only, no JS; on = hydrate at load; visible =
+// when scrolled into view; idle = when the browser is idle. frame.ui adds the
+// browser runtime only to pages with a hydrated island.
 
 libraries: ui, server, data
 
@@ -46,7 +46,7 @@ data Product:
 // ─── 2. COMPANION: the only source of the shell's {values} ────────────────────
 functions:
 	any load(Request request)
-		string category = request.params.category
+		string category = request.params.category.asString() onError ""
 		list<Product> products = Product.find:
 			where:
 				category == category
@@ -54,41 +54,40 @@ functions:
 		return { category: category, count: products.length(), products: products }
 
 // ─── 3a. STATIC COMPONENTS (client="off"): plain HTML, zero JS ────────────────
-component: tag="site-header"
+component SiteHeader:
 	html:
 		<header class="site-header">
 			<a href="/" class="logo">My Store</a>
 			<nav><a href="/products/all">All products</a></nav>
 		</header>
 
-component: tag="product-card"
+component ProductCard:
 	inputs:
 		string name
 		string price
 		integer stock
 
 	html:
-		<article class="product-card" data-stock="{stock.toString()}">
+		<article class="product-card" data-stock="{stock}">
 			<h2 class="product-card-name">{name}</h2>
 			<p class="product-card-price">{price}</p>
 			<p class="product-card-stock" cl-if="stock == 0">Sold out</p>
 		</article>
 
-// ─── 3b. ONE ISLAND: placed with <screen name="StockFilter" client="on"> ──────
-// Its handlers run in the browser (StockFilter.toggle); it changes the
-// server-rendered grid through ui.* calls instead of re-rendering it.
-screen StockFilter:
-	state:
-		boolean onlyInStock = false
+// ─── 3b. ONE ISLAND: a hydrated component, placed with <stock-filter> ─────────
+// Its handlers run in the browser; it changes the server-rendered grid
+// through ui.* calls instead of re-rendering it. The handler reads the
+// checkbox from its InputEvent.
+component StockFilter:
+	client = "on"
 
 	functions:
-		string render()
-			html:
-				<label class="stock-filter"><input type="checkbox" onchange="toggle"> In stock only</label>
-
-		void toggle()
-			onlyInStock = not onlyInStock
+		void toggle(InputEvent e)
+			boolean onlyInStock = e.checked default false
 			if onlyInStock
 				integer s = ui.queryAddClass(".product-card[data-stock='0']", "is-hidden")
 			else
 				integer s = ui.queryRemoveClass(".product-card[data-stock='0']", "is-hidden")
+
+	html:
+		<label class="stock-filter"><input type="checkbox" onchange="toggle"> In stock only</label>
