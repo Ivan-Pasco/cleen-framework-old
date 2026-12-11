@@ -16,7 +16,7 @@ start:
 	print("[boot] server-websocket-conn-value server ready")
 
 functions:
-	welcome(LiveConnection connection)
+	void welcome(LiveConnection connection)
 		connection.join("lobby")
 		if connection.id().length() == 36
 			print("PASS: server-websocket-conn-value")

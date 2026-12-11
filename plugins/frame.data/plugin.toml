@@ -1,7 +1,7 @@
 [plugin]
 name = "frame.data"
-version = "4.0.0"
-description = "ORM and database plugin for Clean Language. v4.0.0 (Phase 5 slice 5.3): an entity class (app/entities/) and its data companion `data <Entity>Data:` (app/data/), Database.save/delete returning nothing, the query DSL on the entity name (find, first, findOrFail, count, exists, paginate, cursor) with one-line value clauses and block list clauses, `<Entity>.data.<query>`, transactions, migrations, report classes with db.queryAs and raw SQL with db.query: / db.execute:. The one-class `data M:` form, M.migrate(), join:/group:/having:, JSON-path conditions and the db.* function forms were removed."
+version = "4.0.1"
+description = "ORM and database plugin for Clean Language. v4.0.1: a `transaction:` block guards each statement of its body with its own `onError:` (roll back, then raise) instead of a stand-alone region `onError:` (ERR-11, compiler 0.33.232). v4.0.0 (Phase 5 slice 5.3): an entity class (app/entities/) and its data companion `data <Entity>Data:` (app/data/), Database.save/delete returning nothing, the query DSL on the entity name (find, first, findOrFail, count, exists, paginate, cursor) with one-line value clauses and block list clauses, `<Entity>.data.<query>`, transactions, migrations, report classes with db.queryAs and raw SQL with db.query: / db.execute:. The one-class `data M:` form, M.migrate(), join:/group:/having:, JSON-path conditions and the db.* function forms were removed."
 author = "Clean Language Team"
 license = "MIT"
 

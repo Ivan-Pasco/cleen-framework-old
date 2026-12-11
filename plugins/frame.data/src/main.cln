@@ -4046,23 +4046,111 @@ functions:
 			pos = e + 1
 		return out
 
-	// DAT-T002: an error in the body rolls the transaction back. A
-	// standalone `onError:` covers the statements of its own block, so the
-	// body sits in a block of its own: an error from db.begin() (nothing to
-	// roll back) or from db.commit() (the host has already ended the
-	// transaction) is not routed through the rollback handler and keeps its
-	// own message.
+	// DAT-T002: an error in the body rolls the transaction back. Each
+	// statement of the body that can fail gets its own `onError` handler
+	// (ERR-11: `onError` follows the one expression it handles), which rolls
+	// back and raises the error again; an `error(...)` in the body rolls back
+	// first. An error from db.begin() (nothing to roll back) or from
+	// db.commit() (the host has already ended the transaction) is not routed
+	// through the rollback and keeps its own message.
 	string build_transaction_src(string body)
 		string result = "if _db_begin() == 0\n"
 		result = result + "\terror(\"backend-unavailable: transaction could not begin\")\n"
-		result = result + "if true\n"
-		result = result + indent_lines(dedent_block_body(body))
-		result = result + "\tonError:\n"
-		result = result + "\t\t_db_rollback()\n"
-		result = result + "\t\terror(error)\n"
+		result = result + guard_transaction_body(dedent_block_body(body))
 		result = result + "if _db_commit() == 0\n"
 		result = result + "\terror(\"transaction-finished: transaction could not commit\")\n"
 		return result
+
+	// The leading tabs of `line`.
+	string leading_tabs(string line)
+		integer t = 0
+		while t < line.length() and line.substring(t, t + 1) == "\t"
+			t = t + 1
+		return line.substring(0, t)
+
+	// How much `line` changes the bracket depth, outside text and comments.
+	integer bracket_change(string line)
+		integer depth = 0
+		integer i = 0
+		boolean in_text = false
+		while i < line.length()
+			string c = line.substring(i, i + 1)
+			if in_text
+				if c == "\\"
+					i = i + 1
+				else if c == "\""
+					in_text = false
+			else if c == "\""
+				in_text = true
+			else if c == "/" and line.substring(i, i + 2) == "//"
+				i = line.length()
+			else if c == "(" or c == "[" or c == "\{"
+				depth = depth + 1
+			else if c == ")" or c == "]" or c == "\}"
+				depth = depth - 1
+			i = i + 1
+		return depth
+
+	// The rollback handler of a statement indented with `indent`.
+	string rollback_handler(string indent)
+		return indent + "\t_db_rollback()\n" + indent + "\terror(error)\n"
+
+	// Whether a statement starting with `t` takes a rollback handler: a
+	// statement with a call that is not control flow, `print`, `error`, or
+	// already handled.
+	boolean takes_rollback(string t)
+		if not t.contains("(")
+			return false
+		if t.startsWith("if ") or t.startsWith("else") or t.startsWith("iterate ") or t.startsWith("while ")
+			return false
+		if t.startsWith("print(") or t.startsWith("error(") or t.startsWith("return") or t.startsWith("//")
+			return false
+		if t.endsWith("onError:") or t.contains(" onError ")
+			return false
+		return true
+
+	// The transaction body with a rollback for every statement that can
+	// fail: a call gets ` onError:` and the rollback handler; a block
+	// expression (`Account a = Account.findOrFail:` with its sub-blocks)
+	// gets the handler on the line after its block; `error(...)` rolls back
+	// first. Control-flow lines keep their place; their bodies are guarded
+	// line by line.
+	string guard_transaction_body(string body)
+		list<string> lines = body.split("\n")
+		string out = ""
+		integer i = 0
+		while i < lines.length()
+			string ln = lines[i]
+			string t = ln.trim()
+			string indent = leading_tabs(ln)
+			if t.length() == 0
+				i = i + 1
+			else if t.startsWith("error(")
+				out = out + indent + "_db_rollback()\n" + ln + "\n"
+				i = i + 1
+			else if t.endsWith(":") and not t.endsWith("onError:") and not t.startsWith("else") and bracket_change(t) == 0
+				// A block expression: its block is copied as written.
+				out = out + ln + "\n"
+				i = i + 1
+				while i < lines.length() and (lines[i].trim().length() == 0 or leading_tabs(lines[i]).length() > indent.length())
+					if lines[i].trim().length() > 0
+						out = out + lines[i] + "\n"
+					i = i + 1
+				out = out + indent + "onError:\n" + rollback_handler(indent)
+			else
+				// One statement, which may run over lines inside brackets.
+				integer depth = bracket_change(ln)
+				string statement = ln
+				i = i + 1
+				while depth > 0 and i < lines.length()
+					statement = statement + "\n" + lines[i]
+					depth = depth + bracket_change(lines[i])
+					i = i + 1
+				if takes_rollback(t)
+					out = out + statement + " onError:\n" + rollback_handler(indent)
+				else
+					out = out + statement + "\n"
+		return out
 
 	integer expand_transaction(integer:32 ctx, string body)
 		_ctx_set_error_context(ctx, "FRAME-DATA-E014", "expand_transaction")

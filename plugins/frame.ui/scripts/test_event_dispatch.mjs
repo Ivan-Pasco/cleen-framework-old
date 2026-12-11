@@ -10,7 +10,7 @@
  *      with a print-only harness: its stdout is the markup frame.ui renders
  *      from an html: block (event attributes kept as written).
  *   2. That markup becomes the document body; fixtures/event_dispatch.cln
- *      (browser target, the handlers + a screen rendered through an html:
+ *      (browser target, the handlers + a counter rendered through an html:
  *      block that keeps `onclick="..."` as written) is loaded by loader.js.
  *   3. DOM events are dispatched and the handlers' effects read back.
  *      Handlers that read their event get one typed parameter (Event,
@@ -250,11 +250,11 @@ async function main() {
 
 	await test('onclick="name" from an html: block is taken over by the runtime (no inline handler left)', async () => {
 		const btn = doc.querySelector('#inc');
-		if (!btn) throw new Error('screen markup was not rendered');
+		if (!btn) throw new Error('counter markup was not rendered');
 		eq(btn.getAttribute('onclick'), null, 'inline onclick attribute');
 	});
 
-	await test('a screen handler resolves to the screen-scoped export (Counter.increment)', async () => {
+	await test('a handler named in an html: block resolves to its export (increment)', async () => {
 		click(doc.querySelector('#inc'));
 		click(doc.querySelector('#inc'));
 		eq(doc.querySelector('#count').textContent, '2', '#count');

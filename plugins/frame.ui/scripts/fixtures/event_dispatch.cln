@@ -1,6 +1,6 @@
 // Fixture for test_event_dispatch.mjs — the browser half. Declares the
 // handlers the server-rendered page (event_dispatch_page.cln) names, and
-// renders the Counter screen through an html: block, whose event attributes
+// renders the counter through an html: block, whose event attributes
 // reach the DOM as written (onclick="increment"). Every top-level handler
 // appends its name to `log` and writes it to #log; the test reads it back.
 // Handlers that read their event take one parameter of the event's type
@@ -8,38 +8,37 @@
 // event and the element the handler is attached to.
 // Updated: convergence decision lib-ui UI-40 (ui.eventAttr is removed;
 // topClick reads e.dataset).
+// Updated: convergence decision 03-stdlib-state-async-testing STA-02 (the
+// `screen Counter:` block was removed; its state and functions are the
+// file's own).
 
 libraries: ui
 
 start:
-	ui.updateElement("#screen-host", Counter.render())
+	ui.updateElement("#screen-host", renderCounter())
 	ui.onEvent(".search", "input", "search")
 	integer k = ui.shortcut("mod+k", "palette", "global")
 
 state:
 	string log = ""
-
-screen Counter:
-	state:
-		integer count = 0
-
-	functions:
-		string render()
-			html:
-				<div class="counter">
-					<span id="count">0</span>
-					<button id="inc" onclick="increment">+</button>
-					<input id="esc" onkeydown.escape="escKey">
-				</div>
-
-		void increment()
-			count = count + 1
-			ui.updateElement("#count", count.toString())
-
-		void escKey()
-			ui.updateElement("#count", "esc")
+	integer count = 0
 
 functions:
+	string renderCounter()
+		html:
+			<div class="counter">
+				<span id="count">0</span>
+				<button id="inc" onclick="increment">+</button>
+				<input id="esc" onkeydown.escape="escKey">
+			</div>
+
+	void increment()
+		count = count + 1
+		ui.updateElement("#count", count.toString())
+
+	void escKey()
+		ui.updateElement("#count", "esc")
+
 	void record(string name)
 		log = log + name + ";"
 		ui.updateElement("#log", log)

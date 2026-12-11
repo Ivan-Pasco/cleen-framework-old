@@ -18,13 +18,13 @@ state:
 	boolean darkMode = true
 
 functions:
-	updateDisplay()
+	void updateDisplay()
 		ui.updateElement("#count-value", count.toString())
 		ui.updateElement("#clicks-value", clicks.toString())
 		ui.updateElement("#progress-label", progress.toString() + "% complete")
 		ui.setStyle(".progress-bar", "width", progress.toString() + "%")
 
-	increment()
+	void increment()
 		count = count + 1
 		clicks = clicks + 1
 		updateDisplay()
@@ -35,18 +35,18 @@ functions:
 		if count == 100
 			ui.updateElement("#status-msg", "LEGENDARY! 100!")
 
-	decrement()
+	void decrement()
 		count = count - 1
 		clicks = clicks + 1
 		updateDisplay()
 
-	resetCount()
+	void resetCount()
 		count = 0
 		clicks = clicks + 1
 		updateDisplay()
 		ui.updateElement("#status-msg", "Counter reset to zero")
 
-	progressUp()
+	void progressUp()
 		progress = progress + 10
 		clicks = clicks + 1
 		if progress > 100
@@ -55,14 +55,14 @@ functions:
 		if progress == 100
 			ui.updateElement("#status-msg", "Progress complete!")
 
-	progressDown()
+	void progressDown()
 		progress = progress - 10
 		clicks = clicks + 1
 		if progress < 0
 			progress = 0
 		updateDisplay()
 
-	toggleTheme()
+	void toggleTheme()
 		darkMode = not darkMode
 		clicks = clicks + 1
 		ui.toggleClass(".dashboard", "dark")

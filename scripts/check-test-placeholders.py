@@ -56,6 +56,11 @@ DOT_NAMESPACES = (
     "form.", "server.", "file.",
 )
 
+# Text methods that lower to host bridges (STD-29: `t.encodeUrl()` /
+# `t.decodeUrl()` call http_encode_url / http_decode_url): a call to one is a
+# real API call, like a namespace call.
+BRIDGE_METHODS = (".encodeUrl(", ".decodeUrl(")
+
 # Standalone helper / builtin calls that count as "real" work.
 TRANSLATION_FUNCS = ("t(", "tc(", "now(", "render(", "renderWith(",
                      "assertEqual", "assertTrue", "assertFalse",
@@ -255,7 +260,8 @@ def check_file(path: Path) -> list[Offense]:
     is_runtime_smoke = rel_posix.startswith(RUNTIME_ONLY_PREFIX)
 
     stripped = strip_line_comments(raw)
-    has_dot_call = any(ns in stripped for ns in DOT_NAMESPACES)
+    has_dot_call = (any(ns in stripped for ns in DOT_NAMESPACES)
+                    or any(m in stripped for m in BRIDGE_METHODS))
     has_translation_call = any(fn in stripped for fn in TRANSLATION_FUNCS)
     # An html: block inside a functions: body is the frame.ui rendering
     # pipeline — that IS a real API call, expanded by the plugin at compile

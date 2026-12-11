@@ -82,7 +82,7 @@ functions:
 	string renderTable(PagedResult<User> result, string q, string sort, string dir)
 		string nameDir = flip("name", sort, dir)
 		string emailDir = flip("email", sort, dir)
-		string qs = http.encodeUrl(q)
+		string qs = q.encodeUrl()
 		string baseValue = "/users?q=" + qs + "&sort=" + sort + "&dir=" + dir + "&page="
 		string prevUrl = baseValue + (result.currentPage - 1).toString()
 		string nextUrl = baseValue + (result.currentPage + 1).toString()

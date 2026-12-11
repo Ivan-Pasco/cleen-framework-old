@@ -1,19 +1,24 @@
-// Test: bridge/http — verifies http bridge helpers.
-// Focuses on pure helpers (encodeUrl/decodeUrl/buildQuery) that don't
-// require network access. Roundtrip HTTP tests live in the integration
-// suite where a server is running.
+// Test: bridge/http — verifies the URL encoding helpers.
+// Focuses on pure helpers (text.encodeUrl()/text.decodeUrl(), which use the
+// http_encode_url / http_decode_url bridges) that don't require network
+// access. Roundtrip HTTP tests live in the integration suite where a server
+// is running.
+// Updated: convergence decision 03-stdlib-state-async-testing 3.7 (STD-29:
+// http.encodeUrl/decodeUrl became the text methods; http.buildQuery was
+// removed, a query is built from its encoded parts).
 
 start:
 	// URL encoding roundtrip.
-	string encoded = http.encodeUrl("hello world & friends")
+	string encoded = "hello world & friends".encodeUrl()
 	boolean ok_encode = encoded.length() > 0 and encoded.contains("%20")
 
-	string decoded = http.decodeUrl(encoded)
+	string decoded = encoded.decodeUrl()
 	boolean ok_decode = decoded == "hello world & friends"
 
-	// Query string builder produces a non-empty string.
-	string query = http.buildQuery("{\"key\":\"value\",\"n\":\"1\"}")
-	boolean ok_query = query.length() > 0
+	// A query string built from its encoded parts.
+	string value = "a b".encodeUrl()
+	string query = "key={value}&n=1"
+	boolean ok_query = query == "key=a%20b&n=1"
 
 	if ok_encode and ok_decode and ok_query
 		print("PASS: bridge-http")

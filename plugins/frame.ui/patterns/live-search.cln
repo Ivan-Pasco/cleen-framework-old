@@ -41,7 +41,7 @@ functions:
 			showResults("", "")
 			return
 		showStatus("Searching...")
-		later ApiResponse res = start api.get("/api/search/users?q=" + http.encodeUrl(query))
+		later ApiResponse res = start api.get("/api/search/users?q=" + query.encodeUrl())
 		if res.ok
 			showResults(renderResults(res.text), "")
 		else
