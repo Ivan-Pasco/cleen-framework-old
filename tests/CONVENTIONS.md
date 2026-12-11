@@ -19,7 +19,7 @@ If a test needs an isolated database, use SQLite `:memory:` (the framework defau
 
 ## 3. Dot notation, not underscore bridges
 
-Application-facing code — including tests — uses dot notation: `db.query(...)`, `http.respond(...)`, `auth.signToken(...)`. Never use the underscore form (`_db_query`, `_http_respond`) in test source. Underscores are the internal host bridge identifiers; tests live at the application layer.
+Application-facing code — including tests — uses the library forms: a `db.query:` block, `server.json(...)`, `auth.login(...)`. Never use the underscore form (`_db_query`, `_http_respond`) in test source. Underscores are the internal host bridge identifiers; tests live at the application layer.
 
 When converting an older test, convert it to dot notation in the same pass.
 
