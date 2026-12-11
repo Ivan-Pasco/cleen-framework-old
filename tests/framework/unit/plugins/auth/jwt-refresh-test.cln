@@ -27,7 +27,7 @@ endpoints:
 		boolean ok_no_cookie = false
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
 		auth.jwt.refresh(req) onError:
-			ok_no_cookie = error.contains("no refresh token")
+			ok_no_cookie = error.message.contains("no refresh token")
 
 		TokenPair pair = auth.jwt.issue("user1", roles: ["editor"])
 		integer left = pair.expiresAt - time.unixSeconds()

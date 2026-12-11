@@ -214,7 +214,7 @@ functions = [
   # still implement for modules built before Delivery 2.
   { name = "_json_encode_v2",        params = ["any"],    returns = "string", description = "Encode boxed-Any to compact JSON. Delivery 2 shape. Raises on invalid input.", expand_strings = false, hosts = ["all"] },
   { name = "_json_encode_pretty_v2", params = ["any"],    returns = "string", description = "Encode boxed-Any to 2-space indented JSON. Delivery 2 shape. Raises on invalid input.", expand_strings = false, hosts = ["all"] },
-  { name = "_json_decode_v2",        params = ["string"], returns = "any",    description = "Decode JSON string to boxed-Any. Delivery 2 shape. Returns 0 sentinel on parse failure — caller must null-check.", expand_strings = true,  hosts = ["all"] },
+  { name = "_json_decode_v2",        params = ["string"], returns = "any",    description = "Decode JSON string to boxed-Any. Delivery 2 shape. Returns a negative code -6..-10 (RUN006..RUN010) on a parse failure; the compiler raises it.", expand_strings = true,  hosts = ["all"] },
 
   # HTTP Client - Basic Methods
   # Server-side outbound client. Browser code uses frame.client's api.* (declared in frame.client/plugin.toml).
@@ -257,7 +257,6 @@ functions = [
   # HTTP Client - URL Utilities (pure compute — portable Layer 2)
   { name = "http_encode_url", params = ["string"], returns = "string", description = "Percent-encode a string for safe use in a URL", expand_strings = true, hosts = ["all"] },
   { name = "http_decode_url", params = ["string"], returns = "string", description = "Decode a percent-encoded URL string", expand_strings = true, hosts = ["all"] },
-  { name = "http_build_query", params = ["string"], returns = "string", description = "Build a URL query string from a JSON object of key-value pairs", expand_strings = true, hosts = ["all"] },
 
   # Response - File Download (server-only; sets Content-Disposition on the active response)
   { name = "_res_download", params = ["string"], returns = "void", description = "Set Content-Disposition: attachment header for file download; argument is the filename sent to the client", expand_strings = true, hosts = ["server"] },

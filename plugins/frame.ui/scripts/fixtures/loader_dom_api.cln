@@ -17,27 +17,27 @@ functions:
 
 	void errors()
 		ui.addClass("#nope", "x") onError:
-			note(error)
+			note(error.message)
 		ui.addClass("##bad", "x") onError:
-			note(error)
+			note(error.message)
 		ui.setAttr("#link", "onclick", "steal") onError:
-			note(error)
+			note(error.message)
 		ui.setAttr("#link", "href", " JavaScript:alert(1)") onError:
-			note(error)
+			note(error.message)
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
 		ui.checked("#name") onError:
-			note(error)
+			note(error.message)
 		ui.inputValue("#box") onError:
-			note(error)
+			note(error.message)
 		ui.formJson("#name") onError:
-			note(error)
+			note(error.message)
 		ui.focus("#nope") onError:
-			note(error)
+			note(error.message)
 		ui.iframeSend("#frame", "hi", "*") onError:
-			note(error)
+			note(error.message)
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
 		ui.setTimeout("tick", -1) onError:
-			note(error)
+			note(error.message)
 
 	void actions()
 		ui.setAttr("#link", "href", "/next")
@@ -102,12 +102,12 @@ functions:
 
 	void storeFull()
 		storage.local.set("big", "x") onError:
-			note(error)
+			note(error.message)
 
 	void storeOff()
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
 		storage.session.get("k") onError:
-			note(error)
+			note(error.message)
 
 	void copy()
 		ui.clipboardWrite("secret", "", "onCopyFailed")

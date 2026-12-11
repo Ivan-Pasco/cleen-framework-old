@@ -10,19 +10,19 @@ start:
 	integer failures = 0
 	string got = "no failure"
 	fetchUser() onError:
-		got = error
+		got = error.message
 	if got != "api.get runs in the browser only"
 		print("FAIL: api.get on the server: " + got)
 		failures = failures + 1
 	got = "no failure"
 	live.client.connect("/ws/chat") onError:
-		got = error
+		got = error.message
 	if got != "live.client.connect runs in the browser only"
 		print("FAIL: live.client.connect on the server: " + got)
 		failures = failures + 1
 	got = "no failure"
 	stream.client.open("/api/feed") onError:
-		got = error
+		got = error.message
 	if got != "stream.client.open runs in the browser only"
 		print("FAIL: stream.client.open on the server: " + got)
 		failures = failures + 1

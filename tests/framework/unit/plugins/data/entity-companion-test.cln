@@ -107,7 +107,7 @@ endpoints:
 			where:
 				email == "zed@example.com"
 		onError:
-			missing = error
+			missing = error.message
 			nobody = ana
 		if missing != "NOT_FOUND: no Member matches the query"
 			print("FAIL: findOrFail error: {missing}")
@@ -115,7 +115,7 @@ endpoints:
 
 		string dupError = ""
 		Database.save(Member(email: "ana@example.com")) onError:
-			dupError = error
+			dupError = error.message
 		if not dupError.startsWith("constraint-violation: Member was not saved: ")
 			print("FAIL: a duplicate raises constraint-violation, got: {dupError}")
 			failures = failures + 1

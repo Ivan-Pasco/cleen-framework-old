@@ -44,7 +44,7 @@ endpoints:
 			failures = failures + 1
 		string refused = "no"
 		locale.set("xx") onError:
-			refused = error
+			refused = error.message
 		if refused.indexOf("xx") == -1
 			print("FAIL: locale.set(\"xx\") should raise, got " + refused)
 			failures = failures + 1

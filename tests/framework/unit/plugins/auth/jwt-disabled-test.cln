@@ -24,7 +24,7 @@ endpoints:
 		boolean ok_issue = false
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
 		auth.jwt.issue("7") onError:
-			ok_issue = error.contains("JWT is not configured")
+			ok_issue = error.message.contains("JWT is not configured")
 
 		boolean ok_verify = false
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used

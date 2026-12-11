@@ -75,4 +75,4 @@ jobs:
 		any args = json.textToData(job.args)
 		string recipient = args.email.asString() onError ""
 		email.send(recipient, "Your weekly digest", "<p>Here is what happened this week.</p>", "Here is what happened this week.") onError:
-			job.fail("SMTP rejected: " + error)
+			job.fail("SMTP rejected: " + error.message)

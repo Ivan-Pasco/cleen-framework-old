@@ -26,7 +26,7 @@ endpoints:
 		// raises an error carrying the reason.
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler guarding a used value ends the flow, so the failure is checked inside the handler
 		string sent = email.send("dest@example.com", "hello", "<b>hi</b>", "hi") onError:
-			string err = error
+			string err = error.message
 			boolean ok_connect = err.contains("Connection error")
 			boolean ok_from = err.contains("Invalid from address") == false
 			boolean ok_plain = err.contains("tls") == false and err.contains("TLS") == false

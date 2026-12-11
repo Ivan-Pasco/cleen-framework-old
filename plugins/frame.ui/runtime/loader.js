@@ -1869,6 +1869,23 @@
 	// return the failure result 0, which the compiled code raises
 	// (BOXED_ANY_ABI §2, HOST_BRIDGE.md "Host function failures").
 	class BytesHaveNoJson extends Error {}
+	// Deepest [ / { nesting of a JSON text outside strings (decision
+	// STD-43: 1000 levels parse on every host, deeper text is RUN010).
+	function jsonNestingDepth(text) {
+		let depth = 0, max = 0, inString = false, escaped = false;
+		for (let i = 0; i < text.length; i++) {
+			const c = text.charCodeAt(i);
+			if (inString) {
+				if (escaped) escaped = false;
+				else if (c === 92) escaped = true;
+				else if (c === 34) inString = false;
+			} else if (c === 34) inString = true;
+			else if (c === 91 || c === 123) { if (++depth > max) max = depth; }
+			else if (c === 93 || c === 125) { if (depth > 0) depth--; }
+		}
+		return max;
+	}
+
 	function encodeJson(boxedAnyPtr, indent) {
 		try {
 			return writeString(JSON.stringify(readBoxedAny(boxedAnyPtr), null, indent));
@@ -2676,25 +2693,6 @@
 					return writeString(readString(ptr, len));
 				}
 			},
-			http_build_query: (ptr, len) => {
-				// Matches clean-server semantics: accepts a JSON object of
-				// key-value pairs and produces a url-encoded query string. A
-				// non-JSON string is treated as an already-formed query and
-				// returned unchanged.
-				const input = readString(ptr, len);
-				try {
-					const obj = JSON.parse(input);
-					if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
-						const parts = [];
-						for (const [k, v] of Object.entries(obj)) {
-							const val = typeof v === 'string' ? v : String(v);
-							parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(val));
-						}
-						return writeString(parts.join('&'));
-					}
-				} catch (_) { /* fall through */ }
-				return writeString(input);
-			},
 			// The browser is a client, not a request handler; there is no
 			// "last response" to inspect. Return 0 (JSON null) so the compiled
 			// wrappers see a null result — .length() on null resolves to 0.
@@ -2774,13 +2772,16 @@
 			_json_encode_pretty_v2: (boxedAnyPtr) => encodeJson(boxedAnyPtr, 2),
 
 			_json_decode_v2: (bytesPtr, len) => {
-				// Returns 0 (null sentinel) on JSON.parse failure — never throws.
-				// The compiler emits a post-call null-check per BOXED_ANY_ABI §6.
+				// Returns a negative failure code, never throws: -10 for
+				// nesting deeper than 1000 levels (RUN010), -6 for any other
+				// parse failure (RUN006). HOST_BRIDGE.md, _json_decode_v2.
+				const text = readString(bytesPtr, len);
+				if (jsonNestingDepth(text) > 1000) return -10;
 				let parsed;
 				try {
-					parsed = JSON.parse(readString(bytesPtr, len));
+					parsed = JSON.parse(text);
 				} catch (_) {
-					return 0;
+					return -6;
 				}
 				return writeBoxedAny(parsed);
 			},

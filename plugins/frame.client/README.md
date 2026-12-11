@@ -23,7 +23,7 @@ start:
 functions:
 	void loadUser()
 		later ApiResponse res = start api.get("/api/users/1", {Authorization: "Bearer " + token}) onError:
-			ui.updateElement("#user-name", "No connection: " + error)
+			ui.updateElement("#user-name", "No connection: " + error.message)
 			return
 		if res.ok
 			string name = res.data().name.asString() onError "?"

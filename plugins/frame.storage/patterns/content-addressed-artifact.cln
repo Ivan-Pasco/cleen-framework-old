@@ -46,6 +46,6 @@ endpoints:
 		//    never see a partial file; a failure raises an error naming its
 		//    case (invalidPath, tooLarge, noSpace, ...).
 		storage.write(dest, body.toBytes()) onError:
-			return server.error(500, "storage failed: " + error)
+			return server.error(500, "storage failed: " + error.message)
 
 		return server.json({sha256: hash, deduplicated: false}, 201)

@@ -26,7 +26,7 @@ functions:
 
 	void fetchOffline()
 		later ApiResponse r = start api.get("/api/offline") onError:
-			note("offline: " + error)
+			note("offline: " + error.message)
 			return
 		note("offline reached")
 

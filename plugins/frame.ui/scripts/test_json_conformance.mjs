@@ -64,7 +64,8 @@ function readString(ptr, len) {
 }
 
 // ---------------------------------------------------------------------------
-// _json_decode_v2 — ported from runtime/loader.js. Returns 0 on parse failure,
+// _json_decode_v2 — ported from runtime/loader.js. Returns -6 (or -10 past
+// 1000 levels) on a parse failure,
 // or a boxed-Any heap pointer on success. For the conformance harness we only
 // need the accept/reject verdict, so writeBoxedAny is stubbed to a non-zero
 // sentinel to keep the harness allocation-light.
@@ -74,12 +75,28 @@ const ACCEPT_SENTINEL = 0xC0DEC0DE;
 
 function _json_decode_v2(bytesPtr, len) {
     const text = readString(bytesPtr, len);
+    if (jsonNestingDepth(text) > 1000) return -10;
     try {
         JSON.parse(text);
     } catch (_) {
-        return 0;
+        return -6;
     }
     return ACCEPT_SENTINEL;
+}
+
+function jsonNestingDepth(text) {
+    let depth = 0, max = 0, inString = false, escaped = false;
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+        if (inString) {
+            if (escaped) escaped = false;
+            else if (c === 92) escaped = true;
+            else if (c === 34) inString = false;
+        } else if (c === 34) inString = true;
+        else if (c === 91 || c === 123) { if (++depth > max) max = depth; }
+        else if (c === 93 || c === 125) { if (depth > 0) depth--; }
+    }
+    return max;
 }
 
 // ---------------------------------------------------------------------------
@@ -115,7 +132,7 @@ function runOne(filePath) {
         // Uncaught throw from the bridge is a bug in the bridge, not a reject.
         return { accepted: false, error: 'throw: ' + err.message };
     }
-    return { accepted: verdict !== 0 };
+    return { accepted: verdict > 0 };
 }
 
 function main() {

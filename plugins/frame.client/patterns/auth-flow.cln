@@ -32,7 +32,7 @@ functions:
 
 	void login()
 		later ApiResponse res = start api.post("/api/auth/login", ui.formJson("#login-form")) onError:
-			showLoginError("No connection: " + error)
+			showLoginError("No connection: " + error.message)
 			return
 		if res.ok
 			token = res.data().token.asString() onError ""

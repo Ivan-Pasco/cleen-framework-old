@@ -53,7 +53,7 @@ functions:
 		deletePending = true
 		later ApiResponse res = start api.delete("/api/users/" + targetId.encodeUrl()) onError:
 			deletePending = false
-			showError("No connection: " + error)
+			showError("No connection: " + error.message)
 			return
 		deletePending = false
 		if res.ok

@@ -2494,7 +2494,7 @@ functions:
 				string fn = head + "void load" + Name + "()\n"
 				fn = fn + t1 + name + "Loading = true\n" + t1 + name + "Error = \"\"\n"
 				fn = fn + t1 + client_request(method, url_expr, "\"\{}\"", response) + " onError:\n"
-				fn = fn + t2 + name + "Loading = false\n" + t2 + name + "Error = error\n" + client_handler_call(t2, on_error, "error") + t2 + "return\n"
+				fn = fn + t2 + name + "Loading = false\n" + t2 + name + "Error = error.message\n" + client_handler_call(t2, on_error, "error.message") + t2 + "return\n"
 				fn = fn + t1 + name + "Loading = false\n"
 				fn = fn + t1 + "if " + response + ".ok\n" + t2 + name + "Data = " + response + ".text\n" + client_handler_call(t2, on_success, response + ".text")
 				fn = fn + t1 + "else\n" + t2 + name + "Error = " + response + ".error\n" + client_handler_call(t2, on_error, response + ".error")
@@ -2525,7 +2525,7 @@ functions:
 				if method == "get" or method == "delete"
 					request_url = url_expr + client_query_of(fields)
 				fn = fn + t1 + client_request(method, request_url, "json.dataToText(" + client_pairs_of(fields) + ")", response) + " onError:\n"
-				fn = fn + t2 + name + "Submitting = false\n" + t2 + name + "FormError = error\n" + client_handler_call(t2, on_error, "error") + t2 + "return\n"
+				fn = fn + t2 + name + "Submitting = false\n" + t2 + name + "FormError = error.message\n" + client_handler_call(t2, on_error, "error.message") + t2 + "return\n"
 				fn = fn + t1 + name + "Submitting = false\n"
 				fn = fn + t1 + "if " + response + ".ok\n"
 				if on_success != ""
@@ -2543,7 +2543,7 @@ functions:
 				fn = fn + t1 + "if " + name + "Pending\n" + t2 + "return\n"
 				fn = fn + t1 + name + "Pending = true\n" + t1 + name + "Success = false\n" + t1 + name + "Error = \"\"\n"
 				fn = fn + t1 + client_request(method, url_expr, body_expr, response) + " onError:\n"
-				fn = fn + t2 + name + "Pending = false\n" + t2 + name + "Error = error\n" + client_handler_call(t2, on_error, "error") + t2 + "return\n"
+				fn = fn + t2 + name + "Pending = false\n" + t2 + name + "Error = error.message\n" + client_handler_call(t2, on_error, "error.message") + t2 + "return\n"
 				fn = fn + t1 + name + "Pending = false\n"
 				fn = fn + t1 + "if " + response + ".ok\n" + t2 + name + "Success = true\n" + client_handler_call(t2, on_success, response + ".text")
 				fn = fn + t1 + "else\n" + t2 + name + "Error = " + response + ".error\n" + client_handler_call(t2, on_error, response + ".error")

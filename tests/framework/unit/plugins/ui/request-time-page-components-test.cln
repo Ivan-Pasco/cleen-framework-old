@@ -34,11 +34,16 @@ component UiBadge:
 endpoints:
 	GET "/test":
 		string path = "/tmp/frame-ui-request-time-components-test.html"
-		boolean written = file.write(path, "<main><ui-badge label=\"new\" count=\"2\" class=\"big\"></ui-badge></main>")
+		// Updated: convergence decision 03-stdlib-state-async-testing STD-24 — file.write gives no value and raises on failure
+		boolean written = true
+		file.write(path, "<main><ui-badge label=\"new\" count=\"2\" class=\"big\"></ui-badge></main>") onError:
+			written = false
 		string body = _ui_render_page(path, "\{\}")
 		boolean ok = body.contains("<main><span class=\"big badge\">new x2</span></main>")
 		string empty_path = "/tmp/frame-ui-request-time-components-empty-test.html"
-		boolean empty_written = file.write(empty_path, "<main><ui-badge label=\"none\" count=\"\"></ui-badge></main>")
+		boolean empty_written = true
+		file.write(empty_path, "<main><ui-badge label=\"none\" count=\"\"></ui-badge></main>") onError:
+			empty_written = false
 		string empty_body = _ui_render_page(empty_path, "\{\}")
 		boolean ok_empty = empty_body.contains("none x0")
 		if written and ok and empty_written and ok_empty

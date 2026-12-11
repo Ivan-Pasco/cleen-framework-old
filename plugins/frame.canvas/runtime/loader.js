@@ -855,14 +855,18 @@
           }
         },
 
-        // Returns 0 on a parse failure (BOXED_ANY_ABI §6); the compiler
-        // turns it into a raise or a null.
+        // Returns a negative failure code (HOST_BRIDGE.md _json_decode_v2):
+        // -10 for nesting deeper than 1000 levels (RUN010, decision
+        // STD-43), -6 for any other parse failure (RUN006). The compiler
+        // turns it into a raise with that code.
         _json_decode_v2(ptr, len) {
+          const text = self.readString(ptr, len);
+          if (self._jsonNestingDepth(text) > 1000) return -10;
           let parsed;
           try {
-            parsed = JSON.parse(self.readString(ptr, len));
+            parsed = JSON.parse(text);
           } catch (_) {
-            return 0;
+            return -6;
           }
           return self._jsonWrite(parsed);
         },
@@ -1314,25 +1318,10 @@
         // HTTP CLIENT (registry hosts="all")
         // ================================================================
         // The "currently no-op" functions are documented as such in the
-        // registry. build_query and decode_url are pure string ops.
+        // registry. decode_url is a pure string op.
         // get_response_body returns the last fetch() body if one is
         // available (we don't currently model fetch state in the browser
         // bridge — returns 0 for "no response").
-
-        http_build_query(jsonPtr, jsonLen) {
-          const raw = self.readString(jsonPtr, jsonLen);
-          try {
-            const obj = JSON.parse(raw || '{}');
-            const parts = [];
-            for (const [k, v] of Object.entries(obj)) {
-              if (v == null) continue;
-              parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(v)));
-            }
-            return self._writeLP(parts.join('&'));
-          } catch (e) {
-            return self._writeLP('');
-          }
-        },
 
         http_decode_url(ptr, len) {
           try {
@@ -1582,6 +1571,22 @@
     }
 
     // Writes a JSON value as a boxed-Any tree; returns the box pointer.
+    // Deepest [ / { nesting of a JSON text outside strings.
+    _jsonNestingDepth(text) {
+      let depth = 0, max = 0, inString = false, escaped = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (c === 92) escaped = true;
+          else if (c === 34) inString = false;
+        } else if (c === 34) inString = true;
+        else if (c === 91 || c === 123) { if (++depth > max) max = depth; }
+        else if (c === 93 || c === 125) { if (depth > 0) depth--; }
+      }
+      return max;
+    }
+
     _jsonWrite(value) {
       let tag = 0;
       let word = 0;

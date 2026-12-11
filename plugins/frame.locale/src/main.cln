@@ -144,7 +144,7 @@ functions:
 	// "" for a valid catalog, else what is wrong with it.
 	string catalog_problem(string content)
 		any data = json.textToData(content) onError:
-			return "is not valid JSON (" + error + ")"
+			return "is not valid JSON (" + error.message + ")"
 		if data.typeName() != "pairs"
 			return "a translation file is one JSON object"
 		pairs<string, any> top = data.asPairs()

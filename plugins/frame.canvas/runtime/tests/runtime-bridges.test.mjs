@@ -213,10 +213,16 @@ test('_json_decode_v2: (ptr, len) text to a box tree that round-trips', () => {
   eq(loader._jsonRead(box), { b: [1, 2.5, 's', false, null], a: { x: 'ü' } }, 'decoded value');
 });
 
-test('_json_decode_v2: parse failure returns the 0 sentinel; JSON null is a real box', () => {
+// Updated: convergence decision 03-stdlib-state-async-testing STD-43 — a
+// failure is a negative code (-6 RUN006, -10 RUN010 for nesting past 1000).
+test('_json_decode_v2: parse failure returns its code; JSON null is a real box', () => {
   const { loader, env } = freshLoader();
   const [p, n] = raw(loader, '{"broken":');
-  eq(env._json_decode_v2(p, n), 0, 'failure sentinel');
+  eq(env._json_decode_v2(p, n), -6, 'RUN006');
+  const [d, k] = raw(loader, '['.repeat(1001) + ']'.repeat(1001));
+  eq(env._json_decode_v2(d, k), -10, 'RUN010');
+  const [e, l] = raw(loader, '['.repeat(1000) + ']'.repeat(1000));
+  ok(env._json_decode_v2(e, l) > 0, '1000 levels parse');
   const [q, m] = raw(loader, 'null');
   const nullBox = env._json_decode_v2(q, m);
   ok(nullBox !== 0, 'null decodes to a box');

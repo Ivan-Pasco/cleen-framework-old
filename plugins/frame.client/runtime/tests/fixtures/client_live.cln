@@ -32,7 +32,7 @@ functions:
 
 	void sendNowhere()
 		live.client.send("/ws/other", "x") onError:
-			note("send failed: " + error)
+			note("send failed: " + error.message)
 
 	void reconnectChat()
 		live.client.reconnect("/ws/chat", 5)

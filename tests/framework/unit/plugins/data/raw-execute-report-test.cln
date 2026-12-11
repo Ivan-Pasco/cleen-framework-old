@@ -43,7 +43,7 @@ class Leaderboard
 				db.execute:
 					sql: "UPDATE no_such_table SET x = 1"
 				onError:
-					problem = error
+					problem = error.message
 				return problem
 
 migrate "001_scores":

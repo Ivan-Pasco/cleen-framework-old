@@ -1136,7 +1136,7 @@ functions:
 		// "Internal error: <message>"; the server keeps serving (MCP-I005,
 		// gap MCP-07, cleen-framework-old #36).
 		body = body + "string __result = " + fn_name + "(arguments) onError:\n"
-		body = body + "\treturn __mcp_ok(id, __mcp_reply(\"error\", \"Internal error: \" + error))\n"
+		body = body + "\treturn __mcp_ok(id, __mcp_reply(\"error\", \"Internal error: \" + error.message))\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_ok(id, __result)\n"
 		body = body + tpl("return __mcp_ok(id, '\{~content~:[' + __result + ']\}')\n")
 		return "if name == " + clit(name) + "\n" + indent1(body)
@@ -1145,7 +1145,7 @@ functions:
 		// An unhandled failure is a -32603 "Internal error: <message>"
 		// answer (MCP-I005).
 		string body = "string __result = " + fn_name + "() onError:\n"
-		body = body + "\treturn __mcp_err(id, -32603, \"Internal error: \" + error)\n"
+		body = body + "\treturn __mcp_err(id, -32603, \"Internal error: \" + error.message)\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_err(id, -32603, __mcp_error_text(__result))\n"
 		body = body + "string __text = __mcp_text((json.textToData(__result) onError none).text)\n"
 		string head = "{\"contents\":[{\"uri\":" + jstr(uri) + ",\"mimeType\":" + jstr(mime) + ",\"text\":"
@@ -1162,7 +1162,7 @@ functions:
 			pos = next_line(decls, pos)
 		body = body + "if __problem != \"\"\n\treturn __mcp_err(id, -32602, __problem)\n"
 		body = body + "string __result = " + fn_name + "(arguments) onError:\n"
-		body = body + "\treturn __mcp_err(id, -32603, \"Internal error: \" + error)\n"
+		body = body + "\treturn __mcp_err(id, -32603, \"Internal error: \" + error.message)\n"
 		body = body + "if __mcp_is_error(__result)\n\treturn __mcp_err(id, -32603, __mcp_error_text(__result))\n"
 		string head = "{\"description\":" + jstr(desc) + ",\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"text\",\"text\":"
 		body = body + "return __mcp_ok(id, " + clit(head) + " + json.dataToText(__result) + \"}}]}\")\n"

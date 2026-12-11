@@ -25,7 +25,7 @@ functions:
 
 	void sendWrong()
 		later ApiResponse r = start api.upload("/api/profile", "#out") onError:
-			note("wrong: " + error)
+			note("wrong: " + error.message)
 			return
 		note("wrong reached")
 

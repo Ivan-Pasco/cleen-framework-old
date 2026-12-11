@@ -14,6 +14,8 @@
 // Updated: convergence decision 02 TYP-02 (gap STO-01) — the content is
 // `bytes`: text is written with toBytes() and read back with toText(), and
 // a binary payload (0, 255, invalid UTF-8) comes back octet for octet.
+// Updated: convergence decision 02-types-functions-modules ERR-04 — the
+// failure is a value: its text is `error.message`.
 
 libraries: storage
 
@@ -29,7 +31,7 @@ start:
 	boolean wrote = true
 	storage.write(path, payload.toBytes()) onError:
 		wrote = false
-		print("  storage.write raised: " + error)
+		print("  storage.write raised: " + error.message)
 	if not expectTrue(wrote, "storage.write succeeds (set CLEAN_FS_WRITE_ROOT to cover the server working directory)")
 		failures = failures + 1
 
@@ -74,25 +76,25 @@ start:
 	string missing = "read"
 	// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
 	storage.read(path).toText() onError:
-		missing = error
+		missing = error.message
 	if not expectTrue(missing.contains("notFound"), "storage.read of a missing file raises notFound, got: " + missing)
 		failures = failures + 1
 
 	// A '..' path, an empty path and an absolute path raise invalidPath.
 	string dotdot = "none"
 	storage.write("../frame-storage-escape.bin", payload.toBytes()) onError:
-		dotdot = error
+		dotdot = error.message
 	if not expectTrue(dotdot.contains("invalidPath"), "a '..' path raises invalidPath, got: " + dotdot)
 		failures = failures + 1
 	string empty = "none"
 	storage.write("", payload.toBytes()) onError:
-		empty = error
+		empty = error.message
 	if not expectTrue(empty.contains("invalidPath"), "an empty path raises invalidPath, got: " + empty)
 		failures = failures + 1
 	string absolute = "none"
 	// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
 	storage.exists("/etc/hosts") onError:
-		absolute = error
+		absolute = error.message
 	if not expectTrue(absolute.contains("invalidPath"), "an absolute path raises invalidPath, got: " + absolute)
 		failures = failures + 1
 

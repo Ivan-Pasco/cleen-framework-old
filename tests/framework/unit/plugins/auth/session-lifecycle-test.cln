@@ -36,7 +36,7 @@ endpoints:
 		boolean ok_require_raises = false
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
 		auth.require(req) onError:
-			ok_require_raises = error.contains("not signed in")
+			ok_require_raises = error.message.contains("not signed in")
 
 		if ok_before and ok_after and ok_replaced and ok_out and ok_require_raises
 			print("PASS: auth-session-lifecycle")

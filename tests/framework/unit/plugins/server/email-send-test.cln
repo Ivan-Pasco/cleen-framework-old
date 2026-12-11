@@ -22,11 +22,11 @@ endpoints:
 	GET "/test":
 		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler guarding a used value ends the flow, so the failure is checked inside the handler
 		string sent = email.send("dest@example.com", "hello", "<b>hi</b>", "hi") onError:
-			if error.length() > 0
+			if error.message.length() > 0
 				print("PASS: server-email-send")
 			else
 				print("FAIL: server-email-send")
-			return server.json({ok: true, sent: "", err: error})
+			return server.json({ok: true, sent: "", err: error.message})
 
 		if sent.length() > 0
 			print("PASS: server-email-send")

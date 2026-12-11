@@ -4093,7 +4093,7 @@ functions:
 
 	// The rollback handler of a statement indented with `indent`.
 	string rollback_handler(string indent)
-		return indent + "\t_db_rollback()\n" + indent + "\terror(error)\n"
+		return indent + "\t_db_rollback()\n" + indent + "\terror(error.message)\n"
 
 	// Whether a statement starting with `t` takes a rollback handler: a
 	// statement with a call that is not control flow, `print`, `error`, or
