@@ -1128,7 +1128,9 @@ functions:
 
 	// `middleware Name` becomes `string? __middleware_Name()`: the handle
 	// body as written, reading the request through req (decision SRV-21:
-	// none lets the request go on, a response ends it).
+	// none lets the request go on, a response ends it). Flags 18 = BFS root
+	// (2) + request handler (16): a route handler calls it while the request
+	// is handled, so its req.* reads are not CONC002.
 	integer expand_middleware_typed(integer:32 ctx, string attrs_json, string body)
 		string name = attrs_model_name(attrs_json)
 		record_names("frame.server:middleware-declared", name)
@@ -1140,7 +1142,7 @@ functions:
 		if handle_body == 0
 			_emit_error(ctx, 2, "FRAME-SERVER-E022", "syntax error in middleware " + name + " handle() body", "{\"start\":0,\"end\":0,\"source\":\"block_body\"}")
 			return 1
-		if _emit_function(ctx, "__middleware_" + name, "[]", _type_optional(ctx, _type_string(ctx)), _stmt_block(ctx, "[" + handle_body.toString() + "]"), 2) != 0
+		if _emit_function(ctx, "__middleware_" + name, "[]", _type_optional(ctx, _type_string(ctx)), _stmt_block(ctx, "[" + handle_body.toString() + "]"), 18) != 0
 			_emit_error(ctx, 2, "FRAME-SERVER-E022", "failed to emit middleware " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 			return 1
 		return 0

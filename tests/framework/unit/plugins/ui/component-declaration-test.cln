@@ -10,7 +10,7 @@
 //     declaring onMount() (lifecycle.md §3.3: client_init calls onMount()
 //     on every hydrated component). Regression: the client build failed with
 //     "Method 'onMount' not found", and _html_escape was declared server-only
-//     although the browser loader provides it (BRIDGE-HOST-MISMATCH).
+//     although the browser loader provides it (PLUGIN026).
 // Updated: convergence decision lib-ui UI-07 / UI-20 (one header form,
 // `component Name:`, settings as body lines), UI-10 (no `page` block: the
 // component is placed from an html: block), UI-32 (a interpolation holds a

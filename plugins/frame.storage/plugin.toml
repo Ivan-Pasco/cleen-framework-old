@@ -41,7 +41,7 @@ get_keywords = "get_keywords"
 # Every bridge here is server-only: the storage root is a server setting
 # (FRAME_STORAGE_ROOT), never guest-controlled. A browser-mode build that
 # pulls one of these in is a bug — tag every entry hosts=["server"] so the
-# compiler raises BRIDGE-HOST-MISMATCH instead of a runtime LinkError.
+# compiler raises PLUGIN026 instead of a runtime LinkError.
 #
 # Only the plugin's helpers call these bridges. Each helper calls one, then
 # _fs_last_error(), and raises the failure it names (decision STO-02).

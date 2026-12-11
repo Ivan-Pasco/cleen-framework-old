@@ -65,7 +65,7 @@ get_keywords = "get_keywords"
 # Every bridge in frame.jobs is server-only: the queue, scheduler, retry state,
 # and cron timers all live in the long-running server process. A browser-mode
 # build that pulls one of these in is a bug — tag every entry hosts=["server"]
-# so the compiler raises BRIDGE-HOST-MISMATCH instead of a runtime LinkError.
+# so the compiler raises PLUGIN026 instead of a runtime LinkError.
 [bridge]
 functions = [
   { name = "_job_enqueue", params = ["string", "string"], returns = "string", expand_strings = true, hosts = ["server"] },

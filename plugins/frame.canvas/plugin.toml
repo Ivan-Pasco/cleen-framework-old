@@ -295,7 +295,7 @@ files = [
 # Plugin Contracts v2 — foundation/spec/plugins/contracts/bridge-host-classes.md §2.
 # Every canvas bridge targets the browser: 2D canvas context, Web Audio API,
 # pointer/keyboard/touch/gamepad inputs. Tag every entry hosts=["browser"] so
-# server-mode builds that pull in canvas code fail with BRIDGE-HOST-MISMATCH
+# server-mode builds that pull in canvas code fail with PLUGIN026
 # instead of a runtime LinkError at module instantiation. When a native (CLI
 # game) runtime appears, individual entries can opt into ["browser", "native"].
 [bridge]

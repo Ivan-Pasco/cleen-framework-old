@@ -2,7 +2,9 @@
 // error (convergence decision lib-ui UI-12): the endpoint below runs on the
 // server, where ui.addClass does not exist. A component handler may call it:
 // only the browser build runs handlers.
-// test-expect-compile-error: BRIDGE-HOST-MISMATCH
+// The code is PLUGIN026 (was BRIDGE-HOST-MISMATCH, decision 1.10); the
+// compiler's own pins check the code, this test checks the message.
+// test-expect-compile-error: is declared for hosts
 // test-expect-compile-error: _ui_add_class
 
 libraries: ui, server
