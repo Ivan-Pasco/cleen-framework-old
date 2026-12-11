@@ -67,10 +67,12 @@ function accepts(what, scene) {
 // scenes). Each case below is one scene body.
 const STATE = `\tstate:\n\t\tnumber shipX = 0.0\n\t\tnumber shipY = 0.0\n\t\tnumber shipAngle = 0.0\n\t\tstring label = "x"\n`;
 const PATH = `\tpath "orbit":\n\t\tmoveTo x=0 y=0\n\t\tlineTo x=10 y=0\n`;
+// Updated: convergence decision 02-types-functions-modules.md CLS-04 — a class
+// name has at least two characters (SEM025), so the actor is `Ship`.
 // An actor whose draw() holds `draw` lines and whose onPointerDown holds
 // `hook` lines.
-const actor = (draw = ['canvas.clear'], hook = []) => `\tclass A can CanvasDraw\n\t\tfunctions:\n\t\t\tpublic:\n\t\t\t\tvoid draw()\n${draw.map((l) => `\t\t\t\t\t${l}`).join('\n')}\n${hook.length ? `\n\t\t\t\tvoid onPointerDown(number x, number y)\n${hook.map((l) => `\t\t\t\t\t${l}`).join('\n')}\n` : ''}`;
-const SCENE = `\tscene:\n\t\tA\n`;
+const actor = (draw = ['canvas.clear'], hook = []) => `\tclass Ship can CanvasDraw\n\t\tfunctions:\n\t\t\tpublic:\n\t\t\t\tvoid draw()\n${draw.map((l) => `\t\t\t\t\t${l}`).join('\n')}\n${hook.length ? `\n\t\t\t\tvoid onPointerDown(number x, number y)\n${hook.map((l) => `\t\t\t\t\t${l}`).join('\n')}\n` : ''}`;
+const SCENE = `\tscene:\n\t\tShip\n`;
 const ASSETS = `\tassets:\n\t\tspritesheet "hero" src="sprites/hero.png" frameWidth=32 frameHeight=32\n\t\timage "logo" src="images/logo.png"\n`;
 const LAYERS = `\tlayers:\n\t\tlayer "hud" z=10\n`;
 
@@ -114,9 +116,9 @@ rejects('an animSprite without fps and loop', `${actor()}\n${ASSETS}\n\tanimSpri
 
 // --- layers (FRAME-CANVAS-E808, E715) --------------------------------------
 
-rejects('on layer naming an undeclared layer', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "fx":\n\t\t\tA\n`, /FRAME-CANVAS-E808.*on layer "fx" names no layer/);
-rejects('layer names are case-sensitive', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "HUD":\n\t\t\tA\n`, /FRAME-CANVAS-E808/);
-accepts('on layer naming a declared layer', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "hud":\n\t\t\tA\n`);
+rejects('on layer naming an undeclared layer', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "fx":\n\t\t\tShip\n`, /FRAME-CANVAS-E808.*on layer "fx" names no layer/);
+rejects('layer names are case-sensitive', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "HUD":\n\t\t\tShip\n`, /FRAME-CANVAS-E808/);
+accepts('on layer naming a declared layer', `${actor()}\n${LAYERS}\n\tscene:\n\t\ton layer "hud":\n\t\t\tShip\n`);
 rejects('on layer inside a method', `${actor(['on layer "hud":', '\tcanvas.clear'])}\n${LAYERS}\n${SCENE}`, /FRAME-CANVAS-E715/);
 
 // --- the old scene-wide form (FRAME-CANVAS-E413, E414) ---------------------
@@ -129,7 +131,7 @@ rejects('a scene without scene:', `${actor()}`, /FRAME-CANVAS-E414/);
 
 {
   const file = join(work, `case${count++}.cln`);
-  const body = '\tclass A can CanvasDraw\n\t\tfunctions:\n\t\t\tpublic:\n\t\t\t\tvoid draw()\n\t\t\t\t\tcanvas.clear\n\n\tscene:\n\t\tA\n';
+  const body = '\tclass Ship can CanvasDraw\n\t\tfunctions:\n\t\t\tpublic:\n\t\t\t\tvoid draw()\n\t\t\t\t\tcanvas.clear\n\n\tscene:\n\t\tShip\n';
   const twoScenes = `libraries: canvas\n\ncanvasScene: id="menu" width=100 height=100\n\n${body}\ncanvasScene: id="game" width=100 height=100\n\n${body}`;
   writeFileSync(file, twoScenes);
   const run = (args) => {

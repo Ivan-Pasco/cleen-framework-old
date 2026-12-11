@@ -25,9 +25,9 @@ auth:
 endpoints:
 	GET "/test":
 		boolean ok_no_cookie = false
-		TokenPair none_pair = auth.jwt.refresh(req) onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		auth.jwt.refresh(req) onError:
 			ok_no_cookie = error.contains("no refresh token")
-			none_pair = TokenPair()
 
 		TokenPair pair = auth.jwt.issue("user1", roles: ["editor"])
 		integer left = pair.expiresAt - time.unixSeconds()

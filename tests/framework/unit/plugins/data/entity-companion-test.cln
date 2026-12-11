@@ -15,14 +15,15 @@ start:
 	print("[boot] data-entity-companion server ready")
 
 class Member
+	// Updated: convergence decision 02-types-functions-modules.md CON-09 — `always:` comes first in the class body
+	always:
+		status == "pending" or status == "active"
+
 	public:
 		integer? id
 		string email
 		string status = "pending"
 		string joinedAt = "2026-12-01 10:00:00"
-
-	always:
-		status == "pending" or status == "active"
 
 	functions:
 		public:

@@ -24,18 +24,18 @@ endpoints:
 	GET "/test":
 		// Updated: convergence decision 04-libraries SRV-36 — a failed send
 		// raises an error carrying the reason.
-		string err = ""
-		string sent = ""
-		sent = email.send("dest@example.com", "hello", "<b>hi</b>", "hi") onError:
-			err = error
-		boolean ok_failed = sent.length() == 0
-		boolean ok_connect = err.contains("Connection error")
-		boolean ok_from = err.contains("Invalid from address") == false
-		boolean ok_plain = err.contains("tls") == false and err.contains("TLS") == false
-		if ok_failed and ok_connect and ok_from and ok_plain
-			print("PASS: server-mail-config-plain-smtp")
-		else
-			print("FAIL: server-mail-config-plain-smtp " + err)
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler guarding a used value ends the flow, so the failure is checked inside the handler
+		string sent = email.send("dest@example.com", "hello", "<b>hi</b>", "hi") onError:
+			string err = error
+			boolean ok_connect = err.contains("Connection error")
+			boolean ok_from = err.contains("Invalid from address") == false
+			boolean ok_plain = err.contains("tls") == false and err.contains("TLS") == false
+			if ok_connect and ok_from and ok_plain
+				print("PASS: server-mail-config-plain-smtp")
+			else
+				print("FAIL: server-mail-config-plain-smtp " + err)
+			return server.json({ok: true})
+		print("FAIL: server-mail-config-plain-smtp the send did not fail: " + sent)
 		return server.json({ok: true})
 
 start:

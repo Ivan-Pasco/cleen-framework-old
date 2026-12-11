@@ -22,19 +22,19 @@ endpoints:
 		boolean ok_bearer = auth.user(req) is none
 
 		boolean ok_issue = false
-		TokenPair pair = auth.jwt.issue("7") onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		auth.jwt.issue("7") onError:
 			ok_issue = error.contains("JWT is not configured")
-			pair = TokenPair()
 
 		boolean ok_verify = false
-		Identity who = auth.jwt.verify("a.b.c") onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		auth.jwt.verify("a.b.c") onError:
 			ok_verify = true
-			who = Identity()
 
 		boolean ok_refresh = false
-		TokenPair next = auth.jwt.refresh(req) onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		auth.jwt.refresh(req) onError:
 			ok_refresh = true
-			next = TokenPair()
 
 		if ok_bearer and ok_issue and ok_verify and ok_refresh
 			print("PASS: auth-jwt-disabled")

@@ -20,17 +20,19 @@ server:
 
 endpoints:
 	GET "/test":
-		string err = ""
-		string sent = ""
-		sent = email.send("dest@example.com", "hello", "<b>hi</b>", "hi") onError:
-			err = error
-		boolean ok_call = sent.length() > 0 or err.length() > 0
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler guarding a used value ends the flow, so the failure is checked inside the handler
+		string sent = email.send("dest@example.com", "hello", "<b>hi</b>", "hi") onError:
+			if error.length() > 0
+				print("PASS: server-email-send")
+			else
+				print("FAIL: server-email-send")
+			return server.json({ok: true, sent: "", err: error})
 
-		if ok_call
+		if sent.length() > 0
 			print("PASS: server-email-send")
 		else
 			print("FAIL: server-email-send")
-		return server.json({ok: true, sent: sent, err: err})
+		return server.json({ok: true, sent: sent, err: ""})
 
 start:
 	print("[boot] server-email-send server ready")

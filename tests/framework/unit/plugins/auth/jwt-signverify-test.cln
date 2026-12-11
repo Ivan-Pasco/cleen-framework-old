@@ -27,9 +27,9 @@ endpoints:
 
 		// A changed token must be refused.
 		boolean ok_reject = false
-		Identity forged = auth.jwt.verify(pair.accessToken + "x") onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		auth.jwt.verify(pair.accessToken + "x") onError:
 			ok_reject = true
-			forged = who
 
 		if ok_issue and ok_verify and ok_reject
 			print("PASS: auth-jwt-signverify")

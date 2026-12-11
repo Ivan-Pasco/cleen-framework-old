@@ -34,9 +34,9 @@ endpoints:
 	GET "/test":
 		// Nobody is signed in: auth.can raises.
 		boolean ok_anon = false
-		boolean anon = auth.can(req, "profile.view") onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		auth.can(req, "profile.view") onError:
 			ok_anon = true
-			anon = false
 
 		auth.login(req, "1", roles: ["admin", "auditor"])
 		Identity me = auth.require(req)

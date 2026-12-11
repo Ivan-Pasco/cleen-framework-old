@@ -72,7 +72,8 @@ start:
 
 	// Reading a missing file raises notFound.
 	string missing = "read"
-	missing = storage.read(path).toText() onError:
+	// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+	storage.read(path).toText() onError:
 		missing = error
 	if not expectTrue(missing.contains("notFound"), "storage.read of a missing file raises notFound, got: " + missing)
 		failures = failures + 1
@@ -89,7 +90,8 @@ start:
 	if not expectTrue(empty.contains("invalidPath"), "an empty path raises invalidPath, got: " + empty)
 		failures = failures + 1
 	string absolute = "none"
-	boolean found = storage.exists("/etc/hosts") onError:
+	// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+	storage.exists("/etc/hosts") onError:
 		absolute = error
 	if not expectTrue(absolute.contains("invalidPath"), "an absolute path raises invalidPath, got: " + absolute)
 		failures = failures + 1

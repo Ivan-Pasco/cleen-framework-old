@@ -24,17 +24,19 @@ functions:
 			note(error)
 		ui.setAttr("#link", "href", " JavaScript:alert(1)") onError:
 			note(error)
-		boolean c = ui.checked("#name") onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		ui.checked("#name") onError:
 			note(error)
-		string v = ui.inputValue("#box") onError:
+		ui.inputValue("#box") onError:
 			note(error)
-		string f = ui.formJson("#name") onError:
+		ui.formJson("#name") onError:
 			note(error)
 		ui.focus("#nope") onError:
 			note(error)
 		ui.iframeSend("#frame", "hi", "*") onError:
 			note(error)
-		integer t = ui.setTimeout("tick", -1) onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		ui.setTimeout("tick", -1) onError:
 			note(error)
 
 	void actions()
@@ -103,7 +105,8 @@ functions:
 			note(error)
 
 	void storeOff()
-		string? v = storage.session.get("k") onError:
+		// Updated: convergence decision 02-types-functions-modules.md ERR-06/ERR-09 — a handler that falls through only guards a value that is not used
+		storage.session.get("k") onError:
 			note(error)
 
 	void copy()
