@@ -491,6 +491,22 @@ functions:
 			i = i + 1
 		return inside
 
+	// Line `t` without a trailing `//` comment (one outside a double-quoted
+	// string literal, so color="http://x" keeps its value), trimmed.
+	string without_line_comment(string t)
+		boolean inside = false
+		integer i = 0
+		while i < t.length()
+			string c = t.substring(i, i + 1)
+			if c == "\\" and inside
+				i = i + 1
+			else if c == "\""
+				inside = inside == false
+			else if inside == false and c == "/" and i + 1 < t.length() and t.substring(i + 1, i + 2) == "/"
+				return t.substring(0, i).trim()
+			i = i + 1
+		return t.trim()
+
 	// True when an attribute `name=` (not `name==`) starts at `pos` in `ia`.
 	boolean iexpr_attr_starts(string ia, integer pos)
 		integer i = pos
@@ -794,8 +810,9 @@ functions:
 			if child_end > le + 1
 				child = body.substring(le + 1, child_end)
 			integer next_pos = le + 1
-			if t.startsWith("//")
-				t = ""
+			// A trailing `//` comment is not part of the line (#97); a
+			// comment line becomes blank.
+			t = without_line_comment(t)
 			// A blank or comment line owns no child block: a blank line has
 			// no indentation, so every following line would look deeper.
 			if child_end > next_pos and t.length() > 0
@@ -913,7 +930,7 @@ functions:
 		if sib < body.length()
 			integer sle = scene_line_end(body, sib)
 			string sline = body.substring(sib, sle)
-			string st = sline.trim()
+			string st = without_line_comment(sline)
 			if scene_indent(sline) == ind
 				if st.startsWith("else if ")
 					else_arr = _batch_arrayNew(ctx)

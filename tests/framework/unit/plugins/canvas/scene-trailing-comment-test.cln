@@ -1,0 +1,42 @@
+// Test: frame.canvas — a trailing `//` comment after a line of draw() is
+// ignored, as on any other Clean line.
+//
+// Regression (Ivan-Pasco/cleen-framework-old#97): the comment was kept in
+// the command's last attribute, so `canvas.rect ... color="red"   // a box`
+// failed with SYN002 (this parenthesis is never closed) and
+// `canvas.rotate angle=45.0 axis="z"   // explicit form` with
+// FRAME-CANVAS-E711. A `//` inside a quoted value (color="http://x") is part
+// of the value, not a comment.
+
+libraries: canvas
+
+start:
+	_frame_callback(0)
+	print("PASS: canvas-scene-trailing-comment")
+
+canvasScene: id="comments" width=200 height=100 fps=30
+
+	state:
+		number spin = 0.0   // degrees
+
+	class Demo can CanvasDraw
+		functions:
+			public:
+				void onFrame(number dt)
+					spin = spin + dt   // one degree a second
+
+				void draw()
+					canvas.clear color="#000000"   // background
+					canvas.rect x=0 y=0 width=10 height=10 color="red"   // a box
+					canvas.save   // keep the transform
+					canvas.rotate angle=45.0   // degrees, clockwise
+					canvas.rotate angle=spin axis="z"   // explicit form
+					canvas.restore
+					canvas.text value="see http://x // not a comment" x=10 y=20 color="#ffffff"   // label
+					canvas.group x=5 y=5:   // a group
+						canvas.circle x=0 y=0 radius=3 color="#4ecdc4"   // dot
+					if spin > 10.0   // after ten seconds
+						canvas.circle x=50 y=50 radius=4 color="#ff0000"
+
+	scene:
+		Demo
