@@ -242,4 +242,4 @@ required_blocks = []
 block_folder_rules = []
 
 [build]
-built_with_compiler = "0.33.230"
+built_with_compiler = "0.33.231"
