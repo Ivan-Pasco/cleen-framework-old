@@ -23,6 +23,12 @@
  * Exit 0 if all tests pass. Exit 1 with a failure summary otherwise.
  */
 
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
 // ---------------------------------------------------------------------------
 // Minimal fake WASM environment
 // ---------------------------------------------------------------------------
@@ -206,33 +212,22 @@ function _json_encode_pretty_v2(boxedAnyPtr) {
 	return writeString(JSON.stringify(readBoxedAny(boxedAnyPtr), null, 2));
 }
 
-function jsonNestingDepth(text) {
-	let depth = 0, max = 0, inString = false, escaped = false;
-	for (let i = 0; i < text.length; i++) {
-		const c = text.charCodeAt(i);
-		if (inString) {
-			if (escaped) escaped = false;
-			else if (c === 92) escaped = true;
-			else if (c === 34) inString = false;
-		} else if (c === 34) inString = true;
-		else if (c === 91 || c === 123) { if (++depth > max) max = depth; }
-		else if (c === 93 || c === 125) { if (depth > 0) depth--; }
-	}
-	return max;
-}
+// The text check is the loader's own (runtime/loader.js jsonNestingDepth
+// and jsonCheckText), not a copy: its failure codes are clean-server's.
+const { jsonCheckText } = (() => {
+	const source = readFileSync(join(__dirname, '..', 'runtime', 'loader.js'), 'utf8');
+	const start = source.indexOf('\tfunction jsonNestingDepth(text) {');
+	const end = source.indexOf('\tfunction encodeJson(');
+	if (start < 0 || end < start) throw new Error('jsonCheckText not found in runtime/loader.js');
+	return new Function(source.slice(start, end) + '\nreturn { jsonCheckText };')();
+})();
 
 function _json_decode_v2(bytesPtr, len) {
-	// Returns a negative failure code, never throws: -10 for nesting deeper
-	// than 1000 levels (RUN010), -6 for any other parse failure (RUN006).
-	const text = readString(bytesPtr, len);
-	if (jsonNestingDepth(text) > 1000) return -10;
-	let parsed;
-	try {
-		parsed = JSON.parse(text);
-	} catch (_) {
-		return -6;
-	}
-	return writeBoxedAny(parsed);
+	// Returns the negative failure code -6..-10 (RUN006..RUN010), never
+	// throws (HOST_BRIDGE.md _json_decode_v2).
+	const checked = jsonCheckText(new Uint8Array(memory.buffer, bytesPtr, len).slice());
+	if (checked.code) return -checked.code;
+	return writeBoxedAny(JSON.parse(checked.text));
 }
 
 // ---------------------------------------------------------------------------
@@ -429,9 +424,15 @@ assertEq('encode pretty {a:1}', encodePretty({ a: 1 }),
 // Failure cases — _json_decode_v2 must return a negative code
 // Updated: convergence decision 03-stdlib-state-async-testing STD-43 — a
 // failure is a negative code: -6 (RUN006), -10 (RUN010) past 1000 levels.
+// The browser gives clean-server's code (decision STD-50).
 assertEq('decode malformed "[1,2," returns -6', decode('[1,2,'), -6);
+assertEq('decode "[1,2" returns -9',            decode('[1,2'), -9);
 assertEq('decode "not json" returns -6',        decode('not json'), -6);
 assertEq('decode empty string returns -6',      decode(''), -6);
+assertEq('decode "01" returns -7',              decode('01'), -7);
+assertEq('decode "1e999" returns -7',           decode('1e999'), -7);
+assertEq('decode a lone surrogate returns -8',  decode('"\\ud800"'), -8);
+assertEq('decode "[1 2]" returns -9',           decode('[1 2]'), -9);
 assertEq('decode 1001 levels returns -10',      decode('['.repeat(1001) + ']'.repeat(1001)), -10);
 assertEq('decode 1000 levels parses',           decode('['.repeat(1000) + ']'.repeat(1000)) > 0, true);
 

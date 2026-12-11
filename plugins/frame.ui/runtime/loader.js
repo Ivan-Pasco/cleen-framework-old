@@ -1886,6 +1886,173 @@
 		return max;
 	}
 
+	// The JSON text of a _json_decode_v2 call, or its failure code, with the
+	// same outcome as clean-server (HOST_BRIDGE.md _json_decode_v2; the i_
+	// cases are decided in the compiler's
+	// tests/cln/stdlib/json/implementation-defined.md): `{ text }` for a
+	// valid RFC 8259 text, `{ code }` otherwise — 6 malformed (RUN006),
+	// 7 invalid number or one out of the 64-bit float range (RUN007),
+	// 8 invalid string or bytes that are not UTF-8 (RUN008), 9 invalid
+	// structure (RUN009), 10 nesting deeper than 1000 levels (RUN010).
+	// JSON.parse alone accepts lone surrogates and numbers that overflow to
+	// Infinity, and its errors carry no code, so the text is checked here
+	// first and only a valid text is handed to JSON.parse.
+	function jsonCheckText(bytes) {
+		let text;
+		try {
+			// A byte order mark is kept, not stripped: it is not JSON.
+			text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+		} catch (_) {
+			return { code: 8 };
+		}
+		const n = text.length;
+		let i = 0;
+		let depth = 0;
+		const fail = (code) => { throw { jsonFailure: code }; };
+		const skipSpace = () => {
+			while (i < n) {
+				const c = text.charCodeAt(i);
+				if (c === 32 || c === 9 || c === 10 || c === 13) i++;
+				else break;
+			}
+		};
+		const isDigit = (c) => c >= 48 && c <= 57;
+		const hex4 = () => {
+			if (i + 4 > n) fail(8);
+			let v = 0;
+			for (let k = 0; k < 4; k++) {
+				const c = text.charCodeAt(i + k);
+				let d;
+				if (c >= 48 && c <= 57) d = c - 48;
+				else if (c >= 65 && c <= 70) d = c - 55;
+				else if (c >= 97 && c <= 102) d = c - 87;
+				else fail(8);
+				v = v * 16 + d;
+			}
+			i += 4;
+			return v;
+		};
+		const string = () => {
+			i++; // opening quote
+			for (;;) {
+				if (i >= n) fail(8);
+				const c = text.charCodeAt(i);
+				if (c === 34) { i++; return; }
+				if (c < 0x20) fail(8);
+				if (c !== 92) { i++; continue; }
+				i++;
+				if (i >= n) fail(8);
+				const e = text.charCodeAt(i);
+				i++;
+				if (e === 34 || e === 92 || e === 47 || e === 98 || e === 102 || e === 110 || e === 114 || e === 116) continue;
+				if (e !== 117) fail(8);
+				const unit = hex4();
+				if (unit >= 0xDC00 && unit <= 0xDFFF) fail(8);
+				if (unit >= 0xD800 && unit <= 0xDBFF) {
+					if (text.charCodeAt(i) !== 92 || text.charCodeAt(i + 1) !== 117) fail(8);
+					i += 2;
+					const low = hex4();
+					if (low < 0xDC00 || low > 0xDFFF) fail(8);
+				}
+			}
+		};
+		const number = () => {
+			const start = i;
+			if (text.charCodeAt(i) === 45) i++;
+			if (i >= n || !isDigit(text.charCodeAt(i))) fail(7);
+			if (text.charCodeAt(i) === 48) {
+				i++;
+				if (i < n && isDigit(text.charCodeAt(i))) fail(7);
+			} else {
+				while (i < n && isDigit(text.charCodeAt(i))) i++;
+			}
+			if (text.charCodeAt(i) === 46) {
+				i++;
+				if (i >= n || !isDigit(text.charCodeAt(i))) fail(7);
+				while (i < n && isDigit(text.charCodeAt(i))) i++;
+			}
+			const e = text.charCodeAt(i);
+			if (e === 101 || e === 69) {
+				i++;
+				const sign = text.charCodeAt(i);
+				if (sign === 43 || sign === 45) i++;
+				if (i >= n || !isDigit(text.charCodeAt(i))) fail(7);
+				while (i < n && isDigit(text.charCodeAt(i))) i++;
+			}
+			if (!Number.isFinite(Number(text.slice(start, i)))) fail(7);
+		};
+		const literal = (word) => {
+			if (text.startsWith(word, i)) i += word.length;
+			else fail(6);
+		};
+		const value = () => {
+			if (i >= n) fail(6);
+			const c = text.charCodeAt(i);
+			if (c === 123) return object();
+			if (c === 91) return array();
+			if (c === 34) return string();
+			if (c === 45 || isDigit(c)) return number();
+			if (c === 116) return literal('true');
+			if (c === 102) return literal('false');
+			if (c === 110) return literal('null');
+			// `+1`, `.5`, `e1`: a number malformed at its first character.
+			if (c === 43 || c === 46 || c === 101 || c === 69) fail(7);
+			fail(6);
+		};
+		const array = () => {
+			if (++depth > 1000) fail(10);
+			i++;
+			skipSpace();
+			if (text.charCodeAt(i) === 93) { i++; depth--; return; }
+			for (;;) {
+				skipSpace();
+				value();
+				skipSpace();
+				const c = text.charCodeAt(i);
+				if (c === 93) { i++; depth--; return; }
+				if (c !== 44) fail(9);
+				i++;
+				skipSpace();
+				if (text.charCodeAt(i) === 93) fail(9); // trailing comma
+			}
+		};
+		const object = () => {
+			if (++depth > 1000) fail(10);
+			i++;
+			skipSpace();
+			if (text.charCodeAt(i) === 125) { i++; depth--; return; }
+			for (;;) {
+				skipSpace();
+				if (text.charCodeAt(i) !== 34) fail(9); // a key must be a string
+				string();
+				skipSpace();
+				if (text.charCodeAt(i) !== 58) fail(9);
+				i++;
+				skipSpace();
+				value();
+				skipSpace();
+				const c = text.charCodeAt(i);
+				if (c === 125) { i++; depth--; return; }
+				if (c !== 44) fail(9);
+				i++;
+				skipSpace();
+				if (text.charCodeAt(i) === 125) fail(9); // trailing comma
+			}
+		};
+		// Nesting is checked before anything else, as on the server.
+		if (jsonNestingDepth(text) > 1000) return { code: 10 };
+		try {
+			skipSpace();
+			value();
+			skipSpace();
+			if (i < n) fail(9); // text after the value
+		} catch (e) {
+			if (e && typeof e.jsonFailure === 'number') return { code: e.jsonFailure };
+			throw e;
+		}
+		return { text };
+	}
+
 	function encodeJson(boxedAnyPtr, indent) {
 		try {
 			return writeString(JSON.stringify(readBoxedAny(boxedAnyPtr), null, indent));
@@ -2772,18 +2939,13 @@
 			_json_encode_pretty_v2: (boxedAnyPtr) => encodeJson(boxedAnyPtr, 2),
 
 			_json_decode_v2: (bytesPtr, len) => {
-				// Returns a negative failure code, never throws: -10 for
-				// nesting deeper than 1000 levels (RUN010), -6 for any other
-				// parse failure (RUN006). HOST_BRIDGE.md, _json_decode_v2.
-				const text = readString(bytesPtr, len);
-				if (jsonNestingDepth(text) > 1000) return -10;
-				let parsed;
-				try {
-					parsed = JSON.parse(text);
-				} catch (_) {
-					return -6;
-				}
-				return writeBoxedAny(parsed);
+				// Returns the negative failure code -6..-10 (RUN006..RUN010)
+				// clean-server gives, never throws. HOST_BRIDGE.md,
+				// _json_decode_v2; jsonCheckText.
+				checkMemoryGrowth();
+				const checked = jsonCheckText(new Uint8Array(memory.buffer, bytesPtr, len).slice());
+				if (checked.code) return -checked.code;
+				return writeBoxedAny(JSON.parse(checked.text));
 			},
 
 			// List operations — layout: [length:i32][capacity:i32][data:i32][flags:i32];
