@@ -657,7 +657,7 @@ functions:
 
 		// -------- Phase 1b: explicit GET endpoints --------
 		// "|/url|" records (":param" segments normalised to ":") for every
-		// `GET "<url>"` / `FEED "<url>"` route declared in an endpoints:
+		// `GET "<url>"` / `STREAM "<url>"` route declared in an endpoints:
 		// block. A page whose URL an endpoint already declares is not routed
 		// (the endpoint wins; frame-server.ebnf §2 / §10).
 		string explicit_gets = "|"
@@ -5302,13 +5302,13 @@ functions:
 					return false
 		return false
 
-	// Collect the paths of `GET "<url>"` / `FEED "<url>"` route declarations
+	// Collect the paths of `GET "<url>"` / `STREAM "<url>"` route declarations
 	// from a JSON-escaped .cln source (route lines are tab-indented, so they
 	// appear as `\tGET \"/url\"` in the escaped text). Each path is added
 	// to the table as "|<normalised url>|".
 	string scan_explicit_get_routes(string esc, string table)
 		string result = table
-		list<string> methods = ["GET", "FEED"]
+		list<string> methods = ["GET", "STREAM"]
 		integer mi = 0
 		while mi < methods.length()
 			string needle = "\\t" + methods[mi] + " \\\""
