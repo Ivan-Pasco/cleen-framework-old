@@ -120,4 +120,4 @@ anti_pattern = "hardcoding number formatting (e.g. \"$\" + price.toString()) —
 example = "patterns/locale-aware-formatting.cln"
 
 [build]
-built_with_compiler = "0.33.244"
+built_with_compiler = "0.33.245"
