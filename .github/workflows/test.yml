@@ -37,6 +37,8 @@ jobs:
           python-version: '3.11'
       - name: Run placeholder guard
         run: python3 scripts/check-test-placeholders.py
+      - name: AI-facing text names no removed forms
+        run: python3 scripts/check-ai-text.py
 
   framework-tests:
     name: Framework tests (real bridge)

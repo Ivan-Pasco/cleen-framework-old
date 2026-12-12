@@ -569,8 +569,8 @@ example = "patterns/outbound-webhook.cln"
 
 [[ai.patterns]]
 name = "live-feed-realtime"
-use_when = "browser needs real-time updates — two-way (LIVE) or server-push (FEED)"
-anti_pattern = "polling the server with repeated GET requests on a timer — use LIVE for two-way connections, FEED for one-way server push"
+use_when = "browser needs real-time updates — two-way (LIVE) or server-push (STREAM)"
+anti_pattern = "polling the server with repeated GET requests on a timer — use LIVE for two-way connections, STREAM for one-way server push"
 example = "patterns/live-feed-realtime.cln"
 
 [build]
