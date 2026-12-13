@@ -1,6 +1,6 @@
 [plugin]
 name = "frame.storage"
-version = "3.0.0"
+version = "3.0.1"
 description = "RETIRED by decision 05 (named folders): use file.readBytes / file.writeBytes / file.exists / file.delete with a data/ path; `cln migrate` rewrites storage.* calls. Kept so programs built before the change still compile. Server-side filesystem storage for artifacts (uploaded files, generated documents, cached exports) under a host-configured root. Function-only plugin — no DSL block. storage.write/read/exists/delete raise an error with a case (invalidPath, notFound, tooLarge, notADirectory, permissionDenied, noSpace, unavailable, io) when they fail. v2.0.0: failures raise instead of returning a status code, an empty text or false (decision STO-02); absolute paths are refused (STO-04). v3.0.0: content is `bytes`, the same type as req.body and UploadedFile.content (decision TYP-02, gap STO-01)."
 author = "Clean Language Team"
 license = "MIT"
@@ -89,4 +89,4 @@ anti_pattern = "using a client-supplied filename as the storage path — client-
 example = "patterns/content-addressed-artifact.cln"
 
 [build]
-built_with_compiler = "0.33.246"
+built_with_compiler = "0.33.248"

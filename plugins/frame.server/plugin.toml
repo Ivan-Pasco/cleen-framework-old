@@ -1,6 +1,6 @@
 [plugin]
 name = "frame.server"
-version = "3.1.1"
+version = "3.1.2"
 description = "HTTP endpoints, routing, middleware, and request/response helpers for Clean Language server-side applications. See CHANGELOG.md for release history."
 author = "Clean Language Team"
 license = "MIT"
@@ -574,4 +574,4 @@ anti_pattern = "polling the server with repeated GET requests on a timer — use
 example = "patterns/live-feed-realtime.cln"
 
 [build]
-built_with_compiler = "0.33.246"
+built_with_compiler = "0.33.248"
