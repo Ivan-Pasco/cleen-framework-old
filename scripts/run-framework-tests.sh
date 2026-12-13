@@ -36,6 +36,17 @@ export JWT_SECRET="${JWT_SECRET:-$(openssl rand -hex 32)}"
 # (CLEAN_FS_WRITE_ROOT) and resolves them against its working directory.
 export CLEAN_FS_WRITE_ROOT="${CLEAN_FS_WRITE_ROOT:-$PWD}"
 SERVER="${CLEEN_SERVER:-$HOME/.cleen/bin/clean-server}"
+# The port every test server of this run binds. FRAMEWORK_TEST_PORT (or
+# CLEEN_TEST_PORT) names one; otherwise the run takes a free port of its own,
+# so two runs at the same time (the gate and a suite, two checkouts) never
+# share a port (#99).
+if [ -n "${FRAMEWORK_TEST_PORT:-${CLEEN_TEST_PORT:-}}" ]; then
+    TEST_PORT="${FRAMEWORK_TEST_PORT:-$CLEEN_TEST_PORT}"
+    TEST_PORT_EXPLICIT=true
+else
+    TEST_PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+    TEST_PORT_EXPLICIT=false
+fi
 
 # Counters
 TOTAL_TESTS=0
@@ -61,7 +72,7 @@ usage() {
     echo "Environment:"
     echo "  CLEEN_CLN        Compiler (default: ~/.cleen/bin/cln)"
     echo "  CLEEN_SERVER     Runtime  (default: ~/.cleen/bin/clean-server)"
-    echo "  CLEEN_TEST_PORT  Port each test server binds (default: 3334)"
+    echo "  CLEEN_TEST_PORT  Port each test server binds (default: a free port per run)"
     echo "  FRAMEWORK_TEST_MYSQL_URL  mysql://user:pass@host:port — run every test"
     echo "                   against a fresh MySQL database instead of SQLite"
     echo ""
@@ -225,7 +236,11 @@ compile_test() {
     fi
 
     # Compile the test file (redirect all output to stderr or /dev/null)
-    if "$COMPILER" compile "$test_file" -o "$output_path" --plugins "${target_args[@]}" >/dev/null 2>&1; then
+    # Build into a file of this run, then move it into place in one step, so a
+    # run at the same time never loads a half-written module (#99).
+    local partial_path="${output_path%.wasm}.$$.partial.wasm"
+    if "$COMPILER" compile "$test_file" -o "$partial_path" --plugins "${target_args[@]}" >/dev/null 2>&1 \
+        && mv -f "$partial_path" "$output_path"; then
         if [ "$VERBOSE" = true ]; then
             print_success "Compiled: $output_name" >&2
         fi
@@ -269,9 +284,7 @@ run_test() {
     local wasm_file="$1"
     local test_name="$2"
     local source_file="${3:-}"
-    # FRAMEWORK_TEST_PORT (or CLEEN_TEST_PORT) lets several checkouts run the
-    # suite at the same time without killing each other's servers.
-    local test_port="${FRAMEWORK_TEST_PORT:-${CLEEN_TEST_PORT:-3334}}"
+    local test_port="$TEST_PORT"
 
     if [ "$VERBOSE" = true ]; then
         print_info "Running: $test_name"
@@ -290,9 +303,13 @@ run_test() {
         return 0
     fi
 
-    # Kill any existing server on the test port
-    pkill -f "clean-server.*--port $test_port\$" 2>/dev/null || true
-    sleep 0.2
+    # A port given by name may still hold a server a crashed run left behind:
+    # stop it. A port this run chose is its own; each test's server is
+    # stopped by its PID below, so no other run's server is ever touched (#99).
+    if [ "$TEST_PORT_EXPLICIT" = true ]; then
+        pkill -f "clean-server.*--port $test_port\$" 2>/dev/null || true
+        sleep 0.2
+    fi
 
     # Each test gets an empty database (SQLite :memory: is empty per process).
     local db_name="cln_fw_test_${test_port}_$$"
