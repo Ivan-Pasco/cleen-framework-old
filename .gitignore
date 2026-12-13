@@ -53,3 +53,6 @@ plugins/frame.ui/.canary-run/
 
 # Per-session editor-agent state (auto-generated, not repo state)
 .claude/scheduled_tasks.lock
+
+# file.* data folder written by test servers (decision 05)
+/data/

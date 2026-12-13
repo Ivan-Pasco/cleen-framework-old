@@ -378,8 +378,8 @@ functions = [
   { name = "auth.requireAuth", signature = "auth.requireAuth", description = "Removed", removed = "auth.user(req) isnt none" },
   { name = "auth.requireRole", signature = "auth.requireRole", description = "Removed", removed = "auth.require(req).roles.contains(role)" },
   { name = "auth.hasAnyRole", signature = "auth.hasAnyRole", description = "Removed", removed = "a [role, role] guard on the route line" },
-  # fs namespace — binary-safe filesystem writes (Layer 2 server-host).
-  { name = "fs.write_bytes", signature = "fs.write_bytes(path, data)", description = "Write bytes to path under the host storage root atomically (tmp+rename). Returns 0 on success, non-zero error code (1=perm, 2=disk full, 3=invalid path, 4=parent not directory, 5=I/O error). Prefer storage.write, which raises on failure.", maps_to = "_fs_write_bytes", params = ["string", "bytes"], returns = "integer" },
+  # fs namespace — removed by decision 05: file.writeBytes keeps the path inside a named folder.
+  { name = "fs.write_bytes", signature = "fs.write_bytes", description = "Removed (decision 05 named folders)", removed = "file.writeBytes(path, data)" },
   # Async — Sleep (Layer 3 server-only)
   { name = "server.sleep", signature = "server.sleep(milliseconds)", description = "Sleep for the given number of milliseconds (yields to the server scheduler)", maps_to = "_server_sleep", params = ["integer"], returns = "void" },
   # env namespace — read-only access to host environment variables (server-only).

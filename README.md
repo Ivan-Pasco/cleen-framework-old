@@ -25,7 +25,7 @@ kept in maintenance use. Its specs live in `../foundation/spec/framework/`.
 | `frame.jobs` | `jobs:` | Background jobs, retries, cron schedules |
 | `frame.locale` | `locale:` | Translations, plural forms, formatting |
 | `frame.mcp` | `mcp:` | MCP server: tools, resources and prompts for AI agents |
-| `frame.storage` | — | `storage.write/read/exists/delete` for binary files |
+| `frame.storage` | — | Retired (decision 05): use `file.readBytes` / `file.writeBytes` with a `data/` path; `cln migrate` rewrites `storage.*` |
 
 ## Quick start
 

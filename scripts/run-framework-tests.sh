@@ -32,9 +32,10 @@ MYSQL_URL="${FRAMEWORK_TEST_MYSQL_URL:-}"
 # (`secret = env.get("JWT_SECRET")`, AUTH-C004), so each run gets a fresh
 # random value instead of a secret committed to source.
 export JWT_SECRET="${JWT_SECRET:-$(openssl rand -hex 32)}"
-# frame.storage tests: clean-server confines storage.* paths to this root
-# (CLEAN_FS_WRITE_ROOT) and resolves them against its working directory.
-export CLEAN_FS_WRITE_ROOT="${CLEAN_FS_WRITE_ROOT:-$PWD}"
+# File calls (file.* and the old storage.* bridges) stay inside the app's
+# named folders (decision 05); with no setting, the `data` folder is data/
+# under each test server's working directory, so a test writes and reads the
+# same path. No storage-root variable is set here.
 SERVER="${CLEEN_SERVER:-$HOME/.cleen/bin/clean-server}"
 # The port every test server of this run binds. FRAMEWORK_TEST_PORT (or
 # CLEEN_TEST_PORT) names one; otherwise the run takes a free port of its own,

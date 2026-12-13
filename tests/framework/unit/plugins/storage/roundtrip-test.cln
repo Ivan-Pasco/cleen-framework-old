@@ -2,8 +2,8 @@
 // against the real host bridge, and the failures each call raises
 // (decisions STO-02, STO-04, STO-06; gaps STO-03, STO-09).
 // Runs inside clean-server from start:. The path is relative to the storage
-// root; the runner exports CLEAN_FS_WRITE_ROOT (the legacy name of
-// FRAME_STORAGE_ROOT) pointing at the directory the server runs in.
+// root; since decision 05 that root is the app's `data` folder (data/ under
+// the directory the server runs in when no root variable is set).
 // The test deletes everything it writes.
 // cln migrate: keep (checks that an absolute path is refused)
 //
@@ -32,7 +32,7 @@ start:
 	storage.write(path, payload.toBytes()) onError:
 		wrote = false
 		print("  storage.write raised: " + error.message)
-	if not expectTrue(wrote, "storage.write succeeds (set CLEAN_FS_WRITE_ROOT to cover the server working directory)")
+	if not expectTrue(wrote, "storage.write succeeds (the data folder is data/ under the server working directory)")
 		failures = failures + 1
 
 	if not expectTrue(storage.exists(path), "storage.exists is true after write")
