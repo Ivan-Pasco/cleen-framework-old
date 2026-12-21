@@ -328,4 +328,4 @@ example = "patterns/atomic-transaction.cln"
 
 
 [build]
-built_with_compiler = "0.33.266"
+built_with_compiler = "0.33.267"
