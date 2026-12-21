@@ -179,14 +179,6 @@ functions:
 		return 0
 
 // ============================================================================
-// KEYWORD DISCOVERY EXPORT
-// ============================================================================
-
-functions:
-	string get_keywords()
-		return "[\"jobs\", \"schedule\", \"retry\", \"maxAttempts\", \"backoff\", \"delay\", \"timeout\", \"queue\", \"job.id\", \"job.args\", \"job.attempt\", \"job.scheduledAt\", \"job.retryAfter\", \"job.fail\", \"job.succeed\", \"queue.enqueue\", \"queue.enqueueAt\", \"queue.cancel\", \"queue.status\", \"queue.result\", \"queue.error\"]"
-
-// ============================================================================
 // JOBS BLOCK TYPED EXPANSION
 // ============================================================================
 

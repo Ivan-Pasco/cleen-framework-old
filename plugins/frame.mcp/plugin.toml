@@ -31,7 +31,6 @@ server_init = "emit_server_init_typed"
 # v3 typed entry point — typed-emission.md §2.2.
 expand = "expand_block_typed"
 validate = "validate_block"
-get_keywords = "get_keywords"
 
 [handles]
 # Only mcp is a top-level block the compiler expands directly.

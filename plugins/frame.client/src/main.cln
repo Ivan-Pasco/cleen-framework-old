@@ -1,5 +1,5 @@
 // frame.client plugin — emit_module_helpers_typed, expand_block_typed,
-// assemble_typed, get_keywords
+// assemble_typed
 // Provides: api.* requests, live.client.* (WebSocket) and stream.client.*
 //           (server-sent events) as module helpers over the browser bridges
 //           of runtime/bridge.js.
@@ -362,14 +362,6 @@ functions:
 					ri = ri + 1
 			li = li + 1
 		return errors
-
-// ============================================================================
-// KEYWORD DISCOVERY EXPORT
-// ============================================================================
-
-functions:
-	string get_keywords()
-		return "[\"load\",\"form\",\"send\",\"api\",\"live\",\"stream\"]"
 
 // ============================================================================
 // TEXT HELPERS

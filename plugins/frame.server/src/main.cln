@@ -520,14 +520,6 @@ functions:
 		return 0
 
 // ============================================================================
-// KEYWORD DISCOVERY EXPORT (not a lifecycle slot)
-// ============================================================================
-
-functions:
-	string get_keywords()
-		return "[\"endpoints\", \"routes\", \"cache\", \"middleware\", \"mail\", \"security\", \"server.json\", \"server.html\", \"server.redirect\", \"server.error\", \"server.notFound\", \"server.badRequest\", \"server.unauthorized\", \"server.forbidden\", \"res.header\", \"res.text\", \"res.download\", \"email.send\", \"email.sendFrom\", \"STREAM\", \"LIVE\", \"stream\", \"conn\", \"message\", \"onMessage\", \"onClose\", \"live.server.send\", \"live.server.closeClient\", \"live.server.roomAdd\", \"live.server.roomRemove\", \"live.broadcast\"]"
-
-// ============================================================================
 // VALIDATION EXPORT (not a lifecycle slot)
 // ============================================================================
 

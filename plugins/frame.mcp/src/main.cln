@@ -152,9 +152,6 @@ functions:
 			return validate_mcp(attributes, body)
 		return ""
 
-	string get_keywords()
-		return "[\"mcp\", \"tool\", \"resource\", \"prompt\", \"params\", \"args\", \"transport\", \"apiKey\", \"mimeType\", \"version\", \"description\", \"port\", \"host\"]"
-
 functions:
 	// Value of a build-state key in a lifecycle slot's ctx_json; "" when
 	// absent. frame.mcp's own values never contain quotes.

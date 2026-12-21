@@ -31,9 +31,7 @@ blocks = []
 expressions = []
 
 [exports]
-# No expand function. get_keywords is provided so LSP completions show the
-# storage.* namespace.
-get_keywords = "get_keywords"
+# No expand function. The editor reads the storage.* names from [language].
 
 # Bridge function declarations
 #

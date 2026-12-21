@@ -73,13 +73,3 @@ functions:
 			_emit_error(ctx, 2, "FRAME-STORAGE-E001", "failed to build the helper " + name, "{\"start\":0,\"end\":0,\"source\":\"plugin\"}")
 			return 1
 		return _emit_function(ctx, name, params_json, return_type.toInteger(), _stmt_block(ctx, "[" + body.toString() + "]"), 2)
-
-// ============================================================================
-// KEYWORD DISCOVERY EXPORT
-// ============================================================================
-// Consumed by the language server for completion. Lists the four public
-// dot-notation call sites. There are no block keywords.
-
-functions:
-	string get_keywords()
-		return "[\"storage.write\", \"storage.read\", \"storage.exists\", \"storage.delete\"]"

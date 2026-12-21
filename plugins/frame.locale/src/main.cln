@@ -103,14 +103,6 @@ functions:
 		return 0
 
 // ============================================================================
-// KEYWORD DISCOVERY EXPORT
-// ============================================================================
-
-functions:
-	string get_keywords()
-		return "[\"locale\", \"t\", \"tc\", \"locale.current\", \"locale.set\", \"locale.formatNumber\", \"locale.formatCurrency\", \"locale.formatDate\"]"
-
-// ============================================================================
 // ASSEMBLE HOOK — the translation files, checked at build time
 // ============================================================================
 // assemble.md: runs once per package build with every source file and every

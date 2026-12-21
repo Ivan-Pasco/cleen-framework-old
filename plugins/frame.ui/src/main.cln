@@ -6,7 +6,7 @@
 // is reported as removed (FRAME-UI-E020).
 // Exports (plugin.toml [exports]): expand_block_typed, process_html_typed,
 // assemble_typed, lint_project, validate_block,
-// get_keywords, plus the three [lifecycle] slots.
+// plus the three [lifecycle] slots.
 //
 // Emission strategy: the HTML/component emitters build Clean SOURCE strings
 // (`html = html + "..."` statement sequences) and hand them to the compiler
@@ -1282,10 +1282,6 @@ functions:
 	// html_block / html_var_attribute).
 	string html_header_error()
 		return "html: attributes go before the colon. Write `html var=\"card\":` (frame-ui.ebnf html_var_attribute); `html: var=\"card\"` is not valid, and var is the only html attribute."
-
-	// IDE keyword support.
-	string get_keywords()
-		return "[\"component\", \"inputs\", \"state\", \"computed\", \"functions\", \"fallback\", \"tag\", \"client\", \"html\"]"
 
 // ============================================================================
 // JSON / HTML ATTRIBUTE UTILITIES

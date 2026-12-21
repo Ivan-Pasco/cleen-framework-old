@@ -57,7 +57,6 @@ jobs = { expand = "expand_block_typed", version = 3 }
 [exports]
 # v1 `expand` entry is NOT listed here — v3-only plugin.wasm has no v1 exports.
 # The compiler dispatches to expand_block_typed via [blocks.jobs].
-get_keywords = "get_keywords"
 
 # Bridge function declarations
 #

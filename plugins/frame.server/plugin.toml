@@ -50,7 +50,6 @@ middleware = { expand = "expand_block_typed", version = 3 }
 # v1 `expand` entry is NOT listed here — v3-only plugin.wasm has no v1 exports.
 # The compiler dispatches to expand_block_typed via [blocks] entries.
 validate = "validate_block"
-get_keywords = "get_keywords"
 
 # Bridge function declarations - server-specific functions provided by clean-server
 #
@@ -322,6 +321,10 @@ keywords = [
   { name = "rateLimit", description = "Rate limiting configuration", context = "config" },
   { name = "security", description = "security: csp: \"policy\" — Content-Security-Policy for every HTML response", context = "config" },
   { name = "mail", description = "SMTP mail configuration block — host, port, secure, username, password, from", context = "config" },
+  { name = "routes", description = "routes: block in app/server/routes.cln — page guards, redirects, error pages and rewrites", context = "block" },
+  { name = "stream", description = "The open event stream of a STREAM handler (EventStream)", context = "endpoints" },
+  { name = "conn", description = "The connection of a LIVE handler (LiveConnection)", context = "endpoints" },
+  { name = "message", description = "The message an onMessage: handler received (LiveMessage)", context = "endpoints" },
 ]
 
 # Custom types provided by the plugin

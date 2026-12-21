@@ -34,7 +34,6 @@ server_init = "emit_server_init_typed"
 # v3 typed entry point — typed-emission.md §2.2.
 expand = "expand_block_typed"
 validate = "validate_block"
-get_keywords = "get_keywords"
 # Contract 5 Phase C — cross-file lint hook. Emits FRAME-DATA-I002 and
 # FRAME-DATA-E026 by walking the pre-expansion AST via _ast_* accessors.
 # Spec: foundation/spec/framework/contracts/lint-extension.md §2.
@@ -172,6 +171,21 @@ keywords = [
   { name = "by", description = "Cursor column of a cursor: query (one line)", context = "block" },
   { name = "up", description = "SQL applied when running the migration forward", context = "block" },
   { name = "down", description = "SQL applied when rolling the migration back", context = "block" },
+  { name = "primary", description = "fields: modifier — the primary key", context = "config" },
+  { name = "generated", description = "fields: modifier — the database assigns the value", context = "config" },
+  { name = "required", description = "fields: modifier — the column is NOT NULL", context = "config" },
+  { name = "unique", description = "fields: modifier, or an indexes: entry — values may not repeat", context = "config" },
+  { name = "default", description = "fields: modifier — default: <value>", context = "config" },
+  { name = "as", description = "fields: modifier — as \"column\" names the column", context = "config" },
+  { name = "has_many", description = "relations: `<name>: has_many <Entity> on <field>`", context = "config" },
+  { name = "has_one", description = "relations: `<name>: has_one <Entity> on <field>`", context = "config" },
+  { name = "belongs_to", description = "relations: `<name>: belongs_to <Entity> on <field>`", context = "config" },
+  { name = "on", description = "relations: the field a relation joins on", context = "config" },
+  { name = "asc", description = "order: ascending (`field asc`)", context = "config" },
+  { name = "desc", description = "order: descending (`field desc`)", context = "config" },
+  { name = "like", description = "where: pattern match (`title like \"A%\"`)", context = "config" },
+  { name = "sql", description = "The SQL text of a db.query:, db.queryAs(Type): or db.execute: block", context = "config" },
+  { name = "params", description = "The parameter list of a db.query:, db.queryAs(Type): or db.execute: block", context = "config" },
 ]
 
 # Custom types provided by the plugin

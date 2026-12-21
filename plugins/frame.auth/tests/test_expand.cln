@@ -12,7 +12,6 @@
 //   block.
 
 start:
-	test_keywords()
 	test_subblock_extraction()
 	test_config_values()
 	test_string_escaping()
@@ -25,14 +24,6 @@ start:
 	test_role_names()
 
 functions:
-	void test_keywords()
-		string keywords = get_keywords()
-		expectTrue(keywords.contains("\"auth\""))
-		expectTrue(keywords.contains("\"roles\""))
-		expectTrue(keywords.contains("\"issuer\""))
-		expectTrue(not keywords.contains("\"login\""))
-		expectTrue(not keywords.contains("\"csrf\""))
-
 	void test_subblock_extraction()
 		string cfg = "\tsession:\n\t\tcookie = \"app.sid\"\n\t\ttimeoutMinutes = 30\n\tjwt:\n\t\tsecret = env.get(\"JWT_SECRET\")\n\t\talg = \"HS512\"\n"
 		// A sub-block ends where the next sibling (jwt:, roles:, ...) starts.

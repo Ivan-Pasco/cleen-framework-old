@@ -38,7 +38,7 @@ This migration is therefore all-or-nothing in one release.
 - `emit_server_init_typed`
 - `emit_per_request_typed`
 
-Validate, get_keywords remain unchanged (they are not lifecycle slots and have no v1/v3 split).
+Validate remains unchanged (it is not a lifecycle slot and has no v1/v3 split).
 
 ---
 

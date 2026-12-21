@@ -357,7 +357,7 @@ functions:
 		return plugin_error(ctx, "FRAME-DATA-E022", "frame.data does not handle the block `" + block_name + "`").toInteger()
 
 // ============================================================================
-// VALIDATION / KEYWORD SURFACE
+// VALIDATION
 // ============================================================================
 
 functions:
@@ -372,9 +372,6 @@ functions:
 		if block_name == "migrate"
 			return validate_migrate_block(attributes, body)
 		return ""
-
-	string get_keywords()
-		return "[\"data\", \"table\", \"fields\", \"indexes\", \"relations\", \"queries\", \"primary\", \"generated\", \"required\", \"unique\", \"default\", \"as\", \"has_many\", \"has_one\", \"belongs_to\", \"on\", \"find\", \"first\", \"findOrFail\", \"count\", \"exists\", \"paginate\", \"cursor\", \"where\", \"order\", \"asc\", \"desc\", \"limit\", \"offset\", \"include\", \"link\", \"select\", \"like\", \"page\", \"perPage\", \"after\", \"by\", \"transaction\", \"migrate\", \"up\", \"down\", \"sql\", \"params\", \"db.query\", \"db.queryAs\", \"db.execute\", \"Database\"]"
 
 // ============================================================================
 // SHARED EMISSION HELPERS

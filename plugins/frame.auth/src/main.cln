@@ -88,13 +88,10 @@ functions:
 		return 0
 
 // ============================================================================
-// KEYWORD DISCOVERY AND VALIDATION EXPORTS
+// VALIDATION EXPORT
 // ============================================================================
 
 functions:
-	string get_keywords()
-		return "[\"auth\", \"roles\", \"jwt\", \"session\", \"cookie\", \"sameSite\", \"secure\", \"domain\", \"timeoutMinutes\", \"secret\", \"alg\", \"ttlMinutes\", \"refreshTtlMinutes\", \"issuer\", \"audience\"]"
-
 	string validate_block(string block_name, string attributes, string body)
 		if block_name == "auth"
 			return validate_auth_config(body)
