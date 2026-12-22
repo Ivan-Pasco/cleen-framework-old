@@ -254,4 +254,4 @@ anti_pattern = "moving mutations to GET routes or exempting browser routes with 
 example = "patterns/csrf-protection.cln"
 
 [build]
-built_with_compiler = "0.33.267"
+built_with_compiler = "0.33.269"
