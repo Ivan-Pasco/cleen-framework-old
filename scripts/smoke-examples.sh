@@ -250,6 +250,10 @@ flow_html_first() {
     local body
     body="$(curl -s -m 10 "http://127.0.0.1:$PORT/blog/hello-world")"
     if echo "$body" | grep -q 'Blog Post: hello-world'; then ok "GET /blog/hello-world renders the slug"; else bad "GET /blog/hello-world does not render the slug"; fi
+    # A {placeholder} in an attribute of a plain .html page, on an element
+    # and as a component input (issue #100).
+    if echo "$body" | grep -q 'data-slug="hello-world"'; then ok "page attribute {slug} is filled in"; else bad "page attribute {slug} is not filled in"; fi
+    if echo "$body" | grep -q 'name="postId" value="hello-world"'; then ok "component input post-id=\"{slug}\" reaches the component"; else bad "component input post-id=\"{slug}\" does not reach the component"; fi
 }
 
 # ---- per-example driver -------------------------------------------------------

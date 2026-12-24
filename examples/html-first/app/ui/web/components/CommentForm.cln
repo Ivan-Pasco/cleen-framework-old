@@ -2,8 +2,12 @@
 // Simple comment form (static SSR)
 
 component CommentForm:
+	inputs:
+		string postId = ""
+
 	html:
 		<form class="comment-form" action="/api/comments" method="POST">
+			<input type="hidden" name="postId" value="{postId}">
 			<textarea name="content" placeholder="Write a comment..." rows="4" required></textarea>
 			<div class="form-actions">
 				<button type="submit">Post Comment</button>

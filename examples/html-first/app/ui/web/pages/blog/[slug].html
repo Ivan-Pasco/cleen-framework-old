@@ -9,7 +9,7 @@
 <body>
 	<app-header></app-header>
 
-	<article class="blog-post">
+	<article class="blog-post" data-slug="{ slug }">
 		<header class="post-header">
 			<a href="/blog" class="back-link">Back to Blog</a>
 			<h1>Blog Post: { slug }</h1>
@@ -31,7 +31,7 @@
 
 	<section class="comments-section">
 		<h2>Comments</h2>
-		<comment-form></comment-form>
+		<comment-form post-id="{ slug }"></comment-form>
 	</section>
 
 	<app-footer></app-footer>
