@@ -1,19 +1,17 @@
 // Single post API
+//
+// A post belongs to its author (user_id). Only the author or an admin may
+// change or delete it, and an unpublished post is visible only to them.
 
 import:
 	app/entities/Post
 
+functions:
+	boolean canManage(Identity who, Post post)
+		return who.roles.contains("admin") or who.userId == post.user_id.toString()
+
 endpoints:
 	GET "/api/posts/:id":
-		integer postId = req.params.id.toInteger()
-		Post? post = Post.first:
-			where:
-				id == postId
-		onError:
-			return server.notFound()
-		return server.json({ok: true, post: post})
-
-	PUT "/api/posts/:id" [user, admin]:
 		integer postId = req.params.id.toInteger()
 		Post? foundPost = Post.first:
 			where:
@@ -23,12 +21,34 @@ endpoints:
 		if foundPost is none
 			return server.notFound()
 		Post post = foundPost!
+		if not post.published
+			Identity? who = auth.user(req)
+			if who is none
+				return server.notFound()
+			if not canManage(who!, post)
+				return server.notFound()
+		return server.json({ok: true, post: post})
+
+	PUT "/api/posts/:id" [user, admin]:
+		Identity me = auth.require(req)
+		integer postId = req.params.id.toInteger()
+		Post? foundPost = Post.first:
+			where:
+				id == postId
+		onError:
+			return server.notFound()
+		if foundPost is none
+			return server.notFound()
+		Post post = foundPost!
+		if not canManage(me, post)
+			return server.forbidden()
 		post.content = req.body.toText()
 		post.updated_at = time.now().toString()
 		Database.save(post)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"post updated\", \"id\": " + postId.toString() + "}"))
 
 	DELETE "/api/posts/:id" [user, admin]:
+		Identity me = auth.require(req)
 		integer postId = req.params.id.toInteger()
 		Post? foundPost = Post.first:
 			where:
@@ -38,5 +58,7 @@ endpoints:
 		if foundPost is none
 			return server.notFound()
 		Post post = foundPost!
+		if not canManage(me, post)
+			return server.forbidden()
 		Database.delete(post)
 		return server.json(json.textToData("{\"ok\": true, \"message\": \"post deleted\", \"id\": " + postId.toString() + "}"))

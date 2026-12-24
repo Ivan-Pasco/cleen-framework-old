@@ -69,6 +69,8 @@ To compile, start and request every route in one step, run `./scripts/smoke-exam
 | GET / PUT / DELETE | `/api/users/:id` | `[admin]` |
 | GET | `/api/admin/stats` | `[admin]` |
 
+A post or comment can be changed or deleted only by its author or an admin (`403` otherwise), and an unpublished post is visible only to them (`404` otherwise).
+
 ## Auth Configuration
 
 ```clean

@@ -69,6 +69,16 @@ cookie_from() {
     grep -i '^set-cookie:' | head -1 | sed -E 's/^[^:]*: *//; s/;.*//' | tr -d '\r'
 }
 
+# Every cookie a login/register response sets, as one Cookie header value.
+cookies_from() {
+    grep -i '^set-cookie:' | sed -E 's/^[^:]*: *//; s/;.*//' | tr -d '\r' | paste -sd ';' - | sed 's/;/; /g'
+}
+
+# The CSRF token (the cl_csrf cookie value) from a Cookie header value.
+csrf_from() {
+    tr ';' '\n' | sed -nE 's/^ *cl_csrf=//p'
+}
+
 # page_url app/ui/web/pages/a/index.html -> /a
 page_url() {
     local rel="${1#app/ui/web/pages/}"
@@ -180,6 +190,31 @@ flow_full_stack() {
     c="$(curl -s -i -m 10 -X POST "http://127.0.0.1:$PORT/api/login" -d '{"email":"ann@example.com","password":"correct-horse-1"}' | cookie_from)"
     if [ -n "$c" ]; then ok "login sets a session cookie"; else bad "login sets no session cookie"; fi
     expect 200 GET /api/me -H "Cookie: $c"
+
+    # Post ownership (issue #101): Ann's new post is unpublished, so only she
+    # reads it; another user can neither change nor delete it. Writes carry
+    # the session and cl_csrf cookies and the X-CSRF-Token header, so a 403
+    # is the ownership check, not the CSRF check.
+    local ann bob ann_csrf bob_csrf
+    ann="$(curl -s -i -m 10 -X POST "http://127.0.0.1:$PORT/api/login" -d '{"email":"ann@example.com","password":"correct-horse-1"}' | cookies_from)"
+    ann_csrf="$(echo "$ann" | csrf_from)"
+    expect 200 POST /api/posts -H "Cookie: $ann" -H "X-CSRF-Token: $ann_csrf" -d 'first post'
+    expect 200 GET /api/posts/1 -H "Cookie: $ann"
+    expect 404 GET /api/posts/1
+    expect 404 GET /api/posts/999 -H "Cookie: $ann"
+    expect 200 POST /api/register -d '{"email":"bob@example.com","password":"correct-horse-2","name":"Bob"}'
+    bob="$(curl -s -i -m 10 -X POST "http://127.0.0.1:$PORT/api/login" -d '{"email":"bob@example.com","password":"correct-horse-2"}' | cookies_from)"
+    bob_csrf="$(echo "$bob" | csrf_from)"
+    expect 404 GET /api/posts/1 -H "Cookie: $bob"
+    expect 403 PUT /api/posts/1 -H "Cookie: $bob" -H "X-CSRF-Token: $bob_csrf" -d 'hijacked'
+    expect 403 DELETE /api/posts/1 -H "Cookie: $bob" -H "X-CSRF-Token: $bob_csrf"
+    expect 200 PUT /api/posts/1 -H "Cookie: $ann" -H "X-CSRF-Token: $ann_csrf" -d 'edited by Ann'
+    expect 200 DELETE /api/posts/1 -H "Cookie: $ann" -H "X-CSRF-Token: $ann_csrf"
+    expect 404 GET /api/posts/1 -H "Cookie: $ann"
+    # The same for comments: only the author deletes one.
+    expect 200 POST /api/comments -H "Cookie: $ann" -H "X-CSRF-Token: $ann_csrf" -d 'nice'
+    expect 403 DELETE /api/comments/1 -H "Cookie: $bob" -H "X-CSRF-Token: $bob_csrf"
+    expect 200 DELETE /api/comments/1 -H "Cookie: $ann" -H "X-CSRF-Token: $ann_csrf"
 }
 
 flow_blog_app() {
